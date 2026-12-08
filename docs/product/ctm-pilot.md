@@ -34,7 +34,7 @@ Voraussetzungen: das .NET-10-SDK und Zugriff auf die NuGet-Quelle für die Wiede
 
 Der Test arbeitet so:
 
-- Jeder Aufruf legt im temporären Verzeichnis des Systems eine neue SQLite-Datenbank an, wendet die Migrationen an und schreibt die synthetischen Stammdaten aus der Tabelle unten. Annahmestelle und Touren schreibt er direkt, die beiden Straßen legt er wie in der Anleitung über **Straßen → Add** mit gewählter Sammlungstour an. Am Ende löscht er die Datenbank wieder. Jeder Lauf beginnt also mit frischem Zustand.
+- Jeder Aufruf führt den ganzen Durchlauf zweimal aus, jedes Mal auf einer eigenen, neuen SQLite-Datenbank im temporären Verzeichnis des Systems. Der Test prüft, dass sie vor dem Start nicht existiert und nach den Migrationen leer ist. Dann schreibt er die synthetischen Stammdaten aus der Tabelle unten. Annahmestelle und Touren schreibt er direkt, die beiden Straßen legt er wie in der Anleitung über **Straßen → Add** mit gewählter Sammlungstour an. Am Ende jedes Durchlaufs löscht er die Datenbank wieder. Jeder Durchlauf beginnt also mit frischem Zustand.
 - Er rendert die echten Komponenten serverseitig: die Seite *Straßen* mit dem Dialog *Neue Straße*, die Seite *Anmeldungen* mit dem Radzen-Dialog *Neue Anmeldung* und die Touransicht *RegistrationsForCollectionTour*. Gespeichert wird über die echte EF-Core-Speicherung. Ersetzt sind nur die Browserdienste, also JavaScript-Interop und Navigation.
 - Jede Prüfung steht als `PASS` oder `FAIL` mit ihrer Kriteriums-ID in der Ausgabe. Exitcode `0` heißt alles grün, `1` heißt mindestens eine Abweichung.
 
@@ -43,7 +43,7 @@ Der Test arbeitet so:
 | AC3 (Einrichtung) | Beide Straßen, über **Straßen → Add** mit Sammlungstour angelegt: Der Dialog schließt, und die gespeicherte Straße ist über einen neuen Datenkontext der gewählten Tour zugeordnet. |
 | AC2 | Vier Fälle: fehlende Straße mit **Speichern**, fehlende Hausnummer mit **Speichern&Neu**, fehlende Straße mit **Strg+Enter** und fehlende Hausnummer mit **Strg+Enter**. In jedem Fall: Die deutsche Meldung steht am leeren Feld, und dessen Beschriftung verweist auf dieses Feld. Annahmestelle, Name, Hausnummer oder Straße, Zusatz und Baumanzahl bleiben erhalten. Der Dialog bleibt offen, es öffnet sich kein weiterer Dialog, und es erscheint kein Erstellungsfehler. Über einen neuen Datenkontext bleiben die Datenbank und beide Touren leer. |
 | AC1 | Eine gültige Abholung *Ahornweg 7b* mit zwei Bäumen, über **Speichern** erfasst: kein Fehlerhinweis, die Erfolgsmeldung erscheint, und der Dialog schließt mit Ergebnis. Nach erneutem Laden gibt es genau eine Anmeldung. Die Pilot-Tour Nord zeigt genau eine Zeile mit der Adresse `Musterstadt \| Ahornweg 7b` und der Anzahl `2`. |
-| AC3 | Die Pilot-Tour Süd zeigt diese Abholung nicht. |
+| AC3 | Beide Touren werden getrennt über ihre IDs geöffnet. Die ID der gespeicherten Abholung steht genau einmal in der Pilot-Tour Nord und keinmal in der Pilot-Tour Süd, die auch keine Zeile mit der Adresse zeigt. Beide Durchläufe beginnen auf einem neuen, leeren Store und erzeugen je eine eigene Abholung. |
 
 Grenzen des Tests:
 

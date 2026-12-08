@@ -34,38 +34,51 @@ using System.Reflection;
 using Toolbelt.Blazor.Extensions.DependencyInjection;
 using Toolbelt.Blazor.HotKeys2;
 
-var workDir = Path.Combine(Path.GetTempPath(), "ctm-pilot-" + Guid.NewGuid().ToString("N"));
-Directory.CreateDirectory(workDir);
-var connectionString = $"Data Source={Path.Combine(workDir, "ctm-pilot.db")};Pooling=False";
 var checks = new Checks();
+var pickupIds = new List<string>();
 
-try
+// AC3: Der gesamte Durchlauf läuft zweimal, jedes Mal auf einem neuen, frischen synthetischen Store.
+foreach (var run in new[] { 1, 2 })
 {
-    await using var services = Pilot.BuildServices(connectionString);
-    await Pilot.CreateDatabaseWithSyntheticData(services);
-    // Straßen wie in der Anleitung über Straßen -> Add mit gewählter Sammlungstour anlegen.
-    await Pilot.CreateStreetThroughForm(services, checks, Synthetic.TargetStreetName, Synthetic.TargetTourName, Synthetic.TargetTourId);
-    await Pilot.CreateStreetThroughForm(services, checks, Synthetic.OtherStreetName, Synthetic.OtherTourName, Synthetic.OtherTourId);
+    Console.WriteLine($"--- Durchlauf {run} von 2 auf frischem synthetischem Store ---");
+    var workDir = Path.Combine(Path.GetTempPath(), "ctm-pilot-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(workDir);
+    var databaseFile = Path.Combine(workDir, "ctm-pilot.db");
+    var connectionString = $"Data Source={databaseFile};Pooling=False";
 
-    // AC2: fehlende Straße, Speichern-Schaltfläche.
-    await Pilot.MissingAddressScenario(services, checks, "AC2", missing: Pilot.MissingField.Street, trigger: Pilot.Trigger.SaveButton);
-    // AC2: fehlende Hausnummer, Speichern&Neu-Schaltfläche.
-    await Pilot.MissingAddressScenario(services, checks, "AC2", missing: Pilot.MissingField.Housenumber, trigger: Pilot.Trigger.SaveAndNewButton);
-    // AC2: fehlende Straße und fehlende Hausnummer, Tastenkürzel Strg+Enter.
-    await Pilot.MissingAddressScenario(services, checks, "AC2", missing: Pilot.MissingField.Street, trigger: Pilot.Trigger.CtrlEnterHotKey);
-    await Pilot.MissingAddressScenario(services, checks, "AC2", missing: Pilot.MissingField.Housenumber, trigger: Pilot.Trigger.CtrlEnterHotKey);
+    try
+    {
+        checks.That("AC3", $"Durchlauf {run}: Store ist neu", !File.Exists(databaseFile), "Datenbankdatei existiert bereits");
+        await using var services = Pilot.BuildServices(connectionString);
+        await Pilot.CreateDatabaseWithSyntheticData(services, checks, run);
+        // Straßen wie in der Anleitung über Straßen -> Add mit gewählter Sammlungstour anlegen.
+        await Pilot.CreateStreetThroughForm(services, checks, Synthetic.TargetStreetName, Synthetic.TargetTourName, Synthetic.TargetTourId);
+        await Pilot.CreateStreetThroughForm(services, checks, Synthetic.OtherStreetName, Synthetic.OtherTourName, Synthetic.OtherTourId);
 
-    // AC1 + AC3: gültige Abholung mit zwei Bäumen, danach Solltour und Gegentour über neuen Kontext.
-    await Pilot.ValidPickupScenario(services, checks);
+        // AC2: fehlende Straße, Speichern-Schaltfläche.
+        await Pilot.MissingAddressScenario(services, checks, "AC2", missing: Pilot.MissingField.Street, trigger: Pilot.Trigger.SaveButton);
+        // AC2: fehlende Hausnummer, Speichern&Neu-Schaltfläche.
+        await Pilot.MissingAddressScenario(services, checks, "AC2", missing: Pilot.MissingField.Housenumber, trigger: Pilot.Trigger.SaveAndNewButton);
+        // AC2: fehlende Straße und fehlende Hausnummer, Tastenkürzel Strg+Enter.
+        await Pilot.MissingAddressScenario(services, checks, "AC2", missing: Pilot.MissingField.Street, trigger: Pilot.Trigger.CtrlEnterHotKey);
+        await Pilot.MissingAddressScenario(services, checks, "AC2", missing: Pilot.MissingField.Housenumber, trigger: Pilot.Trigger.CtrlEnterHotKey);
+
+        // AC1 + AC3: gültige Abholung mit zwei Bäumen, danach Solltour und Gegentour über neuen Kontext.
+        var pickupId = await Pilot.ValidPickupScenario(services, checks);
+        if (pickupId is not null) pickupIds.Add(pickupId);
+    }
+    catch (Exception ex)
+    {
+        checks.Fail("RUN", $"Durchlauf {run}: Unerwarteter Abbruch: {ex}");
+    }
+    finally
+    {
+        try { Directory.Delete(workDir, recursive: true); } catch { /* temporäre Dateien best effort */ }
+    }
 }
-catch (Exception ex)
-{
-    checks.Fail("RUN", $"Unerwarteter Abbruch: {ex}");
-}
-finally
-{
-    try { Directory.Delete(workDir, recursive: true); } catch { /* temporäre Dateien best effort */ }
-}
+
+checks.That("AC3", "Beide Durchläufe haben je eine eigene Abholung erzeugt", pickupIds.Count == 2 && pickupIds.Distinct().Count() == 2,
+    $"Abhol-IDs: [{string.Join(", ", pickupIds)}]");
 
 return checks.Report();
 
@@ -114,11 +127,13 @@ static class Pilot
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
-    public static async Task CreateDatabaseWithSyntheticData(IServiceProvider services)
+    public static async Task CreateDatabaseWithSyntheticData(IServiceProvider services, Checks checks, int run)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await db.Database.MigrateAsync();
+        var existing = await db.Registrations.CountAsync() + await db.Streets.CountAsync() + await db.CollectionTours.CountAsync() + await db.RegistrationPoints.CountAsync();
+        checks.That("AC3", $"Durchlauf {run}: Store startet ohne Anmeldungen, Straßen, Touren und Annahmestellen", existing == 0, $"vorhandene Einträge={existing}");
 
         db.RegistrationPoints.Add(new RegistrationPointEntity { Id = Synthetic.RegistrationPointId, Name = Synthetic.RegistrationPointName, Address = "Testweg 1" });
         db.CollectionTours.Add(new CollectionTourEntity { Id = Synthetic.TargetTourId, Name = Synthetic.TargetTourName });
@@ -210,8 +225,10 @@ static class Pilot
         checks.That(name, "Keine Renderfehler", session.Errors.Count == 0, string.Join(" | ", session.Errors.Select(e => e.Message)));
     }
 
-    public static async Task ValidPickupScenario(IServiceProvider services, Checks checks)
+    /// <summary>Erfasst die gültige Abholung und liefert ihre gespeicherte ID.</summary>
+    public static async Task<string?> ValidPickupScenario(IServiceProvider services, Checks checks)
     {
+        string? pickupId;
         const string name = "AC1 gültige Abholung mit zwei Bäumen";
         await using (var session = await UiSession.Start<Registrations, AddRegistration>(services))
         {
@@ -243,6 +260,7 @@ static class Pilot
             var rows = await db.Registrations.AsNoTracking().ToListAsync();
             checks.That(name, "Genau eine Anmeldung gespeichert", rows.Count == 1, $"Anmeldungen={rows.Count}");
             var row = rows.FirstOrDefault();
+            pickupId = row?.Id;
             checks.That(name, "Gespeicherte Adresse samt Zusatz und Baumanzahl",
                 row is not null && row.StreetId == targetStreetId && row.Housenumber == Synthetic.Housenumber
                 && row.HousenumberPostfix == Synthetic.HousenumberPostfix && row.TreeCount == Synthetic.TreeCount
@@ -250,22 +268,29 @@ static class Pilot
                 row is null ? "keine Zeile" : $"{row.StreetId} {row.Housenumber}{row.HousenumberPostfix} Bäume={row.TreeCount}");
         }
 
+        // Beide Touren unabhängig über ihre IDs öffnen (je eigener Scope und Datenkontext).
         var target = await TourView.Rows(services, Synthetic.TargetTourId);
         checks.That("AC1", $"Solltour {Synthetic.TargetTourId} zeigt genau eine Abholung", target.Count == 1, $"Zeilen={target.Count}");
         checks.That("AC1", "Adresse und Anzahl in der Solltour",
             target.Count == 1 && target[0].Address == Synthetic.ExpectedAddress && target[0].Count == Synthetic.TreeCount.ToString(),
             string.Join("; ", target.Select(r => $"Adresse='{r.Address}' Anzahl='{r.Count}'")));
+        checks.That("AC3", $"Abhol-ID genau einmal in Solltour {Synthetic.TargetTourId}",
+            pickupId is not null && target.Count(r => r.Id == pickupId) == 1, $"Abhol-ID={pickupId ?? "keine"}, IDs=[{string.Join(", ", target.Select(r => r.Id))}]");
 
         var other = await TourView.Rows(services, Synthetic.OtherTourId);
         checks.That("AC3", $"Gegentour {Synthetic.OtherTourId} zeigt die Abholung nicht",
             other.Count == 0 && other.All(r => r.Address != Synthetic.ExpectedAddress), $"Zeilen={other.Count}");
+        checks.That("AC3", $"Abhol-ID keinmal in Gegentour {Synthetic.OtherTourId}",
+            pickupId is not null && other.All(r => r.Id != pickupId), $"Abhol-ID={pickupId ?? "keine"}, IDs=[{string.Join(", ", other.Select(r => r.Id))}]");
+
+        return pickupId;
     }
 }
 
 /// <summary>Rendert die Touransicht für eine Tour in einem eigenen Scope (neuer Datenkontext).</summary>
 static class TourView
 {
-    public record Row(string Address, string Count);
+    public record Row(string Id, string Address, string Count);
 
     public static async Task<List<Row>> Rows(IServiceProvider services, string collectionTourId)
     {
@@ -281,10 +306,14 @@ static class TourView
         var countIndex = headers.FindIndex(h => h == "Anzahl");
         if (addressIndex < 0 || countIndex < 0) throw new InvalidOperationException($"Spalten Adresse/Anzahl fehlen: [{string.Join(", ", headers)}]");
 
-        return tree.All(n => n.Name == "tr" && n.HasClass("rz-data-row"))
+        // Die IDs stehen nicht als Spalte in der Ansicht; sie kommen aus den Datensätzen, die das Raster in dieser Reihenfolge rendert.
+        var grid = tree.All(n => n.Component is RadzenDataGrid<RegistrationExport>).Select(n => (RadzenDataGrid<RegistrationExport>)n.Component!).Single();
+        var items = grid.View.ToList();
+        var rows = tree.All(n => n.Name == "tr" && n.HasClass("rz-data-row"))
             .Select(tr => tr.Children.Where(c => c.Name == "td").ToList())
-            .Select(cells => new Row(cells[addressIndex].Text().Trim(), cells[countIndex].Text().Trim()))
             .ToList();
+        if (rows.Count != items.Count) throw new InvalidOperationException($"Gerenderte Zeilen ({rows.Count}) passen nicht zu den Datensätzen ({items.Count}).");
+        return rows.Select((cells, i) => new Row(items[i].Id, cells[addressIndex].Text().Trim(), cells[countIndex].Text().Trim())).ToList();
     }
 }
 
