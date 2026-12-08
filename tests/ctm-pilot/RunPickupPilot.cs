@@ -14,7 +14,6 @@
 // Aufruf aus dem Repository-Wurzelverzeichnis:
 //   dotnet run --file tests/ctm-pilot/RunPickupPilot.cs
 // Exitcode 0 = alle Prüfungen grün, 1 = mindestens eine Abweichung.
-// Mit "-- --dump" gibt der Aufruf stattdessen den gerenderten Erfassungsdialog aus (Fehlersuche).
 
 using ChristmasTreeManager.Components.Pages;
 using ChristmasTreeManager.Configuration;
@@ -35,7 +34,6 @@ using System.Reflection;
 using Toolbelt.Blazor.Extensions.DependencyInjection;
 using Toolbelt.Blazor.HotKeys2;
 
-var dump = args.Contains("--dump");
 var workDir = Path.Combine(Path.GetTempPath(), "ctm-pilot-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(workDir);
 var connectionString = $"Data Source={Path.Combine(workDir, "ctm-pilot.db")};Pooling=False";
@@ -45,17 +43,9 @@ try
 {
     await using var services = Pilot.BuildServices(connectionString);
     await Pilot.CreateDatabaseWithSyntheticData(services);
-
-    if (dump)
-    {
-        await using var session = await UiSession.Start(services);
-        Console.WriteLine(session.PageTree().Dump());
-        session.PrintErrors();
-        await session.OpenNewRegistrationDialog();
-        Console.WriteLine(session.Tree().Dump());
-        session.PrintErrors();
-        return 0;
-    }
+    // Straßen wie in der Anleitung über Straßen -> Add mit gewählter Sammlungstour anlegen.
+    await Pilot.CreateStreetThroughForm(services, checks, Synthetic.TargetStreetName, Synthetic.TargetTourName, Synthetic.TargetTourId);
+    await Pilot.CreateStreetThroughForm(services, checks, Synthetic.OtherStreetName, Synthetic.OtherTourName, Synthetic.OtherTourId);
 
     // AC2: fehlende Straße, Speichern-Schaltfläche.
     await Pilot.MissingAddressScenario(services, checks, "AC2", missing: Pilot.MissingField.Street, trigger: Pilot.Trigger.SaveButton);
@@ -88,9 +78,7 @@ static class Synthetic
     public const string TargetTourName = "Pilot-Tour Nord";
     public const string OtherTourId = "pilot-tour-sued";
     public const string OtherTourName = "Pilot-Tour Süd";
-    public const string TargetStreetId = "pilot-street-ahornweg";
     public const string TargetStreetName = "Ahornweg";
-    public const string OtherStreetId = "pilot-street-birkenallee";
     public const string OtherStreetName = "Birkenallee";
     public const string Customer = "Erika Pilot";
     public const uint Housenumber = 7;
@@ -135,16 +123,40 @@ static class Pilot
         db.RegistrationPoints.Add(new RegistrationPointEntity { Id = Synthetic.RegistrationPointId, Name = Synthetic.RegistrationPointName, Address = "Testweg 1" });
         db.CollectionTours.Add(new CollectionTourEntity { Id = Synthetic.TargetTourId, Name = Synthetic.TargetTourName });
         db.CollectionTours.Add(new CollectionTourEntity { Id = Synthetic.OtherTourId, Name = Synthetic.OtherTourName });
-        db.Streets.Add(new StreetEntity { Id = Synthetic.TargetStreetId, Name = Synthetic.TargetStreetName, City = Synthetic.City, ZipCode = "99999", District = "Pilot", CollectionTourId = Synthetic.TargetTourId, CollectionTourOrderNumber = 1 });
-        db.Streets.Add(new StreetEntity { Id = Synthetic.OtherStreetId, Name = Synthetic.OtherStreetName, City = Synthetic.City, ZipCode = "99999", District = "Pilot", CollectionTourId = Synthetic.OtherTourId, CollectionTourOrderNumber = 1 });
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>Legt eine Straße über Straßen -> Add (AddStreet) an und prüft die gespeicherte Tourzuordnung.</summary>
+    public static async Task CreateStreetThroughForm(IServiceProvider services, Checks checks, string streetName, string tourName, string tourId)
+    {
+        var name = $"AC3 Einrichtung Straße {streetName} mit Sammlungstour {tourName}";
+        await using (var session = await UiSession.Start<Streets, AddStreet>(services))
+        {
+            await session.OpenDialog("Add");
+            await session.Change("ZipCode", "99999");
+            await session.Change("City", Synthetic.City);
+            await session.Change("District", "Pilot");
+            await session.Change("Name", streetName);
+            await session.SelectDropDownItem("CollectionTourId", tourName);
+            await session.Submit(Trigger.SaveButton);
+            await session.WaitForDialogClosed();
+
+            checks.That(name, "Dialog schließt nach dem Speichern", !session.DialogOpen && session.ClosedResults.Count == 1 && session.ClosedResults[0] is Street,
+                $"offen={session.DialogOpen}, Ergebnisse={session.ClosedResults.Count}");
+            checks.That(name, "Keine Renderfehler", session.Errors.Count == 0, string.Join(" | ", session.Errors.Select(e => e.Message)));
+        }
+
+        await using var scope = services.CreateAsyncScope();
+        var street = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Streets.AsNoTracking().SingleOrDefaultAsync(s => s.Name == streetName);
+        checks.That(name, "Gespeicherte Straße ist der gewählten Sammlungstour zugeordnet", street?.CollectionTourId == tourId,
+            street is null ? "keine Straße" : $"CollectionTourId={street.CollectionTourId ?? "null"}");
     }
 
     public static async Task MissingAddressScenario(IServiceProvider services, Checks checks, string ac, MissingField missing, Trigger trigger)
     {
         var name = $"{ac} fehlende {(missing == MissingField.Street ? "Straße" : "Hausnummer")} über {trigger}";
-        await using var session = await UiSession.Start(services);
-        await session.OpenNewRegistrationDialog();
+        await using var session = await UiSession.Start<Registrations, AddRegistration>(services);
+        await session.OpenDialog("Neu");
 
         await session.SelectDropDownItem("RegistrationPointId", Synthetic.RegistrationPointName);
         await session.Change("Customer", Synthetic.Customer);
@@ -201,9 +213,9 @@ static class Pilot
     public static async Task ValidPickupScenario(IServiceProvider services, Checks checks)
     {
         const string name = "AC1 gültige Abholung mit zwei Bäumen";
-        await using (var session = await UiSession.Start(services))
+        await using (var session = await UiSession.Start<Registrations, AddRegistration>(services))
         {
-            await session.OpenNewRegistrationDialog();
+            await session.OpenDialog("Neu");
             await session.SelectDropDownItem("RegistrationPointId", Synthetic.RegistrationPointName);
             await session.Change("Customer", Synthetic.Customer);
             await session.SelectDropDownItem("StreetId", $"{Synthetic.TargetStreetName} | {Synthetic.City}");
@@ -226,11 +238,13 @@ static class Pilot
         // Erneut laden über einen neuen Kontext.
         await using (var scope = services.CreateAsyncScope())
         {
-            var rows = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Registrations.AsNoTracking().ToListAsync();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var targetStreetId = await db.Streets.Where(s => s.Name == Synthetic.TargetStreetName).Select(s => s.Id).SingleAsync();
+            var rows = await db.Registrations.AsNoTracking().ToListAsync();
             checks.That(name, "Genau eine Anmeldung gespeichert", rows.Count == 1, $"Anmeldungen={rows.Count}");
             var row = rows.FirstOrDefault();
             checks.That(name, "Gespeicherte Adresse samt Zusatz und Baumanzahl",
-                row is not null && row.StreetId == Synthetic.TargetStreetId && row.Housenumber == Synthetic.Housenumber
+                row is not null && row.StreetId == targetStreetId && row.Housenumber == Synthetic.Housenumber
                 && row.HousenumberPostfix == Synthetic.HousenumberPostfix && row.TreeCount == Synthetic.TreeCount
                 && row.RegistrationPointId == Synthetic.RegistrationPointId && row.Customer == Synthetic.Customer,
                 row is null ? "keine Zeile" : $"{row.StreetId} {row.Housenumber}{row.HousenumberPostfix} Bäume={row.TreeCount}");
@@ -274,11 +288,12 @@ static class TourView
     }
 }
 
-/// <summary>Eine Bediensitzung: Seite Anmeldungen plus Dialog-Host (im MainLayout über RadzenComponents eingebunden).</summary>
+/// <summary>Eine Bediensitzung: eine Seite (Anmeldungen oder Straßen) plus Dialog-Host (im MainLayout über RadzenComponents eingebunden).</summary>
 sealed class UiSession : IAsyncDisposable
 {
     private readonly AsyncServiceScope _scope;
     private readonly PilotRenderer _renderer;
+    private readonly Type _dialogType;
     private int _pageId;
     private int _dialogHostId;
 
@@ -286,39 +301,38 @@ sealed class UiSession : IAsyncDisposable
     public int OpenedDialogs { get; private set; }
     public IReadOnlyList<NotificationMessage> Notifications => _scope.ServiceProvider.GetRequiredService<NotificationService>().Messages.ToList();
 
-    private UiSession(AsyncServiceScope scope)
+    private UiSession(AsyncServiceScope scope, Type dialogType)
     {
         _scope = scope;
+        _dialogType = dialogType;
         _renderer = new PilotRenderer(scope.ServiceProvider);
         var dialogs = scope.ServiceProvider.GetRequiredService<DialogService>();
         dialogs.OnOpen += (_, _, _, _) => OpenedDialogs++;
         dialogs.OnClose += result => ClosedResults.Add(result);
     }
 
-    public static async Task<UiSession> Start(IServiceProvider services)
+    public static async Task<UiSession> Start<TPage, TDialog>(IServiceProvider services) where TPage : IComponent where TDialog : IComponent
     {
-        var session = new UiSession(services.CreateAsyncScope());
+        var session = new UiSession(services.CreateAsyncScope(), typeof(TDialog));
         session._dialogHostId = await session._renderer.RenderRoot<RadzenDialog>([]);
-        session._pageId = await session._renderer.RenderRoot<Registrations>([]);
+        session._pageId = await session._renderer.RenderRoot<TPage>([]);
         return session;
     }
 
     public Node Tree() => _renderer.Tree(_dialogHostId).GetAwaiter().GetResult();
-    public Node PageTree() => _renderer.Tree(_pageId).GetAwaiter().GetResult();
     public IReadOnlyList<Exception> Errors => _renderer.Errors;
-    public void PrintErrors() { foreach (var e in _renderer.Errors) Console.WriteLine("RENDER-FEHLER: " + e); }
 
-    public bool DialogOpen => Tree().All(n => n.Component is AddRegistration).Any();
+    public bool DialogOpen => Tree().All(n => _dialogType.IsInstanceOfType(n.Component)).Any();
 
-    private Node Form => Tree().All(n => n.Component is AddRegistration).SingleOrDefault()
-        ?? throw new InvalidOperationException("Erfassungsdialog ist nicht geöffnet.");
+    private Node Form => Tree().All(n => _dialogType.IsInstanceOfType(n.Component)).SingleOrDefault()
+        ?? throw new InvalidOperationException($"Dialog {_dialogType.Name} ist nicht geöffnet.");
 
-    public async Task OpenNewRegistrationDialog()
+    public async Task OpenDialog(string buttonText)
     {
         var page = await _renderer.Tree(_pageId);
-        var neu = page.All(n => n.IsButton("Neu")).Single();
-        _ = _renderer.Dispatch(neu, "onclick", new MouseEventArgs());
-        await _renderer.WaitFor(() => DialogOpen, "Erfassungsdialog öffnet sich");
+        var button = page.All(n => n.IsButton(buttonText)).Single();
+        _ = _renderer.Dispatch(button, "onclick", new MouseEventArgs());
+        await _renderer.WaitFor(() => DialogOpen, $"Dialog {_dialogType.Name} öffnet sich");
     }
 
     public async Task Change(string fieldName, string value)
@@ -372,7 +386,7 @@ sealed class UiSession : IAsyncDisposable
 
     public async Task WaitForDialogClosed()
     {
-        try { await _renderer.WaitFor(() => !DialogOpen, "Dialog schließt nach dem Speichern"); }
+        try { await _renderer.WaitFor(() => !DialogOpen, $"Dialog {_dialogType.Name} schließt nach dem Speichern"); }
         catch (TimeoutException) { /* die folgenden Prüfungen melden den offenen Dialog */ }
     }
 
@@ -531,17 +545,6 @@ sealed class Node(string name)
             if (predicate(child)) yield return child;
             foreach (var match in child.All(predicate)) yield return match;
         }
-    }
-
-    public string Dump(int depth = 0)
-    {
-        var pad = new string(' ', depth * 2);
-        var sb = new System.Text.StringBuilder();
-        if (Name == "#text") { if (!string.IsNullOrWhiteSpace(Content)) sb.AppendLine($"{pad}\"{Content.Trim()}\""); return sb.ToString(); }
-        var head = Name == "#component" ? $"[{Component?.GetType().Name}]" : $"<{Name}{string.Concat(Attributes.Select(a => $" {a.Key}=\"{a.Value}\""))}{string.Concat(Events.Keys.Select(e => $" @{e}"))}>";
-        sb.AppendLine(pad + head);
-        foreach (var c in Children) sb.Append(c.Dump(depth + 1));
-        return sb.ToString();
     }
 }
 

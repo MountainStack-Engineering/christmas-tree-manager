@@ -71,7 +71,9 @@ public class Street
             District = District ?? throw new InvalidOperationException("Property [RegistrationPoint.District] is null!"),
             LowestHouseNumber = LowestHouseNumber,
             HighestHouseNumber = HighestHouseNumber,
+            DistributionTourId = DistributionTourId,
             DistributionTourFormCount = DistributionTourFormCount,
+            CollectionTourId = CollectionTourId,
             CollectionTourOrderNumber = CollectionTourOrderNumber
         };
     }

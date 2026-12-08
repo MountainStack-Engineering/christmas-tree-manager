@@ -20,6 +20,7 @@ Außerhalb dieses Pilots liegen die Produktivumstellung, echte Daten, der PayPal
 
 - **Ohne Adresse wird nichts gespeichert.** Straße und Hausnummer bilden die Adresse. Fehlt eine davon, bleibt der Dialog offen und die Meldung erscheint unter dem leeren Feld. Alle übrigen Eingaben bleiben stehen, und es entsteht keine Anmeldung. Das gilt für **Speichern**, für **Speichern&Neu** und für das Tastenkürzel **Strg+Enter**. Bisher hat Strg+Enter die Prüfung übersprungen und nur „Anmeldung konnte nicht erstellt werden“ gezeigt.
 - **Beschriftungen gehören zu ihrem Feld.** Die Beschriftungen *Anmeldestelle*, *Name* und *Straße* verweisen jetzt auf ihr Eingabefeld.
+- **Neue Straßen behalten ihre Tour.** Wählt man beim Anlegen einer Straße (**Straßen → Add**) eine Sammlungstour oder Zetteltour, wird diese Auswahl jetzt gespeichert. Bisher blieb die neue Straße ohne Tour, und ihre Abholungen erschienen auf keiner Sammlungstour, bis man die Straße nachträglich bearbeitete.
 
 ## Automatisierter Durchlauftest
 
@@ -33,13 +34,14 @@ Voraussetzungen: das .NET-10-SDK und Zugriff auf die NuGet-Quelle für die Wiede
 
 Der Test arbeitet so:
 
-- Jeder Aufruf legt im temporären Verzeichnis des Systems eine neue SQLite-Datenbank an, wendet die Migrationen an und schreibt die synthetischen Stammdaten aus der Tabelle unten. Am Ende löscht er die Datenbank wieder. Jeder Lauf beginnt also mit frischem Zustand.
-- Er rendert die echten Komponenten serverseitig: die Seite *Anmeldungen* mit dem Radzen-Dialog *Neue Anmeldung* und die Touransicht *RegistrationsForCollectionTour*. Gespeichert wird über die echte EF-Core-Speicherung. Ersetzt sind nur die Browserdienste, also JavaScript-Interop und Navigation.
+- Jeder Aufruf legt im temporären Verzeichnis des Systems eine neue SQLite-Datenbank an, wendet die Migrationen an und schreibt die synthetischen Stammdaten aus der Tabelle unten. Annahmestelle und Touren schreibt er direkt, die beiden Straßen legt er wie in der Anleitung über **Straßen → Add** mit gewählter Sammlungstour an. Am Ende löscht er die Datenbank wieder. Jeder Lauf beginnt also mit frischem Zustand.
+- Er rendert die echten Komponenten serverseitig: die Seite *Straßen* mit dem Dialog *Neue Straße*, die Seite *Anmeldungen* mit dem Radzen-Dialog *Neue Anmeldung* und die Touransicht *RegistrationsForCollectionTour*. Gespeichert wird über die echte EF-Core-Speicherung. Ersetzt sind nur die Browserdienste, also JavaScript-Interop und Navigation.
 - Jede Prüfung steht als `PASS` oder `FAIL` mit ihrer Kriteriums-ID in der Ausgabe. Exitcode `0` heißt alles grün, `1` heißt mindestens eine Abweichung.
 
 | ID | Was der Test prüft |
 | --- | --- |
-| AC2 | Je fehlender Adressangabe (Straße, Hausnummer) und je Auslöser (Speichern, Speichern&Neu, Strg+Enter): Die deutsche Meldung steht am leeren Feld, und dessen Beschriftung verweist auf dieses Feld. Annahmestelle, Name, Hausnummer oder Straße, Zusatz und Baumanzahl bleiben erhalten. Der Dialog bleibt offen, es öffnet sich kein weiterer Dialog, und es erscheint kein Erstellungsfehler. Über einen neuen Datenkontext bleiben die Datenbank und beide Touren leer. |
+| AC3 (Einrichtung) | Beide Straßen, über **Straßen → Add** mit Sammlungstour angelegt: Der Dialog schließt, und die gespeicherte Straße ist über einen neuen Datenkontext der gewählten Tour zugeordnet. |
+| AC2 | Vier Fälle: fehlende Straße mit **Speichern**, fehlende Hausnummer mit **Speichern&Neu**, fehlende Straße mit **Strg+Enter** und fehlende Hausnummer mit **Strg+Enter**. In jedem Fall: Die deutsche Meldung steht am leeren Feld, und dessen Beschriftung verweist auf dieses Feld. Annahmestelle, Name, Hausnummer oder Straße, Zusatz und Baumanzahl bleiben erhalten. Der Dialog bleibt offen, es öffnet sich kein weiterer Dialog, und es erscheint kein Erstellungsfehler. Über einen neuen Datenkontext bleiben die Datenbank und beide Touren leer. |
 | AC1 | Eine gültige Abholung *Ahornweg 7b* mit zwei Bäumen, über **Speichern** erfasst: kein Fehlerhinweis, die Erfolgsmeldung erscheint, und der Dialog schließt mit Ergebnis. Nach erneutem Laden gibt es genau eine Anmeldung. Die Pilot-Tour Nord zeigt genau eine Zeile mit der Adresse `Musterstadt \| Ahornweg 7b` und der Anzahl `2`. |
 | AC3 | Die Pilot-Tour Süd zeigt diese Abholung nicht. |
 
