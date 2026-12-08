@@ -129,6 +129,10 @@ public class ApplicationDbService(ApplicationDbContext context)
             throw;
         }
 
+        // FromEntity reads the street and registration point; load them in case they were not tracked by this context.
+        _context.Entry(entity).Reference(e => e.Street).Load();
+        _context.Entry(entity).Reference(e => e.RegistrationPoint).Load();
+
         return Registration.FromEntity(entity);
     }
 

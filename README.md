@@ -1,5 +1,8 @@
 # ChristmasTreeManager
 
+## CTM pilot: record a pickup and find it on the collection tour
+How to start the app locally with synthetic data, the German field messages in the registration form, and the automated walkthrough test (`dotnet run --file tests/ctm-pilot/RunPickupPilot.cs`): see [docs/product/ctm-pilot.md](docs/product/ctm-pilot.md).
+
 ## Hosting app with docker
 1. enable ssh root login
     Access the sshd_config file using a text editor like nano: `sudo nano /etc/ssh/sshd_config`; change `PermitRootLogin` to `yes`.
