@@ -14,41 +14,41 @@
 
 <RadzenColumn SizeMD=12>
     <RadzenAlert Shade="Shade.Lighter" Variant="Variant.Flat" Size="AlertSize.Small" AlertStyle="AlertStyle.Danger" Visible="@errorVisible">Anmeldung konnte nicht erstellt werden</RadzenAlert>
-    <RadzenTemplateForm TItem="Registration" Data="@registration" Visible="@(registration != null && canEdit)" Submit="@FormSubmit">
+    <RadzenTemplateForm @ref="form" TItem="Registration" Data="@registration" Visible="@(registration != null && canEdit)" Submit="@FormSubmit">
         <RadzenRow style="margin-bottom: 1rem">
             <RadzenColumn SizeMD="3">
                 <RadzenLabel Text="Anmeldedatum" Component="RegistrationDate" style="width: 100%" />
             </RadzenColumn>
             <RadzenColumn SizeMD="9">
                 <RadzenDatePicker Style="display: block; width: 100%" @bind-Value="@registration!.RegistrationDate" Name="RegistrationDate" DateFormat="dd.MM.yyyy" TabIndex="1" />
-                <RadzenRequiredValidator Component="RegistrationDate" Text="RegistrationDate is required" />
+                <RadzenRequiredValidator Component="RegistrationDate" Text="Bitte Anmeldedatum angeben." />
             </RadzenColumn>
         </RadzenRow>
         <RadzenRow style="margin-bottom: 1rem">
             <RadzenColumn SizeMD="3">
-                <RadzenLabel Text="Anmeldestelle" Component="RegistrationPoint" style="width: 100%" />
+                <RadzenLabel Text="Anmeldestelle" Component="RegistrationPointId" style="width: 100%" />
             </RadzenColumn>
             <RadzenColumn SizeMD="9">
                 <RadzenDropDown Name="RegistrationPointId" Data="@registrationPointsForRegistrationPointId" @bind-Value="@registration!.RegistrationPointId" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" FilterOperator="StringFilterOperator.StartsWith" AllowFiltering="true" TextProperty="Name" ValueProperty="Id" AllowVirtualization="true" AllowClear="true" Placeholder="Annahmestelle ausw&auml;hlen..." Style="display: block; width: 100%" OpenOnFocus="true" TabIndex="2" />
-                <RadzenRequiredValidator Component="RegistrationPointId" Text="RegistrationPoint is required" />
+                <RadzenRequiredValidator Component="RegistrationPointId" Text="Bitte Annahmestelle auswählen." />
             </RadzenColumn>
         </RadzenRow>
         <RadzenRow style="margin-bottom: 1rem">
             <RadzenColumn SizeMD="3">
-                <RadzenLabel Text="Name" Component="Customer" style="width: 100%" />
+                <RadzenLabel Text="Name" Component="txtCustomer" style="width: 100%" />
             </RadzenColumn>
             <RadzenColumn SizeMD="9">
                 <RadzenTextBox style="display: block; width: 100%" @bind-Value="@registration!.Customer" Name="Customer" id="txtCustomer" TabIndex="3" />
-                <RadzenRequiredValidator Component="Customer" Text="Name is required" />
+                <RadzenRequiredValidator Component="Customer" Text="Bitte Namen angeben." />
             </RadzenColumn>
         </RadzenRow>
         <RadzenRow style="margin-bottom: 1rem">
             <RadzenColumn SizeMD="3">
-                <RadzenLabel Text="Stra&szlig;e" Component="Street" style="width: 100%" />
+                <RadzenLabel Text="Stra&szlig;e" Component="StreetId" style="width: 100%" />
             </RadzenColumn>
             <RadzenColumn SizeMD="9">
                 <RadzenDropDown Name="StreetId" Data="@streetsForStreetId" @bind-Value="@registration!.StreetId" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" FilterOperator="StringFilterOperator.StartsWith" AllowFiltering="true" TextProperty="DisplayName" ValueProperty="Id" AllowVirtualization="true" AllowClear="true" Placeholder="Stra&szlig;e ausw&auml;hlen..." Style="display: block; width: 100%" OpenOnFocus="true" TabIndex="4" />
-                <RadzenRequiredValidator Component="StreetId" Text="Street is required" />
+                <RadzenRequiredValidator Component="StreetId" Text="Bitte Straße auswählen." />
             </RadzenColumn>
         </RadzenRow>
         <RadzenRow style="margin-bottom: 1rem">
@@ -57,7 +57,7 @@
             </RadzenColumn>
             <RadzenColumn SizeMD="7">
                 <RadzenNumeric style="display: block; width: 100%" @bind-Value="@registration!.Housenumber" Name="Housenumber" TabIndex="5" />
-                <RadzenRequiredValidator Component="Housenumber" Text="Housenumber is required" />
+                <RadzenRequiredValidator Component="Housenumber" Text="Bitte Hausnummer angeben." />
             </RadzenColumn>
             <RadzenColumn SizeMD="2">
                 <RadzenTextBox style="width: 100%" @bind-Value="@registration!.HousenumberPostfix" Name="HousenumberPostfix" TabIndex="6" />
@@ -69,7 +69,7 @@
             </RadzenColumn>
             <RadzenColumn SizeMD="9">
                 <RadzenNumeric style="display: block; width: 100%" @bind-Value="@registration!.TreeCount" Name="TreeCount" TabIndex="7" />
-                <RadzenRequiredValidator Component="TreeCount" Text="TreeCount is required" />
+                <RadzenRequiredValidator Component="TreeCount" Text="Bitte Anzahl der Bäume angeben." />
             </RadzenColumn>
         </RadzenRow>
         <RadzenRow style="margin-bottom: 1rem">
@@ -78,7 +78,7 @@
             </RadzenColumn>
             <RadzenColumn SizeMD="9">
                 <RadzenNumeric style="display: block; width: 100%" @bind-Value="@registration!.Donation" Format="c" Name="Donation" TabIndex="8" />
-                <RadzenRequiredValidator Component="Donation" Text="Donation is required" />
+                <RadzenRequiredValidator Component="Donation" Text="Bitte Betrag angeben." />
             </RadzenColumn>
         </RadzenRow>
         <RadzenRow style="margin-bottom: 1rem">
@@ -122,6 +122,7 @@
     public Registration? PreviousRegistration { get; set; }
 
     protected HotKeysContext _hotKeysContext = null!;
+    protected RadzenTemplateForm<Registration>? form;
     protected bool hasChanges = false;
     protected bool canEdit = true;
     protected bool errorVisible;
@@ -176,6 +177,12 @@
     }
     private async ValueTask HotKeySubmitAndNew()
     {
+        // Same form validation as the submit buttons: an invalid form keeps its values and nothing is written.
+        if (form?.EditContext?.Validate() != true)
+        {
+            return;
+        }
+
         registration.ContinueToNew = true;
         await FormSubmit();
     }
