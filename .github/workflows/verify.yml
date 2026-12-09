@@ -33,7 +33,7 @@ jobs:
           CTM_EVIDENCE_DIRECTORY: ${{ runner.temp }}/factory-evidence
         run: |
           export CTM_EVIDENCE_HEAD="$(git rev-parse HEAD)"
-          dotnet build tests/ctm-pilot-build/CtmPilot.csproj --configuration Release
+          dotnet run --file tests/ctm-pilot/RunPickupPilot.cs
       - uses: actions/upload-artifact@v4
         with:
           name: factory-evidence
