@@ -1,6 +1,6 @@
 # CTM-Pilot: Abholung erfassen und auf der Sammlungstour wiederfinden
 
-Pilotablauf zu Issue #9. Das Orga-Team erfasst eine Abholung über **Anmeldungen → Neu**. Danach findet es sie über **Sammlung → Tour → Anmeldungen** auf der Sammlungstour, die der Straße zugeordnet ist. Der Pilot läuft lokal mit synthetischen Daten in einer frischen SQLite-Datenbank.
+Pilotablauf zu Issue #9. Das Orga-Team erfasst eine Abholung über **Anmeldungen → Abholung erfassen**. Danach findet es sie über **Sammlung → Tour → Anmeldungen** auf der Sammlungstour, die der Straße zugeordnet ist. Der Pilot läuft lokal mit synthetischen Daten in einer frischen SQLite-Datenbank.
 
 Außerhalb dieses Pilots liegen die Produktivumstellung, echte Daten, der PayPal-Import und die Datenmigration.
 
@@ -68,9 +68,9 @@ Beim Start legt die App die Tabellen über die Migrationen an. Danach `http://12
 
 ### Stammdaten anlegen
 
-Dieselben synthetischen Daten wie im Test über die Oberfläche anlegen. Auf diesen Seiten heißt die Schaltfläche für einen neuen Eintrag **Add**.
+Dieselben synthetischen Daten wie im Test über die Oberfläche anlegen. Unter **Sammlung** heißt die Schaltfläche **Tour anlegen**, bei Straßen und Annahmestellen **Add**.
 
-| Menü → Add | Eingaben |
+| Menü | Eingaben |
 | --- | --- |
 | Annahmestellen | Name `Pilot-Annahmestelle Testhof`, Addresse `Testweg 1` |
 | Sammlung | Name `Pilot-Tour Nord` |
@@ -80,9 +80,9 @@ Dieselben synthetischen Daten wie im Test über die Oberfläche anlegen. Auf die
 
 ### Ablauf prüfen
 
-1. **Anmeldungen → Neu.** Annahmestelle `Pilot-Annahmestelle Testhof` wählen und den Namen `Erika Pilot` eingeben. Die Straße leer lassen, Hausnummer `7`, Zusatz `b`, Anzahl Bäume `2`. Dann **Speichern** und anschließend **Strg+Enter** im Namensfeld. Unter *Straße* steht „Bitte Straße auswählen.“, alle Eingaben bleiben stehen, und der Dialog bleibt offen.
+1. **Anmeldungen → Abholung erfassen.** Annahmestelle `Pilot-Annahmestelle Testhof` wählen und den Namen `Erika Pilot` eingeben. Die Straße leer lassen, Hausnummer `7`, Zusatz `b`, Anzahl Bäume `2`. Dann **Speichern** und anschließend **Strg+Enter** im Namensfeld. Unter *Straße* steht „Bitte Straße auswählen.“, alle Eingaben bleiben stehen, und der Dialog bleibt offen.
 2. Straße `Ahornweg | Musterstadt` wählen und **Speichern**. Die Meldung „Anmeldung gespeichert!“ erscheint, und der Dialog schließt.
-3. Im Menü **Sammlung** bei `Pilot-Tour Nord` die grüne Schaltfläche (Symbol *assignment*) klicken. Die Liste zeigt genau eine Zeile mit der Adresse `Musterstadt | Ahornweg 7b` und der Anzahl `2`.
+3. Im Menü **Sammlung** bei `Pilot-Tour Nord` **Tourliste** öffnen. Die Liste zeigt genau eine Zeile mit der Adresse `Musterstadt | Ahornweg 7b` und der Anzahl `2`.
 4. Dasselbe bei `Pilot-Tour Süd`: Diese Abholung erscheint dort nicht.
 
 Wie die Maske und die Touransicht aussehen und ob sich der Dialog mit der Tastatur gut bedienen lässt, prüft der Owner bei der Abnahme an diesem Stand. Die CI deckt das nicht ab.

@@ -84,3 +84,91 @@ a:focus {
 .loading-progress-text:after {
     content: var(--blazor-load-percentage-text, "Loading");
 }
+/* The collection workspace uses the fire brigade's red, charcoal and reflective yellow. */
+:root {
+    --ctm-red: #b31f30;
+    --ctm-ink: #202329;
+    --ctm-signal: #ffce42;
+    --rz-primary: var(--ctm-red);
+    --rz-primary-darker: #911625;
+    --rz-primary-dark: #971a28;
+    --rz-primary-light: #d04450;
+    --rz-text-font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+}
+.rz-sidebar {
+    --rz-panel-menu-background-color: transparent;
+    --rz-panel-menu-item-color: #f3f4f4;
+    --rz-panel-menu-item-icon-color: #c5cace;
+    --rz-panel-menu-item-hover-background-color: #34383d;
+    --rz-panel-menu-item-active-background-color: #84212c;
+    --rz-panel-menu-item-active-color: white;
+    background: var(--ctm-ink);
+    color: white;
+}
+.ctm-brand {
+    display: flex;
+    align-items: center;
+    gap: .85rem;
+    padding: 1.5rem 1rem;
+    border-bottom: 1px solid #494b50;
+    color: white;
+    line-height: 1;
+}
+.ctm-brand span, .ctm-login-brand span, .ctm-crumb, .ctm-section-title {
+    font-weight: 750;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+}
+.ctm-brand span { font-size: .73rem; }
+.ctm-brand strong { display: block; font-size: 1.23rem; margin-top: .3rem; letter-spacing: .03em; }
+.ctm-app-name { font-weight: 700; vertical-align: middle; }
+.rz-header { border-top: 4px solid var(--ctm-red); }
+.ctm-page-header, .ctm-login-brand {
+    color: white;
+    background: linear-gradient(118deg, #24262a 0 57%, #37383b 57% 64%, #9a1d2b 64% 77%, #b31f30 77%);
+    border-radius: .45rem;
+}
+.ctm-page-header {
+    padding: clamp(1.25rem, 3vw, 2.8rem);
+    margin-bottom: .75rem;
+    border-bottom: .28rem solid var(--ctm-signal);
+}
+.ctm-page-header h1, .ctm-login-brand h1 {
+    color: white;
+    font-weight: 800;
+    font-size: clamp(1.8rem, 3vw, 3.15rem);
+    line-height: 1.08;
+    letter-spacing: -.045em;
+    overflow-wrap: anywhere;
+}
+.ctm-crumb { margin-bottom: .6rem; font-size: .72rem; color: #ffdd73; }
+.ctm-crumb a { color: inherit; }
+.ctm-page-header .rz-button.rz-primary:not(.rz-shade-lighter) { background: white; color: #852030; }
+.ctm-page-header .rz-splitbutton { border-radius: .3rem; }
+.ctm-page-header .rz-stack { flex-wrap: wrap; }
+.ctm-registration .rz-label { font-weight: 600; }
+.ctm-section-title {
+    margin: 1.2rem 0 .85rem;
+    padding: .55rem .75rem;
+    border-inline-start: .25rem solid var(--ctm-red);
+    background: var(--rz-base-200);
+    color: var(--rz-text-color);
+    font-size: .8rem;
+}
+.ctm-section-title:first-child { margin-top: 0; }
+.ctm-login-brand { display: flex; flex-direction: column; justify-content: center; gap: 1rem; padding: 2rem; border-radius: 0; }
+.ctm-login-brand span { font-size: .78rem; color: #ffdd73; }
+.ctm-login-brand h1 { margin: 0; }
+@media (max-width: 767px) {
+    .ctm-page-header .rz-stack { justify-content: flex-start !important; }
+    .ctm-app-name { font-size: .8rem; }
+    .ctm-login-brand { padding: 1.25rem; }
+}
+.rz-body { background: var(--rz-base-background-color); }
+.ctm-page-header .rz-splitbutton .rz-button {
+    color: #fff;
+    background: #522029;
+    border: 1px solid #c69399;
+}
+.ctm-page-header .rz-splitbutton .rz-button:hover { background: #401922; }
+.rz-sidebar .rz-navigation-item-link.rz-navigation-item-link-active { border-color: var(--ctm-signal); }

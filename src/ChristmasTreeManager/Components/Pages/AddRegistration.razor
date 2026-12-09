@@ -14,7 +14,8 @@
 
 <RadzenColumn SizeMD=12>
     <RadzenAlert Shade="Shade.Lighter" Variant="Variant.Flat" Size="AlertSize.Small" AlertStyle="AlertStyle.Danger" Visible="@errorVisible">Anmeldung konnte nicht erstellt werden</RadzenAlert>
-    <RadzenTemplateForm @ref="form" TItem="Registration" Data="@registration" Visible="@(registration != null && canEdit)" Submit="@FormSubmit">
+    <RadzenTemplateForm class="ctm-registration" @ref="form" TItem="Registration" Data="@registration" Visible="@(registration != null && canEdit)" Submit="@FormSubmit">
+        <h3 class="ctm-section-title">Anmeldung</h3>
         <RadzenRow style="margin-bottom: 1rem">
             <RadzenColumn SizeMD="3">
                 <RadzenLabel Text="Anmeldedatum" Component="RegistrationDate" style="width: 100%" />
@@ -42,6 +43,7 @@
                 <RadzenRequiredValidator Component="Customer" Text="Bitte Namen angeben." />
             </RadzenColumn>
         </RadzenRow>
+        <h3 class="ctm-section-title">Abholadresse</h3>
         <RadzenRow style="margin-bottom: 1rem">
             <RadzenColumn SizeMD="3">
                 <RadzenLabel Text="Stra&szlig;e" Component="StreetId" style="width: 100%" />
@@ -81,6 +83,7 @@
                 <RadzenRequiredValidator Component="Donation" Text="Bitte Betrag angeben." />
             </RadzenColumn>
         </RadzenRow>
+        <h3 class="ctm-section-title">Kontakt und Hinweise</h3>
         <RadzenRow style="margin-bottom: 1rem">
             <RadzenColumn SizeMD="3">
                 <RadzenLabel Text="Telefon" Component="Phone" style="width: 100%" />

@@ -171,7 +171,7 @@ static class Pilot
     {
         var name = $"{ac} fehlende {(missing == MissingField.Street ? "Straße" : "Hausnummer")} über {trigger}";
         await using var session = await UiSession.Start<Registrations, AddRegistration>(services);
-        await session.OpenDialog("Neu");
+        await session.OpenDialog("Abholung erfassen");
 
         await session.SelectDropDownItem("RegistrationPointId", Synthetic.RegistrationPointName);
         await session.Change("Customer", Synthetic.Customer);
@@ -232,7 +232,7 @@ static class Pilot
         const string name = "AC1 gültige Abholung mit zwei Bäumen";
         await using (var session = await UiSession.Start<Registrations, AddRegistration>(services))
         {
-            await session.OpenDialog("Neu");
+            await session.OpenDialog("Abholung erfassen");
             await session.SelectDropDownItem("RegistrationPointId", Synthetic.RegistrationPointName);
             await session.Change("Customer", Synthetic.Customer);
             await session.SelectDropDownItem("StreetId", $"{Synthetic.TargetStreetName} | {Synthetic.City}");

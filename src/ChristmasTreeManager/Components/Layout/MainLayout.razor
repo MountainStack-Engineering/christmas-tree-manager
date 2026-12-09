@@ -14,7 +14,7 @@
     <RadzenHeader>
         <RadzenRow JustifyContent="JustifyContent.Start" AlignItems="AlignItems.Center" Gap="0">
             <RadzenColumn Size="5">
-                <RadzenSidebarToggle Click="@SidebarToggleClick"></RadzenSidebarToggle>
+                <RadzenSidebarToggle Click="@SidebarToggleClick"></RadzenSidebarToggle><span class="ctm-app-name">Christbaumsammlung</span>
             </RadzenColumn>
             <RadzenColumn Size="7">
                 <RadzenStack AlignItems="AlignItems.Center" Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End">
@@ -43,17 +43,17 @@
         </RadzenRow>
     </RadzenBody>
     <RadzenSidebar Expanded="@sidebarExpanded" style="z-index: 2">
-        <RadzenStack AlignItems="Radzen.AlignItems.Center" class="rz-py-4 rz-py-lg-6" Style="padding: var(--rz-panel-menu-item-padding); border-bottom: var(--rz-panel-menu-item-border);">
-            <RadzenImage Path="images/logo.png" style="width: 48px; height: 48px;"></RadzenImage>
-            <RadzenText Text="ChristmasTreeManager" TextStyle="Radzen.Blazor.TextStyle.Subtitle1" class="rz-mb-0" style="color: var(--rz-sidebar-color);" />
-        </RadzenStack>
+        <div class="ctm-brand">
+            <img src="images/logo.png" alt="" width="44" height="44" />
+            <span>Feuerwehr<strong>Traunstein</strong></span>
+        </div>
         <RadzenPanelMenu>
-            <RadzenPanelMenuItem Text="Start" Path="" />
-            <RadzenPanelMenuItem Text="Anmeldungen" Path="registrations" />
-            <RadzenPanelMenuItem Text="Straßen" Path="streets" />
-            <RadzenPanelMenuItem Text="Zettelaustragen" Path="distribution-tours" />
-            <RadzenPanelMenuItem Text="Sammlung" Path="collection-tours" />
-            <RadzenPanelMenuItem Text="Annahmestellen" Path="registration-points" />
+            <RadzenPanelMenuItem Icon="dashboard" Text="Start" Path="" />
+            <RadzenPanelMenuItem Icon="assignment" Text="Anmeldungen" Path="registrations" />
+            <RadzenPanelMenuItem Icon="signpost" Text="Straßen" Path="streets" />
+            <RadzenPanelMenuItem Icon="mail" Text="Zettelaustragen" Path="distribution-tours" />
+            <RadzenPanelMenuItem Icon="local_shipping" Text="Sammlung" Path="collection-tours" />
+            <RadzenPanelMenuItem Icon="storefront" Text="Annahmestellen" Path="registration-points" />
         </RadzenPanelMenu>
         <RadzenStack AlignItems="Radzen.AlignItems.Center" Gap="0" class="rz-py-4 rz-py-lg-6" Style="padding: var(--rz-panel-menu-item-padding);">
             <RadzenText Text="ChristmasTreeManager v1.0.0" TextStyle="Radzen.Blazor.TextStyle.Caption" style="color: var(--rz-text-disabled-color);" TagName="Radzen.Blazor.TagName.P" TextAlign="Radzen.TextAlign.Center" />
