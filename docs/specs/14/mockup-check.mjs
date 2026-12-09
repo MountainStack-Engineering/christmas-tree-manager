@@ -100,15 +100,18 @@ const addrs = (s, tourId) => M.collectionTourDetail(s, tourId).rows.map(r => r.a
   M.saveRegistration(s, { ...valid, comment: 'Baum steht links, "hinter" dem Zaun' }, null);
   const x = M.exportFile(s, 'sammeltour', { id: 'c1' }, 'csv');
   const lines = x.csv.split('\r\n');
-  check('AC2-S15', 'Export der Tour Nord folgt der Tour: gleiche Zeilen, gleiche Reihenfolge',
-    x.ok && x.fileName === 'sammeltour-tour-nord.csv' && lines[0] === 'Adresse,Name,Bäume,Kommentar,Telefon,E-Mail' &&
-    JSON.stringify(x.rows.map(r => r[0])) === JSON.stringify(M.collectionTourDetail(s, 'c1').rows.map(r => r.exportAddress)) && x.count === 3, lines[0]);
+  check('AC2-S15', 'Export der Tour Nord folgt der Tour: heutige Spalten, gleiche Zeilen, gleiche Reihenfolge',
+    x.ok && x.fileName === 'sammeltour-tour-nord.csv' && lines[0] === 'Id,Address,Customer,TreeCount,Comment,Phone,Mail' &&
+    JSON.stringify(x.rows.map(r => r[1])) === JSON.stringify(M.collectionTourDetail(s, 'c1').rows.map(r => r.exportAddress)) && x.count === 3, lines[0]);
   check('AC2-S16', 'CSV maskiert Komma und Anführungszeichen im Kommentar',
-    lines[2] === 'Musterstadt | Ahornweg 7b,Erika Beispiel,2,"Baum steht links, ""hinter"" dem Zaun",,', lines[2]);
+    /^a\d+,Musterstadt \| Ahornweg 7b,Erika Beispiel,2,"Baum steht links, ""hinter"" dem Zaun",,$/.test(lines[2]), lines[2]);
   const sued = M.exportFile(s, 'sammeltour', { id: 'c2' }, 'pdf');
-  check('AC2-S17', 'Export der Tour Süd enthält die Abholung aus Nord nicht', sued.ok && !sued.csv.includes('Erika Beispiel') && sued.fileName === 'sammeltour-tour-sued.pdf');
-  check('AC2-S18', 'Abholungsliste exportiert nur die gefilterte Auswahl',
-    M.exportFile(s, 'abholungen', { q: 'erika' }, 'xlsx').count === 1 && M.exportFile(s, 'abholungen', {}, 'csv').count === 5);
+  check('AC2-S17', 'Ausdruck der Tour Süd: eigener Kopf, ohne die Abholung aus Nord, ohne Telefon und E-Mail',
+    sued.ok && sued.fileName === 'sammeltour-tour-sued.pdf' && sued.pdf.heading === 'Sammeltour: Tour Süd' &&
+    !JSON.stringify(sued.pdf).includes('Erika Beispiel') && JSON.stringify(sued.pdf.columns) === '["Adresse","Name","Bäume","Kommentar"]' && !JSON.stringify(sued.pdf).includes('0151'));
+  check('AC2-S18', 'Abholungsliste exportiert nur die gefilterte Auswahl in der Sortierung der Liste',
+    M.exportFile(s, 'abholungen', { q: 'erika' }, 'xlsx').count === 1 && M.exportFile(s, 'abholungen', {}, 'csv').count === 5 &&
+    JSON.stringify(M.exportFile(s, 'abholungen', { sort: 'name' }, 'csv').rows.map(r => r[4])) === JSON.stringify(M.searchRegistrations(s, { sort: 'name' }).map(r => r.name)));
   check('AC2-S19', 'Formate je Ansicht wie heute; Excel im Zetteltourdetail angeboten',
     !M.exportFile(s, 'abholungen', {}, 'pdf').ok && M.exportFile(s, 'zetteltour', { id: 'd1' }, 'xlsx').ok);
 
@@ -226,11 +229,114 @@ const pkgIds = packages.map(p => p.id);
   const css = (html.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || '';
   check('AC3-C1', 'Sichtbarer Fokus für Tastatur', /:focus-visible\s*\{[^}]*outline:\s*3px solid/.test(css));
   check('AC3-C2', 'Eigenes Layout für schmale Flächen (Smartphone)', /@container app \(max-width: 820px\)/.test(css) && /\.tabbar\s*\{[^}]*display:\s*grid/.test(css) && /\.sidebar\s*\{\s*display:\s*none/.test(css));
-  check('AC3-C3', 'Mindestgröße 44 px für Schaltflächen, Menü und Felder', /\.btn\s*\{[^}]*min-height:\s*44px/.test(css) && /\.nav-link\s*\{[^}]*min-height:\s*44px/.test(css) && /\.field input, \.field select, \.field textarea\s*\{[^}]*min-height:\s*44px/.test(css));
+  check('AC3-C3', 'Mindestgröße 44 px für Menü und Felder', /\.btn\s*\{[^}]*min-height:\s*44px/.test(css) && /\.nav-link\s*\{[^}]*min-height:\s*44px/.test(css) && /\.field input, \.field select, \.field textarea\s*\{[^}]*min-height:\s*44px/.test(css));
+  // Jede tatsächlich verwendete Klassenkombination einer Schaltfläche: keine Regel darf sie unter 44 px setzen.
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1].trim(), body: m[2] }));
+  const used = new Set();
+  for (const [, p] of pages) for (const m of p.matchAll(/class="([^"]*\bbtn\b[^"]*)"/g)) used.add(m[1].split(/\s+/).sort().join(' '));
+  const small = [];
+  for (const combo of used) {
+    const cls = combo.split(' ');
+    let min = 0;
+    for (const r of rules) {
+      for (const sel of r.sel.split(',')) {
+        const last = sel.trim().split(/\s+|>/).pop();
+        const parts = (last.match(/\.[\w-]+/g) || []).map(x => x.slice(1));
+        if (!parts.length || !parts.includes('btn') || last.replace(/\.[\w-]+/g, '') !== '' || !parts.every(c => cls.includes(c))) continue;
+        const mh = r.body.match(/(?:^|;)\s*(?:min-)?height:\s*(\d+)px/);
+        if (mh && +mh[1] < 44) small.push(`${combo}: ${sel.trim()} ${mh[1]}px`);
+        if (mh) min = Math.max(min, +mh[1]);
+      }
+    }
+    if (min < 44) small.push(`${combo}: keine Mindesthöhe 44px`);
+  }
+  check('AC3-C5', `Alle ${used.size} verwendeten Schaltflächen-Klassen (z. B. „btn small ghost“) sind mindestens 44 px hoch`, small.length === 0 && used.has('btn ghost small'), small.slice(0, 5).join(' | '));
   check('AC3-C4', 'Tabellen werden auf dem Smartphone zu Karten', /table\.rt thead \{ display: none; \}/.test(css) && /td\[data-label\]::before/.test(css));
   check('AC3-K1', 'Strg+Enter speichert, Esc über nativen Dialog, Fokus kehrt zurück',
     /e\.key === 'Enter' && \(e\.ctrlKey \|\| e\.metaKey\)/.test(html) && /showModal\(\)/.test(html) && /dlgReturn\.focus\(\)/.test(html));
   check('AC3-K2', 'Formulare ohne Browserprüfung, damit die deutschen Meldungen erscheinen', !/<form(?![^>]*novalidate)[^>]*data-form/.test(html));
+}
+
+// ---------- AC4: Paketbeispiele zitieren, was der Entwurf tatsächlich tut ----------
+{
+  const ex = (p, e) => packages.find(x => x.id === p).examples.find(x => x.id === e);
+  const says = (p, e, text, part = 'then') => check(`AC4-B ${p}-${e}`, `Beispiel ${p} ${e} nennt „${String(text).slice(0, 60)}${String(text).length > 60 ? '…' : ''}“`, (ex(p, e) || {})[part]?.includes(text), text);
+  const hdr = (v, prm, f) => M.exportFile(fresh(), v, prm, f).csv.split('\r\n')[0];
+
+  let s = fresh('saisonstart');
+  says('P1', 'E1', M.saveRegistration(s, valid, null).message);
+  says('P1', 'E5', M.saveRegistration(s, { ...valid, name: 'Otto Ohnetour', streetId: 's5', housenumber: '4', postfix: '', trees: '1', amount: '10' }, null).message);
+  s = fresh();
+  const erika = M.saveRegistration(s, valid, null).registration;
+  says('P1', 'E8', M.saveRegistration(s, { ...M.registrationInput(erika), streetId: 's3' }, erika.id).message);
+  s = fresh();
+  says('P1', 'E9', M.deleteQuestion(s, 'registration', 'a1').text);
+  says('P1', 'E9', M.deleteRegistration(s, 'a1').message);
+  says('P1', 'E11', hdr('abholungen', {}, 'csv'));
+  const p1e11 = M.exportFile(fresh(), 'abholungen', { tourId: 'c1', sort: 'name' }, 'csv').rows.map(r => r[4]).join(',');
+  check('AC4-B P1-E11', 'Export Tour Nord nach Name: Jonas Muster vor Lea Probe', p1e11 === 'Jonas Muster,Lea Probe', p1e11);
+  const p1e12 = M.exportFile(fresh(), 'abholungen', {}, 'xlsx').rows.map(r => r[4]);
+  check('AC4-B P1-E12', 'Excel ohne Filter: neueste zuerst', ex('P1', 'E12').then.includes(p1e12.join(', ')), p1e12.join(', '));
+
+  s = fresh();
+  const west = M.saveTour(s, 'sammlung', { name: 'Tour West', teamLeader: 'Iris Leitung', driver: 'Uwe Fahrer', vehicle: 'Transporter 3', staff: 'Jan Helfer' }, null);
+  says('P2', 'E1', west.message);
+  says('P2', 'E1', M.collectionTourSummaries(s).map(t => t.tour.name).join(', '));
+  says('P2', 'E6', M.deleteQuestion(fresh(), 'sammlung', 'c2').text);
+  check('AC4-B P2-E6', 'Tour mit Straßen: kein Löschknopf, Löschen scheitert', M.deleteQuestion(fresh(), 'sammlung', 'c2').blocked === true && M.deleteTour(fresh(), 'sammlung', 'c2').ok === false);
+  says('P2', 'E7', hdr('sammeltouren', {}, 'csv'));
+  says('P2', 'E9', hdr('sammeltour', { id: 'c1' }, 'csv'));
+  const pdfN = M.exportFile(fresh(), 'sammeltour', { id: 'c1' }, 'pdf').pdf;
+  for (const [k, v] of pdfN.lines) says('P2', 'E11', `${k}: ${v}`);
+  says('P2', 'E11', pdfN.heading); says('P2', 'E11', pdfN.sums[0]);
+  s = fresh('saisonstart');
+  says('P2', 'E12', hdr('sammeltour', { id: 'c2' }, 'csv'));
+  check('AC4-B P2-E12', 'Leere Tour: Datei nur mit Kopfzeile', M.exportFile(s, 'sammeltour', { id: 'c2' }, 'csv').csv === hdr('sammeltour', { id: 'c2' }, 'csv'));
+  says('P2', 'E12', 'Keine Zeilen. Die Datei enthält nur die Spaltenköpfe.');
+
+  s = fresh(); M.saveRegistration(s, valid, null);
+  says('P3', 'E2', M.saveStreet(s, { ...M.streetInput(M.byId(s.streets, 's1')), collectionTourId: 'c2' }, 's1').message);
+  says('P3', 'E7', hdr('strassen', {}, 'csv'));
+  const p3e7 = M.exportFile(fresh(), 'strassen', { q: 'Süd' }, 'csv').rows.map(r => r[4]).join(' und ');
+  says('P3', 'E7', p3e7);
+  const p3e8 = M.exportFile(fresh(), 'strassen', { sort: 'tour' }, 'xlsx').rows;
+  says('P3', 'E8', p3e8.map(r => r[4]).join(', ')); says('P3', 'E8', p3e8.map(r => r[11]).join(', '));
+  says('P3', 'E9', hdr('annahmestellen', {}, 'csv'));
+  s = fresh(); M.savePoint(s, { name: 'Annahme Bahnhof', address: 'Bahnhofstraße 2, 99999 Musterstadt' }, null);
+  says('P3', 'E11', M.deleteQuestion(s, 'point', 'p1').text); says('P3', 'E11', M.deleteQuestion(s, 'point', 'p1').confirm, 'when');
+  says('P3', 'E11', M.deletePoint(s, 'p1').message);
+  check('AC4-B P3-E11', 'Annahmestelle löschen nimmt ihre Abholungen mit, die andere Stelle bleibt', s.registrations.length === 0 && s.points.map(p => p.name).join() === 'Annahme Bahnhof');
+  s = fresh();
+  says('P3', 'E12', M.deleteQuestion(s, 'street', 's4').text); says('P3', 'E12', M.deleteQuestion(s, 'street', 's4').confirm, 'when');
+  says('P3', 'E12', M.deleteStreet(s, 's4').message);
+  check('AC4-B P3-E12', 'Straße löschen: Tour Süd zeigt nur noch Birkenallee 21', JSON.stringify(addrs(s, 'c2')) === '["Birkenallee 21"]');
+
+  s = fresh();
+  says('P4', 'E1', M.saveTour(s, 'zettel', { name: 'Zettel Süd', staff: 'Jugendgruppe C' }, null).message);
+  says('P4', 'E1', M.distributionTourSummaries(s).map(t => t.tour.name).join(', '));
+  says('P4', 'E5', M.deleteQuestion(fresh(), 'zettel', 'd2').text);
+  says('P4', 'E6', hdr('zetteltouren', {}, 'csv'));
+  const zp = M.exportFile(fresh(), 'zetteltour', { id: 'd1' }, 'pdf').pdf;
+  says('P4', 'E8', zp.heading); says('P4', 'E8', 'Team: ' + zp.lines[0][1]); says('P4', 'E8', zp.sums[0]);
+  says('P4', 'E8', zp.rows.map(r => `„${r.slice(0, 3).join(', ')}“`).join(', '));
+  const zx = M.exportFile(fresh(), 'zetteltour', { id: 'd1' }, 'xlsx');
+  check('AC4-B P4-E10', 'Excel im Zetteltourdetail: 16 Spalten, drei Straßen', zx.ok && zx.columns.length === 16 && zx.rows.map(r => r[4]).join() === 'Ahornweg,Birkenallee,Eichenstraße');
+  s = fresh(); const zs = M.saveTour(s, 'zettel', { name: 'Zettel Süd', staff: 'Jugendgruppe C' }, null).tour;
+  const zEmpty = M.exportFile(s, 'zetteltour', { id: zs.id }, 'pdf').pdf;
+  check('AC4-B P4-E11', 'Leere Zetteltour: Ausdruck ohne Zeilen, Summe 0', zEmpty.rows.length === 0 && zEmpty.sums.join() === 'Summe Zettel: 0,Summe Zettel: 0');
+
+  s = fresh();
+  says('P5', 'E3', M.registerAccount(s, { email: 'neu@beispiel.de', password: 'x', confirm: 'x' }).message);
+  says('P5', 'E4', M.requestPasswordReset(s, { email: 'orga@beispiel.de' }).message);
+  says('P5', 'E9', M.saveUser(s, { email: 'team-west@beispiel.de', roles: ['Orga'], password: 'x', confirm: 'x' }, null).message);
+  says('P5', 'E10', M.saveUser(s, { email: 'annahme@beispiel.de', roles: ['Orga'] }, 'u2').message);
+  says('P5', 'E12', M.deleteQuestion(fresh(), 'role', 'r2').text);
+  const blockedDlg = V.deleteDialog(fresh(), 'sammlung', 'c2');
+  check('AC4-B P2-E6', 'Dialog für Tour mit Straßen: nur „Schließen“, kein Löschknopf', blockedDlg.includes('>Schließen</button>') && !blockedDlg.includes('btn danger'));
+  const streetDlg = V.deleteDialog(fresh(), 'street', 's4');
+  check('AC4-B P3-E12', 'Dialog für Straße mit Abholung: Knopf nennt die Folge', streetDlg.includes('>Straße und 1 Abholung löschen</button>') && streetDlg.includes('Mia Platzhalter, Kastanienweg 5a'));
+  const pdfDlg = V.exportDialog({ state: fresh() }, 'sammeltour', { id: 'c1' }, 'pdf');
+  check('AC4-B P2-E11', 'Vorschau des Ausdrucks zeigt Kopf, Team und Summe, ohne Telefon', pdfDlg.includes('Sammeltour: Tour Nord') && pdfDlg.includes('Summe Bäume: 2') && !pdfDlg.includes('0151 0000 0003'));
 }
 
 // ---------- AC4: Dateien, Eigenständigkeit, Pakete, Spezifikation ----------
