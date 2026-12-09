@@ -3,6 +3,9 @@
 ## Record a pickup, find it again and see it on the collection tour
 The new workspace (menu on the left on a desktop, at the bottom on a phone), the page *Abholung erfassen* with its German field messages and status messages, the searchable list *Abholungen*, how to start the app locally with synthetic data, and the automated walkthrough test (`dotnet run --file tests/ctm-pilot/RunPickupPilot.cs`, also run by the Release build of the solution): see [docs/product/ctm-pilot.md](docs/product/ctm-pilot.md).
 
+## Manage users and roles
+The pages *Benutzer* and *Rollen* (account menu, on a phone under *Mehr*): the user list with roles, the user form as its own page with role checkboxes and password, the role list with *Neue Rolle*, and the delete confirmations that name the affected accounts. Roles do not control permissions today. See [Benutzer und Rollen](docs/product/ctm-pilot.md#benutzer-und-rollen).
+
 ## Hosting app with docker
 1. enable ssh root login
     Access the sshd_config file using a text editor like nano: `sudo nano /etc/ssh/sshd_config`; change `PermitRootLogin` to `yes`.
