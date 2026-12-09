@@ -35,18 +35,35 @@ public sealed partial class PickupForm
 
     public string Comment { get; set; } = string.Empty;
 
-    /// <summary>Leeres Formular mit dem heutigen Tag; Baumanzahl und Betrag sind bewusst nicht vorbelegt.</summary>
+    /// <summary>Startwert des Felds „Anzahl Bäume“ im neuen Formular und im Folgeformular: 1 Baum.</summary>
+    public const string PrefilledTreeCount = "1";
+
+    /// <summary>Startwert des Felds „Betrag in Euro“ im neuen Formular und im Folgeformular: 3 Euro.</summary>
+    public const string PrefilledDonation = "3";
+
+    /// <summary>
+    /// Neues Formular mit dem heutigen Tag. Anzahl Bäume ist mit 1 und Betrag mit 3 Euro vorbelegt. Beide Werte
+    /// stehen als Text im Feld, lassen sich ändern und leeren und werden so gespeichert, wie sie dort stehen;
+    /// der Betrag rechnet nicht mit der Anzahl der Bäume mit.
+    /// </summary>
     public static PickupForm CreateDefault(DateTime today, string? onlyRegistrationPointId = null) => new()
     {
         RegistrationDate = AsCalendarDay(today),
-        RegistrationPointId = onlyRegistrationPointId ?? string.Empty
+        RegistrationPointId = onlyRegistrationPointId ?? string.Empty,
+        TreeCount = PrefilledTreeCount,
+        Donation = PrefilledDonation
     };
 
-    /// <summary>Folgeformular nach „Speichern &amp; neu“: Datum und Annahmestelle bleiben, alles andere ist leer.</summary>
+    /// <summary>
+    /// Folgeformular nach „Speichern &amp; neu“: Datum und Annahmestelle bleiben, Anzahl Bäume steht wieder auf 1
+    /// und Betrag wieder auf 3 Euro, alles andere ist leer.
+    /// </summary>
     public PickupForm NextEntry() => new()
     {
         RegistrationDate = RegistrationDate is null ? null : AsCalendarDay(RegistrationDate.Value),
-        RegistrationPointId = RegistrationPointId
+        RegistrationPointId = RegistrationPointId,
+        TreeCount = PrefilledTreeCount,
+        Donation = PrefilledDonation
     };
 
     /// <summary>

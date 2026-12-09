@@ -99,6 +99,8 @@ await Store.Run(checks, "Erfassung: E1 bis E5, P1-K2, P1-K3", async (services, _
     await Capture.E1_SaveReportsTour(services, checks);
     await Capture.E5_SaveWarnsWithoutTour(services, checks);
     await Capture.E4_SaveAndNewKeepsDateAndPoint(services, checks);
+    await Capture.PrefillOnOpen(services, checks);
+    await Capture.CtrlEnterSavesWithUntouchedAmount(services, checks);
     await Capture.FormRules(services, checks);
     await Capture.SaveGuards(services, checks);
     await Capture.SessionList(services, checks);
@@ -621,20 +623,26 @@ static class Capture
         var before = await Store.PickupCount(services);
         await using var session = await OpenForm(services);
         // Gegeben: gültige Abholung „Jonas Muster, Eichenstraße 12“, Anmeldedatum 12.12.2026, Annahmestelle Testhof.
-        await Fill(session, "2026-12-12", "Jonas Muster", "Eichenstraße", "12", "", "1", "10");
+        // 2 Bäume und Betrag 10 sind eingegeben und unterscheiden sich von der Vorbelegung 1 Baum und 3 Euro.
+        await Fill(session, "2026-12-12", "Jonas Muster", "Eichenstraße", "12", "", "2", "10");
+        checks.That("E4", "Gegeben: Im Formular stehen die eingegebenen Werte 2 Bäume und Betrag 10",
+            session.Value("TreeCount") == "2" && session.Value("Donation") == "10", $"Bäume='{session.Value("TreeCount")}' Betrag='{session.Value("Donation")}'");
         await session.Save(Pilot.Trigger.SaveAndNewButton);
 
         var stored = await Store.Query(services, db => db.Registrations.AsNoTracking().Where(r => r.Customer == "Jonas Muster").ToListAsync());
         var after = await Store.PickupCount(services);
-        checks.That("E4", "Die Abholung ist gespeichert",
-            after == before + 1 && stored.Count == 1 && stored[0].StreetId == Stock.Eichenstrasse && stored[0].Housenumber == 12 && stored[0].TreeCount == 1 && stored[0].Donation == 10.0
-            && stored[0].RegistrationDate.Date == new DateTime(2026, 12, 12), $"vorher={before}, nachher={after}, Jonas Muster={stored.Count}");
+        checks.That("E4", "Die Abholung ist gespeichert, mit den eingegebenen 2 Bäumen und Betrag 10",
+            after == before + 1 && stored.Count == 1 && stored[0].StreetId == Stock.Eichenstrasse && stored[0].Housenumber == 12 && stored[0].TreeCount == 2 && stored[0].Donation == 10.0
+            && stored[0].RegistrationDate.Date == new DateTime(2026, 12, 12),
+            $"vorher={before}, nachher={after}, Jonas Muster={stored.Count}, Bäume={stored.FirstOrDefault()?.TreeCount}, Betrag={stored.FirstOrDefault()?.Donation}");
         checks.That("E4", "Das Formular bleibt offen mit Anmeldedatum 12.12.2026 und Annahmestelle Testhof",
             session.PageShown<AddRegistration>() && session.Nav.Navigations.Count == 0 && session.Value("RegistrationDate") == "2026-12-12" && session.ChosenText("RegistrationPointId") == Stock.PointName,
             $"Datum={session.Value("RegistrationDate")}, Annahmestelle={session.ChosenText("RegistrationPointId")}, Navigationen={session.Nav.Navigations.Count}");
-        checks.That("E4", "Name, Straße, Hausnummer, Bäume und Betrag sind leer",
-            session.Value("Customer") == "" && session.Value("StreetId") == "" && session.Value("Housenumber") == "" && session.Value("TreeCount") == "" && session.Value("Donation") == "",
-            $"Name='{session.Value("Customer")}' Straße='{session.Value("StreetId")}' Hausnummer='{session.Value("Housenumber")}' Bäume='{session.Value("TreeCount")}' Betrag='{session.Value("Donation")}'");
+        checks.That("E4", "Name, Straße und Hausnummer sind leer",
+            session.Value("Customer") == "" && session.Value("StreetId") == "" && session.Value("Housenumber") == "",
+            $"Name='{session.Value("Customer")}' Straße='{session.Value("StreetId")}' Hausnummer='{session.Value("Housenumber")}'");
+        checks.That("E4", "Anzahl Bäume steht auf 1 und Betrag auf 3",
+            session.Value("TreeCount") == "1" && session.Value("Donation") == "3", $"Bäume='{session.Value("TreeCount")}' Betrag='{session.Value("Donation")}'");
         checks.That("E4", "Die Statusausgabe auf dem offenen Formular nennt die gespeicherte Abholung",
             session.StatusLines().FirstOrDefault() == "Abholung gespeichert: Jonas Muster, Eichenstraße 12. Sie steht auf Tour Nord." && session.Tree().ById("status")?.Attr("role") == "status",
             $"Statusausgabe: [{string.Join(" | ", session.StatusLines())}]");
@@ -680,14 +688,107 @@ static class Capture
         checks.That("E5", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
     }
 
+    /// <summary>
+    /// Vorbelegung beim Öffnen der Erfassung: 1 Baum und 3 Euro. Beide Felder lassen sich leeren. Dann steht auf
+    /// jedem der drei Speicherwege die Pflichtmeldung am Feld, die Eingaben bleiben, und es entsteht keine Abholung.
+    /// </summary>
+    public static async Task PrefillOnOpen(IServiceProvider services, Checks checks)
+    {
+        var before = await Store.PickupCount(services);
+        await using var session = await OpenForm(services);
+
+        checks.That("P1-K2", "Beim Öffnen der Erfassung stehen Anzahl Bäume auf 1 und Betrag auf 3",
+            session.Value("TreeCount") == "1" && session.Value("Donation") == "3", $"Bäume='{session.Value("TreeCount")}' Betrag='{session.Value("Donation")}'");
+        var others = new[] { "Customer", "StreetId", "Housenumber", "HousenumberPostfix", "Phone", "Mail", "Comment" };
+        checks.That("P1-K2", "Beim Öffnen sind Name, Straße, Hausnummer, Zusatz, Telefon, E-Mail und Kommentar leer; vorbelegt sind nur Bäume und Betrag",
+            others.All(name => session.Value(name) == ""), string.Join(", ", others.Where(name => session.Value(name) != "").Select(name => $"{name}='{session.Value(name)}'")));
+
+        // Sonst gültige Angaben. Nur die beiden vorbelegten Felder werden ausdrücklich geleert.
+        await session.Type("RegistrationDate", "2026-12-12");
+        await session.Choose("RegistrationPointId", Stock.PointName);
+        await session.Type("Customer", "Lars Leerfeld");
+        await session.Choose("StreetId", "Birkenallee");
+        await session.Type("Housenumber", "6");
+        await session.Type("TreeCount", "");
+        await session.Type("Donation", "");
+
+        var ways = new[] { (Pilot.Trigger.SaveButton, "„Speichern“"), (Pilot.Trigger.SaveAndNewButton, "„Speichern & neu“"), (Pilot.Trigger.CtrlEnterHotKey, "Strg+Enter") };
+        foreach (var (trigger, way) in ways)
+        {
+            await session.Save(trigger);
+
+            var shown = session.VisibleErrors();
+            checks.That("P1-K2", $"Geleerte Vorbelegung, {way}: Am Feld stehen „Bitte Anzahl der Bäume angeben.“ und „Bitte Betrag angeben.“, sonst keine Meldung",
+                session.ErrorAt("TreeCount") == "Bitte Anzahl der Bäume angeben." && session.ErrorAt("Donation") == "Bitte Betrag angeben." && shown.Count == 2
+                && session.Field("TreeCount").Attr("aria-invalid") == "true" && session.Field("Donation").Attr("aria-invalid") == "true",
+                $"[{string.Join(" | ", shown)}]");
+            var after = await Store.PickupCount(services);
+            checks.That("P1-K2", $"Geleerte Vorbelegung, {way}: keine neue Abholung, das Formular bleibt offen, die geleerten Felder bleiben leer und die übrigen Eingaben stehen noch da",
+                after == before && session.Nav.Navigations.Count == 0 && session.PageShown<AddRegistration>() && session.Value("TreeCount") == "" && session.Value("Donation") == ""
+                && session.Value("RegistrationDate") == "2026-12-12" && session.ChosenText("RegistrationPointId") == Stock.PointName && session.Value("Customer") == "Lars Leerfeld"
+                && session.ChosenText("StreetId").StartsWith("Birkenallee") && session.Value("Housenumber") == "6",
+                $"vorher={before}, nachher={after}, Navigationen={session.Nav.Navigations.Count}, Bäume='{session.Value("TreeCount")}' Betrag='{session.Value("Donation")}' Name='{session.Value("Customer")}'");
+        }
+        checks.That("P1-K2", "Vorbelegung beim Öffnen: Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
+    }
+
+    /// <summary>
+    /// Gültige Erfassung, in der nur die Anzahl der Bäume geändert wird; der vorbelegte Betrag bleibt unberührt.
+    /// Strg+Enter ist die erste Speicheraktion: genau eine Abholung, Wechsel zur Liste, kein Folgeformular.
+    /// </summary>
+    public static async Task CtrlEnterSavesWithUntouchedAmount(IServiceProvider services, Checks checks)
+    {
+        var before = await Store.PickupCount(services);
+        await using var session = await OpenForm(services);
+        // Baumzahl 4 statt der vorbelegten 1. Das Feld Betrag bekommt keine Eingabe.
+        await session.Type("RegistrationDate", "2026-12-12");
+        await session.Choose("RegistrationPointId", Stock.PointName);
+        await session.Type("Customer", "Tina Tastatur");
+        await session.Choose("StreetId", "Birkenallee");
+        await session.Type("Housenumber", "5");
+        await session.Type("TreeCount", "4");
+        checks.That("P1-K2", "Der Betrag rechnet nicht mit der Anzahl der Bäume mit: Bei 4 Bäumen steht er weiter auf 3",
+            session.Value("TreeCount") == "4" && session.Value("Donation") == "3", $"Bäume='{session.Value("TreeCount")}' Betrag='{session.Value("Donation")}'");
+        var focusCalls = session.Js.FocusCalls.Count;
+
+        // Die erste Speicheraktion dieser Erfassung ist das Tastenkürzel.
+        await session.Save(Pilot.Trigger.CtrlEnterHotKey);
+
+        var stored = await Store.Query(services, db => db.Registrations.AsNoTracking().Where(r => r.Customer == "Tina Tastatur").ToListAsync());
+        var after = await Store.PickupCount(services);
+        var row = stored.FirstOrDefault();
+        checks.That("P1-K2", "Strg+Enter als erste Speicheraktion einer gültigen Erfassung speichert genau eine neue Abholung",
+            after == before + 1 && stored.Count == 1 && row!.StreetId == Stock.Birkenallee && row.Housenumber == 5 && row.RegistrationPointId == Stock.PointId
+            && row.RegistrationDate.Date == new DateTime(2026, 12, 12) && session.VisibleErrors().Count == 0 && session.Tree().ById("save-error") is null,
+            $"vorher={before}, nachher={after}, Tina Tastatur={stored.Count}, Meldungen=[{string.Join(" | ", session.VisibleErrors())}]");
+        checks.That("P1-K2", "Die Abholung hat die eingegebene Baumzahl 4 und den unberührten vorbelegten Betrag 3",
+            stored.Count == 1 && row!.TreeCount == 4 && row.Donation == 3.0, row is null ? "keine Abholung" : $"Bäume={row.TreeCount}, Betrag={row.Donation}");
+        checks.That("P1-K2", "Strg+Enter wechselt nach dem Speichern zur Abholungsliste; die Adresse enthält nur die ID",
+            session.Nav.Navigations.Count == 1 && session.Nav.Navigations[0] == ($"http://localhost/registrations?saved={row?.Id}", false),
+            $"Navigationen=[{string.Join(", ", session.Nav.Navigations)}]");
+        // Ein Folgeformular hätte geleerte Felder, eine Statusmeldung am Formular und den Fokus erneut im Namen.
+        checks.That("P1-K2", "Strg+Enter öffnet kein Folgeformular: Die Eingaben stehen unverändert da, das Formular zeigt keine Statusmeldung und setzt den Fokus nicht neu",
+            session.Value("Customer") == "Tina Tastatur" && session.Value("Housenumber") == "5" && session.Value("TreeCount") == "4" && session.Value("Donation") == "3"
+            && session.StatusLines().Count == 0 && session.Js.FocusCalls.Count == focusCalls,
+            $"Name='{session.Value("Customer")}' Bäume='{session.Value("TreeCount")}', Statusausgabe=[{string.Join(" | ", session.StatusLines())}], Fokusziele=[{string.Join(", ", session.Js.FocusCalls)}]");
+
+        await session.Show<Registrations>();
+        var marked = session.Tree().All(n => n.Name == "tr" && n.HasClass("hl")).ToList();
+        string Cell(string label) => marked.Count == 1 ? Regex.Replace(marked[0].All(n => n.Name == "td" && n.Attr("data-label") == label).Single().Text(), @"\s+", " ").Trim() : "";
+        checks.That("P1-K2", "Nach Strg+Enter zeigt die Liste die Meldung zur Tour und die markierte Zeile mit 4 Bäumen und 3,00 €",
+            session.PageShown<Registrations>() && !session.PageShown<AddRegistration>()
+            && session.StatusLines().FirstOrDefault() == "Abholung gespeichert: Tina Tastatur, Birkenallee 5. Sie steht auf Tour Süd."
+            && marked.Count == 1 && marked[0].Text().Contains("Tina Tastatur") && Cell("Bäume") == "4" && Cell("Betrag") == "3,00 €",
+            $"Statusausgabe: [{string.Join(" | ", session.StatusLines())}], markierte Zeilen={marked.Count}, Bäume='{Cell("Bäume")}', Betrag='{Cell("Betrag")}'");
+        checks.That("P1-K2", "Strg+Enter im Erfolgsfall: Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
+    }
+
     /// <summary>Formularregeln aus P1-K2 und P1-K8, die kein Beispiel abdeckt.</summary>
     public static async Task FormRules(IServiceProvider services, Checks checks)
     {
         await using var session = await OpenForm(services);
         var page = session.PageNode<AddRegistration>();
 
-        checks.That("P1-K2", "Anzahl Bäume und Betrag sind schon im ersten Formular leer", session.Value("TreeCount") == "" && session.Value("Donation") == "",
-            $"Bäume='{session.Value("TreeCount")}' Betrag='{session.Value("Donation")}'");
         checks.That("P1-K2", "Die einzige Annahmestelle ist vorgewählt, das Anmeldedatum ist heute",
             session.ChosenText("RegistrationPointId") == Stock.PointName && session.Value("RegistrationDate") == DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             $"{session.ChosenText("RegistrationPointId")} | {session.Value("RegistrationDate")}");
@@ -708,9 +809,11 @@ static class Capture
         checks.That("P1-K3", "Ohne erfasste Abholung zeigt „In dieser Sitzung erfasst“ einen kurzen Hinweis",
             page.All(n => n.Name == "aside").Single().Text().Contains("In dieser Sitzung erfasst") && page.All(n => n.Name == "aside").Single().Text().Contains("Noch nichts."), page.All(n => n.Name == "aside").Single().Text());
 
-        // Alle Pflichtfelder leer: jede deutsche Meldung des Pilots steht am Feld.
+        // Alle Pflichtfelder leer, die vorbelegten ausdrücklich geleert: jede deutsche Meldung des Pilots steht am Feld.
         await session.Type("RegistrationDate", "");
         await session.Choose("RegistrationPointId", "Bitte wählen");
+        await session.Type("TreeCount", "");
+        await session.Type("Donation", "");
         await session.Save(Pilot.Trigger.SaveButton);
         var expected = new Dictionary<string, string>
         {
@@ -1471,9 +1574,16 @@ static class Rules
             pickup is not null && pickup.RegistrationDate == day && pickup.RegistrationDate.Kind == DateTimeKind.Utc && next.RegistrationDate == day && next.RegistrationDate!.Value.Kind == DateTimeKind.Utc
             && initial.RegistrationDate == day && initial.RegistrationDate!.Value.Kind == DateTimeKind.Utc,
             $"{pickup?.RegistrationDate:O} ({pickup?.RegistrationDate.Kind}) | {next.RegistrationDate:O} | {initial.RegistrationDate:O}");
-        checks.That("P1-K2", "Formularmodell: Das Folgeformular behält Datum und Annahmestelle, alles andere ist leer",
-            next.RegistrationPointId == "p" && next.Customer == "" && next.StreetId == "" && next.Housenumber == "" && next.HousenumberPostfix == "" && next.TreeCount == "" && next.Donation == ""
-            && initial.TreeCount == "" && initial.Donation == "" && initial.RegistrationPointId == "p", "Folgeformular weicht ab");
+        checks.That("P1-K2", "Formularmodell: Das Folgeformular behält Datum und Annahmestelle, Anzahl Bäume steht wieder auf 1 und Betrag auf 3, alles andere ist leer",
+            next.RegistrationPointId == "p" && next.TreeCount == "1" && next.Donation == "3"
+            && new[] { next.Customer, next.StreetId, next.Housenumber, next.HousenumberPostfix, next.Phone, next.Mail, next.Comment }.All(text => text == ""),
+            $"Annahmestelle='{next.RegistrationPointId}' Bäume='{next.TreeCount}' Betrag='{next.Donation}' Name='{next.Customer}' Straße='{next.StreetId}' Hausnummer='{next.Housenumber}'");
+        var initialComplete = initial.TryCreateRegistration(out _, out var initialMissing);
+        checks.That("P1-K2", "Formularmodell: Das neue Formular ist mit 1 Baum und 3 Euro vorbelegt; es fehlen nur Name, Straße und Hausnummer",
+            initial.RegistrationPointId == "p" && initial.TreeCount == "1" && initial.Donation == "3"
+            && new[] { initial.Customer, initial.StreetId, initial.Housenumber, initial.HousenumberPostfix, initial.Phone, initial.Mail, initial.Comment }.All(text => text == "")
+            && !initialComplete && initialMissing.Select(e => e.Field).SequenceEqual(["Customer", "StreetId", "Housenumber"]),
+            $"Bäume='{initial.TreeCount}' Betrag='{initial.Donation}' fehlend=[{string.Join(", ", initialMissing.Select(e => e.Field))}]");
 
         var message = StatusMessage.ForSavedPickup(Row("a", "Erika Beispiel", "Ahornweg", 7, "b", tourId: "tour nord/1") with { CollectionTourName = "Tour Nord" });
         var warning = StatusMessage.ForSavedPickup(Row("a", "Otto Ohnetour", "Lindenstraße", 4, tourId: null) with { CollectionTourName = null });

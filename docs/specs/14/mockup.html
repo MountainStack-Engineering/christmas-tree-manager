@@ -468,7 +468,7 @@ var CTM = (function () {
     { id: 'start', name: 'Start und Übersicht', route: '#/start', pkg: 'P1',
       entry: 'Nach der Anmeldung; Menü „Start“', action: 'Aufgabe wählen, Kennzahlen lesen', result: 'Sprung in Erfassung, Suche oder Tour', back: 'Menü „Start“' },
     { id: 'erfassung', name: 'Abholung erfassen', route: '#/abholungen/neu', pkg: 'P1',
-      entry: 'Start, Abholungen oder Knopf „Abholung erfassen“ oben', action: 'Speichern oder Speichern & neu', result: 'Meldung mit Tour; Liste oder leeres Folgeformular', back: 'Abbrechen führt zur Liste' },
+      entry: 'Start, Abholungen oder Knopf „Abholung erfassen“ oben', action: 'Speichern oder Speichern & neu', result: 'Meldung mit Tour; Liste oder Folgeformular mit Datum, Annahmestelle, 1 Baum und 3 €', back: 'Abbrechen führt zur Liste' },
     { id: 'abholungen', name: 'Abholungen suchen und korrigieren', route: '#/abholungen', pkg: 'P1',
       entry: 'Menü „Abholungen“; Start „Suchen“', action: 'Suchen, sortieren, bearbeiten, löschen', result: 'Gefilterte Liste, gespeicherte Änderung', back: 'Menü oder Zurück' },
     { id: 'export-abholungen', name: 'Export Abholungen', route: '#/abholungen', pkg: 'P1',
@@ -647,13 +647,19 @@ var CTM = (function () {
     return { ok: true, registration: reg, tour: tour, previousTour: previousTour, message: msg, kind: tour ? 'ok' : 'warn' };
   }
 
+  /* Startwerte beim Öffnen der Erfassung und im Folgeformular nach „Speichern & neu“: 1 Baum und 3 €.
+     Beide stehen als Eingabe im Feld und lassen sich ändern oder leeren. */
+  var PREFILLED_TREES = 1, PREFILLED_AMOUNT = 3;
+  function prefilledTrees() { return String(PREFILLED_TREES); }
+  function prefilledAmount() { return formatAmountInput(PREFILLED_AMOUNT); }
+
   function nextEntry(raw) {
     var v = readRegistration(raw);
-    return { date: v.date, pointId: v.pointId, name: '', streetId: '', housenumber: '', postfix: '', trees: '', amount: '', phone: '', mail: '', comment: '' };
+    return { date: v.date, pointId: v.pointId, name: '', streetId: '', housenumber: '', postfix: '', trees: prefilledTrees(), amount: prefilledAmount(), phone: '', mail: '', comment: '' };
   }
 
   function newRegistrationDefaults(s) {
-    return { date: s.today, pointId: s.points.length === 1 ? s.points[0].id : '', name: '', streetId: '', housenumber: '', postfix: '', trees: '', amount: '', phone: '', mail: '', comment: '' };
+    return { date: s.today, pointId: s.points.length === 1 ? s.points[0].id : '', name: '', streetId: '', housenumber: '', postfix: '', trees: prefilledTrees(), amount: prefilledAmount(), phone: '', mail: '', comment: '' };
   }
 
   function registrationInput(r) {
