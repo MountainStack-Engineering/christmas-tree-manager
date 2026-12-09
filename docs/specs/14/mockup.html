@@ -144,6 +144,7 @@ body.show-pkg .pkg { display: inline-flex; }
 .pkg[data-pkg="P3"] { color: #6a2b86; background: #f1e4f7; }
 .pkg[data-pkg="P4"] { color: #7a4a00; background: #fdf0d8; }
 .pkg[data-pkg="P5"] { color: #8a1f3d; background: #fbe3ea; }
+.pkg[data-pkg="P6"] { color: #1f4f8a; background: #e3edfb; }
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; margin-bottom: 20px; }
 .page-head .title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .page-head .lead { color: var(--muted); margin-top: 4px; }
@@ -454,10 +455,10 @@ var CTM = (function () {
     { path: '/stammdaten/annahmestellen/neu', screen: 'pointForm', title: 'Neue Annahmestelle', pkg: 'P3', nav: 'annahmestellen', back: '/stammdaten/annahmestellen' },
     { path: '/stammdaten/annahmestellen/:id', screen: 'pointForm', title: 'Annahmestelle bearbeiten', pkg: 'P3', nav: 'annahmestellen', back: '/stammdaten/annahmestellen' },
     { path: '/konto/profil', screen: 'profile', title: 'Profil', pkg: 'P5', nav: 'profil' },
-    { path: '/verwaltung/benutzer', screen: 'users', title: 'Benutzer', pkg: 'P5', nav: 'benutzer' },
-    { path: '/verwaltung/benutzer/neu', screen: 'userForm', title: 'Neuer Benutzer', pkg: 'P5', nav: 'benutzer', back: '/verwaltung/benutzer' },
-    { path: '/verwaltung/benutzer/:id', screen: 'userForm', title: 'Benutzer bearbeiten', pkg: 'P5', nav: 'benutzer', back: '/verwaltung/benutzer' },
-    { path: '/verwaltung/rollen', screen: 'roles', title: 'Rollen', pkg: 'P5', nav: 'rollen' },
+    { path: '/verwaltung/benutzer', screen: 'users', title: 'Benutzer', pkg: 'P6', nav: 'benutzer' },
+    { path: '/verwaltung/benutzer/neu', screen: 'userForm', title: 'Neuer Benutzer', pkg: 'P6', nav: 'benutzer', back: '/verwaltung/benutzer' },
+    { path: '/verwaltung/benutzer/:id', screen: 'userForm', title: 'Benutzer bearbeiten', pkg: 'P6', nav: 'benutzer', back: '/verwaltung/benutzer' },
+    { path: '/verwaltung/rollen', screen: 'roles', title: 'Rollen', pkg: 'P6', nav: 'rollen' },
     { path: '/mehr', screen: 'more', title: 'Mehr', pkg: 'P1', nav: 'mehr' },
     { path: '/entwurf', screen: 'design', title: 'Über den Entwurf', pkg: null, public: true }
   ];
@@ -490,9 +491,9 @@ var CTM = (function () {
       entry: 'Jede geschützte Seite ohne Sitzung', action: 'Anmelden', result: 'Zurück zur gewünschten Seite', back: 'Links zur Anmeldung' },
     { id: 'profil', name: 'Profil und Passwort', route: '#/konto/profil', pkg: 'P5',
       entry: 'Kontomenü oben rechts; mobil „Mehr“', action: 'Passwort ändern, Abmelden', result: 'Meldung „Passwort geändert.“', back: 'Menü' },
-    { id: 'benutzer', name: 'Benutzer', route: '#/verwaltung/benutzer', pkg: 'P5',
+    { id: 'benutzer', name: 'Benutzer', route: '#/verwaltung/benutzer', pkg: 'P6',
       entry: 'Kontomenü; mobil „Mehr“', action: 'Anlegen, bearbeiten, Rollen zuweisen, löschen', result: 'Liste mit Rollen', back: 'Zurück zur Liste' },
-    { id: 'rollen', name: 'Rollen', route: '#/verwaltung/rollen', pkg: 'P5',
+    { id: 'rollen', name: 'Rollen', route: '#/verwaltung/rollen', pkg: 'P6',
       entry: 'Kontomenü; mobil „Mehr“', action: 'Anlegen, löschen', result: 'Rollenliste', back: 'Menü' }
   ];
 
@@ -510,7 +511,8 @@ var CTM = (function () {
     { id: 'P2', title: 'Sammlung mit Tourdetail und Sammelausgaben' },
     { id: 'P3', title: 'Straßen und Annahmestellen' },
     { id: 'P4', title: 'Zettelverteilung' },
-    { id: 'P5', title: 'Anmeldung, Profil und Verwaltung' }
+    { id: 'P5', title: 'Anmeldung und Profil' },
+    { id: 'P6', title: 'Benutzer und Rollen' }
   ];
 
   var EXPORT_FORMATS = { csv: 'CSV', xlsx: 'Excel', pdf: 'PDF' };
@@ -539,7 +541,7 @@ var CTM = (function () {
         { id: 'd2', name: 'Zettel Ost', staff: 'Jugendgruppe B' }
       ],
       streets: [
-        { id: 's1', zip: '99999', city: 'Musterstadt', district: 'Nord', name: 'Ahornweg', low: 1, high: 40, collectionTourId: 'c1', order: 1, distributionTourId: 'd1', forms: 40 },
+        { id: 's1', zip: '99999', city: 'Musterstadt', district: 'Nord', name: 'Ahornweg', low: 3, high: 0, collectionTourId: 'c1', order: 1, distributionTourId: 'd1', forms: 40 },
         { id: 's2', zip: '99999', city: 'Musterstadt', district: 'Nord', name: 'Eichenstraße', low: 1, high: 60, collectionTourId: 'c1', order: 2, distributionTourId: 'd1', forms: 35 },
         { id: 's3', zip: '99999', city: 'Musterstadt', district: 'Süd', name: 'Birkenallee', low: 1, high: 30, collectionTourId: 'c2', order: 1, distributionTourId: 'd1', forms: 25 },
         { id: 's4', zip: '99999', city: 'Musterstadt', district: 'Süd', name: 'Kastanienweg', low: 1, high: 20, collectionTourId: 'c2', order: 2, distributionTourId: 'd2', forms: 30 },
@@ -736,8 +738,8 @@ var CTM = (function () {
   }
 
   function rangeLabel(st) {
-    if (!st.low && !st.high) return 'alle';
-    return (st.low || '?') + '–' + (st.high || '?');
+    if (!st.high) return (st.low || 1) > 1 ? 'ab ' + st.low : 'alle';
+    return (st.low || 1) + '–' + st.high;
   }
 
   function validateTour(raw) {
@@ -950,9 +952,12 @@ var CTM = (function () {
     point: ['Id', 'Name', 'Address'].concat(AUDIT_COLUMNS)
   };
   function audit() { return ['orga@beispiel.de', 'orga@beispiel.de', '01.12.2026 09:00:00', '01.12.2026 09:00:00']; }
+  /* Wie StreetEntity.DisplayName heute: offener Bereich ab 3 ergibt „3-ꝏ“, ein Bereich ab 3 mit Obergrenze nur „3-“. */
   function streetDisplayName(st) {
-    var r = st.name;
-    if (st.high) r += ' ' + (st.low || 1) + '-' + st.high;
+    var low = st.low || 1, open = !st.high, r = st.name;
+    if (low > 1 || !open) r += ' ' + low + '-';
+    if (low === 1 && !open) r += st.high;
+    if (low > 1 && open) r += 'ꝏ';
     return r + (st.city ? ' | ' + st.city : '');
   }
   function registrationExportRow(s, r) {
@@ -1045,6 +1050,7 @@ var CTM = (function () {
     if (Object.keys(e).length) return { ok: false, errors: e };
     var u = s.users.find(function (x) { return x.email === email; });
     if (!u || pw === 'falsch') return { ok: false, errors: { _form: 'E-Mail oder Passwort stimmt nicht.' } };
+    if (u.unconfirmed) return { ok: false, errors: { _form: 'Ihr Konto ist noch nicht bestätigt. Bitte öffnen Sie zuerst den Link in der E-Mail.' } };
     s.currentUser = u.email;
     return { ok: true, message: 'Angemeldet als ' + u.email + '.' };
   }
@@ -1061,7 +1067,9 @@ var CTM = (function () {
     if (!raw.password) e.password = 'Bitte Passwort angeben.';
     if (!raw.confirm) e.confirm = 'Bitte Passwort wiederholen.';
     else if (raw.password && raw.confirm !== raw.password) e.confirm = 'Die Passwörter stimmen nicht überein.';
+    if (!e.email && s.users.some(function (u) { return u.email === str(raw.email).toLowerCase(); })) e.email = 'Diese E-Mail hat schon ein Konto.';
     if (Object.keys(e).length) return { ok: false, errors: e };
+    s.seq += 1; s.users.push({ id: 'u' + s.seq, email: str(raw.email).toLowerCase(), roles: [], unconfirmed: true });
     return { ok: true, message: 'Konto angelegt. Bitte bestätigen Sie es über den Link in der E-Mail, dann können Sie sich anmelden.' };
   }
   function changePassword(s, raw) {
@@ -1325,8 +1333,8 @@ var CTMView = (function (M) {
         '<details class="account"><summary aria-label="Konto ' + esc(user) + '">' + icon('user') + '<span class="who">' + esc(user) + '</span></summary>' +
           '<div class="menu">' +
             '<a href="#/konto/profil">' + icon('user') + 'Profil ' + pkg('P5') + '</a>' +
-            '<a href="#/verwaltung/benutzer">' + icon('users') + 'Benutzer ' + pkg('P5') + '</a>' +
-            '<a href="#/verwaltung/rollen">' + icon('shield') + 'Rollen ' + pkg('P5') + '</a>' +
+            '<a href="#/verwaltung/benutzer">' + icon('users') + 'Benutzer ' + pkg('P6') + '</a>' +
+            '<a href="#/verwaltung/rollen">' + icon('shield') + 'Rollen ' + pkg('P6') + '</a>' +
             '<button type="button" data-action="logout">' + icon('logout') + 'Abmelden</button>' +
           '</div></details>' +
       '</header>' +
@@ -1792,7 +1800,7 @@ var CTMView = (function (M) {
         '<section aria-labelledby="h-m1"><h2 id="h-m1" class="muted" style="font-size:14px;margin-bottom:8px">Touren und Stammdaten</h2><div class="stack">' +
           item('#/touren/zettel', 'flyer', 'Zettelverteilung', 'P4') + item('#/stammdaten/strassen', 'road', 'Straßen', 'P3') + item('#/stammdaten/annahmestellen', 'pin', 'Annahmestellen', 'P3') + '</div></section>' +
         '<section aria-labelledby="h-m2"><h2 id="h-m2" class="muted" style="font-size:14px;margin-bottom:8px">Konto</h2><div class="stack">' +
-          item('#/konto/profil', 'user', 'Profil und Passwort', 'P5') + item('#/verwaltung/benutzer', 'users', 'Benutzer', 'P5') + item('#/verwaltung/rollen', 'shield', 'Rollen', 'P5') +
+          item('#/konto/profil', 'user', 'Profil und Passwort', 'P5') + item('#/verwaltung/benutzer', 'users', 'Benutzer', 'P6') + item('#/verwaltung/rollen', 'shield', 'Rollen', 'P6') +
           '<button type="button" class="btn block" data-action="logout">' + icon('logout') + 'Abmelden</button></div></section>' +
         '<p><a href="#/entwurf">Über diesen Entwurf</a></p>' +
       '</div>';

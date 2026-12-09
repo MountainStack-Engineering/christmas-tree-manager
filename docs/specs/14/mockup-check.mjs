@@ -325,12 +325,45 @@ const pkgIds = packages.map(p => p.id);
   const zEmpty = M.exportFile(s, 'zetteltour', { id: zs.id }, 'pdf').pdf;
   check('AC4-B P4-E11', 'Leere Zetteltour: Ausdruck ohne Zeilen, Summe 0', zEmpty.rows.length === 0 && zEmpty.sums.join() === 'Summe Zettel: 0,Summe Zettel: 0');
 
-  s = fresh();
+  s = fresh(); s.currentUser = null;
   says('P5', 'E3', M.registerAccount(s, { email: 'neu@beispiel.de', password: 'x', confirm: 'x' }).message);
-  says('P5', 'E4', M.requestPasswordReset(s, { email: 'orga@beispiel.de' }).message);
-  says('P5', 'E9', M.saveUser(s, { email: 'team-west@beispiel.de', roles: ['Orga'], password: 'x', confirm: 'x' }, null).message);
-  says('P5', 'E10', M.saveUser(s, { email: 'annahme@beispiel.de', roles: ['Orga'] }, 'u2').message);
-  says('P5', 'E12', M.deleteQuestion(fresh(), 'role', 'r2').text);
+  const unconfirmed = M.login(s, { email: 'neu@beispiel.de', password: 'x' });
+  says('P5', 'E4', unconfirmed.errors && unconfirmed.errors._form);
+  check('AC4-B P5-E4', 'Unbestätigtes Konto: Anmeldung abgewiesen, niemand angemeldet', unconfirmed.ok === false && s.currentUser === null);
+  says('P5', 'E5', M.requestPasswordReset(s, { email: 'orga@beispiel.de' }).message);
+  says('P6', 'E1', M.saveUser(s, { email: 'team-west@beispiel.de', roles: ['Orga'], password: 'x', confirm: 'x' }, null).message);
+  says('P6', 'E2', M.saveUser(s, { email: 'annahme@beispiel.de', roles: ['Orga'] }, 'u2').message);
+  s = fresh();
+  says('P6', 'E4', M.saveRole(s, { name: 'Fahrer' }).message);
+  const dupRole = M.saveRole(s, { name: 'Fahrer' });
+  says('P6', 'E5', dupRole.errors && dupRole.errors.roleName);
+  check('AC4-B P6-E5', 'Doppelte Rolle abgewiesen, „Fahrer“ genau einmal', dupRole.ok === false && s.roles.filter(r => r.name === 'Fahrer').length === 1);
+  says('P6', 'E6', M.deleteQuestion(fresh(), 'role', 'r2').text);
+
+  // Straßenname im Export wie StreetEntity.DisplayName heute
+  const dn = (low, high) => M.exportFile((() => { const x = fresh(); Object.assign(M.byId(x.streets, 's5'), { low, high }); return x; })(), 'strassen', { q: 'Linden' }, 'csv').rows[0][5];
+  check('AC4-B Straßenname', 'Hausnummernbereich wie heute: alle, 1-50, 3-ꝏ, 3-',
+    dn(1, 0) === 'Lindenstraße | Musterstadt' && dn(1, 50) === 'Lindenstraße 1-50 | Musterstadt' && dn(3, 0) === 'Lindenstraße 3-ꝏ | Musterstadt' && dn(3, 50) === 'Lindenstraße 3- | Musterstadt',
+    [dn(1, 0), dn(1, 50), dn(3, 0), dn(3, 50)].join(' / '));
+  const ahorn = 'Ahornweg 3-ꝏ | Musterstadt';
+  const p1Lea = M.exportFile(fresh(), 'abholungen', { tourId: 'c1', sort: 'name' }, 'csv').rows[1];
+  check('AC4-B P1-E11', 'Abholungsexport: Ahornweg ab 3 ohne Obergrenze', p1Lea[4] === 'Lea Probe' && p1Lea[6] === ahorn, p1Lea[6]);
+  says('P1', 'E11', `Street „${ahorn}“`);
+  const p3Ahorn = M.exportFile(fresh(), 'strassen', { sort: 'tour' }, 'xlsx').rows.find(r => r[4] === 'Ahornweg');
+  check('AC4-B P3-E8', 'Straßenexport: Ahornweg ab 3 ohne Obergrenze', p3Ahorn[5] === ahorn, p3Ahorn[5]);
+  says('P3', 'E8', `Ahornweg „${ahorn}“`);
+  const p4Ahorn = M.exportFile(fresh(), 'zetteltour', { id: 'd1' }, 'csv').rows.find(r => r[4] === 'Ahornweg');
+  check('AC4-B P4-E9', 'Zetteltourdetail: Ahornweg ab 3 ohne Obergrenze', p4Ahorn[5] === ahorn, p4Ahorn[5]);
+  says('P4', 'E9', `Ahornweg „${ahorn}“`);
+
+  // Beide Startlinks „Straßen zuordnen“ öffnen die passend gefilterte Straßenliste
+  const startHtml = V.page({ state: fresh(), route: M.resolveRoute('#/start'), ui: {} });
+  const todoLinks = [...startHtml.matchAll(/href="(#\/stammdaten\/strassen\?filter=[^"]+)">Straßen zuordnen</g)].map(m => m[1]);
+  const rowsOf = h => [...V.page({ state: fresh(), route: M.resolveRoute(h), ui: {} }).matchAll(/<span class="row-title">([^<]+)</g)].map(m => m[1]);
+  check('AC4-B P3-E3', 'Start: zwei Links „Straßen zuordnen“, je mit eigenem Filter, beide zeigen nur Lindenstraße',
+    todoLinks.join() === '#/stammdaten/strassen?filter=ohne-sammlung,#/stammdaten/strassen?filter=ohne-zettel' && todoLinks.every(h => rowsOf(h).join() === 'Lindenstraße'),
+    todoLinks.join() + ' :: ' + todoLinks.map(h => rowsOf(h).join()).join(' / '));
+  says('P3', 'E3', 'Filter „Ohne Zetteltour“'); says('P1', 'E10', '„1 Straße ohne Zetteltour“'); says('P1', 'E10', '„/streets“');
   const blockedDlg = V.deleteDialog(fresh(), 'sammlung', 'c2');
   check('AC4-B P2-E6', 'Dialog für Tour mit Straßen: nur „Schließen“, kein Löschknopf', blockedDlg.includes('>Schließen</button>') && !blockedDlg.includes('btn danger'));
   const streetDlg = V.deleteDialog(fresh(), 'street', 's4');

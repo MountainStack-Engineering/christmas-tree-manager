@@ -4,11 +4,11 @@
 
 Der Christbaum Manager bekommt eine neue Oberfläche, die sich nach den Aufgaben richtet. Die Orga steuert die Aktion am Bürorechner. Annahmestellen erfassen und korrigieren Abholungen. Sammelteams finden am Smartphone ihre Tour mit allen Adressen. Daten, Abläufe und Zugriffsrechte bleiben wie heute. Neu sind Navigation, Seiten, Texte und Gestaltung. Ein klickbarer Entwurf zeigt alles im Browser.
 
-Umgesetzt wird in drei Schritten mit fünf kleineren Änderungen:
+Umgesetzt wird in drei Schritten mit sechs kleineren Änderungen:
 
 - Start und Abholungen, danach die Sammlung mit Tourdetail und Ausdrucken.
 - Straßen und Annahmestellen, danach die Zettelverteilung.
-- Anmeldung, Profil, Benutzer und Rollen.
+- Anmeldung und Profil, danach Benutzer und Rollen.
 
 Nicht dabei: Zahlungen, neue Rechte, Datenübernahme, Wechsel von Anmeldeverfahren oder Hosting, kostenpflichtige Dienste.
 
@@ -96,12 +96,12 @@ Am Desktop steht links das Menü in zwei Gruppen, darüber immer „Abholung erf
 | Exporte Zettelverteilung | „Exportieren“ in Tourliste und Tour | Format wählen | Tourliste, Straßen, Ausdruck | Schließen | P4 |
 | Anmeldung, Passwort vergessen, Registrieren | jede geschützte Seite | Anmelden | gewünschte Seite | Links zur Anmeldung | P5 |
 | Profil und Passwort | Konto-Menü, „Mehr“ | Passwort ändern, Abmelden | Meldung | Menü | P5 |
-| Benutzer | Konto-Menü, „Mehr“ | anlegen, bearbeiten, Rollen zuweisen, löschen | Liste mit Rollen | Zurück | P5 |
-| Rollen | Konto-Menü, „Mehr“ | anlegen, löschen | Rollenliste | Menü | P5 |
+| Benutzer | Konto-Menü, „Mehr“ | anlegen, bearbeiten, Rollen zuweisen, löschen | Liste mit Rollen | Zurück | P6 |
+| Rollen | Konto-Menü, „Mehr“ | anlegen, löschen | Rollenliste | Menü | P6 |
 
 Sammeltouren ergeben sich aus der Straße. Eine Abholung bekommt keine eigene Tourwahl.
 
-Solange ein späteres Paket fehlt, führen seine Menüpunkte auf die heutigen Seiten. Das gilt auch für „Straßen zuordnen“ auf dem Start und für den Link „Straße einer Tour zuordnen“ in der Warnung nach dem Speichern: Bis P3 öffnen beide die heutige Straßenseite. Dort öffnet die Orga die Straße wie heute im Dialog und wählt die Sammeltour. Ab P3 öffnet der Start die Straßenliste mit dem Filter „Ohne Sammeltour“ und die Warnung das Formular der Straße.
+Solange ein späteres Paket fehlt, führen seine Menüpunkte auf die heutigen Seiten. Das gilt auch für die beiden Links „Straßen zuordnen“ auf dem Start, bei Straßen ohne Sammeltour und ohne Zetteltour, und für „Straße einer Tour zuordnen“ in der Warnung nach dem Speichern: Bis P3 öffnen alle drei die heutige Straßenseite. Dort öffnet die Orga die Straße wie heute im Dialog und wählt Sammel- oder Zetteltour. Ab P3 öffnen die Startlinks die Straßenliste mit dem Filter „Ohne Sammeltour“ beziehungsweise „Ohne Zetteltour“ und die Warnung das Formular der Straße.
 
 ### Hauptweg: von der Erfassung zur Tour
 
@@ -129,7 +129,7 @@ Start --> Abholung erfassen --> Speichern
 
 ### Exporte
 
-Jede Liste und jedes Tourdetail hat „Exportieren“. Der Dialog nennt Umfang, Reihenfolge und Zeilenzahl und zeigt die ersten Zeilen. Die Dateien behalten Spalten und Werte der heutigen App, die Kopfzeile also die Eigenschaftsnamen wie „Customer“. Die genauen Kopfzeilen stehen in den Paketbeispielen.
+Jede Liste und jedes Tourdetail hat „Exportieren“. Der Dialog nennt Umfang, Reihenfolge und Zeilenzahl und zeigt die ersten Zeilen. Die Dateien behalten Spalten und Werte der heutigen App, die Kopfzeile also die Eigenschaftsnamen wie „Customer“. Auch der Straßenname zeigt den Hausnummernbereich wie heute, etwa „Ahornweg 3-ꝏ | Musterstadt“ für ab Hausnummer 3; Vorschau und Datei sind gleich. Die genauen Kopfzeilen stehen in den Paketbeispielen.
 
 | Ansicht | Formate | Inhalt | Zeilen und Reihenfolge |
 | --- | --- | --- | --- |
@@ -224,19 +224,20 @@ Navigation, Seiten, Exporte und Löschen sind oben unter „Ablauf“ festgelegt
 
 ## Arbeitspakete
 
-Alle Pakete beginnen erst nach der Designfreigabe. Die drei Schritte aus dem Plan bleiben. Die ersten beiden Schritte sind in je zwei Pakete geteilt. Grund: Jedes Paket hat höchstens zwölf prüfbare Beispiele. Mit je einem Beispiel pro Ausgabe und Format sowie für Anlegen, Ändern und Löschen passen Sammlung und Zettelverteilung nicht mehr zu Abholungen und Stammdaten. Kleinere Pakete sind auch schneller geprüft.
+Alle Pakete beginnen erst nach der Designfreigabe. Die drei Schritte aus dem Plan bleiben, jeder ist in zwei Pakete geteilt. Grund: Jedes Paket hat höchstens zwölf prüfbare Beispiele. Mit je einem Beispiel pro Ausgabe und Format sowie für Anlegen, Ändern, Löschen und die wichtigen Fehlerfälle passt kein Schritt in ein Paket. Kleinere Pakete sind auch schneller geprüft.
 
 - **P1 · Arbeitsoberfläche, Start und Abholungen (Stufe L).** Das Paket baut den gemeinsamen Rahmen mit Layout, Thema, Formular- und Meldungsmustern zusammen mit dem meistgenutzten Ablauf. Getrennt wäre keins von beiden für Nutzer prüfbar, und alle anderen Pakete bauen darauf auf. Prüfung: Pilottest und Beispiele E1 bis E12.
 - **P2 · Sammlung mit Tourdetail und Sammelausgaben (Stufe M),** nach P1.
 - **P3 · Straßen und Annahmestellen (Stufe M),** nach P1; liefert die gefilterten Einstiege vom Start.
 - **P4 · Zettelverteilung (Stufe M),** nach P1 und P3, weil die Zuordnung im Straßenformular geschieht.
-- **P5 · Anmeldung, Profil und Verwaltung (Stufe M),** nach P1; die Berechtigungslogik bleibt.
+- **P5 · Anmeldung und Profil (Stufe M),** nach P1; die Berechtigungslogik bleibt.
+- **P6 · Benutzer und Rollen (Stufe S),** nach P1.
 
 Beispiele und Kriterien je Paket stehen in `work-packages.json` im selben Ordner.
 
 ## Übergabe
 
-- **Entwurfsautor:** Claude, Modell Claude Opus 5.5 (`claude-opus-5-5`), in der Software Factory. Überarbeitet in Versuch 5 zu Issue 14 auf dem Branch `factory/14` nach dem Review von Versuch 4. Der geprüfte Stand ist der Commit, den der Pull Request zeigt.
+- **Entwurfsautor:** Claude, Modell Claude Opus 5.5 (`claude-opus-5-5`), in der Software Factory. Überarbeitet in Versuch 7 zu Issue 14 auf dem Branch `factory/14` nach dem Review von Versuch 6. Der geprüfte Stand ist der Commit, den der Pull Request zeigt.
 - **Unabhängiges Review:** besetzt die Factory getrennt. Geprüfter Stand und Ergebnis stehen in der Übergabe des Pull Requests.
 - **Dateien:** `spec.md`, `work-packages.json`, `mockup.html` und das Prüfskript `mockup-check.mjs`.
 - **Entwurf ansehen:** `mockup.html` lokal im Browser öffnen. Die Leiste oben schaltet zwischen Fenster, Büro 1280 Pixel und Smartphone 390 Pixel, blendet die Pakete ein und lädt den Saisonstart ohne Abholungen. Die Seite „Über den Entwurf“ führt durch den Hauptweg.
