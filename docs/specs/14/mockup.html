@@ -1,0 +1,2135 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Christbaum Manager – klickbarer Entwurf (Issue 14)</title>
+<style>
+:root {
+  --bg: #f3f2ed;
+  --surface: #ffffff;
+  --surface-2: #f8f7f3;
+  --ink: #17201c;
+  --muted: #4f5b55;
+  --line: #d6d9d1;
+  --line-strong: #7b867f;
+  --primary: #0f5c46;
+  --primary-ink: #ffffff;
+  --primary-soft: #e2efe9;
+  --side: #13201b;
+  --side-ink: #e9efe9;
+  --side-muted: #a9b8af;
+  --warn-bg: #fff3dc;
+  --warn-ink: #6b3a00;
+  --warn-line: #e5b45c;
+  --error: #b3261e;
+  --error-bg: #fdecea;
+  --ok-bg: #e2efe9;
+  --ok-ink: #0b4a38;
+  --focus: #1d4ed8;
+  --radius: 10px;
+  --shadow: 0 1px 2px rgba(20, 32, 27, .08), 0 2px 8px rgba(20, 32, 27, .06);
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: #dfe3de;
+}
+h1, h2, h3 { line-height: 1.25; margin: 0; }
+h1 { font-size: 1.75rem; font-weight: 700; letter-spacing: -.01em; }
+h2 { font-size: 1.2rem; font-weight: 650; }
+h3 { font-size: 1.05rem; font-weight: 650; }
+p { margin: 0; }
+a { color: var(--primary); }
+.num, td.num, .kpi-value { font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.sidebar :focus-visible, .designbar :focus-visible { outline-color: #ffd166; }
+[hidden] { display: none !important; }
+
+/* Entwurfsleiste (nicht Teil der App) */
+.designbar {
+  display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center;
+  padding: 8px 16px; background: #2a2f36; color: #f2f4f7; font-size: 14px;
+}
+.designbar strong { font-weight: 650; }
+.designbar fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: 4px; align-items: center; }
+.designbar legend { float: left; margin-right: 6px; padding: 0; }
+.designbar label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; }
+.designbar select { min-height: 36px; border-radius: 6px; border: 1px solid #8a93a0; background: #fff; color: #17201c; padding: 0 8px; }
+.designbar a { color: #cfe3ff; }
+.seg label { padding: 0 10px; border: 1px solid #6b7480; border-radius: 6px; }
+.seg input { accent-color: #ffd166; }
+
+/* Bühne und Gerätrahmen */
+.stage { padding: 0; }
+.app-frame { container-type: inline-size; container-name: app; background: var(--bg); width: 100%; min-height: calc(100vh - 52px); }
+body.view-phone .stage { padding: 20px 0 40px; }
+body.view-phone .app-frame {
+  width: 390px; height: min(844px, calc(100vh - 110px)); min-height: 0; margin: 0 auto; overflow: auto;
+  border: 10px solid #1b1f24; border-radius: 34px; box-shadow: 0 12px 40px rgba(0, 0, 0, .25);
+}
+body.view-desktop .stage { overflow-x: auto; }
+body.view-desktop .app-frame { width: 1280px; margin: 0 auto; }
+
+/* App-Rahmen */
+.app {
+  display: grid; min-height: 100%;
+  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "side top" "side main";
+}
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 12px; top: 12px; z-index: 20; }
+.topbar {
+  grid-area: top; position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 12px; padding: 10px 28px;
+  background: rgba(243, 242, 237, .96); border-bottom: 1px solid var(--line);
+}
+.topbar .grow { flex: 1; }
+.topbar .back { display: none; }
+.topbar .brand { display: none; }
+.topbar .top-cta { display: none; }
+.sidebar {
+  grid-area: side; position: sticky; top: 0; height: 100vh; overflow: auto;
+  background: var(--side); color: var(--side-ink); padding: 18px 12px; display: flex; flex-direction: column; gap: 18px;
+}
+body.view-phone .sidebar { height: auto; }
+.brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font-weight: 700; letter-spacing: .01em; }
+.brand-mark { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: #2f7d5f; color: #fff; }
+.brand-mark svg { width: 22px; height: 22px; }
+.brand small { display: block; font-weight: 500; color: var(--side-muted); font-size: 12px; letter-spacing: 0; }
+.nav-group { display: flex; flex-direction: column; gap: 2px; }
+.nav-group h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--side-muted); padding: 0 10px 4px; font-weight: 600; }
+.nav-link {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: 8px;
+  color: var(--side-ink); text-decoration: none; font-weight: 500;
+}
+.nav-link:hover { background: rgba(255, 255, 255, .07); }
+.nav-link[aria-current="page"] { background: #24493c; color: #fff; box-shadow: inset 3px 0 0 #7fd1ac; }
+.nav-link .pkg { margin-left: auto; }
+.side-cta { margin: 0 2px; }
+.sidebar .foot { margin-top: auto; font-size: 12px; color: var(--side-muted); padding: 0 10px; }
+.main { grid-area: main; padding: 24px 28px 48px; max-width: 1180px; width: 100%; outline: none; }
+.tabbar { display: none; grid-area: tabs; }
+
+/* Bausteine */
+.ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ic-fill { fill: currentColor; stroke: none; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.btn.primary:hover { background: #0b4a38; }
+.btn.danger { color: var(--error); border-color: #d9a29d; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--primary); }
+.btn.small { min-height: 44px; padding: 0 12px; font-size: 15px; }
+.btn.block { width: 100%; }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--primary); text-decoration: underline; cursor: pointer; min-height: 24px; }
+.pkg {
+  display: none; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.6; white-space: nowrap;
+  border: 1px solid currentColor;
+}
+body.show-pkg .pkg { display: inline-flex; }
+.pkg[data-pkg="P1"] { color: #0b5b3f; background: #dff3e8; }
+.pkg[data-pkg="P2"] { color: #134a8e; background: #e1ecfb; }
+.pkg[data-pkg="P3"] { color: #6a2b86; background: #f1e4f7; }
+.pkg[data-pkg="P4"] { color: #7a4a00; background: #fdf0d8; }
+.pkg[data-pkg="P5"] { color: #8a1f3d; background: #fbe3ea; }
+.pkg[data-pkg="P6"] { color: #1f4f8a; background: #e3edfb; }
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; margin-bottom: 20px; }
+.page-head .title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.page-head .lead { color: var(--muted); margin-top: 4px; }
+.page-head .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.crumb { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 6px; font-weight: 600; text-decoration: none; min-height: 44px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.section { margin-top: 28px; }
+.section > h2 { margin-bottom: 12px; }
+.muted { color: var(--muted); }
+.status-area:empty { display: none; }
+.flash { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius); margin-bottom: 18px; border: 1px solid; }
+.flash.ok { background: var(--ok-bg); color: var(--ok-ink); border-color: #9cc9b5; }
+.flash.warn { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-line); }
+.flash.error { background: var(--error-bg); color: var(--error); border-color: #e3a29c; }
+.flash p + p { margin-top: 4px; }
+.flash a { color: inherit; font-weight: 650; }
+.empty { text-align: center; padding: 36px 20px; border: 2px dashed var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.empty h2 { font-size: 1.1rem; margin-bottom: 6px; }
+.empty p { color: var(--muted); max-width: 46ch; margin: 0 auto 14px; }
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--surface-2); border: 1px solid var(--line); white-space: nowrap; }
+.badge.warn { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-line); }
+.badge.ok { background: var(--ok-bg); color: var(--ok-ink); border-color: #9cc9b5; }
+
+/* Start */
+.tasks { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 14px; }
+.task {
+  display: flex; gap: 14px; align-items: flex-start; padding: 18px; min-height: 96px; border-radius: 12px; text-decoration: none; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow);
+}
+.task:hover { border-color: var(--primary); }
+.task .ic { width: 28px; height: 28px; color: var(--primary); }
+.task strong { display: block; font-size: 1.1rem; }
+.task small { display: block; color: var(--muted); font-size: 14px; margin-top: 2px; }
+.task.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+.task.primary .ic, .task.primary small { color: #e2efe9; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.kpi { padding: 16px 18px; }
+.kpi-label { color: var(--muted); font-weight: 600; font-size: 14px; }
+.kpi-value { font-size: 1.9rem; font-weight: 700; margin-top: 2px; }
+.kpi-note { font-size: 13px; color: var(--muted); }
+.bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.bars li { display: grid; grid-template-columns: 9ch 1fr 6ch; gap: 10px; align-items: center; font-size: 14px; }
+.bar { height: 12px; border-radius: 6px; background: var(--primary-soft); overflow: hidden; }
+.bar span { display: block; height: 100%; background: #2f7d5f; border-radius: 6px; }
+.tour-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.tour-card { display: flex; flex-direction: column; gap: 10px; }
+.tour-card .meta { color: var(--muted); font-size: 14px; }
+.tour-card .stats { display: flex; gap: 8px; flex-wrap: wrap; }
+.tour-card .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+.todo { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.todo li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: 8px; background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-ink); }
+.todo li.done { background: var(--ok-bg); border-color: #9cc9b5; color: var(--ok-ink); }
+.todo a { color: inherit; font-weight: 650; }
+
+/* Tabellen, auf schmalen Flächen als Karten */
+.table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+table.rt { width: 100%; border-collapse: collapse; font-size: 15px; }
+table.rt caption { text-align: left; padding: 12px 14px; font-weight: 600; color: var(--muted); }
+table.rt th, table.rt td { text-align: left; padding: 10px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+table.rt thead th { border-top: 0; background: var(--surface-2); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+table.rt td.num, table.rt th.num { text-align: right; }
+table.rt tr.hl td { background: #fff8e1; }
+table.rt tfoot td { font-weight: 700; background: var(--surface-2); }
+.row-title { font-weight: 650; }
+.cell-sub { display: block; color: var(--muted); font-size: 14px; }
+
+/* Suche */
+.searchbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
+.searchbar .field { margin: 0; flex: 1 1 160px; min-width: 0; }
+.searchbar .field:first-child { flex: 2 1 240px; }
+.result-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 6px 0 10px; color: var(--muted); }
+
+/* Formulare */
+.form-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.form-layout.single { grid-template-columns: minmax(0, 720px); }
+form.form { display: flex; flex-direction: column; gap: 18px; }
+fieldset.group { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 14px 18px 18px; margin: 0; }
+fieldset.group legend { font-weight: 700; padding: 0 6px; }
+.fields { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 14px; }
+.fields .span-6 { grid-column: span 6; }
+.fields .span-4 { grid-column: span 4; }
+.fields .span-3 { grid-column: span 3; }
+.fields .span-2 { grid-column: span 2; }
+.fields .span-1 { grid-column: span 1; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label { font-weight: 600; }
+.req { color: var(--error); }
+.field input, .field select, .field textarea {
+  font: inherit; color: var(--ink); background: #fff; min-height: 44px; padding: 8px 10px;
+  border: 1px solid var(--line-strong); border-radius: 8px; width: 100%;
+}
+.field textarea { min-height: 88px; resize: vertical; }
+.field input[aria-invalid="true"], .field select[aria-invalid="true"] { border: 2px solid var(--error); background: #fffafa; }
+.hint { font-size: 14px; color: var(--muted); }
+.err { font-size: 14px; color: var(--error); font-weight: 600; display: flex; gap: 6px; align-items: flex-start; }
+.err::before { content: "!"; display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: 50%; background: var(--error); color: #fff; font-size: 12px; margin-top: 2px; }
+.err-summary { border: 2px solid var(--error); background: var(--error-bg); color: var(--error); border-radius: var(--radius); padding: 12px 16px; }
+.err-summary ul { margin: 6px 0 0; padding-left: 20px; }
+.err-summary button { color: var(--error); font-weight: 600; }
+.tour-hint { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--primary-soft); color: var(--ok-ink); font-weight: 600; }
+.tour-hint.warn { background: var(--warn-bg); color: var(--warn-ink); }
+details.more { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+details.more summary { cursor: pointer; padding: 12px 18px; font-weight: 650; min-height: 44px; display: flex; align-items: center; }
+details.more .fields { padding: 0 18px 18px; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.form-actions .spacer { flex: 1; }
+.kbd { font-size: 13px; color: var(--muted); }
+kbd { font: inherit; font-size: 12px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: #fff; }
+.check-list { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.check-list label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 500; }
+.check-list input { width: 20px; height: 20px; accent-color: var(--primary); }
+.aside .card + .card { margin-top: 14px; }
+.mini-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mini-list li { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; }
+
+/* Touren */
+.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.tabs a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; text-decoration: none; color: var(--muted); font-weight: 650; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.tabs a[aria-current="page"] { color: var(--primary); border-bottom-color: var(--primary); }
+dl.team { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 16px; margin: 0; }
+dl.team dt { font-size: 13px; color: var(--muted); font-weight: 600; }
+dl.team dd { margin: 0; font-weight: 600; }
+.street-block { margin-top: 18px; }
+.street-block h2 { display: flex; align-items: baseline; gap: 10px; font-size: 1.05rem; margin-bottom: 8px; }
+.street-block h2 small { font-weight: 500; color: var(--muted); font-size: 14px; }
+ol.stops { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.stop {
+  display: grid; grid-template-columns: 12ch 9ch minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 6px 16px; align-items: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px;
+}
+.stop-addr { font-weight: 700; font-size: 1.1rem; }
+.stop-trees { font-variant-numeric: tabular-nums; }
+.stop-trees strong { font-size: 1.25rem; }
+.stop-note { color: var(--muted); font-size: 15px; }
+.totals { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+
+/* Dialog */
+dialog { border: 0; border-radius: 14px; padding: 0; width: min(720px, calc(100vw - 24px)); max-height: calc(100vh - 32px); box-shadow: 0 20px 60px rgba(0, 0, 0, .3); color: var(--ink); }
+dialog::backdrop { background: rgba(19, 32, 27, .45); }
+.dlg { padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+.dlg .formats { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 0; }
+.dlg .formats legend { font-weight: 700; margin-bottom: 6px; padding: 0; }
+.format-opt { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 8px; cursor: pointer; font-weight: 600; }
+.format-opt:has(input:checked) { border: 2px solid var(--primary); background: var(--primary-soft); }
+.format-opt input { accent-color: var(--primary); width: 18px; height: 18px; }
+.preview { max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.pdf-page { padding: 12px; background: #fff; }
+.pdf-head { font-size: 20px; font-weight: 700; margin: 0 0 6px; }
+.pdf-lines { margin: 0 0 8px; display: grid; gap: 2px; }
+.pdf-lines div { display: flex; gap: 6px; }
+.pdf-lines dt { font-weight: 800; }
+.pdf-lines dd { margin: 0; }
+.pdf-sum { margin: 8px 0 0; font-weight: 700; color: var(--error); }
+.preview table.rt { font-size: 14px; }
+.dlg .form-actions { justify-content: flex-end; }
+
+/* Anmeldung */
+.login-wrap { min-height: 100%; display: grid; place-items: center; padding: 32px 16px; background: linear-gradient(160deg, #13201b 0%, #1d3a2f 55%, #f3f2ed 55%); }
+.login-card { width: min(440px, 100%); background: var(--surface); border-radius: 16px; box-shadow: 0 16px 48px rgba(0, 0, 0, .2); padding: 28px; display: flex; flex-direction: column; gap: 18px; }
+.login-card .brand { color: var(--ink); }
+.login-card .brand small { color: var(--muted); }
+.login-links { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.login-links a { display: inline-flex; align-items: center; min-height: 44px; }
+.demo-note { font-size: 14px; background: var(--surface-2); border: 1px dashed var(--line-strong); border-radius: 8px; padding: 8px 12px; color: var(--muted); }
+
+/* Account-Menü */
+details.account { position: relative; }
+details.account summary { list-style: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-weight: 600; }
+details.account summary::-webkit-details-marker { display: none; }
+details.account .menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 220px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; z-index: 10; display: flex; flex-direction: column; }
+details.account .menu a, details.account .menu button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: 6px; text-decoration: none; color: var(--ink); background: none; border: 0; font: inherit; cursor: pointer; text-align: left; }
+details.account .menu a:hover, details.account .menu button:hover { background: var(--surface-2); }
+
+/* Entwurfsseite */
+.matrix td, .matrix th { font-size: 14px; }
+
+/* ---------- Smartphone: schmale App-Fläche ---------- */
+@container app (max-width: 820px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "top" "main" "tabs";
+  }
+  .sidebar { display: none; }
+  .topbar { padding: 8px 12px; gap: 8px; background: var(--side); color: var(--side-ink); border-bottom: 0; }
+  .topbar .brand { display: flex; color: #fff; }
+  .topbar .brand small { display: none; }
+  .topbar .back { display: inline-flex; color: #fff; border-color: transparent; background: transparent; padding: 0 8px; }
+  .topbar .back + .brand { display: none; }
+  .topbar .top-cta { display: inline-flex; padding: 0 12px; }
+  .topbar .top-cta .cta-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  details.account summary { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .3); }
+  details.account summary .who { display: none; }
+  .main { padding: 16px 14px 24px; }
+  h1 { font-size: 1.45rem; }
+  .tabbar {
+    display: grid; grid-template-columns: repeat(4, 1fr); position: sticky; bottom: 0; z-index: 5;
+    background: var(--surface); border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+  }
+  .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; border-radius: 10px; color: var(--muted); text-decoration: none; font-size: 12px; font-weight: 650; }
+  .tabbar a .ic { width: 24px; height: 24px; }
+  .tabbar a[aria-current="page"] { color: var(--primary); background: var(--primary-soft); }
+  .page-head { margin-bottom: 14px; }
+  .page-head .actions { width: 100%; }
+  .page-head .actions .btn { flex: 1; }
+  .tasks, .kpis, .grid-3, .grid-2, .tour-cards { grid-template-columns: minmax(0, 1fr); }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .task { min-height: 72px; padding: 14px; }
+  .searchbar { flex-direction: column; align-items: stretch; }
+  .searchbar .field, .searchbar .field:first-child { flex: none; }
+  .form-layout { grid-template-columns: minmax(0, 1fr); }
+  .form-layout .aside { order: 2; }
+  .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fields .span-6, .fields .span-4, .fields .span-3 { grid-column: span 2; }
+  .fields .span-2, .fields .span-1 { grid-column: span 1; }
+  fieldset.group { padding: 12px 12px 14px; }
+  .form-actions.sticky {
+    position: sticky; bottom: 68px; z-index: 4; background: var(--bg); padding: 10px 0; border-top: 1px solid var(--line);
+  }
+  .form-actions .btn { flex: 1; }
+  .kbd { display: none; }
+  dl.team { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stop { grid-template-columns: minmax(0, 1fr) auto; padding: 14px; }
+  .stop-addr { font-size: 1.3rem; }
+  .stop-trees { grid-column: 2; grid-row: 1; text-align: right; }
+  .stop-name, .stop-note, .stop-edit { grid-column: 1 / -1; }
+  /* Tabellen werden Karten */
+  table.rt thead { display: none; }
+  table.rt, table.rt tbody, table.rt tr, table.rt td, table.rt tfoot { display: block; width: 100%; }
+  table.rt tr { border-top: 1px solid var(--line); padding: 10px 12px; }
+  table.rt tbody tr:first-child { border-top: 0; }
+  table.rt td { border: 0; padding: 2px 0; display: grid; grid-template-columns: 11ch minmax(0, 1fr); gap: 8px; text-align: left; }
+  table.rt td.num { text-align: left; }
+  table.rt td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 13px; font-weight: 600; }
+  table.rt td.title-cell { display: block; font-size: 1.05rem; }
+  table.rt td.title-cell::before { content: none; }
+  table.rt td.action-cell { display: block; margin-top: 6px; }
+  table.rt td.action-cell .btn { width: 100%; }
+}
+@media (max-width: 600px) {
+  .designbar { font-size: 13px; padding: 6px 10px; gap: 6px 12px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .nav-link, .task { transition: background-color .12s, border-color .12s; }
+}
+</style>
+</head>
+<body class="show-pkg view-auto">
+<div class="designbar" role="region" aria-label="Entwurfsleiste, nicht Teil der App">
+  <strong>Entwurf Issue 14</strong>
+  <fieldset class="seg">
+    <legend>Ansicht</legend>
+    <label for="view-auto"><input type="radio" name="view" id="view-auto" value="auto" checked> Fenster</label>
+    <label for="view-desktop"><input type="radio" name="view" id="view-desktop" value="desktop"> Büro 1280 px</label>
+    <label for="view-phone"><input type="radio" name="view" id="view-phone" value="phone"> Smartphone 390 px</label>
+  </fieldset>
+  <label for="toggle-pkg"><input type="checkbox" id="toggle-pkg" checked> Pakete zeigen</label>
+  <label for="seed-select">Daten</label>
+  <select id="seed-select">
+    <option value="beispiel">Beispieldaten</option>
+    <option value="saisonstart">Saisonstart, noch keine Abholungen</option>
+  </select>
+  <a href="#/entwurf">Über den Entwurf</a>
+</div>
+<div class="stage"><div class="app-frame" id="frame"><div id="app"></div></div></div>
+<dialog id="dlg" aria-labelledby="dlg-title"></dialog>
+
+<script id="ctm-model">
+/* Fachzustand und Regeln des Entwurfs. Ohne DOM, damit Node ihn prüfen kann. */
+var CTM = (function () {
+  'use strict';
+
+  var SERVICE_CHARGE_PER_TREE = 3;
+
+  var REG_MESSAGES = {
+    date: 'Bitte Anmeldedatum angeben.',
+    pointId: 'Bitte Annahmestelle auswählen.',
+    name: 'Bitte Namen angeben.',
+    streetId: 'Bitte Straße auswählen.',
+    housenumber: 'Bitte Hausnummer angeben.',
+    trees: 'Bitte Anzahl der Bäume angeben.',
+    amount: 'Bitte Betrag angeben.'
+  };
+
+  var ROUTES = [
+    { path: '/login', screen: 'login', title: 'Anmelden', pkg: 'P5', public: true },
+    { path: '/passwort-vergessen', screen: 'forgot', title: 'Passwort vergessen', pkg: 'P5', public: true, back: '/login' },
+    { path: '/registrieren', screen: 'register', title: 'Konto registrieren', pkg: 'P5', public: true, back: '/login' },
+    { path: '/start', screen: 'start', title: 'Start', pkg: 'P1', nav: 'start' },
+    { path: '/abholungen', screen: 'registrations', title: 'Abholungen', pkg: 'P1', nav: 'abholungen' },
+    { path: '/abholungen/neu', screen: 'registrationForm', title: 'Abholung erfassen', pkg: 'P1', nav: 'abholungen', back: '/abholungen' },
+    { path: '/abholungen/:id', screen: 'registrationForm', title: 'Abholung bearbeiten', pkg: 'P1', nav: 'abholungen', back: '/abholungen' },
+    { path: '/touren/sammlung', screen: 'collectionTours', title: 'Sammlung', pkg: 'P2', nav: 'sammlung' },
+    { path: '/touren/sammlung/neu', screen: 'collectionTourForm', title: 'Neue Sammeltour', pkg: 'P2', nav: 'sammlung', back: '/touren/sammlung' },
+    { path: '/touren/sammlung/:id', screen: 'collectionTourDetail', title: 'Sammeltour', pkg: 'P2', nav: 'sammlung', back: '/touren/sammlung' },
+    { path: '/touren/sammlung/:id/bearbeiten', screen: 'collectionTourForm', title: 'Sammeltour bearbeiten', pkg: 'P2', nav: 'sammlung', back: '/touren/sammlung/:id' },
+    { path: '/touren/zettel', screen: 'distributionTours', title: 'Zettelverteilung', pkg: 'P4', nav: 'zettel' },
+    { path: '/touren/zettel/neu', screen: 'distributionTourForm', title: 'Neue Zetteltour', pkg: 'P4', nav: 'zettel', back: '/touren/zettel' },
+    { path: '/touren/zettel/:id', screen: 'distributionTourDetail', title: 'Zetteltour', pkg: 'P4', nav: 'zettel', back: '/touren/zettel' },
+    { path: '/touren/zettel/:id/bearbeiten', screen: 'distributionTourForm', title: 'Zetteltour bearbeiten', pkg: 'P4', nav: 'zettel', back: '/touren/zettel/:id' },
+    { path: '/stammdaten/strassen', screen: 'streets', title: 'Straßen', pkg: 'P3', nav: 'strassen' },
+    { path: '/stammdaten/strassen/neu', screen: 'streetForm', title: 'Neue Straße', pkg: 'P3', nav: 'strassen', back: '/stammdaten/strassen' },
+    { path: '/stammdaten/strassen/:id', screen: 'streetForm', title: 'Straße bearbeiten', pkg: 'P3', nav: 'strassen', back: '/stammdaten/strassen' },
+    { path: '/stammdaten/annahmestellen', screen: 'points', title: 'Annahmestellen', pkg: 'P3', nav: 'annahmestellen' },
+    { path: '/stammdaten/annahmestellen/neu', screen: 'pointForm', title: 'Neue Annahmestelle', pkg: 'P3', nav: 'annahmestellen', back: '/stammdaten/annahmestellen' },
+    { path: '/stammdaten/annahmestellen/:id', screen: 'pointForm', title: 'Annahmestelle bearbeiten', pkg: 'P3', nav: 'annahmestellen', back: '/stammdaten/annahmestellen' },
+    { path: '/konto/profil', screen: 'profile', title: 'Profil', pkg: 'P5', nav: 'profil' },
+    { path: '/verwaltung/benutzer', screen: 'users', title: 'Benutzer', pkg: 'P6', nav: 'benutzer' },
+    { path: '/verwaltung/benutzer/neu', screen: 'userForm', title: 'Neuer Benutzer', pkg: 'P6', nav: 'benutzer', back: '/verwaltung/benutzer' },
+    { path: '/verwaltung/benutzer/:id', screen: 'userForm', title: 'Benutzer bearbeiten', pkg: 'P6', nav: 'benutzer', back: '/verwaltung/benutzer' },
+    { path: '/verwaltung/rollen', screen: 'roles', title: 'Rollen', pkg: 'P6', nav: 'rollen' },
+    { path: '/mehr', screen: 'more', title: 'Mehr', pkg: 'P1', nav: 'mehr' },
+    { path: '/entwurf', screen: 'design', title: 'Über den Entwurf', pkg: null, public: true }
+  ];
+
+  /* Bereichsmatrix: Einstieg, Hauptaktion, Ergebnis, Rückweg, Paket */
+  var AREAS = [
+    { id: 'start', name: 'Start und Übersicht', route: '#/start', pkg: 'P1',
+      entry: 'Nach der Anmeldung; Menü „Start“', action: 'Aufgabe wählen, Kennzahlen lesen', result: 'Sprung in Erfassung, Suche oder Tour', back: 'Menü „Start“' },
+    { id: 'erfassung', name: 'Abholung erfassen', route: '#/abholungen/neu', pkg: 'P1',
+      entry: 'Start, Abholungen oder Knopf „Abholung erfassen“ oben', action: 'Speichern oder Speichern & neu', result: 'Meldung mit Tour; Liste oder leeres Folgeformular', back: 'Abbrechen führt zur Liste' },
+    { id: 'abholungen', name: 'Abholungen suchen und korrigieren', route: '#/abholungen', pkg: 'P1',
+      entry: 'Menü „Abholungen“; Start „Suchen“', action: 'Suchen, sortieren, bearbeiten, löschen', result: 'Gefilterte Liste, gespeicherte Änderung', back: 'Menü oder Zurück' },
+    { id: 'export-abholungen', name: 'Export Abholungen', route: '#/abholungen', pkg: 'P1',
+      entry: 'Knopf „Exportieren“ in der Liste', action: 'Format wählen, Datei erstellen', result: 'Datei mit Suche, Filtern und Sortierung der Liste', back: 'Dialog schließen' },
+    { id: 'sammlung', name: 'Sammlung mit Tourdetail', route: '#/touren/sammlung', pkg: 'P2',
+      entry: 'Menü „Sammlung“; Tourkarten auf Start', action: 'Tour anlegen, öffnen, Team pflegen', result: 'Adressliste in Fahrreihenfolge', back: '„Alle Touren“' },
+    { id: 'export-sammlung', name: 'Exporte Sammlung', route: '#/touren/sammlung/c1', pkg: 'P2',
+      entry: 'Knopf „Exportieren“ in Tourliste oder Tour', action: 'Format wählen, Datei erstellen', result: 'Tourliste oder Ausdruck einer Tour', back: 'Dialog schließen' },
+    { id: 'strassen', name: 'Straßen und Tourzuordnung', route: '#/stammdaten/strassen', pkg: 'P3',
+      entry: 'Menü „Straßen“; Start „Zu klären“', action: 'Straße anlegen, Touren zuordnen', result: 'Abholungen landen auf der Tour der Straße', back: 'Menü oder Zurück' },
+    { id: 'annahmestellen', name: 'Annahmestellen', route: '#/stammdaten/annahmestellen', pkg: 'P3',
+      entry: 'Menü „Annahmestellen“', action: 'Anlegen, bearbeiten, löschen', result: 'Auswahl in der Erfassung', back: 'Menü oder Zurück' },
+    { id: 'export-stamm', name: 'Exporte Stammdaten', route: '#/stammdaten/strassen', pkg: 'P3',
+      entry: 'Knopf „Exportieren“ in Straßen und Annahmestellen', action: 'Format wählen, Datei erstellen', result: 'Datei mit Suche, Filter und Sortierung der Liste', back: 'Dialog schließen' },
+    { id: 'zettel', name: 'Zettelverteilung mit Tourdetail', route: '#/touren/zettel', pkg: 'P4',
+      entry: 'Menü „Zettelverteilung“; Reiter in Touren', action: 'Tour anlegen, öffnen, Team pflegen', result: 'Straßenliste mit Zettelsumme', back: '„Alle Zetteltouren“' },
+    { id: 'export-zettel', name: 'Exporte Zettelverteilung', route: '#/touren/zettel/d1', pkg: 'P4',
+      entry: 'Knopf „Exportieren“ in Tourliste oder Tour', action: 'Format wählen, Datei erstellen', result: 'Tourliste, Straßenliste oder Ausdruck', back: 'Dialog schließen' },
+    { id: 'anmeldung', name: 'Anmeldung, Passwort vergessen, Registrieren', route: '#/login', pkg: 'P5',
+      entry: 'Jede geschützte Seite ohne Sitzung', action: 'Anmelden', result: 'Zurück zur gewünschten Seite', back: 'Links zur Anmeldung' },
+    { id: 'profil', name: 'Profil und Passwort', route: '#/konto/profil', pkg: 'P5',
+      entry: 'Kontomenü oben rechts; mobil „Mehr“', action: 'Passwort ändern, Abmelden', result: 'Meldung „Passwort geändert.“', back: 'Menü' },
+    { id: 'benutzer', name: 'Benutzer', route: '#/verwaltung/benutzer', pkg: 'P6',
+      entry: 'Kontomenü; mobil „Mehr“', action: 'Anlegen, bearbeiten, Rollen zuweisen, löschen', result: 'Liste mit Rollen', back: 'Zurück zur Liste' },
+    { id: 'rollen', name: 'Rollen', route: '#/verwaltung/rollen', pkg: 'P6',
+      entry: 'Kontomenü; mobil „Mehr“', action: 'Anlegen, löschen', result: 'Rollenliste', back: 'Menü' }
+  ];
+
+  /* Einstiege für die Hauptaufgaben eines neuen Nutzers */
+  var TASKS = [
+    { id: 'erfassung', label: 'Abholung erfassen', route: '#/abholungen/neu', screen: 'registrationForm' },
+    { id: 'suche', label: 'Abholung suchen', route: '#/abholungen', screen: 'registrations' },
+    { id: 'korrektur', label: 'Abholung korrigieren', route: '#/abholungen/a1', screen: 'registrationForm' },
+    { id: 'tour', label: 'Tour für die Sammlung öffnen', route: '#/touren/sammlung/c1', screen: 'collectionTourDetail' },
+    { id: 'ausgabe', label: 'Tourliste ausgeben', route: '#/touren/sammlung/c1', screen: 'collectionTourDetail', action: 'export' }
+  ];
+
+  var PACKAGES = [
+    { id: 'P1', title: 'Arbeitsoberfläche, Start und Abholungen' },
+    { id: 'P2', title: 'Sammlung mit Tourdetail und Sammelausgaben' },
+    { id: 'P3', title: 'Straßen und Annahmestellen' },
+    { id: 'P4', title: 'Zettelverteilung' },
+    { id: 'P5', title: 'Anmeldung und Profil' },
+    { id: 'P6', title: 'Benutzer und Rollen' }
+  ];
+
+  var EXPORT_FORMATS = { csv: 'CSV', xlsx: 'Excel', pdf: 'PDF' };
+
+  function str(v) { return v == null ? '' : String(v).trim(); }
+  function byId(list, id) { for (var i = 0; i < list.length; i++) { if (list[i].id === id) return list[i]; } return null; }
+  function sum(list, fn) { return list.reduce(function (a, x) { return a + fn(x); }, 0); }
+  function cmp(a, b) { return String(a).localeCompare(String(b), 'de'); }
+  function seqOf(id) { var n = parseInt(String(id).replace(/\D/g, ''), 10); return isNaN(n) ? 0 : n; }
+
+  function seed(kind) {
+    var s = {
+      season: 'Christbaum-Aktion 2026/27',
+      today: '2026-12-12',
+      seq: 100,
+      currentUser: null,
+      points: [
+        { id: 'p1', name: 'Annahmestelle Testhof', address: 'Testweg 1, 99999 Musterstadt' }
+      ],
+      collectionTours: [
+        { id: 'c1', name: 'Tour Nord', vehicle: 'Transporter 1', driver: 'Paul Fahrer', teamLeader: 'Anna Leitung', staff: 'Ben Helfer, Clara Helferin' },
+        { id: 'c2', name: 'Tour Süd', vehicle: 'Transporter 2', driver: 'Tom Fahrer', teamLeader: 'Sara Leitung', staff: 'David Helfer, Eva Helferin' }
+      ],
+      distributionTours: [
+        { id: 'd1', name: 'Zettel West', staff: 'Jugendgruppe A' },
+        { id: 'd2', name: 'Zettel Ost', staff: 'Jugendgruppe B' }
+      ],
+      streets: [
+        { id: 's1', zip: '99999', city: 'Musterstadt', district: 'Nord', name: 'Ahornweg', low: 3, high: 0, collectionTourId: 'c1', order: 1, distributionTourId: 'd1', forms: 40 },
+        { id: 's2', zip: '99999', city: 'Musterstadt', district: 'Nord', name: 'Eichenstraße', low: 1, high: 60, collectionTourId: 'c1', order: 2, distributionTourId: 'd1', forms: 35 },
+        { id: 's3', zip: '99999', city: 'Musterstadt', district: 'Süd', name: 'Birkenallee', low: 1, high: 30, collectionTourId: 'c2', order: 1, distributionTourId: 'd1', forms: 25 },
+        { id: 's4', zip: '99999', city: 'Musterstadt', district: 'Süd', name: 'Kastanienweg', low: 1, high: 20, collectionTourId: 'c2', order: 2, distributionTourId: 'd2', forms: 30 },
+        { id: 's5', zip: '99999', city: 'Musterstadt', district: 'Mitte', name: 'Lindenstraße', low: 1, high: 50, collectionTourId: null, order: 0, distributionTourId: null, forms: 0 }
+      ],
+      registrations: [],
+      roles: [{ id: 'r1', name: 'Orga' }, { id: 'r2', name: 'Annahme' }],
+      users: [
+        { id: 'u1', email: 'orga@beispiel.de', roles: ['Orga'] },
+        { id: 'u2', email: 'annahme@beispiel.de', roles: ['Annahme'] },
+        { id: 'u3', email: 'team-nord@beispiel.de', roles: [] },
+        { id: 'u4', email: 'team-sued@beispiel.de', roles: [] }
+      ]
+    };
+    if (kind !== 'saisonstart') {
+      s.registrations = [
+        { id: 'a1', date: '2026-12-05', pointId: 'p1', name: 'Lea Probe', streetId: 's1', housenumber: 3, postfix: '', trees: 1, amount: 8, phone: '0151 0000 0003', mail: '', comment: '' },
+        { id: 'a2', date: '2026-12-08', pointId: 'p1', name: 'Jonas Muster', streetId: 's2', housenumber: 12, postfix: '', trees: 1, amount: 10, phone: '', mail: 'jonas@beispiel.de', comment: 'Baum liegt vor dem Gartentor' },
+        { id: 'a3', date: '2026-12-10', pointId: 'p1', name: 'Karl Test', streetId: 's3', housenumber: 21, postfix: '', trees: 3, amount: 30, phone: '0151 0000 0021', mail: '', comment: '' },
+        { id: 'a4', date: '2026-12-11', pointId: 'p1', name: 'Mia Platzhalter', streetId: 's4', housenumber: 5, postfix: 'a', trees: 1, amount: 10, phone: '', mail: '', comment: 'Hinterhaus, bitte klingeln' }
+      ];
+    }
+    return s;
+  }
+
+  function parseAmount(text) {
+    var t = str(text).replace(/\s*€$/, '');
+    if (!/^\d+([.,]\d{1,2})?$/.test(t)) return NaN;
+    return parseFloat(t.replace(',', '.'));
+  }
+  function formatEuro(n) {
+    var neg = n < 0; var v = Math.abs(n).toFixed(2).split('.');
+    var whole = v[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return (neg ? '−' : '') + whole + ',' + v[1] + ' €';
+  }
+  function formatAmountInput(n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ','); }
+  function formatDate(iso) { var p = str(iso).split('-'); return p.length === 3 ? p[2] + '.' + p[1] + '.' + p[0] : str(iso); }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+  function streetOf(s, id) { return byId(s.streets, id); }
+  function tourForStreet(s, streetId) {
+    var st = streetOf(s, streetId);
+    return st && st.collectionTourId ? byId(s.collectionTours, st.collectionTourId) : null;
+  }
+  function houseLabel(r) { return String(r.housenumber) + (r.postfix || ''); }
+  function addressOf(s, r) { var st = streetOf(s, r.streetId); return (st ? st.name : '?') + ' ' + houseLabel(r); }
+  function streetLabel(st) { return st.name + ' – ' + st.city + (st.district ? '-' + st.district : ''); }
+
+  /* ---------- Abholungen ---------- */
+  function readRegistration(raw) {
+    raw = raw || {};
+    return {
+      date: str(raw.date), pointId: str(raw.pointId), name: str(raw.name), streetId: str(raw.streetId),
+      housenumber: str(raw.housenumber), postfix: str(raw.postfix), trees: str(raw.trees), amount: str(raw.amount),
+      phone: str(raw.phone), mail: str(raw.mail), comment: str(raw.comment)
+    };
+  }
+
+  function validateRegistration(s, raw) {
+    var v = readRegistration(raw);
+    var e = {};
+    if (!v.date) e.date = REG_MESSAGES.date;
+    if (!byId(s.points, v.pointId)) e.pointId = REG_MESSAGES.pointId;
+    if (!v.name) e.name = REG_MESSAGES.name;
+    if (!streetOf(s, v.streetId)) e.streetId = REG_MESSAGES.streetId;
+    if (!v.housenumber) e.housenumber = REG_MESSAGES.housenumber;
+    else if (!/^\d+$/.test(v.housenumber) || parseInt(v.housenumber, 10) < 1) e.housenumber = 'Bitte nur die Zahl angeben. Buchstaben wie „b“ gehören in „Zusatz“.';
+    if (!v.trees) e.trees = REG_MESSAGES.trees;
+    else if (!/^\d+$/.test(v.trees)) e.trees = 'Bitte die Anzahl der Bäume als ganze Zahl angeben.';
+    if (!v.amount) e.amount = REG_MESSAGES.amount;
+    else if (isNaN(parseAmount(v.amount))) e.amount = 'Bitte den Betrag als Zahl angeben, zum Beispiel 12,50.';
+    return { errors: e, value: v };
+  }
+
+  function saveRegistration(s, raw, id) {
+    var res = validateRegistration(s, raw);
+    if (Object.keys(res.errors).length) return { ok: false, errors: res.errors, input: res.value };
+    var v = res.value;
+    var data = {
+      date: v.date, pointId: v.pointId, name: v.name, streetId: v.streetId,
+      housenumber: parseInt(v.housenumber, 10), postfix: v.postfix, trees: parseInt(v.trees, 10), amount: parseAmount(v.amount),
+      phone: v.phone, mail: v.mail, comment: v.comment
+    };
+    var reg, previousTour = null;
+    if (id) {
+      reg = byId(s.registrations, id);
+      if (!reg) return { ok: false, errors: { _form: 'Diese Abholung gibt es nicht mehr. Bitte die Liste neu laden.' }, input: v };
+      previousTour = tourForStreet(s, reg.streetId);
+      Object.keys(data).forEach(function (k) { reg[k] = data[k]; });
+    } else {
+      s.seq += 1;
+      reg = Object.assign({ id: 'a' + s.seq }, data);
+      s.registrations.push(reg);
+    }
+    var tour = tourForStreet(s, reg.streetId);
+    var st = streetOf(s, reg.streetId);
+    var who = reg.name + ', ' + addressOf(s, reg);
+    var msg = (id ? 'Änderung gespeichert: ' : 'Abholung gespeichert: ') + who + '.';
+    if (!tour) msg += ' Achtung: ' + st.name + ' gehört noch zu keiner Sammeltour.';
+    else if (!id) msg += ' Sie steht auf ' + tour.name + '.';
+    else if (previousTour && previousTour.id !== tour.id) msg += ' Sie steht jetzt auf ' + tour.name + ' statt auf ' + previousTour.name + '.';
+    else if (!previousTour) msg += ' Sie steht jetzt auf ' + tour.name + '.';
+    return { ok: true, registration: reg, tour: tour, previousTour: previousTour, message: msg, kind: tour ? 'ok' : 'warn' };
+  }
+
+  function nextEntry(raw) {
+    var v = readRegistration(raw);
+    return { date: v.date, pointId: v.pointId, name: '', streetId: '', housenumber: '', postfix: '', trees: '', amount: '', phone: '', mail: '', comment: '' };
+  }
+
+  function newRegistrationDefaults(s) {
+    return { date: s.today, pointId: s.points.length === 1 ? s.points[0].id : '', name: '', streetId: '', housenumber: '', postfix: '', trees: '', amount: '', phone: '', mail: '', comment: '' };
+  }
+
+  function registrationInput(r) {
+    return {
+      date: r.date, pointId: r.pointId, name: r.name, streetId: r.streetId, housenumber: String(r.housenumber), postfix: r.postfix,
+      trees: String(r.trees), amount: formatAmountInput(r.amount), phone: r.phone, mail: r.mail, comment: r.comment
+    };
+  }
+
+  function deleteRegistration(s, id) {
+    var i = s.registrations.findIndex(function (r) { return r.id === id; });
+    if (i < 0) return { ok: false, message: 'Diese Abholung gibt es nicht mehr.' };
+    var r = s.registrations[i];
+    var who = r.name + ', ' + addressOf(s, r);
+    s.registrations.splice(i, 1);
+    return { ok: true, message: 'Abholung gelöscht: ' + who + '.' };
+  }
+
+  function searchRegistrations(s, f) {
+    f = f || {};
+    var tokens = str(f.q).toLowerCase().split(/\s+/).filter(Boolean);
+    return s.registrations.filter(function (r) {
+      var st = streetOf(s, r.streetId);
+      var tour = tourForStreet(s, r.streetId);
+      if (f.pointId && r.pointId !== f.pointId) return false;
+      if (f.tourId === 'ohne' && tour) return false;
+      if (f.tourId && f.tourId !== 'ohne' && (!tour || tour.id !== f.tourId)) return false;
+      var point = byId(s.points, r.pointId);
+      var hay = [r.name, st ? st.name : '', houseLabel(r), (st ? st.name : '') + ' ' + houseLabel(r), r.phone, r.mail, r.comment, point ? point.name : '', tour ? tour.name : ''].join(' ').toLowerCase();
+      return tokens.every(function (t) { return hay.indexOf(t) >= 0; });
+    }).sort(function (a, b) {
+      if (f.sort === 'name') return cmp(a.name, b.name) || seqOf(a.id) - seqOf(b.id);
+      if (f.sort === 'adresse') {
+        var sa = streetOf(s, a.streetId), sb = streetOf(s, b.streetId);
+        return cmp(sa ? sa.name : '', sb ? sb.name : '') || (a.housenumber - b.housenumber) || cmp(a.postfix, b.postfix);
+      }
+      return a.date === b.date ? seqOf(b.id) - seqOf(a.id) : (a.date < b.date ? 1 : -1);
+    });
+  }
+  var REG_SORTS = [['', 'Neueste zuerst'], ['name', 'Name A–Z'], ['adresse', 'Straße und Hausnummer']];
+  var STREET_SORTS = [['', 'Name A–Z'], ['tour', 'Sammeltour und Position']];
+  function allOf(n, one, many) { return n === 1 ? '1 ' + one : 'Alle ' + n + ' ' + many; }
+  function sortLabel(list, key) { for (var i = 0; i < list.length; i++) { if (list[i][0] === (key || '')) return list[i][1]; } return list[0][1]; }
+
+  /* ---------- Touren ---------- */
+  function collectionTourDetail(s, tourId) {
+    var tour = byId(s.collectionTours, tourId);
+    if (!tour) return null;
+    var streets = s.streets.filter(function (st) { return st.collectionTourId === tourId; });
+    var ids = streets.map(function (st) { return st.id; });
+    var rows = s.registrations.filter(function (r) { return ids.indexOf(r.streetId) >= 0; }).map(function (r) {
+      var st = streetOf(s, r.streetId);
+      return { id: r.id, streetId: st.id, streetName: st.name, city: st.city, order: st.order, housenumber: r.housenumber, postfix: r.postfix,
+        address: addressOf(s, r), exportAddress: st.city + ' | ' + addressOf(s, r), name: r.name, trees: r.trees, comment: r.comment, phone: r.phone, mail: r.mail };
+    }).sort(function (a, b) {
+      return (a.order - b.order) || cmp(a.streetName, b.streetName) || (a.housenumber - b.housenumber) || cmp(a.postfix, b.postfix);
+    });
+    return { tour: tour, streets: streets.length, rows: rows, count: rows.length, trees: sum(rows, function (x) { return x.trees; }) };
+  }
+
+  function collectionTourSummaries(s) {
+    return s.collectionTours.slice().sort(function (a, b) { return cmp(a.name, b.name); }).map(function (t) {
+      var d = collectionTourDetail(s, t.id);
+      return { tour: t, streets: d.streets, count: d.count, trees: d.trees };
+    });
+  }
+
+  function distributionTourDetail(s, tourId) {
+    var tour = byId(s.distributionTours, tourId);
+    if (!tour) return null;
+    var rows = s.streets.filter(function (st) { return st.distributionTourId === tourId; })
+      .sort(function (a, b) { return cmp(a.name, b.name); })
+      .map(function (st) { return { id: st.id, name: st.name, city: st.city, district: st.district, range: rangeLabel(st), forms: st.forms }; });
+    return { tour: tour, rows: rows, count: rows.length, forms: sum(rows, function (x) { return x.forms; }) };
+  }
+
+  function distributionTourSummaries(s) {
+    return s.distributionTours.slice().sort(function (a, b) { return cmp(a.name, b.name); }).map(function (t) {
+      var d = distributionTourDetail(s, t.id);
+      return { tour: t, streets: d.count, forms: d.forms };
+    });
+  }
+
+  function rangeLabel(st) {
+    if (!st.high) return (st.low || 1) > 1 ? 'ab ' + st.low : 'alle';
+    return (st.low || 1) + '–' + st.high;
+  }
+
+  function validateTour(raw) {
+    var e = {};
+    if (!str(raw && raw.name)) e.name = 'Bitte Tournamen angeben.';
+    return e;
+  }
+  function saveTour(s, kind, raw, id) {
+    var e = validateTour(raw);
+    if (Object.keys(e).length) return { ok: false, errors: e };
+    var list = kind === 'zettel' ? s.distributionTours : s.collectionTours;
+    var fields = kind === 'zettel' ? ['name', 'staff'] : ['name', 'vehicle', 'driver', 'teamLeader', 'staff'];
+    var t = id ? byId(list, id) : null;
+    if (id && !t) return { ok: false, errors: { _form: 'Diese Tour gibt es nicht mehr.' } };
+    if (!t) { s.seq += 1; t = { id: (kind === 'zettel' ? 'd' : 'c') + s.seq }; list.push(t); }
+    fields.forEach(function (k) { t[k] = str(raw[k]); });
+    return { ok: true, tour: t, message: 'Tour gespeichert: ' + t.name + '.' };
+  }
+  function deleteTour(s, kind, id) {
+    var list = kind === 'zettel' ? s.distributionTours : s.collectionTours;
+    var key = kind === 'zettel' ? 'distributionTourId' : 'collectionTourId';
+    var t = byId(list, id);
+    if (!t) return { ok: false, message: 'Diese Tour gibt es nicht mehr.' };
+    var n = s.streets.filter(function (st) { return st[key] === id; }).length;
+    if (n) return { ok: false, blocked: true, message: t.name + ' hat noch ' + plural(n, 'Straße', 'Straßen') + ' und wurde nicht gelöscht.' };
+    list.splice(list.indexOf(t), 1);
+    return { ok: true, message: 'Tour gelöscht: ' + t.name + '.' };
+  }
+
+  /* Rückfrage vor dem Löschen: nennt, was mit verknüpften Daten geschieht.
+     Wie heute in der Datenbank: Straße und Annahmestelle nehmen ihre Abholungen mit,
+     eine Tour mit Straßen lässt sich nicht löschen. */
+  function whoList(s, regs) {
+    var names = regs.slice(0, 3).map(function (r) { return r.name + ', ' + addressOf(s, r); });
+    return names.join('; ') + (regs.length > 3 ? ' und ' + (regs.length - 3) + ' weitere' : '');
+  }
+  function deleteQuestion(s, kind, id) {
+    var END = ' Das lässt sich nicht rückgängig machen.';
+    if (kind === 'registration') {
+      var r = byId(s.registrations, id); if (!r) return null;
+      var tour = tourForStreet(s, r.streetId);
+      return { title: 'Abholung löschen?', text: '„' + r.name + ', ' + addressOf(s, r) + '“ wird gelöscht' + (tour ? ' und verschwindet von ' + tour.name : '') + '.' + END, confirm: 'Abholung löschen' };
+    }
+    if (kind === 'street' || kind === 'point') {
+      var obj = byId(kind === 'street' ? s.streets : s.points, id); if (!obj) return null;
+      var regs = s.registrations.filter(function (x) { return kind === 'street' ? x.streetId === id : x.pointId === id; });
+      var noun = kind === 'street' ? 'Straße' : 'Annahmestelle';
+      if (!regs.length) return { title: noun + ' löschen?', text: '„' + obj.name + '“ wird gelöscht. Daran hängen keine Abholungen.' + END, confirm: noun + ' löschen' };
+      return { title: noun + ' und Abholungen löschen?', text: '„' + obj.name + '“ wird gelöscht und mit ihr ' + plural(regs.length, 'Abholung', 'Abholungen') + ': ' + whoList(s, regs) + '.' + END,
+        confirm: noun + ' und ' + plural(regs.length, 'Abholung', 'Abholungen') + ' löschen' };
+    }
+    if (kind === 'sammlung' || kind === 'zettel') {
+      var t = byId(kind === 'zettel' ? s.distributionTours : s.collectionTours, id); if (!t) return null;
+      var key = kind === 'zettel' ? 'distributionTourId' : 'collectionTourId';
+      var sts = s.streets.filter(function (st) { return st[key] === id; }).sort(function (a, b) { return cmp(a.name, b.name); });
+      if (sts.length) return { title: 'Tour kann nicht gelöscht werden', blocked: true,
+        text: '„' + t.name + '“ hat noch ' + plural(sts.length, 'Straße', 'Straßen') + ': ' + sts.map(function (st) { return st.name; }).join(', ') + '. Ordnen Sie ' + (sts.length === 1 ? 'diese Straße' : 'diese Straßen') + ' zuerst einer anderen Tour oder keiner Tour zu. Danach lässt sich die Tour löschen.' };
+      return { title: 'Tour löschen?', text: '„' + t.name + '“ wird gelöscht. Ihr ist keine Straße zugeordnet, Abholungen sind nicht betroffen.' + END, confirm: 'Tour löschen' };
+    }
+    if (kind === 'user') {
+      var u = byId(s.users, id); if (!u) return null;
+      return { title: 'Benutzer löschen?', text: 'Das Konto „' + u.email + '“ wird gelöscht. Es kann sich danach nicht mehr anmelden.' + END, confirm: 'Benutzer löschen' };
+    }
+    if (kind === 'role') {
+      var ro = byId(s.roles, id); if (!ro) return null;
+      var us = s.users.filter(function (x) { return x.roles.indexOf(ro.name) >= 0; });
+      return { title: 'Rolle löschen?', text: 'Die Rolle „' + ro.name + '“ wird gelöscht' + (us.length ? ' und ' + plural(us.length, 'Konto', 'Konten') + ' entzogen: ' + us.map(function (x) { return x.email; }).join(', ') + '. Die Konten bleiben bestehen und können sich weiter anmelden.' : '. Kein Konto hat sie.') + END, confirm: 'Rolle löschen' };
+    }
+    return null;
+  }
+
+  /* ---------- Straßen und Annahmestellen ---------- */
+  function searchStreets(s, f) {
+    f = f || {};
+    var tokens = str(f.q).toLowerCase().split(/\s+/).filter(Boolean);
+    return s.streets.filter(function (st) {
+      if (f.filter === 'ohne-sammlung' && st.collectionTourId) return false;
+      if (f.filter === 'ohne-zettel' && st.distributionTourId) return false;
+      var hay = [st.name, st.city, st.district, st.zip].join(' ').toLowerCase();
+      return tokens.every(function (t) { return hay.indexOf(t) >= 0; });
+    }).sort(function (a, b) {
+      if (f.sort === 'tour') {
+        var ta = a.collectionTourId ? byId(s.collectionTours, a.collectionTourId) : null;
+        var tb = b.collectionTourId ? byId(s.collectionTours, b.collectionTourId) : null;
+        if (!ta !== !tb) return ta ? -1 : 1;
+        return (ta && tb ? cmp(ta.name, tb.name) : 0) || (a.order - b.order) || cmp(a.name, b.name);
+      }
+      return cmp(a.name, b.name);
+    });
+  }
+  function streetInput(st) {
+    return { zip: st.zip, city: st.city, district: st.district, name: st.name, low: st.low ? String(st.low) : '', high: st.high ? String(st.high) : '',
+      collectionTourId: st.collectionTourId || '', order: st.order ? String(st.order) : '', distributionTourId: st.distributionTourId || '', forms: st.forms ? String(st.forms) : '' };
+  }
+  function saveStreet(s, raw, id) {
+    raw = raw || {};
+    var v = {}; ['zip', 'city', 'district', 'name', 'low', 'high', 'collectionTourId', 'order', 'distributionTourId', 'forms'].forEach(function (k) { v[k] = str(raw[k]); });
+    var e = {};
+    if (!v.zip) e.zip = 'Bitte Postleitzahl angeben.';
+    if (!v.city) e.city = 'Bitte Ort angeben.';
+    if (!v.name) e.name = 'Bitte Straßennamen angeben.';
+    ['low', 'high', 'order', 'forms'].forEach(function (k) { if (v[k] && !/^\d+$/.test(v[k])) e[k] = 'Bitte eine ganze Zahl angeben.'; });
+    if (v.collectionTourId && !byId(s.collectionTours, v.collectionTourId)) e.collectionTourId = 'Diese Sammeltour gibt es nicht.';
+    if (v.distributionTourId && !byId(s.distributionTours, v.distributionTourId)) e.distributionTourId = 'Diese Zetteltour gibt es nicht.';
+    if (Object.keys(e).length) return { ok: false, errors: e, input: v };
+    var st = id ? streetOf(s, id) : null;
+    if (id && !st) return { ok: false, errors: { _form: 'Diese Straße gibt es nicht mehr.' }, input: v };
+    var before = st ? st.collectionTourId : null;
+    if (!st) { s.seq += 1; st = { id: 's' + s.seq }; s.streets.push(st); }
+    st.zip = v.zip; st.city = v.city; st.district = v.district; st.name = v.name;
+    st.low = v.low ? parseInt(v.low, 10) : 0; st.high = v.high ? parseInt(v.high, 10) : 0;
+    st.collectionTourId = v.collectionTourId || null; st.order = v.order ? parseInt(v.order, 10) : 0;
+    st.distributionTourId = v.distributionTourId || null; st.forms = v.forms ? parseInt(v.forms, 10) : 0;
+    var tour = st.collectionTourId ? byId(s.collectionTours, st.collectionTourId) : null;
+    var n = s.registrations.filter(function (r) { return r.streetId === st.id; }).length;
+    var msg = 'Straße gespeichert: ' + st.name + '.';
+    if (!tour) msg += ' Sie gehört zu keiner Sammeltour.';
+    else if (n && before !== st.collectionTourId) msg += ' ' + plural(n, 'Abholung steht', 'Abholungen stehen') + ' jetzt auf ' + tour.name + '.';
+    else msg += ' Abholungen dieser Straße stehen auf ' + tour.name + '.';
+    return { ok: true, street: st, message: msg, kind: tour ? 'ok' : 'warn' };
+  }
+  function deleteStreet(s, id) {
+    var st = streetOf(s, id);
+    if (!st) return { ok: false, message: 'Diese Straße gibt es nicht mehr.' };
+    var before = s.registrations.length;
+    s.registrations = s.registrations.filter(function (r) { return r.streetId !== id; });
+    var n = before - s.registrations.length;
+    s.streets.splice(s.streets.indexOf(st), 1);
+    return { ok: true, removed: n, message: 'Straße gelöscht: ' + st.name + '.' + (n ? ' ' + plural(n, 'Abholung wurde', 'Abholungen wurden') + ' mitgelöscht.' : '') };
+  }
+  function savePoint(s, raw, id) {
+    var v = { name: str(raw && raw.name), address: str(raw && raw.address) };
+    var e = {};
+    if (!v.name) e.name = 'Bitte Namen angeben.';
+    if (!v.address) e.address = 'Bitte Adresse angeben.';
+    if (Object.keys(e).length) return { ok: false, errors: e, input: v };
+    var p = id ? byId(s.points, id) : null;
+    if (id && !p) return { ok: false, errors: { _form: 'Diese Annahmestelle gibt es nicht mehr.' }, input: v };
+    if (!p) { s.seq += 1; p = { id: 'p' + s.seq }; s.points.push(p); }
+    p.name = v.name; p.address = v.address;
+    return { ok: true, point: p, message: 'Annahmestelle gespeichert: ' + p.name + '. Sie steht jetzt in der Erfassung zur Auswahl.' };
+  }
+  function deletePoint(s, id) {
+    var p = byId(s.points, id);
+    if (!p) return { ok: false, message: 'Diese Annahmestelle gibt es nicht mehr.' };
+    var before = s.registrations.length;
+    s.registrations = s.registrations.filter(function (r) { return r.pointId !== id; });
+    var n = before - s.registrations.length;
+    s.points.splice(s.points.indexOf(p), 1);
+    return { ok: true, removed: n, message: 'Annahmestelle gelöscht: ' + p.name + '.' + (n ? ' ' + plural(n, 'Abholung wurde', 'Abholungen wurden') + ' mitgelöscht.' : '') };
+  }
+  function countFor(s, key, id) { return s.registrations.filter(function (r) { return r[key] === id; }).length; }
+
+  /* ---------- Start ---------- */
+  function dashboard(s) {
+    var regs = s.registrations;
+    var trees = sum(regs, function (r) { return r.trees; });
+    var income = sum(regs, function (r) { return r.amount; });
+    var days = {};
+    regs.forEach(function (r) { days[r.date] = (days[r.date] || 0) + r.trees; });
+    return {
+      count: regs.length,
+      trees: trees,
+      income: income,
+      donations: income - trees * SERVICE_CHARGE_PER_TREE,
+      byDay: Object.keys(days).sort().map(function (d) { return { date: d, trees: days[d] }; }),
+      byPoint: s.points.map(function (p) {
+        var mine = regs.filter(function (r) { return r.pointId === p.id; });
+        return { id: p.id, name: p.name, count: mine.length, trees: sum(mine, function (r) { return r.trees; }) };
+      }),
+      byTour: collectionTourSummaries(s),
+      streetsWithoutCollectionTour: s.streets.filter(function (st) { return !st.collectionTourId; }).length,
+      streetsWithoutDistributionTour: s.streets.filter(function (st) { return !st.distributionTourId; }).length,
+      recent: regs.slice().sort(function (a, b) { return seqOf(b.id) - seqOf(a.id); }).slice(0, 5)
+    };
+  }
+
+  /* ---------- Exporte ---------- */
+  function slug(t) {
+    return str(t).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  }
+  function csvCell(v) {
+    var t = v == null ? '' : String(v);
+    return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  }
+  function toCsv(columns, rows) {
+    return [columns].concat(rows).map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+  }
+
+  /* Dateien behalten Spalten und Inhalt der heutigen App (Eigenschaftsnamen als Kopfzeile).
+     Neu: CSV maskiert Komma, Anführungszeichen und Zeilenumbruch; Excel im Zetteltourdetail. */
+  var EXPORTS = {
+    abholungen: { title: 'Abholungen', formats: ['csv', 'xlsx'] },
+    sammeltouren: { title: 'Sammeltouren', formats: ['csv', 'xlsx'] },
+    sammeltour: { title: 'Sammeltour', formats: ['pdf', 'csv', 'xlsx'] },
+    zetteltouren: { title: 'Zetteltouren', formats: ['csv', 'xlsx'] },
+    zetteltour: { title: 'Zetteltour', formats: ['pdf', 'csv', 'xlsx'] },
+    strassen: { title: 'Straßen', formats: ['csv', 'xlsx'] },
+    annahmestellen: { title: 'Annahmestellen', formats: ['csv', 'xlsx'] }
+  };
+  var AUDIT_COLUMNS = ['CreatedBy', 'UpdatedBy', 'UpdatedAt', 'CreatedAt'];
+  var COLUMNS = {
+    registration: ['Id', 'RegistrationPointId', 'RegistrationPointName', 'RegistrationDate', 'Customer', 'StreetId', 'Street', 'Housenumber', 'HousenumberPostfix',
+      'DisplayHousenumber', 'Phone', 'Mail', 'TreeCount', 'Donation', 'Comment'].concat(AUDIT_COLUMNS, ['ContinueToNew']),
+    tourRegistration: ['Id', 'Address', 'Customer', 'TreeCount', 'Comment', 'Phone', 'Mail'],
+    collectionTour: ['Id', 'Name', 'Vehicle', 'Driver', 'TeamLeader', 'Staff'].concat(AUDIT_COLUMNS),
+    distributionTour: ['Id', 'Name', 'Staff'].concat(AUDIT_COLUMNS),
+    street: ['Id', 'ZipCode', 'City', 'District', 'Name', 'DisplayName', 'LowestHouseNumber', 'HighestHouseNumber', 'DistributionTourId', 'DistributionTourFormCount',
+      'CollectionTourId', 'CollectionTourOrderNumber'].concat(AUDIT_COLUMNS),
+    point: ['Id', 'Name', 'Address'].concat(AUDIT_COLUMNS)
+  };
+  function audit() { return ['orga@beispiel.de', 'orga@beispiel.de', '01.12.2026 09:00:00', '01.12.2026 09:00:00']; }
+  /* Wie StreetEntity.DisplayName heute: offener Bereich ab 3 ergibt „3-ꝏ“, ein Bereich ab 3 mit Obergrenze nur „3-“. */
+  function streetDisplayName(st) {
+    var low = st.low || 1, open = !st.high, r = st.name;
+    if (low > 1 || !open) r += ' ' + low + '-';
+    if (low === 1 && !open) r += st.high;
+    if (low > 1 && open) r += 'ꝏ';
+    return r + (st.city ? ' | ' + st.city : '');
+  }
+  function registrationExportRow(s, r) {
+    var st = streetOf(s, r.streetId), p = byId(s.points, r.pointId);
+    return [r.id, r.pointId, p ? p.name : '', formatDate(r.date) + ' 00:00:00', r.name, r.streetId, st ? streetDisplayName(st) : '', r.housenumber, r.postfix,
+      houseLabel(r), r.phone, r.mail, r.trees, r.amount, r.comment].concat(audit(), ['False']);
+  }
+  function streetExportRow(st) {
+    return [st.id, st.zip, st.city, st.district, st.name, streetDisplayName(st), st.low || 1, st.high || 4294967295, st.distributionTourId || '', st.forms || 0,
+      st.collectionTourId || '', st.order || 0].concat(audit());
+  }
+
+  function exportFile(s, view, params, format) {
+    params = params || {};
+    var spec = EXPORTS[view];
+    if (!spec) return { ok: false, message: 'Unbekannte Ansicht.' };
+    if (spec.formats.indexOf(format) < 0) return { ok: false, message: 'Dieses Format gibt es für ' + spec.title + ' nicht.' };
+    var columns, rows, scope, base, title = spec.title, pdf = null;
+    var filtered;
+    if (view === 'abholungen') {
+      var list = searchRegistrations(s, params);
+      columns = COLUMNS.registration;
+      rows = list.map(function (r) { return registrationExportRow(s, r); });
+      filtered = !!(str(params.q) || params.pointId || params.tourId);
+      scope = (filtered ? plural(rows.length, 'Abholung', 'Abholungen') + ' aus der aktuellen Suche' : allOf(rows.length, 'Abholung', 'Abholungen')) +
+        ', sortiert wie die Liste: ' + sortLabel(REG_SORTS, params.sort) + '.';
+      base = 'abholungen';
+    } else if (view === 'sammeltour') {
+      var d = collectionTourDetail(s, params.id);
+      if (!d) return { ok: false, message: 'Diese Tour gibt es nicht.' };
+      columns = COLUMNS.tourRegistration;
+      rows = d.rows.map(function (r) { return [r.id, r.exportAddress, r.name, r.trees, r.comment, r.phone, r.mail]; });
+      scope = d.tour.name + ': ' + plural(d.count, 'Abholung', 'Abholungen') + ', ' + plural(d.trees, 'Baum', 'Bäume') + '. Reihenfolge wie auf der Tour, unabhängig von einer Suche.';
+      title = d.tour.name; base = 'sammeltour-' + slug(d.tour.name);
+      if (format === 'pdf') {
+        pdf = { heading: 'Sammeltour: ' + d.tour.name,
+          lines: [['Fahrzeug', d.tour.vehicle], ['Fahrer', d.tour.driver], ['Teamleiter', d.tour.teamLeader], ['Team', d.tour.staff], ['Anzahl', String(d.trees)]],
+          columns: ['Adresse', 'Name', 'Bäume', 'Kommentar'], rows: d.rows.map(function (r) { return [r.exportAddress, r.name, r.trees, r.comment]; }),
+          sums: ['Summe Bäume: ' + d.trees] };
+        scope += ' Der Ausdruck zeigt Teamangaben, Adresse, Name, Bäume und Kommentar, ohne Telefon und E-Mail.';
+      }
+    } else if (view === 'sammeltouren') {
+      columns = COLUMNS.collectionTour;
+      rows = collectionTourSummaries(s).map(function (x) { var t = x.tour; return [t.id, t.name, t.vehicle, t.driver, t.teamLeader, t.staff].concat(audit()); });
+      scope = allOf(rows.length, 'Sammeltour', 'Sammeltouren') + ' mit Team, nach Namen sortiert.';
+      base = 'sammeltouren';
+    } else if (view === 'zetteltour') {
+      var z = distributionTourDetail(s, params.id);
+      if (!z) return { ok: false, message: 'Diese Tour gibt es nicht.' };
+      columns = COLUMNS.street;
+      rows = z.rows.map(function (r) { return streetExportRow(streetOf(s, r.id)); });
+      scope = z.tour.name + ': ' + plural(z.count, 'Straße', 'Straßen') + ', ' + z.forms + ' Zettel insgesamt, nach Straßennamen sortiert.';
+      title = z.tour.name; base = 'zetteltour-' + slug(z.tour.name);
+      if (format === 'pdf') {
+        pdf = { heading: 'Zetteltour: ' + z.tour.name, lines: [['Team', z.tour.staff]],
+          columns: ['Ort', 'Straße', 'Zettel', 'Ort', 'Straße', 'Zettel'],
+          rows: z.rows.map(function (r) { return [r.city, r.name, r.forms, r.city, r.name, r.forms]; }),
+          sums: ['Summe Zettel: ' + z.forms, 'Summe Zettel: ' + z.forms] };
+        scope += ' Jede Zeile steht zweimal nebeneinander, zum Auseinanderschneiden.';
+      }
+    } else if (view === 'zetteltouren') {
+      columns = COLUMNS.distributionTour;
+      rows = distributionTourSummaries(s).map(function (x) { var t = x.tour; return [t.id, t.name, t.staff].concat(audit()); });
+      scope = allOf(rows.length, 'Zetteltour', 'Zetteltouren') + ', nach Namen sortiert.';
+      base = 'zetteltouren';
+    } else if (view === 'strassen') {
+      var sts = searchStreets(s, params);
+      columns = COLUMNS.street;
+      rows = sts.map(streetExportRow);
+      filtered = !!(str(params.q) || params.filter);
+      scope = (filtered ? plural(rows.length, 'Straße', 'Straßen') + ' aus der aktuellen Auswahl' : allOf(rows.length, 'Straße', 'Straßen')) +
+        ', sortiert wie die Liste: ' + sortLabel(STREET_SORTS, params.sort) + '.';
+      base = 'strassen';
+    } else {
+      columns = COLUMNS.point;
+      rows = s.points.slice().sort(function (a, b) { return cmp(a.name, b.name); }).map(function (p) { return [p.id, p.name, p.address].concat(audit()); });
+      scope = allOf(rows.length, 'Annahmestelle', 'Annahmestellen') + ', nach Namen sortiert.';
+      base = 'annahmestellen';
+    }
+    return { ok: true, view: view, title: title, format: format, formats: spec.formats.slice(), fileName: base + '.' + format,
+      columns: columns, rows: rows, count: rows.length, scope: scope, csv: format === 'pdf' ? null : toCsv(columns, rows), pdf: pdf };
+  }
+
+  /* ---------- Konto und Verwaltung ---------- */
+  function login(s, raw) {
+    var email = str(raw && raw.email).toLowerCase(), pw = raw && raw.password != null ? String(raw.password) : '';
+    var e = {};
+    if (!email) e.email = 'Bitte E-Mail angeben.';
+    if (!pw) e.password = 'Bitte Passwort angeben.';
+    if (Object.keys(e).length) return { ok: false, errors: e };
+    var u = s.users.find(function (x) { return x.email === email; });
+    if (!u || pw === 'falsch') return { ok: false, errors: { _form: 'E-Mail oder Passwort stimmt nicht.' } };
+    if (u.unconfirmed) return { ok: false, errors: { _form: 'Ihr Konto ist noch nicht bestätigt. Bitte öffnen Sie zuerst den Link in der E-Mail.' } };
+    s.currentUser = u.email;
+    return { ok: true, message: 'Angemeldet als ' + u.email + '.' };
+  }
+  function logout(s) { s.currentUser = null; return { ok: true, message: 'Sie sind abgemeldet.' }; }
+  function requestPasswordReset(s, raw) {
+    if (!str(raw && raw.email)) return { ok: false, errors: { email: 'Bitte E-Mail angeben.' } };
+    return { ok: true, message: 'Wenn es zu dieser E-Mail ein Konto gibt, kommt gleich eine E-Mail mit einem Bestätigungslink. Nach der Bestätigung bekommen Sie ein neues Passwort per E-Mail.' };
+  }
+  function registerAccount(s, raw) {
+    raw = raw || {};
+    var e = {};
+    if (!str(raw.email)) e.email = 'Bitte E-Mail angeben.';
+    else if (str(raw.email).indexOf('@') < 1) e.email = 'Bitte eine gültige E-Mail angeben.';
+    if (!raw.password) e.password = 'Bitte Passwort angeben.';
+    if (!raw.confirm) e.confirm = 'Bitte Passwort wiederholen.';
+    else if (raw.password && raw.confirm !== raw.password) e.confirm = 'Die Passwörter stimmen nicht überein.';
+    if (!e.email && s.users.some(function (u) { return u.email === str(raw.email).toLowerCase(); })) e.email = 'Diese E-Mail hat schon ein Konto.';
+    if (Object.keys(e).length) return { ok: false, errors: e };
+    s.seq += 1; s.users.push({ id: 'u' + s.seq, email: str(raw.email).toLowerCase(), roles: [], unconfirmed: true });
+    return { ok: true, message: 'Konto angelegt. Bitte bestätigen Sie es über den Link in der E-Mail, dann können Sie sich anmelden.' };
+  }
+  function changePassword(s, raw) {
+    raw = raw || {};
+    var e = {};
+    if (!raw.old) e.old = 'Bitte bisheriges Passwort angeben.';
+    if (!raw.next) e.next = 'Bitte neues Passwort angeben.';
+    if (!raw.confirm) e.confirm = 'Bitte neues Passwort wiederholen.';
+    else if (raw.next && raw.confirm !== raw.next) e.confirm = 'Die Passwörter stimmen nicht überein.';
+    if (Object.keys(e).length) return { ok: false, errors: e };
+    if (raw.old === 'falsch') return { ok: false, errors: { old: 'Das bisherige Passwort stimmt nicht.' } };
+    return { ok: true, message: 'Passwort geändert.' };
+  }
+  function saveUser(s, raw, id) {
+    raw = raw || {};
+    var email = str(raw.email).toLowerCase();
+    var roles = Array.isArray(raw.roles) ? raw.roles : (raw.roles ? [raw.roles] : []);
+    var e = {};
+    if (!email) e.email = 'Bitte E-Mail angeben.';
+    else if (email.indexOf('@') < 1) e.email = 'Bitte eine gültige E-Mail angeben.';
+    else if (s.users.some(function (u) { return u.email === email && u.id !== id; })) e.email = 'Diese E-Mail hat schon ein Konto.';
+    if (!id && !raw.password) e.password = 'Bitte Passwort angeben.';
+    if ((raw.password || raw.confirm) && raw.confirm !== raw.password) e.confirm = 'Die Passwörter stimmen nicht überein.';
+    if (Object.keys(e).length) return { ok: false, errors: e, input: { email: email, roles: roles } };
+    var u = id ? byId(s.users, id) : null;
+    if (id && !u) return { ok: false, errors: { _form: 'Dieses Konto gibt es nicht mehr.' }, input: { email: email, roles: roles } };
+    if (!u) { s.seq += 1; u = { id: 'u' + s.seq }; s.users.push(u); }
+    u.email = email; u.roles = roles.filter(function (r) { return s.roles.some(function (x) { return x.name === r; }); });
+    return { ok: true, user: u, message: 'Benutzer gespeichert: ' + u.email + (u.roles.length ? ' (' + u.roles.join(', ') + ')' : ', ohne Rolle') + '.' };
+  }
+  function deleteUser(s, id) {
+    var u = byId(s.users, id);
+    if (!u) return { ok: false, message: 'Dieses Konto gibt es nicht mehr.' };
+    s.users.splice(s.users.indexOf(u), 1);
+    return { ok: true, message: 'Benutzer gelöscht: ' + u.email + '.' };
+  }
+  function saveRole(s, raw) {
+    var name = str(raw && raw.name);
+    if (!name) return { ok: false, errors: { roleName: 'Bitte Namen der Rolle angeben.' } };
+    if (s.roles.some(function (r) { return r.name.toLowerCase() === name.toLowerCase(); })) return { ok: false, errors: { roleName: 'Diese Rolle gibt es schon.' } };
+    s.seq += 1; s.roles.push({ id: 'r' + s.seq, name: name });
+    return { ok: true, message: 'Rolle angelegt: ' + name + '.' };
+  }
+  function deleteRole(s, id) {
+    var r = byId(s.roles, id);
+    if (!r) return { ok: false, message: 'Diese Rolle gibt es nicht mehr.' };
+    s.roles.splice(s.roles.indexOf(r), 1);
+    s.users.forEach(function (u) { u.roles = u.roles.filter(function (x) { return x !== r.name; }); });
+    return { ok: true, message: 'Rolle gelöscht: ' + r.name + '.' };
+  }
+
+  /* ---------- Navigation ---------- */
+  function parseQuery(q) {
+    var out = {};
+    String(q || '').split('&').forEach(function (part) {
+      if (!part) return;
+      var i = part.indexOf('=');
+      var k = decodeURIComponent((i < 0 ? part : part.slice(0, i)).replace(/\+/g, ' '));
+      var v = i < 0 ? '' : decodeURIComponent(part.slice(i + 1).replace(/\+/g, ' '));
+      out[k] = v;
+    });
+    return out;
+  }
+  function buildQuery(obj) {
+    var parts = Object.keys(obj).filter(function (k) { return obj[k] != null && obj[k] !== ''; })
+      .map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(obj[k]); });
+    return parts.length ? '?' + parts.join('&') : '';
+  }
+  function resolveRoute(hash) {
+    var h = String(hash || '').replace(/^#/, '');
+    if (!h || h === '/') h = '/start';
+    var qi = h.indexOf('?');
+    var path = qi >= 0 ? h.slice(0, qi) : h;
+    var query = parseQuery(qi >= 0 ? h.slice(qi + 1) : '');
+    var segs = path.split('/').filter(Boolean);
+    for (var i = 0; i < ROUTES.length; i++) {
+      var r = ROUTES[i];
+      var rs = r.path.split('/').filter(Boolean);
+      if (rs.length !== segs.length) continue;
+      var params = {}, ok = true;
+      for (var j = 0; j < rs.length; j++) {
+        if (rs[j].charAt(0) === ':') params[rs[j].slice(1)] = decodeURIComponent(segs[j]);
+        else if (rs[j] !== segs[j]) { ok = false; break; }
+      }
+      if (!ok) continue;
+      var back = r.back ? r.back.replace(/:(\w+)/g, function (_, k) { return params[k]; }) : null;
+      return { path: path, screen: r.screen, title: r.title, pkg: r.pkg, nav: r.nav || null, public: !!r.public, params: params, query: query, back: back };
+    }
+    return { path: path, screen: 'notFound', title: 'Seite nicht gefunden', pkg: null, nav: null, public: true, params: {}, query: query, back: null };
+  }
+
+  return {
+    REG_MESSAGES: REG_MESSAGES, REG_SORTS: REG_SORTS, STREET_SORTS: STREET_SORTS, COLUMNS: COLUMNS, deleteQuestion: deleteQuestion, ROUTES: ROUTES, AREAS: AREAS, TASKS: TASKS, PACKAGES: PACKAGES, EXPORTS: EXPORTS, EXPORT_FORMATS: EXPORT_FORMATS,
+    SERVICE_CHARGE_PER_TREE: SERVICE_CHARGE_PER_TREE,
+    seed: seed, byId: byId, formatEuro: formatEuro, formatDate: formatDate, plural: plural, parseAmount: parseAmount,
+    tourForStreet: tourForStreet, addressOf: addressOf, streetLabel: streetLabel, rangeLabel: rangeLabel, houseLabel: houseLabel,
+    validateRegistration: validateRegistration, saveRegistration: saveRegistration, nextEntry: nextEntry,
+    newRegistrationDefaults: newRegistrationDefaults, registrationInput: registrationInput, deleteRegistration: deleteRegistration,
+    searchRegistrations: searchRegistrations, collectionTourDetail: collectionTourDetail, collectionTourSummaries: collectionTourSummaries,
+    distributionTourDetail: distributionTourDetail, distributionTourSummaries: distributionTourSummaries, saveTour: saveTour, deleteTour: deleteTour,
+    searchStreets: searchStreets, streetInput: streetInput, saveStreet: saveStreet, deleteStreet: deleteStreet,
+    savePoint: savePoint, deletePoint: deletePoint, countFor: countFor,
+    dashboard: dashboard, exportFile: exportFile, toCsv: toCsv,
+    login: login, logout: logout, requestPasswordReset: requestPasswordReset, registerAccount: registerAccount,
+    changePassword: changePassword, saveUser: saveUser, deleteUser: deleteUser, saveRole: saveRole, deleteRole: deleteRole,
+    resolveRoute: resolveRoute, parseQuery: parseQuery, buildQuery: buildQuery
+  };
+})();
+</script>
+
+<script id="ctm-view">
+/* Bildschirme als reine HTML-Texte aus Zustand und Route. Ohne DOM, damit Node sie prüfen kann. */
+var CTMView = (function (M) {
+  'use strict';
+
+  var ICONS = {
+    home: 'M3 11 12 3l9 8M5 10v10h5v-6h4v6h5V10',
+    list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+    truck: 'M2 6h12v10H2zM14 9h4l4 4v3h-8M6 19.5a1.5 1.5 0 1 0 0-.01M17 19.5a1.5 1.5 0 1 0 0-.01',
+    flyer: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7',
+    road: 'M5 21 9 3M19 21 15 3M12 5v2M12 10v3M12 16v3',
+    pin: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.2 2.2 0 1 0 0-.01',
+    user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c.6-3.8 4-6 8-6s7.4 2.2 8 6',
+    users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c.5-3.6 3.4-6 7-6s6.5 2.4 7 6M16 3.5a4 4 0 0 1 0 7.5M18 15c2 .7 3.5 2.6 4 6',
+    shield: 'M12 3 5 6v5.5c0 4.5 3 8 7 9.5 4-1.5 7-5 7-9.5V6z',
+    plus: 'M12 5v14M5 12h14',
+    search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
+    download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+    edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+    back: 'M15 5l-7 7 7 7',
+    more: 'M5 12h.01M12 12h.01M19 12h.01',
+    check: 'M5 12.5l4.5 4.5L19 7.5',
+    alert: 'M12 9v4M12 16.5h.01M10.3 4.2 2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z',
+    logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+    info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 11v6M12 7.5h.01'
+  };
+  var TREE = 'M12 2 5.5 11H9l-4.5 6h15L15 11h3.5zM10.8 17h2.4v5h-2.4z';
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+  function icon(name) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="' + ICONS[name] + '"/></svg>'; }
+  function treeMark() { return '<span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path class="ic-fill" d="' + TREE + '"/></svg></span>'; }
+  function pkg(p) { return p ? '<span class="pkg" data-pkg="' + p + '">Paket ' + p.slice(1) + '</span>' : ''; }
+
+  function errorFor(ctx, name) { var f = ctx.ui && ctx.ui.form; return f && f.errors ? f.errors[name] : ''; }
+  function valueFor(ctx, name, fallback) {
+    var f = ctx.ui && ctx.ui.form;
+    if (f && f.values && Object.prototype.hasOwnProperty.call(f.values, name)) return f.values[name];
+    return fallback == null ? '' : fallback;
+  }
+  function described(id, hint, err) {
+    var ids = [];
+    if (hint) ids.push(id + '-hint');
+    ids.push(id + '-err');
+    return ' aria-describedby="' + ids.join(' ') + '"' + (err ? ' aria-invalid="true"' : '');
+  }
+  function labelHtml(id, label, required) {
+    return '<label for="' + id + '">' + esc(label) + (required ? ' <span class="req" aria-hidden="true">*</span>' : '') + '</label>';
+  }
+  function hintHtml(id, hint) { return hint ? '<p class="hint" id="' + id + '-hint">' + esc(hint) + '</p>' : ''; }
+  function errHtml(id, err) { return '<p class="err" id="' + id + '-err"' + (err ? '' : ' hidden') + '>' + esc(err || '') + '</p>'; }
+
+  function field(ctx, o) {
+    var id = 'f-' + o.name;
+    var err = errorFor(ctx, o.name);
+    var val = valueFor(ctx, o.name, o.value);
+    return '<div class="field ' + (o.cls || 'span-6') + '">' + labelHtml(id, o.label, o.required) + hintHtml(id, o.hint) +
+      '<input id="' + id + '" name="' + o.name + '" type="' + (o.type || 'text') + '" value="' + esc(val) + '"' +
+      (o.required ? ' aria-required="true"' : '') + (o.inputmode ? ' inputmode="' + o.inputmode + '"' : '') +
+      (o.autocomplete ? ' autocomplete="' + o.autocomplete + '"' : '') + described(id, o.hint, err) + '>' + errHtml(id, err) + '</div>';
+  }
+  function selectField(ctx, o) {
+    var id = 'f-' + o.name;
+    var err = errorFor(ctx, o.name);
+    var val = valueFor(ctx, o.name, o.value);
+    var opts = (o.placeholder != null ? '<option value="">' + esc(o.placeholder) + '</option>' : '') + o.options.map(function (x) {
+      return '<option value="' + esc(x.value) + '"' + (String(x.value) === String(val) ? ' selected' : '') + '>' + esc(x.label) + '</option>';
+    }).join('');
+    return '<div class="field ' + (o.cls || 'span-6') + '">' + labelHtml(id, o.label, o.required) + hintHtml(id, o.hint) +
+      '<select id="' + id + '" name="' + o.name + '"' + (o.required ? ' aria-required="true"' : '') + described(id, o.hint, err) + '>' + opts + '</select>' + errHtml(id, err) + '</div>';
+  }
+  function textareaField(ctx, o) {
+    var id = 'f-' + o.name;
+    var err = errorFor(ctx, o.name);
+    var val = valueFor(ctx, o.name, o.value);
+    return '<div class="field ' + (o.cls || 'span-6') + '">' + labelHtml(id, o.label, false) + hintHtml(id, o.hint) +
+      '<textarea id="' + id + '" name="' + o.name + '"' + described(id, o.hint, err) + '>' + esc(val) + '</textarea>' + errHtml(id, err) + '</div>';
+  }
+  var FIELD_LABELS = {
+    date: 'Anmeldedatum', pointId: 'Annahmestelle', name: 'Name', streetId: 'Straße', housenumber: 'Hausnummer', trees: 'Anzahl Bäume', amount: 'Betrag',
+    zip: 'Postleitzahl', city: 'Ort', low: 'Hausnummer von', high: 'Hausnummer bis', order: 'Reihenfolge', forms: 'Zettel',
+    collectionTourId: 'Sammeltour', distributionTourId: 'Zetteltour', address: 'Adresse', email: 'E-Mail', password: 'Passwort',
+    confirm: 'Passwort wiederholen', old: 'Bisheriges Passwort', next: 'Neues Passwort', roleName: 'Neue Rolle'
+  };
+  function errorSummary(ctx) {
+    var f = ctx.ui && ctx.ui.form;
+    var errs = f && f.errors ? f.errors : {};
+    var keys = Object.keys(errs);
+    if (!keys.length) return '<div class="err-summary" id="err-summary" tabindex="-1" hidden></div>';
+    var formErr = errs._form ? '<p>' + esc(errs._form) + '</p>' : '';
+    var fieldKeys = keys.filter(function (k) { return k !== '_form'; });
+    var items = fieldKeys.map(function (k) {
+      return '<li><button type="button" class="link-btn" data-action="focus-field" data-target="f-' + k + '">' + esc(FIELD_LABELS[k] || k) + ': ' + esc(errs[k]) + '</button></li>';
+    }).join('');
+    return '<div class="err-summary" id="err-summary" role="alert" tabindex="-1">' + formErr +
+      (fieldKeys.length ? '<p><strong>Noch nicht gespeichert.</strong> Bitte ' + (fieldKeys.length === 1 ? 'eine Angabe' : fieldKeys.length + ' Angaben') + ' ergänzen. Alles andere bleibt stehen.</p><ul>' + items + '</ul>' : '') + '</div>';
+  }
+
+  function head(ctx, o) {
+    var crumb = o.back ? '<a class="crumb" href="#' + o.back.href + '">' + icon('back') + esc(o.back.label) + '</a>' : '';
+    return '<div class="page-head"><div>' + crumb + '<div class="title-row"><h1 tabindex="-1">' + esc(o.title) + '</h1>' + pkg(ctx.route.pkg) + '</div>' +
+      (o.lead ? '<p class="lead">' + o.lead + '</p>' : '') + '</div>' + (o.actions ? '<div class="actions">' + o.actions + '</div>' : '') + '</div>';
+  }
+  function empty(title, text, action) {
+    return '<div class="empty"><h2>' + esc(title) + '</h2><p>' + esc(text) + '</p>' + (action || '') + '</div>';
+  }
+  function exportButton(view, params) {
+    return '<button type="button" class="btn" data-action="export" data-view="' + view + '" data-params="' + esc(JSON.stringify(params || {})) + '">' + icon('download') + 'Exportieren</button>';
+  }
+  function treesLabel(n) { return M.plural(n, 'Baum', 'Bäume'); }
+
+  /* ---------- Rahmen ---------- */
+  var NAV = [
+    { group: 'Arbeit', items: [
+      { key: 'start', href: '#/start', label: 'Start', icon: 'home', pkg: 'P1' },
+      { key: 'abholungen', href: '#/abholungen', label: 'Abholungen', icon: 'list', pkg: 'P1' },
+      { key: 'sammlung', href: '#/touren/sammlung', label: 'Sammlung', icon: 'truck', pkg: 'P2' },
+      { key: 'zettel', href: '#/touren/zettel', label: 'Zettelverteilung', icon: 'flyer', pkg: 'P4' }
+    ] },
+    { group: 'Stammdaten', items: [
+      { key: 'strassen', href: '#/stammdaten/strassen', label: 'Straßen', icon: 'road', pkg: 'P3' },
+      { key: 'annahmestellen', href: '#/stammdaten/annahmestellen', label: 'Annahmestellen', icon: 'pin', pkg: 'P3' }
+    ] }
+  ];
+  var TABS = [
+    { keys: ['start'], href: '#/start', label: 'Start', icon: 'home' },
+    { keys: ['abholungen'], href: '#/abholungen', label: 'Abholungen', icon: 'list' },
+    { keys: ['sammlung', 'zettel'], href: '#/touren/sammlung', label: 'Touren', icon: 'truck' },
+    { keys: ['mehr', 'strassen', 'annahmestellen', 'profil', 'benutzer', 'rollen'], href: '#/mehr', label: 'Mehr', icon: 'more' }
+  ];
+
+  function shell(ctx, inner) {
+    var r = ctx.route;
+    var navHtml = NAV.map(function (g) {
+      return '<div class="nav-group"><h2>' + esc(g.group) + '</h2>' + g.items.map(function (it) {
+        return '<a class="nav-link" href="' + it.href + '"' + (r.nav === it.key ? ' aria-current="page"' : '') + '>' + icon(it.icon) + '<span>' + esc(it.label) + '</span>' + pkg(it.pkg) + '</a>';
+      }).join('') + '</div>';
+    }).join('');
+    var tabs = TABS.map(function (t) {
+      return '<a href="' + t.href + '"' + (t.keys.indexOf(r.nav) >= 0 ? ' aria-current="page"' : '') + '>' + icon(t.icon) + '<span>' + esc(t.label) + '</span></a>';
+    }).join('');
+    var back = r.back ? '<a class="btn back" href="#' + r.back + '">' + icon('back') + '<span class="sr-only">Zurück</span></a>' : '';
+    var user = ctx.state.currentUser || '';
+    return '<div class="app">' +
+      '<button type="button" class="skip btn" data-action="skip">Zum Inhalt springen</button>' +
+      '<header class="topbar">' + back +
+        '<a class="brand" href="#/start">' + treeMark() + '<span>Christbaum Manager<small>' + esc(ctx.state.season) + '</small></span></a>' +
+        '<span class="grow"></span>' +
+        '<a class="btn primary top-cta" href="#/abholungen/neu">' + icon('plus') + '<span class="cta-text">Abholung erfassen</span></a>' +
+        '<details class="account"><summary aria-label="Konto ' + esc(user) + '">' + icon('user') + '<span class="who">' + esc(user) + '</span></summary>' +
+          '<div class="menu">' +
+            '<a href="#/konto/profil">' + icon('user') + 'Profil ' + pkg('P5') + '</a>' +
+            '<a href="#/verwaltung/benutzer">' + icon('users') + 'Benutzer ' + pkg('P6') + '</a>' +
+            '<a href="#/verwaltung/rollen">' + icon('shield') + 'Rollen ' + pkg('P6') + '</a>' +
+            '<button type="button" data-action="logout">' + icon('logout') + 'Abmelden</button>' +
+          '</div></details>' +
+      '</header>' +
+      '<nav class="sidebar" aria-label="Hauptmenü">' +
+        '<a class="brand" href="#/start">' + treeMark() + '<span>Christbaum Manager<small>' + esc(ctx.state.season) + '</small></span></a>' +
+        '<a class="btn primary side-cta" href="#/abholungen/neu">' + icon('plus') + 'Abholung erfassen</a>' +
+        navHtml +
+        '<p class="foot">Entwurf, simulierte Daten. Nichts verlässt diesen Browser.</p>' +
+      '</nav>' +
+      '<main class="main" id="main-content" tabindex="-1">' +
+        '<div id="status" class="status-area" role="status" aria-live="polite">' + flashHtml(ctx.ui && ctx.ui.flash) + '</div>' +
+        inner +
+      '</main>' +
+      '<nav class="tabbar" aria-label="Hauptmenü unten">' + tabs + '</nav>' +
+    '</div>';
+  }
+
+  function flashHtml(flash) {
+    if (!flash) return '';
+    var ic = flash.kind === 'error' ? 'alert' : flash.kind === 'warn' ? 'alert' : 'check';
+    return '<div class="flash ' + (flash.kind || 'ok') + '">' + icon(ic) + '<div><p>' + esc(flash.text) + '</p>' +
+      (flash.link ? '<p><a href="' + esc(flash.link.href) + '">' + esc(flash.link.label) + '</a></p>' : '') + '</div></div>';
+  }
+
+  /* ---------- Anmeldung ---------- */
+  function loginShell(ctx, inner) {
+    return '<div class="login-wrap"><main class="login-card" id="main-content" tabindex="-1">' +
+      '<a class="brand" href="#/login">' + treeMark() + '<span>Christbaum Manager<small>' + esc(ctx.state.season) + '</small></span></a>' +
+      '<div id="status" class="status-area" role="status" aria-live="polite">' + flashHtml(ctx.ui && ctx.ui.flash) + '</div>' + inner + '</main></div>';
+  }
+  function screenLogin(ctx) {
+    var ziel = ctx.route.query.ziel || '';
+    return loginShell(ctx,
+      '<div class="title-row"><h1 tabindex="-1">Anmelden</h1>' + pkg('P5') + '</div>' +
+      '<form class="form" data-form="login" data-ziel="' + esc(ziel) + '" novalidate>' + errorSummary(ctx) +
+        '<div class="fields">' +
+          field(ctx, { name: 'email', label: 'E-Mail', type: 'email', value: 'orga@beispiel.de', autocomplete: 'username', required: true }) +
+          field(ctx, { name: 'password', label: 'Passwort', type: 'password', autocomplete: 'current-password', required: true }) +
+        '</div>' +
+        '<button type="submit" class="btn primary block">Anmelden</button>' +
+      '</form>' +
+      '<div class="login-links"><a href="#/passwort-vergessen">Passwort vergessen?</a><a href="#/registrieren">Konto registrieren</a></div>' +
+      '<p class="demo-note">Entwurf: Jedes Passwort passt, außer „falsch“. Damit sehen Sie die Fehlermeldung.</p>');
+  }
+  function screenForgot(ctx) {
+    return loginShell(ctx,
+      '<a class="crumb" href="#/login">' + icon('back') + 'Zur Anmeldung</a>' +
+      '<div class="title-row"><h1 tabindex="-1">Passwort vergessen</h1>' + pkg('P5') + '</div>' +
+      '<p class="muted">Sie bekommen eine E-Mail mit einem Bestätigungslink und danach ein neues Passwort.</p>' +
+      '<form class="form" data-form="forgot" novalidate>' + errorSummary(ctx) +
+        '<div class="fields">' + field(ctx, { name: 'email', label: 'E-Mail', type: 'email', autocomplete: 'email', required: true }) + '</div>' +
+        '<button type="submit" class="btn primary block">Neues Passwort anfordern</button></form>');
+  }
+  function screenRegister(ctx) {
+    return loginShell(ctx,
+      '<a class="crumb" href="#/login">' + icon('back') + 'Zur Anmeldung</a>' +
+      '<div class="title-row"><h1 tabindex="-1">Konto registrieren</h1>' + pkg('P5') + '</div>' +
+      '<p class="muted">Nach der Registrierung bestätigen Sie Ihr Konto über den Link in der E-Mail.</p>' +
+      '<form class="form" data-form="register" novalidate>' + errorSummary(ctx) +
+        '<div class="fields">' +
+          field(ctx, { name: 'email', label: 'E-Mail', type: 'email', autocomplete: 'email', required: true }) +
+          field(ctx, { name: 'password', label: 'Passwort', type: 'password', autocomplete: 'new-password', required: true }) +
+          field(ctx, { name: 'confirm', label: 'Passwort wiederholen', type: 'password', autocomplete: 'new-password', required: true }) +
+        '</div>' +
+        '<button type="submit" class="btn primary block">Registrieren</button></form>');
+  }
+
+  /* ---------- Start ---------- */
+  function screenStart(ctx) {
+    var s = ctx.state, d = M.dashboard(s);
+    var maxDay = Math.max.apply(null, [1].concat(d.byDay.map(function (x) { return x.trees; })));
+    var maxPoint = Math.max.apply(null, [1].concat(d.byPoint.map(function (x) { return x.trees; })));
+    var tasks = '<div class="tasks">' +
+      '<a class="task primary" href="#/abholungen/neu">' + icon('plus') + '<span><strong>Abholung erfassen</strong><small>Name, Adresse, Bäume, Betrag. Die Tour ergibt sich aus der Straße.</small></span></a>' +
+      '<a class="task" href="#/abholungen">' + icon('search') + '<span><strong>Abholung suchen oder korrigieren</strong><small>Nach Name, Straße, Hausnummer oder Telefon</small></span></a>' +
+      '<a class="task" href="#/touren/sammlung">' + icon('truck') + '<span><strong>Touren für die Sammlung</strong><small>Adressen je Team, Ausdruck und Export</small></span></a>' +
+    '</div>';
+    var kpis = '<div class="kpis">' +
+      '<div class="card kpi"><p class="kpi-label">Abholungen</p><p class="kpi-value">' + d.count + '</p><p class="kpi-note">erfasst</p></div>' +
+      '<div class="card kpi"><p class="kpi-label">Bäume</p><p class="kpi-value">' + d.trees + '</p><p class="kpi-note">Stück</p></div>' +
+      '<div class="card kpi"><p class="kpi-label">Einnahmen</p><p class="kpi-value">' + esc(M.formatEuro(d.income)) + '</p><p class="kpi-note">Summe aller Beträge</p></div>' +
+      '<div class="card kpi"><p class="kpi-label">Spenden</p><p class="kpi-value">' + esc(M.formatEuro(d.donations)) + '</p><p class="kpi-note">Berechnung wie bisher: Einnahmen minus ' + M.SERVICE_CHARGE_PER_TREE + ',00 € je Baum</p></div>' +
+    '</div>';
+    var tours = d.byTour.length ? '<div class="tour-cards">' + d.byTour.map(function (t) {
+      return '<div class="card tour-card"><h3>' + esc(t.tour.name) + '</h3><p class="meta">Teamleitung ' + esc(t.tour.teamLeader || 'offen') + ' · ' + esc(t.tour.vehicle || 'ohne Fahrzeug') + '</p>' +
+        '<p class="stats"><span class="badge">' + M.plural(t.count, 'Abholung', 'Abholungen') + '</span><span class="badge">' + treesLabel(t.trees) + '</span><span class="badge">' + M.plural(t.streets, 'Straße', 'Straßen') + '</span></p>' +
+        '<div class="actions"><a class="btn primary small" href="#/touren/sammlung/' + esc(t.tour.id) + '">Tour öffnen</a></div></div>';
+    }).join('') + '</div>' : empty('Noch keine Sammeltour', 'Legen Sie unter Sammlung die Touren für die Teams an.', '<a class="btn" href="#/touren/sammlung/neu">Neue Sammeltour</a>');
+    var todos = [];
+    if (d.streetsWithoutCollectionTour) todos.push('<li>' + icon('alert') + '<span>' + M.plural(d.streetsWithoutCollectionTour, 'Straße ohne Sammeltour', 'Straßen ohne Sammeltour') + '. Abholungen dort erscheinen auf keiner Tour.</span><a href="#/stammdaten/strassen?filter=ohne-sammlung">Straßen zuordnen</a></li>');
+    if (d.streetsWithoutDistributionTour) todos.push('<li>' + icon('alert') + '<span>' + M.plural(d.streetsWithoutDistributionTour, 'Straße ohne Zetteltour', 'Straßen ohne Zetteltour') + '.</span><a href="#/stammdaten/strassen?filter=ohne-zettel">Straßen zuordnen</a></li>');
+    if (!todos.length) todos.push('<li class="done">' + icon('check') + '<span>Alle Straßen haben eine Sammel- und eine Zetteltour.</span></li>');
+    var byDay = d.byDay.length ? '<ol class="bars">' + d.byDay.map(function (x) {
+      return '<li><span>' + esc(M.formatDate(x.date).slice(0, 6)) + '</span><span class="bar" aria-hidden="true"><span style="width:' + Math.round(x.trees / maxDay * 100) + '%"></span></span><span class="num">' + treesLabel(x.trees) + '</span></li>';
+    }).join('') + '</ol>' : '<p class="muted">Noch keine Bäume erfasst.</p>';
+    var byPoint = '<ol class="bars">' + d.byPoint.map(function (x) {
+      return '<li><span>' + esc(x.name.replace('Annahmestelle ', '')) + '</span><span class="bar" aria-hidden="true"><span style="width:' + Math.round(x.trees / maxPoint * 100) + '%"></span></span><span class="num">' + treesLabel(x.trees) + '</span></li>';
+    }).join('') + '</ol>';
+    var recent = d.recent.length ? '<div class="table-wrap"><table class="rt"><caption>Die fünf zuletzt erfassten</caption><thead><tr><th scope="col">Name</th><th scope="col">Adresse</th><th scope="col" class="num">Bäume</th><th scope="col">Tour</th><th scope="col"><span class="sr-only">Aktion</span></th></tr></thead><tbody>' +
+      d.recent.map(function (r) { return regRow(ctx, r, true); }).join('') + '</tbody></table></div>'
+      : empty('Noch keine Abholungen', 'Die erste Abholung erfassen Sie über „Abholung erfassen“.', '<a class="btn primary" href="#/abholungen/neu">' + icon('plus') + 'Abholung erfassen</a>');
+    return head(ctx, { title: 'Guten Tag', lead: esc(s.season) + ' · Stand ' + esc(M.formatDate(s.today)) }) +
+      '<section aria-label="Aufgaben">' + tasks + '</section>' +
+      '<section class="section" aria-labelledby="h-kpi"><h2 id="h-kpi">Überblick</h2>' + kpis + '</section>' +
+      '<section class="section" aria-labelledby="h-todo"><h2 id="h-todo">Zu klären</h2><ul class="todo">' + todos.join('') + '</ul></section>' +
+      '<section class="section" aria-labelledby="h-tours"><h2 id="h-tours">Sammeltouren</h2>' + tours + '</section>' +
+      '<div class="grid-2 section"><section class="card" aria-labelledby="h-day"><h2 id="h-day">Bäume je Tag</h2>' + byDay + '</section>' +
+      '<section class="card" aria-labelledby="h-point"><h2 id="h-point">Bäume je Annahmestelle</h2>' + byPoint + '</section></div>' +
+      '<section class="section" aria-labelledby="h-recent"><h2 id="h-recent">Zuletzt erfasst</h2>' + recent + '</section>';
+  }
+
+  /* ---------- Abholungen ---------- */
+  function regRow(ctx, r, short) {
+    var s = ctx.state, st = s.streets.find(function (x) { return x.id === r.streetId; }), tour = M.tourForStreet(s, r.streetId);
+    var p = M.byId(s.points, r.pointId);
+    var tourCell = tour ? '<a href="#/touren/sammlung/' + esc(tour.id) + '">' + esc(tour.name) + '</a>' : '<span class="badge warn">keine Tour</span>';
+    var hl = ctx.ui && ctx.ui.highlight === r.id ? ' class="hl"' : '';
+    var edit = '<a class="btn small" href="#/abholungen/' + esc(r.id) + '" aria-label="' + esc(r.name + ' bearbeiten') + '">' + icon('edit') + 'Bearbeiten</a>';
+    if (short) {
+      return '<tr' + hl + '><td class="title-cell"><span class="row-title">' + esc(r.name) + '</span></td><td data-label="Adresse">' + esc(M.addressOf(s, r)) + '</td><td class="num" data-label="Bäume">' + r.trees + '</td><td data-label="Tour">' + tourCell + '</td><td class="action-cell">' + edit + '</td></tr>';
+    }
+    return '<tr' + hl + '><td class="title-cell"><span class="row-title">' + esc(r.name) + '</span>' + (r.comment ? '<span class="cell-sub">' + esc(r.comment) + '</span>' : '') + '</td>' +
+      '<td data-label="Adresse">' + esc(M.addressOf(s, r)) + '<span class="cell-sub">' + esc(st ? st.city + (st.district ? '-' + st.district : '') : '') + '</span></td>' +
+      '<td class="num" data-label="Bäume">' + r.trees + '</td><td class="num" data-label="Betrag">' + esc(M.formatEuro(r.amount)) + '</td>' +
+      '<td data-label="Tour">' + tourCell + '</td><td data-label="Annahme">' + esc(p ? p.name : '') + '<span class="cell-sub">' + esc(M.formatDate(r.date)) + '</span></td>' +
+      '<td class="action-cell">' + edit + '</td></tr>';
+  }
+
+  function screenRegistrations(ctx) {
+    var s = ctx.state, q = ctx.route.query;
+    var f = { q: q.q || '', pointId: q.stelle || '', tourId: q.tour || '', sort: q.sort || '' };
+    var rows = M.searchRegistrations(s, f);
+    var total = s.registrations.length;
+    var filtered = !!(f.q || f.pointId || f.tourId);
+    var search = '<form class="searchbar" role="search" data-form="search" aria-label="Abholungen suchen" novalidate>' +
+      '<div class="field"><label for="f-q">Suchen</label><input id="f-q" name="q" type="search" value="' + esc(f.q) + '" aria-describedby="f-q-hint" placeholder="z. B. Erika oder Ahornweg 7"><p class="hint" id="f-q-hint">Name, Straße mit Hausnummer, Telefon oder Kommentar</p></div>' +
+      '<div class="field"><label for="f-stelle">Annahmestelle</label><select id="f-stelle" name="stelle"><option value="">Alle</option>' +
+        s.points.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === f.pointId ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="f-tour">Tour</label><select id="f-tour" name="tour"><option value="">Alle</option>' +
+        s.collectionTours.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === f.tourId ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') +
+        '<option value="ohne"' + (f.tourId === 'ohne' ? ' selected' : '') + '>Ohne Tour</option></select></div>' +
+      sortSelect(M.REG_SORTS, f.sort) +
+      '<button type="submit" class="btn primary">' + icon('search') + 'Suchen</button></form>';
+    var body;
+    if (!total) body = empty('Noch keine Abholungen erfasst', 'Sobald jemand eine Abholung erfasst, steht sie hier. Suchen und Exportieren geht dann auch.', '<a class="btn primary" href="#/abholungen/neu">' + icon('plus') + 'Abholung erfassen</a>');
+    else if (!rows.length) body = empty('Keine Abholung gefunden', 'Zu „' + (f.q || 'dieser Auswahl') + '“ passt keine Abholung. Prüfen Sie die Schreibweise oder suchen Sie nur nach der Straße.', '<a class="btn" href="#/abholungen">Suche zurücksetzen</a>');
+    else body = '<div class="table-wrap"><table class="rt"><caption class="sr-only">Abholungen</caption><thead><tr><th scope="col">Name</th><th scope="col">Adresse</th><th scope="col" class="num">Bäume</th><th scope="col" class="num">Betrag</th><th scope="col">Tour</th><th scope="col">Annahme</th><th scope="col"><span class="sr-only">Aktion</span></th></tr></thead><tbody>' +
+      rows.map(function (r) { return regRow(ctx, r, false); }).join('') + '</tbody></table></div>';
+    var line = total ? '<div class="result-line"><p id="result-count">' + (filtered ? rows.length + ' von ' + total + ' Abholungen' : M.plural(total, 'Abholung', 'Abholungen')) + '</p>' + (filtered ? '<a href="#/abholungen">Suche zurücksetzen</a>' : '') + '</div>' : '';
+    return head(ctx, { title: 'Abholungen', actions: exportButton('abholungen', f) + '<a class="btn primary" href="#/abholungen/neu">' + icon('plus') + 'Abholung erfassen</a>' }) +
+      search + line + body;
+  }
+
+  function sortSelect(list, current) {
+    return '<div class="field"><label for="f-sort">Sortieren</label><select id="f-sort" name="sort">' + list.map(function (o) {
+      return '<option value="' + o[0] + '"' + (o[0] === (current || '') ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+    }).join('') + '</select></div>';
+  }
+  function streetOptions(s) {
+    return s.streets.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); }).map(function (st) {
+      return { value: st.id, label: M.streetLabel(st) };
+    });
+  }
+  function tourHint(s, streetId) {
+    if (!streetId) return '<p class="tour-hint" id="tour-hint" aria-live="polite">' + icon('truck') + 'Die Tour ergibt sich aus der Straße.</p>';
+    var t = M.tourForStreet(s, streetId);
+    var st = M.byId(s.streets, streetId);
+    if (!t) return '<p class="tour-hint warn" id="tour-hint" aria-live="polite">' + icon('alert') + esc((st ? st.name : 'Diese Straße') + ' gehört noch zu keiner Sammeltour. Speichern geht trotzdem.') + '</p>';
+    return '<p class="tour-hint" id="tour-hint" aria-live="polite">' + icon('truck') + 'Kommt auf ' + esc(t.name) + '</p>';
+  }
+
+  function screenRegistrationForm(ctx) {
+    var s = ctx.state, id = ctx.route.params.id;
+    var reg = id ? M.byId(s.registrations, id) : null;
+    if (id && !reg) {
+      return head(ctx, { title: 'Abholung nicht gefunden', back: { href: '/abholungen', label: 'Alle Abholungen' } }) +
+        empty('Diese Abholung gibt es nicht (mehr)', 'Vielleicht wurde sie gelöscht. Suchen Sie in der Liste nach dem Namen.', '<a class="btn" href="#/abholungen">Zur Liste</a>');
+    }
+    var base = reg ? M.registrationInput(reg) : (ctx.ui && ctx.ui.draft) || M.newRegistrationDefaults(s);
+    var v = function (k) { return valueFor(ctx, k, base[k]); };
+    var pointOpts = s.points.map(function (p) { return { value: p.id, label: p.name }; });
+    var form = '<form class="form" data-form="registration" data-id="' + esc(id || '') + '" novalidate>' + errorSummary(ctx) +
+      '<fieldset class="group"><legend>Wer und wo</legend><div class="fields">' +
+        field(ctx, { name: 'date', label: 'Anmeldedatum', type: 'date', value: base.date, required: true, cls: 'span-2' }) +
+        selectField(ctx, { name: 'pointId', label: 'Annahmestelle', options: pointOpts, value: base.pointId, placeholder: 'Bitte wählen', required: true, cls: 'span-4' }) +
+        field(ctx, { name: 'name', label: 'Name', value: base.name, required: true, autocomplete: 'off' }) +
+        selectField(ctx, { name: 'streetId', label: 'Straße', options: streetOptions(s), value: base.streetId, placeholder: 'Bitte wählen', required: true, cls: 'span-3' }) +
+        field(ctx, { name: 'housenumber', label: 'Hausnummer', value: base.housenumber, required: true, inputmode: 'numeric', cls: 'span-2' }) +
+        field(ctx, { name: 'postfix', label: 'Zusatz', value: base.postfix, hint: 'z. B. b', cls: 'span-1' }) +
+        '<div class="span-6">' + tourHint(s, v('streetId')) + '</div>' +
+      '</div></fieldset>' +
+      '<fieldset class="group"><legend>Bäume und Betrag</legend><div class="fields">' +
+        field(ctx, { name: 'trees', label: 'Anzahl Bäume', value: base.trees, required: true, inputmode: 'numeric', cls: 'span-3' }) +
+        field(ctx, { name: 'amount', label: 'Betrag in Euro', value: base.amount, required: true, inputmode: 'decimal', hint: 'z. B. 12,50', cls: 'span-3' }) +
+      '</div></fieldset>' +
+      '<details class="more"' + (v('phone') || v('mail') || v('comment') ? ' open' : '') + '><summary>Telefon, E-Mail und Kommentar (freiwillig)</summary><div class="fields">' +
+        field(ctx, { name: 'phone', label: 'Telefon', type: 'tel', value: base.phone, autocomplete: 'off', cls: 'span-3' }) +
+        field(ctx, { name: 'mail', label: 'E-Mail', type: 'email', value: base.mail, autocomplete: 'off', cls: 'span-3' }) +
+        textareaField(ctx, { name: 'comment', label: 'Kommentar für das Sammelteam', value: base.comment, hint: 'z. B. „Baum liegt hinter dem Haus“' }) +
+      '</div></details>' +
+      '<div class="form-actions sticky">' +
+        '<button type="submit" class="btn primary" name="intent" value="save">' + icon('check') + 'Speichern</button>' +
+        (id ? '' : '<button type="submit" class="btn" name="intent" value="saveNew">Speichern &amp; neu</button>') +
+        '<a class="btn ghost" href="#/abholungen">Abbrechen</a><span class="spacer"></span>' +
+        (id ? '<button type="button" class="btn danger" data-action="delete-registration" data-id="' + esc(id) + '">Löschen</button>' : '') +
+      '</div>' +
+      '<p class="kbd"><kbd>Strg</kbd> + <kbd>Enter</kbd> speichert. ' + (id ? '' : '„Speichern &amp; neu“ behält Datum und Annahmestelle für die nächste Abholung.') + '</p>' +
+    '</form>';
+    var aside;
+    if (id) {
+      var t = M.tourForStreet(s, reg.streetId);
+      aside = '<div class="card"><h2>Auf der Tour</h2><p class="muted">' + (t ? esc(reg.name) + ' steht auf ' + esc(t.name) + '.' : 'Diese Abholung steht auf keiner Tour, weil ihre Straße keiner Sammeltour zugeordnet ist.') + '</p>' +
+        (t ? '<p style="margin-top:10px"><a class="btn small" href="#/touren/sammlung/' + esc(t.id) + '">' + icon('truck') + esc(t.name) + ' öffnen</a></p>' : '<p style="margin-top:10px"><a class="btn small" href="#/stammdaten/strassen/' + esc(reg.streetId) + '">Straße zuordnen</a></p>') + '</div>';
+    } else {
+      var last = (ctx.ui && ctx.ui.lastSaved || []).map(function (rid) { return M.byId(s.registrations, rid); }).filter(Boolean).slice(0, 5);
+      aside = '<div class="card"><h2>In dieser Sitzung erfasst</h2>' + (last.length ? '<ul class="mini-list">' + last.map(function (r) {
+        var t = M.tourForStreet(s, r.streetId);
+        return '<li><a href="#/abholungen/' + esc(r.id) + '">' + esc(r.name) + ', ' + esc(M.addressOf(s, r)) + '</a><span class="muted">' + esc(t ? t.name : 'keine Tour') + '</span></li>';
+      }).join('') + '</ul>' : '<p class="muted">Noch nichts. Nach „Speichern &amp; neu“ steht hier, was Sie erfasst haben.</p>') + '</div>';
+    }
+    return head(ctx, { title: id ? 'Abholung bearbeiten' : 'Abholung erfassen', back: { href: '/abholungen', label: 'Alle Abholungen' },
+      lead: id ? esc(reg.name + ', ' + M.addressOf(s, reg)) : 'Pflichtfelder sind mit * markiert.' }) +
+      flashHtml(ctx.ui && ctx.ui.flash) +
+      '<div class="form-layout">' + form + '<aside class="aside" aria-label="Zusatzinformationen">' + aside + '</aside></div>';
+  }
+
+  /* ---------- Touren ---------- */
+  function tourTabs(active) {
+    return '<nav class="tabs" aria-label="Tourarten"><a href="#/touren/sammlung"' + (active === 'sammlung' ? ' aria-current="page"' : '') + '>' + icon('truck') + 'Sammlung</a>' +
+      '<a href="#/touren/zettel"' + (active === 'zettel' ? ' aria-current="page"' : '') + '>' + icon('flyer') + 'Zettelverteilung</a></nav>';
+  }
+  function screenCollectionTours(ctx) {
+    var list = M.collectionTourSummaries(ctx.state);
+    var body = list.length ? '<div class="tour-cards">' + list.map(function (t) {
+      return '<div class="card tour-card"><h2>' + esc(t.tour.name) + '</h2>' +
+        '<p class="meta">Teamleitung ' + esc(t.tour.teamLeader || 'offen') + ' · Fahrer ' + esc(t.tour.driver || 'offen') + ' · ' + esc(t.tour.vehicle || 'ohne Fahrzeug') + '</p>' +
+        '<p class="stats"><span class="badge">' + M.plural(t.count, 'Abholung', 'Abholungen') + '</span><span class="badge">' + treesLabel(t.trees) + '</span><span class="badge' + (t.streets ? '' : ' warn') + '">' + M.plural(t.streets, 'Straße', 'Straßen') + '</span></p>' +
+        '<div class="actions"><a class="btn primary" href="#/touren/sammlung/' + esc(t.tour.id) + '">Abholungen öffnen</a><a class="btn" href="#/touren/sammlung/' + esc(t.tour.id) + '/bearbeiten" aria-label="' + esc(t.tour.name + ' bearbeiten') + '">' + icon('edit') + 'Bearbeiten</a></div></div>';
+    }).join('') + '</div>' : empty('Noch keine Sammeltour', 'Legen Sie für jedes Sammelteam eine Tour an. Danach ordnen Sie unter Straßen jeder Straße ihre Tour zu.', '<a class="btn primary" href="#/touren/sammlung/neu">Neue Sammeltour</a>');
+    return head(ctx, { title: 'Touren', lead: 'Sammeltouren holen die Bäume ab. Welche Adresse auf welche Tour kommt, bestimmt die Straße.',
+      actions: exportButton('sammeltouren', {}) + '<a class="btn primary" href="#/touren/sammlung/neu">' + icon('plus') + 'Neue Sammeltour</a>' }) +
+      tourTabs('sammlung') + body;
+  }
+  function screenCollectionTourDetail(ctx) {
+    var s = ctx.state, d = M.collectionTourDetail(s, ctx.route.params.id);
+    if (!d) return head(ctx, { title: 'Tour nicht gefunden', back: { href: '/touren/sammlung', label: 'Alle Touren' } }) + empty('Diese Tour gibt es nicht (mehr)', 'Wählen Sie eine Tour aus der Liste.', '<a class="btn" href="#/touren/sammlung">Alle Touren</a>');
+    var t = d.tour;
+    var team = '<dl class="team card"><div><dt>Teamleitung</dt><dd>' + esc(t.teamLeader || '–') + '</dd></div><div><dt>Fahrer</dt><dd>' + esc(t.driver || '–') + '</dd></div><div><dt>Fahrzeug</dt><dd>' + esc(t.vehicle || '–') + '</dd></div><div><dt>Mitarbeiter</dt><dd>' + esc(t.staff || '–') + '</dd></div></dl>';
+    var totals = '<p class="totals"><span class="badge ok">' + M.plural(d.count, 'Abholung', 'Abholungen') + '</span><span class="badge ok">' + treesLabel(d.trees) + '</span><span class="badge">' + M.plural(d.streets, 'Straße', 'Straßen') + '</span></p>';
+    var body;
+    if (!d.streets) body = empty('Dieser Tour ist noch keine Straße zugeordnet', 'Abholungen erscheinen hier, sobald ihre Straße zu dieser Tour gehört. Die Zuordnung machen Sie bei den Straßen.', '<a class="btn" href="#/stammdaten/strassen">Straßen öffnen</a>');
+    else if (!d.count) body = empty('Auf dieser Tour gibt es noch keine Abholungen', 'Neue Abholungen in ' + M.plural(d.streets, 'Straße', 'Straßen') + ' dieser Tour erscheinen hier automatisch.', '<a class="btn primary" href="#/abholungen/neu">' + icon('plus') + 'Abholung erfassen</a>');
+    else {
+      var groups = [];
+      d.rows.forEach(function (r) {
+        var g = groups[groups.length - 1];
+        if (!g || g.streetId !== r.streetId) { g = { streetId: r.streetId, name: r.streetName, rows: [] }; groups.push(g); }
+        g.rows.push(r);
+      });
+      var hl = ctx.ui && ctx.ui.highlight;
+      body = groups.map(function (g, gi) {
+        return '<section class="street-block" aria-labelledby="street-' + gi + '"><h2 id="street-' + gi + '">' + esc(g.name) + ' <small>' + M.plural(g.rows.length, 'Abholung', 'Abholungen') + '</small></h2><ol class="stops">' +
+          g.rows.map(function (r) {
+            return '<li class="stop"' + (hl === r.id ? ' style="border-color:#e5b45c;background:#fff8e1"' : '') + '><div class="stop-addr">' + esc(r.address) + '</div><div class="stop-trees"><strong>' + r.trees + '</strong> ' + (r.trees === 1 ? 'Baum' : 'Bäume') + '</div>' +
+              '<div class="stop-name">' + esc(r.name) + (r.phone ? '<span class="cell-sub">Tel. ' + esc(r.phone) + '</span>' : '') + '</div>' +
+              '<div class="stop-note">' + (r.comment ? esc(r.comment) : '<span class="sr-only">Kein Kommentar</span>') + '</div>' +
+              '<div class="stop-edit"><a class="btn small ghost" href="#/abholungen/' + esc(r.id) + '" aria-label="' + esc(r.name + ', ' + r.address + ' korrigieren') + '">' + icon('edit') + 'Korrigieren</a></div></li>';
+          }).join('') + '</ol></section>';
+      }).join('');
+    }
+    return head(ctx, { title: t.name, back: { href: '/touren/sammlung', label: 'Alle Touren' }, lead: 'Reihenfolge wie gefahren: nach Straßenfolge, Straße und Hausnummer.',
+      actions: exportButton('sammeltour', { id: t.id }) + '<a class="btn" href="#/touren/sammlung/' + esc(t.id) + '/bearbeiten">' + icon('edit') + 'Team bearbeiten</a>' }) +
+      team + totals + body;
+  }
+  function screenTourForm(ctx, kind) {
+    var s = ctx.state, id = ctx.route.params.id;
+    var list = kind === 'zettel' ? s.distributionTours : s.collectionTours;
+    var t = id ? M.byId(list, id) : null;
+    var listHref = kind === 'zettel' ? '/touren/zettel' : '/touren/sammlung';
+    if (id && !t) return head(ctx, { title: 'Tour nicht gefunden', back: { href: listHref, label: 'Alle Touren' } }) + empty('Diese Tour gibt es nicht (mehr)', 'Wählen Sie eine Tour aus der Liste.', '<a class="btn" href="#' + listHref + '">Alle Touren</a>');
+    t = t || {};
+    var fields = field(ctx, { name: 'name', label: 'Name der Tour', value: t.name, required: true });
+    if (kind === 'zettel') fields += field(ctx, { name: 'staff', label: 'Mitarbeiter', value: t.staff, hint: 'Wer verteilt die Zettel?' });
+    else fields += field(ctx, { name: 'teamLeader', label: 'Teamleitung', value: t.teamLeader, cls: 'span-3' }) + field(ctx, { name: 'driver', label: 'Fahrer', value: t.driver, cls: 'span-3' }) +
+      field(ctx, { name: 'vehicle', label: 'Fahrzeug', value: t.vehicle, cls: 'span-3' }) + field(ctx, { name: 'staff', label: 'Mitarbeiter', value: t.staff, cls: 'span-3' });
+    var back = id ? listHref + '/' + id : listHref;
+    return head(ctx, { title: id ? t.name + ' bearbeiten' : (kind === 'zettel' ? 'Neue Zetteltour' : 'Neue Sammeltour'), back: { href: back, label: 'Zurück' } }) +
+      '<div class="form-layout single"><form class="form" data-form="tour" data-kind="' + kind + '" data-id="' + esc(id || '') + '" novalidate>' + errorSummary(ctx) +
+      '<fieldset class="group"><legend>Tour</legend><div class="fields">' + fields + '</div></fieldset>' +
+      '<p class="hint">Straßen ordnen Sie bei den Straßen zu. So bleibt jede Straße genau einer Tour zugeordnet.</p>' +
+      '<div class="form-actions sticky"><button type="submit" class="btn primary">' + icon('check') + 'Speichern</button><a class="btn ghost" href="#' + back + '">Abbrechen</a><span class="spacer"></span>' +
+      (id ? '<button type="button" class="btn danger" data-action="delete-tour" data-kind="' + kind + '" data-id="' + esc(id) + '">Löschen</button>' : '') + '</div></form></div>';
+  }
+  function screenDistributionTours(ctx) {
+    var list = M.distributionTourSummaries(ctx.state);
+    var body = list.length ? '<div class="tour-cards">' + list.map(function (t) {
+      return '<div class="card tour-card"><h2>' + esc(t.tour.name) + '</h2><p class="meta">Mitarbeiter ' + esc(t.tour.staff || 'offen') + '</p>' +
+        '<p class="stats"><span class="badge' + (t.streets ? '' : ' warn') + '">' + M.plural(t.streets, 'Straße', 'Straßen') + '</span><span class="badge">' + t.forms + ' Zettel</span></p>' +
+        '<div class="actions"><a class="btn primary" href="#/touren/zettel/' + esc(t.tour.id) + '">Straßen öffnen</a><a class="btn" href="#/touren/zettel/' + esc(t.tour.id) + '/bearbeiten" aria-label="' + esc(t.tour.name + ' bearbeiten') + '">' + icon('edit') + 'Bearbeiten</a></div></div>';
+    }).join('') + '</div>' : empty('Noch keine Zetteltour', 'Legen Sie Touren für das Verteilen der Zettel an.', '<a class="btn primary" href="#/touren/zettel/neu">Neue Zetteltour</a>');
+    return head(ctx, { title: 'Touren', lead: 'Zetteltouren verteilen die Info-Zettel vor der Aktion.',
+      actions: exportButton('zetteltouren', {}) + '<a class="btn primary" href="#/touren/zettel/neu">' + icon('plus') + 'Neue Zetteltour</a>' }) +
+      tourTabs('zettel') + body;
+  }
+  function screenDistributionTourDetail(ctx) {
+    var d = M.distributionTourDetail(ctx.state, ctx.route.params.id);
+    if (!d) return head(ctx, { title: 'Tour nicht gefunden', back: { href: '/touren/zettel', label: 'Alle Zetteltouren' } }) + empty('Diese Tour gibt es nicht (mehr)', 'Wählen Sie eine Tour aus der Liste.', '<a class="btn" href="#/touren/zettel">Alle Zetteltouren</a>');
+    var body = d.count ? '<div class="table-wrap"><table class="rt"><caption class="sr-only">Straßen der Tour</caption><thead><tr><th scope="col">Straße</th><th scope="col">Ortsteil</th><th scope="col">Hausnummern</th><th scope="col" class="num">Zettel</th><th scope="col"><span class="sr-only">Aktion</span></th></tr></thead><tbody>' +
+      d.rows.map(function (r) {
+        return '<tr><td class="title-cell"><span class="row-title">' + esc(r.name) + '</span></td><td data-label="Ortsteil">' + esc(r.district) + '</td><td data-label="Nummern">' + esc(r.range) + '</td><td class="num" data-label="Zettel">' + r.forms + '</td>' +
+          '<td class="action-cell"><a class="btn small" href="#/stammdaten/strassen/' + esc(r.id) + '" aria-label="' + esc(r.name + ' bearbeiten') + '">' + icon('edit') + 'Bearbeiten</a></td></tr>';
+      }).join('') + '</tbody><tfoot><tr><td colspan="3" data-label="Summe">Summe</td><td class="num" data-label="Zettel">' + d.forms + '</td><td></td></tr></tfoot></table></div>'
+      : empty('Dieser Tour ist noch keine Straße zugeordnet', 'Die Zuordnung machen Sie bei den Straßen.', '<a class="btn" href="#/stammdaten/strassen">Straßen öffnen</a>');
+    return head(ctx, { title: d.tour.name, back: { href: '/touren/zettel', label: 'Alle Zetteltouren' }, lead: 'Mitarbeiter ' + esc(d.tour.staff || 'offen') + ' · ' + M.plural(d.count, 'Straße', 'Straßen') + ' · ' + d.forms + ' Zettel',
+      actions: exportButton('zetteltour', { id: d.tour.id }) + '<a class="btn" href="#/touren/zettel/' + esc(d.tour.id) + '/bearbeiten">' + icon('edit') + 'Bearbeiten</a>' }) +
+      body;
+  }
+
+  /* ---------- Stammdaten ---------- */
+  function screenStreets(ctx) {
+    var s = ctx.state, q = ctx.route.query;
+    var f = { q: q.q || '', filter: q.filter || '', sort: q.sort || '' };
+    var rows = M.searchStreets(s, f);
+    var search = '<form class="searchbar" role="search" data-form="street-search" aria-label="Straßen suchen" novalidate>' +
+      '<div class="field"><label for="f-q">Suchen</label><input id="f-q" name="q" type="search" value="' + esc(f.q) + '" placeholder="Straße, Ort oder Ortsteil"></div>' +
+      '<div class="field"><label for="f-filter">Zeigen</label><select id="f-filter" name="filter">' +
+        [['', 'Alle Straßen'], ['ohne-sammlung', 'Ohne Sammeltour'], ['ohne-zettel', 'Ohne Zetteltour']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === f.filter ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+      '</select></div>' + sortSelect(M.STREET_SORTS, f.sort) + '<button type="submit" class="btn primary">' + icon('search') + 'Suchen</button></form>';
+    var body = !s.streets.length ? empty('Noch keine Straßen', 'Legen Sie die Straßen an und ordnen Sie ihnen Touren zu.', '<a class="btn primary" href="#/stammdaten/strassen/neu">Neue Straße</a>')
+      : !rows.length ? empty('Keine Straße gefunden', 'Ändern Sie die Suche oder zeigen Sie alle Straßen.', '<a class="btn" href="#/stammdaten/strassen">Alle Straßen</a>')
+      : '<div class="table-wrap"><table class="rt"><caption class="sr-only">Straßen</caption><thead><tr><th scope="col">Straße</th><th scope="col">Hausnummern</th><th scope="col">Sammeltour</th><th scope="col">Zetteltour</th><th scope="col" class="num">Abholungen</th><th scope="col"><span class="sr-only">Aktion</span></th></tr></thead><tbody>' +
+        rows.map(function (st) {
+          var c = st.collectionTourId ? M.byId(s.collectionTours, st.collectionTourId) : null;
+          var z = st.distributionTourId ? M.byId(s.distributionTours, st.distributionTourId) : null;
+          return '<tr><td class="title-cell"><span class="row-title">' + esc(st.name) + '</span><span class="cell-sub">' + esc(st.zip + ' ' + st.city + (st.district ? '-' + st.district : '')) + '</span></td>' +
+            '<td data-label="Nummern">' + esc(M.rangeLabel(st)) + '</td>' +
+            '<td data-label="Sammlung">' + (c ? esc(c.name) + ' <span class="cell-sub">Position ' + st.order + '</span>' : '<span class="badge warn">fehlt</span>') + '</td>' +
+            '<td data-label="Zettel">' + (z ? esc(z.name) + ' <span class="cell-sub">' + st.forms + ' Zettel</span>' : '<span class="badge warn">fehlt</span>') + '</td>' +
+            '<td class="num" data-label="Abholungen">' + M.countFor(s, 'streetId', st.id) + '</td>' +
+            '<td class="action-cell"><a class="btn small" href="#/stammdaten/strassen/' + esc(st.id) + '" aria-label="' + esc(st.name + ' bearbeiten') + '">' + icon('edit') + 'Bearbeiten</a></td></tr>';
+        }).join('') + '</tbody></table></div>';
+    return head(ctx, { title: 'Straßen', lead: 'Die Sammeltour einer Straße bestimmt, auf welcher Tour ihre Abholungen stehen.',
+      actions: exportButton('strassen', f) + '<a class="btn primary" href="#/stammdaten/strassen/neu">' + icon('plus') + 'Neue Straße</a>' }) +
+      search + body;
+  }
+  function screenStreetForm(ctx) {
+    var s = ctx.state, id = ctx.route.params.id;
+    var st = id ? M.byId(s.streets, id) : null;
+    if (id && !st) return head(ctx, { title: 'Straße nicht gefunden', back: { href: '/stammdaten/strassen', label: 'Alle Straßen' } }) + empty('Diese Straße gibt es nicht (mehr)', 'Wählen Sie eine Straße aus der Liste.', '<a class="btn" href="#/stammdaten/strassen">Alle Straßen</a>');
+    var b = st ? M.streetInput(st) : { zip: '99999', city: 'Musterstadt', district: '', name: '', low: '', high: '', collectionTourId: '', order: '', distributionTourId: '', forms: '' };
+    var n = st ? M.countFor(s, 'streetId', st.id) : 0;
+    return head(ctx, { title: st ? st.name + ' bearbeiten' : 'Neue Straße', back: { href: '/stammdaten/strassen', label: 'Alle Straßen' } }) +
+      '<div class="form-layout single"><form class="form" data-form="street" data-id="' + esc(id || '') + '" novalidate>' + errorSummary(ctx) +
+      '<fieldset class="group"><legend>Adresse</legend><div class="fields">' +
+        field(ctx, { name: 'name', label: 'Straßenname', value: b.name, required: true, cls: 'span-4' }) +
+        field(ctx, { name: 'zip', label: 'Postleitzahl', value: b.zip, required: true, inputmode: 'numeric', cls: 'span-2' }) +
+        field(ctx, { name: 'city', label: 'Ort', value: b.city, required: true, cls: 'span-3' }) +
+        field(ctx, { name: 'district', label: 'Ortsteil', value: b.district, cls: 'span-3' }) +
+        field(ctx, { name: 'low', label: 'Hausnummer von', value: b.low, inputmode: 'numeric', cls: 'span-3' }) +
+        field(ctx, { name: 'high', label: 'Hausnummer bis', value: b.high, inputmode: 'numeric', cls: 'span-3' }) +
+      '</div></fieldset>' +
+      '<fieldset class="group"><legend>Sammlung</legend><div class="fields">' +
+        selectField(ctx, { name: 'collectionTourId', label: 'Sammeltour', options: s.collectionTours.map(function (t) { return { value: t.id, label: t.name }; }), value: b.collectionTourId, placeholder: 'Keine', cls: 'span-4',
+          hint: n ? M.plural(n, 'Abholung', 'Abholungen') + ' dieser Straße wechseln mit auf die gewählte Tour.' : 'Abholungen dieser Straße stehen auf dieser Tour.' }) +
+        field(ctx, { name: 'order', label: 'Position auf der Tour', value: b.order, inputmode: 'numeric', cls: 'span-2', hint: '1 wird zuerst gefahren' }) +
+      '</div></fieldset>' +
+      '<fieldset class="group"><legend>Zettelverteilung</legend><div class="fields">' +
+        selectField(ctx, { name: 'distributionTourId', label: 'Zetteltour', options: s.distributionTours.map(function (t) { return { value: t.id, label: t.name }; }), value: b.distributionTourId, placeholder: 'Keine', cls: 'span-4' }) +
+        field(ctx, { name: 'forms', label: 'Anzahl Zettel', value: b.forms, inputmode: 'numeric', cls: 'span-2' }) +
+      '</div></fieldset>' +
+      '<div class="form-actions sticky"><button type="submit" class="btn primary">' + icon('check') + 'Speichern</button><a class="btn ghost" href="#/stammdaten/strassen">Abbrechen</a><span class="spacer"></span>' +
+      (id ? '<button type="button" class="btn danger" data-action="delete-street" data-id="' + esc(id) + '">Löschen</button>' : '') + '</div></form></div>';
+  }
+  function screenPoints(ctx) {
+    var s = ctx.state;
+    var body = s.points.length ? '<div class="table-wrap"><table class="rt"><caption class="sr-only">Annahmestellen</caption><thead><tr><th scope="col">Name</th><th scope="col">Adresse</th><th scope="col" class="num">Abholungen</th><th scope="col"><span class="sr-only">Aktion</span></th></tr></thead><tbody>' +
+      s.points.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); }).map(function (p) {
+        return '<tr><td class="title-cell"><span class="row-title">' + esc(p.name) + '</span></td><td data-label="Adresse">' + esc(p.address) + '</td><td class="num" data-label="Abholungen">' + M.countFor(s, 'pointId', p.id) + '</td>' +
+          '<td class="action-cell"><a class="btn small" href="#/stammdaten/annahmestellen/' + esc(p.id) + '" aria-label="' + esc(p.name + ' bearbeiten') + '">' + icon('edit') + 'Bearbeiten</a></td></tr>';
+      }).join('') + '</tbody></table></div>'
+      : empty('Noch keine Annahmestelle', 'Ohne Annahmestelle lässt sich keine Abholung erfassen. Legen Sie zuerst eine an.', '<a class="btn primary" href="#/stammdaten/annahmestellen/neu">Neue Annahmestelle</a>');
+    return head(ctx, { title: 'Annahmestellen', lead: 'Orte, an denen Abholungen angenommen werden.',
+      actions: exportButton('annahmestellen', {}) + '<a class="btn primary" href="#/stammdaten/annahmestellen/neu">' + icon('plus') + 'Neue Annahmestelle</a>' }) +
+      body;
+  }
+  function screenPointForm(ctx) {
+    var s = ctx.state, id = ctx.route.params.id;
+    var p = id ? M.byId(s.points, id) : null;
+    if (id && !p) return head(ctx, { title: 'Annahmestelle nicht gefunden', back: { href: '/stammdaten/annahmestellen', label: 'Alle Annahmestellen' } }) + empty('Diese Annahmestelle gibt es nicht (mehr)', 'Wählen Sie eine aus der Liste.', '<a class="btn" href="#/stammdaten/annahmestellen">Alle Annahmestellen</a>');
+    p = p || { name: '', address: '' };
+    return head(ctx, { title: id ? p.name + ' bearbeiten' : 'Neue Annahmestelle', back: { href: '/stammdaten/annahmestellen', label: 'Alle Annahmestellen' } }) +
+      '<div class="form-layout single"><form class="form" data-form="point" data-id="' + esc(id || '') + '" novalidate>' + errorSummary(ctx) +
+      '<fieldset class="group"><legend>Annahmestelle</legend><div class="fields">' +
+        field(ctx, { name: 'name', label: 'Name', value: p.name, required: true }) +
+        field(ctx, { name: 'address', label: 'Adresse', value: p.address, required: true }) +
+      '</div></fieldset>' +
+      '<div class="form-actions sticky"><button type="submit" class="btn primary">' + icon('check') + 'Speichern</button><a class="btn ghost" href="#/stammdaten/annahmestellen">Abbrechen</a><span class="spacer"></span>' +
+      (id ? '<button type="button" class="btn danger" data-action="delete-point" data-id="' + esc(id) + '">Löschen</button>' : '') + '</div></form></div>';
+  }
+
+  /* ---------- Konto ---------- */
+  function screenProfile(ctx) {
+    var s = ctx.state, u = s.users.find(function (x) { return x.email === s.currentUser; }) || { email: s.currentUser, roles: [] };
+    return head(ctx, { title: 'Profil' }) + flashHtml(ctx.ui && ctx.ui.flash) +
+      '<div class="form-layout single"><div class="card"><dl class="team" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><dt>E-Mail</dt><dd>' + esc(u.email) + '</dd></div><div><dt>Rollen</dt><dd>' + esc(u.roles.join(', ') || 'keine') + '</dd></div></dl></div>' +
+      '<form class="form" data-form="password" novalidate style="margin-top:18px">' + errorSummary(ctx) +
+      '<fieldset class="group"><legend>Passwort ändern</legend><div class="fields">' +
+        field(ctx, { name: 'old', label: 'Bisheriges Passwort', type: 'password', autocomplete: 'current-password', required: true }) +
+        field(ctx, { name: 'next', label: 'Neues Passwort', type: 'password', autocomplete: 'new-password', required: true, cls: 'span-3' }) +
+        field(ctx, { name: 'confirm', label: 'Neues Passwort wiederholen', type: 'password', autocomplete: 'new-password', required: true, cls: 'span-3' }) +
+      '</div></fieldset>' +
+      '<div class="form-actions"><button type="submit" class="btn primary">Passwort ändern</button><span class="spacer"></span><button type="button" class="btn" data-action="logout">' + icon('logout') + 'Abmelden</button></div></form></div>';
+  }
+  function screenUsers(ctx) {
+    var s = ctx.state;
+    var body = '<div class="table-wrap"><table class="rt"><caption class="sr-only">Benutzer</caption><thead><tr><th scope="col">E-Mail</th><th scope="col">Rollen</th><th scope="col"><span class="sr-only">Aktion</span></th></tr></thead><tbody>' +
+      s.users.map(function (u) {
+        return '<tr><td class="title-cell"><span class="row-title">' + esc(u.email) + '</span></td><td data-label="Rollen">' + (u.roles.length ? esc(u.roles.join(', ')) : '<span class="muted">keine</span>') + '</td>' +
+          '<td class="action-cell"><a class="btn small" href="#/verwaltung/benutzer/' + esc(u.id) + '" aria-label="' + esc(u.email + ' bearbeiten') + '">' + icon('edit') + 'Bearbeiten</a></td></tr>';
+      }).join('') + '</tbody></table></div>';
+    return head(ctx, { title: 'Benutzer', lead: 'Konten, die sich am Christbaum Manager anmelden können.', actions: '<a class="btn primary" href="#/verwaltung/benutzer/neu">' + icon('plus') + 'Neuer Benutzer</a>' }) +
+      body;
+  }
+  function screenUserForm(ctx) {
+    var s = ctx.state, id = ctx.route.params.id;
+    var u = id ? M.byId(s.users, id) : null;
+    if (id && !u) return head(ctx, { title: 'Benutzer nicht gefunden', back: { href: '/verwaltung/benutzer', label: 'Alle Benutzer' } }) + empty('Dieses Konto gibt es nicht (mehr)', 'Wählen Sie ein Konto aus der Liste.', '<a class="btn" href="#/verwaltung/benutzer">Alle Benutzer</a>');
+    u = u || { email: '', roles: [] };
+    var chosen = valueFor(ctx, 'roles', u.roles) || [];
+    var roles = s.roles.length ? '<div class="check-list">' + s.roles.map(function (r, i) {
+      return '<label for="f-role-' + i + '"><input type="checkbox" id="f-role-' + i + '" name="roles" value="' + esc(r.name) + '"' + (chosen.indexOf(r.name) >= 0 ? ' checked' : '') + '>' + esc(r.name) + '</label>';
+    }).join('') + '</div>' : '<p class="muted">Noch keine Rollen angelegt.</p>';
+    return head(ctx, { title: id ? u.email : 'Neuer Benutzer', back: { href: '/verwaltung/benutzer', label: 'Alle Benutzer' } }) +
+      '<div class="form-layout single"><form class="form" data-form="user" data-id="' + esc(id || '') + '" novalidate>' + errorSummary(ctx) +
+      '<fieldset class="group"><legend>Konto</legend><div class="fields">' + field(ctx, { name: 'email', label: 'E-Mail', type: 'email', value: u.email, required: true, autocomplete: 'off' }) + '</div></fieldset>' +
+      '<fieldset class="group"><legend>Rollen</legend>' + roles + '</fieldset>' +
+      '<fieldset class="group"><legend>' + (id ? 'Neues Passwort setzen (freiwillig)' : 'Passwort') + '</legend><div class="fields">' +
+        field(ctx, { name: 'password', label: 'Passwort', type: 'password', autocomplete: 'new-password', required: !id, cls: 'span-3' }) +
+        field(ctx, { name: 'confirm', label: 'Passwort wiederholen', type: 'password', autocomplete: 'new-password', required: !id, cls: 'span-3' }) +
+      '</div></fieldset>' +
+      '<div class="form-actions sticky"><button type="submit" class="btn primary">' + icon('check') + 'Speichern</button><a class="btn ghost" href="#/verwaltung/benutzer">Abbrechen</a><span class="spacer"></span>' +
+      (id ? '<button type="button" class="btn danger" data-action="delete-user" data-id="' + esc(id) + '">Löschen</button>' : '') + '</div></form></div>';
+  }
+  function screenRoles(ctx) {
+    var s = ctx.state;
+    var list = s.roles.length ? '<div class="table-wrap"><table class="rt"><caption class="sr-only">Rollen</caption><thead><tr><th scope="col">Rolle</th><th scope="col" class="num">Benutzer</th><th scope="col"><span class="sr-only">Aktion</span></th></tr></thead><tbody>' +
+      s.roles.map(function (r) {
+        var n = s.users.filter(function (u) { return u.roles.indexOf(r.name) >= 0; }).length;
+        return '<tr><td class="title-cell"><span class="row-title">' + esc(r.name) + '</span></td><td class="num" data-label="Benutzer">' + n + '</td><td class="action-cell"><button type="button" class="btn small danger" data-action="delete-role" data-id="' + esc(r.id) + '" aria-label="Rolle ' + esc(r.name) + ' löschen">Löschen</button></td></tr>';
+      }).join('') + '</tbody></table></div>' : empty('Noch keine Rollen', 'Legen Sie unten eine Rolle an.', '');
+    return head(ctx, { title: 'Rollen', lead: 'Rollen ordnen Konten. Sie ändern heute nicht, was jemand im Christbaum Manager sehen oder bearbeiten darf.' }) +
+      list +
+      '<form class="form section" data-form="role" novalidate>' + errorSummary(ctx) + '<fieldset class="group"><legend>Neue Rolle</legend><div class="fields">' +
+      field(ctx, { name: 'roleName', label: 'Name der Rolle', required: true, cls: 'span-4' }) +
+      '</div></fieldset><div class="form-actions"><button type="submit" class="btn primary">' + icon('plus') + 'Rolle anlegen</button></div></form>';
+  }
+
+  /* ---------- Mehr, Entwurf, nicht gefunden ---------- */
+  function screenMore(ctx) {
+    var item = function (href, ic, label, p) { return '<a class="task" href="' + href + '">' + icon(ic) + '<span><strong>' + esc(label) + '</strong></span>' + pkg(p) + '</a>'; };
+    return head(ctx, { title: 'Mehr' }) +
+      '<div class="stack">' +
+        '<section aria-labelledby="h-m1"><h2 id="h-m1" class="muted" style="font-size:14px;margin-bottom:8px">Touren und Stammdaten</h2><div class="stack">' +
+          item('#/touren/zettel', 'flyer', 'Zettelverteilung', 'P4') + item('#/stammdaten/strassen', 'road', 'Straßen', 'P3') + item('#/stammdaten/annahmestellen', 'pin', 'Annahmestellen', 'P3') + '</div></section>' +
+        '<section aria-labelledby="h-m2"><h2 id="h-m2" class="muted" style="font-size:14px;margin-bottom:8px">Konto</h2><div class="stack">' +
+          item('#/konto/profil', 'user', 'Profil und Passwort', 'P5') + item('#/verwaltung/benutzer', 'users', 'Benutzer', 'P6') + item('#/verwaltung/rollen', 'shield', 'Rollen', 'P6') +
+          '<button type="button" class="btn block" data-action="logout">' + icon('logout') + 'Abmelden</button></div></section>' +
+        '<p><a href="#/entwurf">Über diesen Entwurf</a></p>' +
+      '</div>';
+  }
+  function screenDesign(ctx) {
+    var rows = M.AREAS.map(function (a) {
+      return '<tr><td class="title-cell"><a href="' + a.route + '">' + esc(a.name) + '</a></td><td data-label="Einstieg">' + esc(a.entry) + '</td><td data-label="Aktion">' + esc(a.action) + '</td><td data-label="Ergebnis">' + esc(a.result) + '</td><td data-label="Rückweg">' + esc(a.back) + '</td><td data-label="Paket"><span class="pkg" data-pkg="' + a.pkg + '" style="display:inline-flex">Paket ' + a.pkg.slice(1) + '</span></td></tr>';
+    }).join('');
+    var inner = head(ctx, { title: 'Über diesen Entwurf', lead: 'Klickbarer Entwurf zu Issue 14. Alle Daten sind erfunden und bleiben in diesem Browserfenster.' }) +
+      '<div class="grid-2"><section class="card" aria-labelledby="h-who"><h2 id="h-who">Wer hat entworfen</h2><p style="margin-top:8px">Entwurf, Texte und Gestaltung: Claude, Modell Claude Opus 5.5, in der Software Factory. Das unabhängige Review besetzt die Factory getrennt; sein Ergebnis steht in der Übergabe des Pull Requests.</p></section>' +
+      '<section class="card" aria-labelledby="h-how"><h2 id="h-how">So probieren Sie es aus</h2><ol style="margin:8px 0 0;padding-left:20px">' +
+        '<li>Anmelden, dann „Abholung erfassen“.</li><li>Name „Erika Beispiel“, Hausnummer 7, Zusatz b, 2 Bäume, 20 Euro. Straße leer lassen und speichern: Die Meldung steht am Feld, alles andere bleibt.</li>' +
+        '<li>Straße „Ahornweg“ wählen und speichern. Die Meldung nennt die Tour.</li><li>„Tour Nord öffnen“, dann „Exportieren“.</li>' +
+        '<li>Oben „Smartphone“ wählen und dieselbe Tour ansehen.</li><li>Unter „Daten“ den Saisonstart wählen, um leere Listen zu sehen.</li></ol>' +
+        '<p class="muted" style="margin-top:8px">Tastatur: Tab und Umschalt+Tab, Enter, Strg+Enter speichert, Esc schließt Dialoge.</p></section></div>' +
+      '<section class="section" aria-labelledby="h-pk"><h2 id="h-pk">Umsetzungspakete</h2><ul class="mini-list">' + M.PACKAGES.map(function (p) {
+        return '<li><span><span class="pkg" data-pkg="' + p.id + '" style="display:inline-flex">Paket ' + p.id.slice(1) + '</span> ' + esc(p.title) + '</span></li>';
+      }).join('') + '</ul></section>' +
+      '<section class="section" aria-labelledby="h-mx"><h2 id="h-mx">Bereiche: Einstieg, Aktion, Ergebnis, Rückweg, Paket</h2><div class="table-wrap"><table class="rt matrix"><caption class="sr-only">Bereichsmatrix</caption><thead><tr><th scope="col">Bereich</th><th scope="col">Einstieg</th><th scope="col">Hauptaktion</th><th scope="col">Ergebnis</th><th scope="col">Rückweg</th><th scope="col">Paket</th></tr></thead><tbody>' + rows + '</tbody></table></div></section>';
+    return ctx.state.currentUser ? inner : '<div class="main" style="max-width:1100px;margin:0 auto"><main id="main-content" tabindex="-1"><div id="status" class="status-area" role="status" aria-live="polite">' + flashHtml(ctx.ui && ctx.ui.flash) + '</div><p><a href="#/login">Zur Anmeldung</a></p>' + inner + '</main></div>';
+  }
+  function screenNotFound(ctx) {
+    return head(ctx, { title: 'Seite nicht gefunden' }) + empty('Diese Adresse gibt es im Entwurf nicht', 'Über das Menü kommen Sie zu allen Bereichen.', '<a class="btn primary" href="#/start">Zum Start</a>');
+  }
+
+  var SCREENS = {
+    login: screenLogin, forgot: screenForgot, register: screenRegister, start: screenStart, registrations: screenRegistrations,
+    registrationForm: screenRegistrationForm, collectionTours: screenCollectionTours, collectionTourDetail: screenCollectionTourDetail,
+    collectionTourForm: function (ctx) { return screenTourForm(ctx, 'sammlung'); }, distributionTours: screenDistributionTours,
+    distributionTourDetail: screenDistributionTourDetail, distributionTourForm: function (ctx) { return screenTourForm(ctx, 'zettel'); },
+    streets: screenStreets, streetForm: screenStreetForm, points: screenPoints, pointForm: screenPointForm, profile: screenProfile,
+    users: screenUsers, userForm: screenUserForm, roles: screenRoles, more: screenMore, design: screenDesign, notFound: screenNotFound
+  };
+  var STANDALONE = { login: true, forgot: true, register: true };
+
+  function page(ctx) {
+    var r = ctx.route;
+    var fn = SCREENS[r.screen] || screenNotFound;
+    var inner = fn(ctx);
+    if (STANDALONE[r.screen]) return inner;
+    if (r.screen === 'design' && !ctx.state.currentUser) return inner;
+    return shell(ctx, inner);
+  }
+
+  function exportDialog(ctx, view, params, format) {
+    var spec = M.EXPORTS[view];
+    var fmt = spec.formats.indexOf(format) >= 0 ? format : spec.formats[0];
+    var x = M.exportFile(ctx.state, view, params, fmt);
+    if (!x.ok) return '<div class="dlg"><h2 id="dlg-title">Exportieren</h2><p>' + esc(x.message) + '</p><div class="form-actions"><button type="button" class="btn" data-action="dlg-close">Schließen</button></div></div>';
+    var desc = { csv: 'Tabelle, z. B. für Excel', xlsx: 'Excel-Datei', pdf: 'zum Ausdrucken' };
+    var formats = '<fieldset class="formats"><legend>Format</legend>' + x.formats.map(function (f) {
+      return '<label class="format-opt" for="fmt-' + f + '"><input type="radio" name="format" id="fmt-' + f + '" value="' + f + '"' + (f === fmt ? ' checked' : '') + '>' + M.EXPORT_FORMATS[f] + ' <span class="muted" style="font-weight:500">' + desc[f] + '</span></label>';
+    }).join('') + '</fieldset>';
+    var cols = x.pdf ? x.pdf.columns : x.columns, src = x.pdf ? x.pdf.rows : x.rows;
+    var shown = src.slice(0, 6);
+    var emptyText = x.pdf ? 'Keine Zeilen. Der Ausdruck enthält nur Kopf, Teamangaben und die Summe 0.' : 'Keine Zeilen. Die Datei enthält nur die Spaltenköpfe.';
+    var table = '<table class="rt"><caption class="sr-only">Vorschau</caption><thead><tr>' + cols.map(function (c) { return '<th scope="col">' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      (shown.length ? shown.map(function (r) { return '<tr>' + r.map(function (c, i) { return '<td data-label="' + esc(cols[i]) + '">' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('')
+        : '<tr><td colspan="' + cols.length + '">' + emptyText + '</td></tr>') + '</tbody></table>';
+    if (x.pdf) {
+      table = '<div class="pdf-page"><p class="pdf-head">' + esc(x.pdf.heading) + '</p><dl class="pdf-lines">' + x.pdf.lines.map(function (l) { return '<div><dt>' + esc(l[0]) + ':</dt><dd>' + esc(l[1] || '') + '</dd></div>'; }).join('') + '</dl>' +
+        table + '<p class="pdf-sum">' + x.pdf.sums.map(esc).join(' · ') + '</p></div>';
+    }
+    var more = src.length > shown.length ? '<p class="muted">… und ' + (src.length - shown.length) + ' weitere Zeilen.</p>' : '';
+    return '<form class="dlg" data-form="export" data-view="' + esc(view) + '" data-params="' + esc(JSON.stringify(params || {})) + '" novalidate>' +
+      '<h2 id="dlg-title">Exportieren: ' + esc(x.title) + '</h2>' +
+      '<p><strong>Umfang:</strong> ' + esc(x.scope) + '</p>' + formats +
+      '<p><strong>Datei:</strong> ' + esc(x.fileName) + ' · ' + M.plural(x.count, 'Zeile', 'Zeilen') + '</p>' +
+      '<div class="preview" tabindex="0" role="region" aria-label="Vorschau der Datei">' + table + '</div>' + more +
+      '<div id="dlg-status" role="status" aria-live="polite"></div>' +
+      '<div class="form-actions"><button type="button" class="btn" data-action="dlg-close">Schließen</button><button type="submit" class="btn primary">' + icon('download') + 'Datei erstellen</button></div></form>';
+  }
+
+  function confirmDialog(title, text, confirmLabel, action, id, kind) {
+    return '<div class="dlg"><h2 id="dlg-title">' + esc(title) + '</h2><p>' + esc(text) + '</p><div id="dlg-status" role="status" aria-live="polite"></div>' +
+      '<div class="form-actions"><button type="button" class="btn" data-action="dlg-close">' + (confirmLabel ? 'Abbrechen' : 'Schließen') + '</button>' +
+      (confirmLabel ? '<button type="button" class="btn danger" data-action="' + action + '" data-id="' + esc(id) + '"' + (kind ? ' data-kind="' + esc(kind) + '"' : '') + '>' + esc(confirmLabel) + '</button>' : '') + '</div></div>';
+  }
+  /* Rückfrage aus dem Modell: nennt die Folgen; gesperrte Fälle haben keinen Löschknopf. */
+  function deleteDialog(state, kind, id) {
+    var q = M.deleteQuestion(state, kind, id);
+    if (!q) return confirmDialog('Nicht gefunden', 'Diesen Eintrag gibt es nicht mehr.', null);
+    var action = { registration: 'confirm-delete-registration', street: 'confirm-delete-street', point: 'confirm-delete-point', sammlung: 'confirm-delete-tour', zettel: 'confirm-delete-tour', user: 'confirm-delete-user', role: 'confirm-delete-role' }[kind];
+    return confirmDialog(q.title, q.text, q.blocked ? null : q.confirm, action, id, (kind === 'sammlung' || kind === 'zettel') ? kind : null);
+  }
+
+  return { page: page, exportDialog: exportDialog, confirmDialog: confirmDialog, deleteDialog: deleteDialog, flashHtml: flashHtml, tourHint: tourHint, esc: esc, SCREENS: SCREENS };
+})(CTM);
+</script>
+
+<script id="ctm-app">
+/* Bedienung im Browser: Routen, Formulare, Dialoge. Zustand nur im Speicher. */
+(function () {
+  'use strict';
+  var M = CTM, V = CTMView;
+  var app = document.getElementById('app');
+  var dlg = document.getElementById('dlg');
+  var state = M.seed('beispiel');
+  var ui = { flash: null, form: null, draft: null, lastSaved: [], highlight: null, focus: null, keepFlash: false };
+  var lastPath = null, dlgReturn = null;
+
+  function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
+
+  function render() {
+    var route = M.resolveRoute(location.hash);
+    if (!route.public && !state.currentUser) {
+      location.replace('#/login' + M.buildQuery({ ziel: route.path + (location.hash.indexOf('?') >= 0 ? location.hash.slice(location.hash.indexOf('?')) : '') }));
+      return;
+    }
+    if (route.screen === 'login' && state.currentUser) { location.replace('#/start'); return; }
+    if (ui.form && ui.form.path !== route.path) ui.form = null;
+    if (lastPath !== null && lastPath !== route.path && !ui.keepFlash) { ui.flash = null; ui.highlight = null; }
+    if (route.path !== '/abholungen/neu') ui.draft = null;
+    ui.keepFlash = false;
+    lastPath = route.path;
+    app.innerHTML = V.page({ state: state, route: route, ui: ui });
+    document.title = route.title + ' – Christbaum Manager (Entwurf)';
+    /* Live-Region erst leeren, dann füllen, damit Screenreader die Meldung ansagen */
+    var status = document.getElementById('status');
+    if (status && status.innerHTML) {
+      var html = status.innerHTML;
+      status.innerHTML = '';
+      setTimeout(function () { status.innerHTML = html; }, 50);
+    }
+    var target = ui.focus ? document.getElementById(ui.focus) : null;
+    ui.focus = null;
+    (target || app.querySelector('h1') || app).focus();
+  }
+
+  function formValues(form) {
+    var out = {};
+    new FormData(form).forEach(function (v, k) {
+      if (k === 'roles') { (out.roles = out.roles || []).push(v); } else out[k] = v;
+    });
+    return out;
+  }
+  function showErrors(path, values, errors) {
+    ui.form = { path: path, values: values, errors: errors };
+    var first = Object.keys(errors).filter(function (k) { return k !== '_form'; })[0];
+    ui.focus = first ? 'f-' + first : 'err-summary';
+    ui.keepFlash = true;
+    ui.flash = null;
+    render();
+  }
+  function done(res, hash, extra) {
+    ui.form = null;
+    ui.flash = { text: res.message, kind: res.kind || 'ok', link: extra && extra.link };
+    ui.keepFlash = true;
+    if (extra && extra.highlight) ui.highlight = extra.highlight;
+    go(hash);
+  }
+
+  function onSubmit(e) {
+    var form = e.target.closest('form[data-form]');
+    if (!form) return;
+    e.preventDefault();
+    var kind = form.getAttribute('data-form');
+    var route = M.resolveRoute(location.hash);
+    var values = formValues(form);
+    var id = form.getAttribute('data-id') || null;
+    var res;
+    if (kind === 'search') { go('#/abholungen' + M.buildQuery({ q: values.q, stelle: values.stelle, tour: values.tour, sort: values.sort })); return; }
+    if (kind === 'street-search') { go('#/stammdaten/strassen' + M.buildQuery({ q: values.q, filter: values.filter, sort: values.sort })); return; }
+    if (kind === 'registration') {
+      var intent = (e.submitter && e.submitter.value) || 'save';
+      res = M.saveRegistration(state, values, id);
+      if (!res.ok) return showErrors(route.path, values, res.errors);
+      var tourLink = res.tour ? { href: '#/touren/sammlung/' + res.tour.id, label: res.tour.name + ' öffnen' } : { href: '#/stammdaten/strassen/' + res.registration.streetId, label: 'Straße einer Tour zuordnen' };
+      if (intent === 'saveNew') {
+        ui.lastSaved.unshift(res.registration.id);
+        ui.form = null;
+        ui.flash = { text: res.message + ' Datum und Annahmestelle sind übernommen.', kind: res.kind, link: tourLink };
+        ui.draft = M.nextEntry(values);
+        ui.focus = 'f-name';
+        ui.keepFlash = true;
+        render();
+        return;
+      }
+      if (!id) ui.lastSaved.unshift(res.registration.id);
+      return done(res, '#/abholungen', { link: tourLink, highlight: res.registration.id });
+    }
+    if (kind === 'tour') {
+      var tk = form.getAttribute('data-kind');
+      res = M.saveTour(state, tk, values, id);
+      if (!res.ok) return showErrors(route.path, values, res.errors);
+      return done(res, '#/touren/' + tk + '/' + res.tour.id);
+    }
+    if (kind === 'street') {
+      res = M.saveStreet(state, values, id);
+      if (!res.ok) return showErrors(route.path, values, res.errors);
+      return done(res, '#/stammdaten/strassen');
+    }
+    if (kind === 'point') {
+      res = M.savePoint(state, values, id);
+      if (!res.ok) return showErrors(route.path, values, res.errors);
+      return done(res, '#/stammdaten/annahmestellen');
+    }
+    if (kind === 'login') {
+      res = M.login(state, values);
+      if (!res.ok) return showErrors(route.path, { email: values.email }, res.errors);
+      var ziel = form.getAttribute('data-ziel') || '/start';
+      return done(res, '#' + ziel);
+    }
+    if (kind === 'forgot') {
+      res = M.requestPasswordReset(state, values);
+      if (!res.ok) return showErrors(route.path, values, res.errors);
+      return done(res, '#/login');
+    }
+    if (kind === 'register') {
+      res = M.registerAccount(state, values);
+      if (!res.ok) return showErrors(route.path, { email: values.email }, res.errors);
+      return done(res, '#/login');
+    }
+    if (kind === 'password') {
+      res = M.changePassword(state, values);
+      if (!res.ok) return showErrors(route.path, {}, res.errors);
+      ui.form = null; ui.flash = { text: res.message, kind: 'ok' }; ui.keepFlash = true; render(); return;
+    }
+    if (kind === 'user') {
+      res = M.saveUser(state, values, id);
+      if (!res.ok) return showErrors(route.path, { email: values.email, roles: values.roles || [] }, res.errors);
+      return done(res, '#/verwaltung/benutzer');
+    }
+    if (kind === 'role') {
+      res = M.saveRole(state, { name: values.roleName });
+      if (!res.ok) return showErrors(route.path, values, res.errors);
+      ui.form = null; ui.flash = { text: res.message, kind: 'ok' }; ui.keepFlash = true; render(); return;
+    }
+    if (kind === 'export') {
+      var fmt = values.format;
+      var x = M.exportFile(state, form.getAttribute('data-view'), JSON.parse(form.getAttribute('data-params') || '{}'), fmt);
+      var st = document.getElementById('dlg-status');
+      st.innerHTML = '<div class="flash ok" style="margin:0"><p>Entwurf: ' + V.esc(x.fileName) + ' mit ' + M.plural(x.count, 'Zeile', 'Zeilen') + ' erstellt. In der App startet hier der Download.</p></div>';
+    }
+  }
+
+  function openDialog(html, trigger) {
+    dlgReturn = trigger || document.activeElement;
+    dlg.innerHTML = html;
+    if (!dlg.open) dlg.showModal();
+    var first = dlg.querySelector('input:checked, button.danger, button[type=submit]');
+    if (first) first.focus();
+  }
+  function closeDialog() { if (dlg.open) dlg.close(); }
+  dlg.addEventListener('close', function () { if (dlgReturn && document.body.contains(dlgReturn)) dlgReturn.focus(); dlgReturn = null; });
+
+  function onClick(e) {
+    var el = e.target.closest('[data-action]');
+    if (!el) return;
+    var a = el.getAttribute('data-action'), id = el.getAttribute('data-id');
+    var res;
+    if (a === 'skip') { document.getElementById('main-content').focus(); return; }
+    if (a === 'focus-field') { var t = document.getElementById(el.getAttribute('data-target')); if (t) t.focus(); return; }
+    if (a === 'logout') { M.logout(state); ui.flash = { text: 'Sie sind abgemeldet.', kind: 'ok' }; ui.keepFlash = true; go('#/login'); return; }
+    if (a === 'export') {
+      var params = JSON.parse(el.getAttribute('data-params') || '{}');
+      var view = el.getAttribute('data-view');
+      openDialog(V.exportDialog({ state: state }, view, params, M.EXPORTS[view].formats[0]), el);
+      return;
+    }
+    if (a === 'dlg-close') { closeDialog(); return; }
+    var delKinds = { 'delete-registration': 'registration', 'delete-street': 'street', 'delete-point': 'point', 'delete-user': 'user', 'delete-role': 'role' };
+    if (a === 'delete-tour') { openDialog(V.deleteDialog(state, el.getAttribute('data-kind'), id), el); return; }
+    if (delKinds[a]) { openDialog(V.deleteDialog(state, delKinds[a], id), el); return; }
+    var confirmMap = {
+      'confirm-delete-registration': function () { return [M.deleteRegistration(state, id), '#/abholungen']; },
+      'confirm-delete-street': function () { return [M.deleteStreet(state, id), '#/stammdaten/strassen']; },
+      'confirm-delete-point': function () { return [M.deletePoint(state, id), '#/stammdaten/annahmestellen']; },
+      'confirm-delete-tour': function () { var k = el.getAttribute('data-kind'); return [M.deleteTour(state, k, id), '#/touren/' + k]; },
+      'confirm-delete-user': function () { return [M.deleteUser(state, id), '#/verwaltung/benutzer']; },
+      'confirm-delete-role': function () { return [M.deleteRole(state, id), '#/verwaltung/rollen']; }
+    };
+    if (confirmMap[a]) {
+      var out = confirmMap[a]();
+      res = out[0];
+      if (!res.ok) { document.getElementById('dlg-status').innerHTML = '<div class="flash warn" style="margin:0"><p>' + V.esc(res.message) + '</p></div>'; return; }
+      dlgReturn = null;
+      closeDialog();
+      ui.flash = { text: res.message, kind: 'ok' }; ui.keepFlash = true;
+      go(out[1]);
+    }
+  }
+
+  function onChange(e) {
+    var t = e.target;
+    if (t.id === 'f-streetId') {
+      var hint = document.getElementById('tour-hint');
+      if (hint) hint.outerHTML = V.tourHint(state, t.value);
+    }
+    if (t.name === 'format' && t.closest('form[data-form="export"]')) {
+      var f = t.closest('form');
+      var html = V.exportDialog({ state: state }, f.getAttribute('data-view'), JSON.parse(f.getAttribute('data-params') || '{}'), t.value);
+      dlg.innerHTML = html;
+      var again = dlg.querySelector('#fmt-' + t.value);
+      if (again) again.focus();
+    }
+  }
+
+  function onKey(e) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      var form = e.target.closest && e.target.closest('form[data-form="registration"]');
+      if (form) { e.preventDefault(); form.requestSubmit(form.querySelector('button[value="save"]')); }
+    }
+  }
+
+  document.addEventListener('submit', onSubmit);
+  document.addEventListener('click', onClick);
+  document.addEventListener('change', onChange);
+  document.addEventListener('keydown', onKey);
+  window.addEventListener('hashchange', render);
+
+  /* Entwurfsleiste */
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="view"]'), function (r) {
+    r.addEventListener('change', function () {
+      document.body.classList.remove('view-auto', 'view-desktop', 'view-phone');
+      document.body.classList.add('view-' + r.value);
+    });
+  });
+  document.getElementById('toggle-pkg').addEventListener('change', function (e) { document.body.classList.toggle('show-pkg', e.target.checked); });
+  document.getElementById('seed-select').addEventListener('change', function (e) {
+    var user = state.currentUser;
+    state = M.seed(e.target.value);
+    state.currentUser = user;
+    ui = { flash: { text: e.target.value === 'saisonstart' ? 'Saisonstart geladen: Stammdaten sind da, Abholungen noch nicht.' : 'Beispieldaten geladen.', kind: 'ok' }, form: null, draft: null, lastSaved: [], highlight: null, focus: null, keepFlash: true };
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

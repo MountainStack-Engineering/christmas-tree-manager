@@ -1,0 +1,434 @@
+[
+  {
+    "id": "P1",
+    "title": "Arbeitsoberfläche, Start und Abholungen",
+    "description": "Orga und Annahmestellen brauchen einen schnellen, verständlichen Weg zum Erfassen, Suchen und Korrigieren von Abholungen. Umfang: neues Layout mit Menü links am Desktop und unten am Smartphone, eigenes Radzen-Thema und Stylesheet, Start, Abholungsliste mit Suche, Filtern und Sortierung, Erfassen und Bearbeiten als eigene Seite, Löschen mit Rückfrage, Export der Abholungen als CSV und Excel. Menüpunkte zu Bereichen späterer Pakete führen bis dahin auf die heutigen Seiten; das gilt auch für beide Links „Straßen zuordnen“ auf dem Start (ohne Sammeltour, ohne Zetteltour) und für den Link in der Warnung nach dem Speichern. Bestehende Routen, ApplicationDbService, ExportController und ExportService werden weiterverwendet. Nicht im Umfang: Sammlung (P2), Straßen und Annahmestellen (P3), Zettelverteilung (P4), Anmeldung und Profil (P5), Benutzer und Rollen (P6), neue Rechte, Datenmodelländerungen, Zahlungen.",
+    "criteria": "P1-K1 Neues Layout mit Menü links am Desktop und unten am Smartphone; „Abholung erfassen“ von jeder Seite erreichbar; Menünamen wie im Entwurf; Menüpunkte späterer Pakete führen auf die heutigen Seiten. P1-K2 Erfassung: deutsche Meldungen am Feld, Eingaben bleiben, nichts gespeichert, für Speichern, Speichern & neu und Strg+Enter; der Pilottest aus Issue 9 bleibt grün. P1-K3 Nach dem Speichern meldet die Statusausgabe die Tour; bei einer Straße ohne Sammeltour warnt sie mit dem Link „Straße einer Tour zuordnen“, der bis P3 zur heutigen Straßenseite führt. P1-K4 Suche über Name, Straße mit Hausnummer, Telefon und Kommentar, Filter für Annahmestelle und Tour, Sortierung „Neueste zuerst“, „Name A–Z“ und „Straße und Hausnummer“, gestaltete leere Liste. P1-K5 Korrektur mit Meldung bei Tourwechsel; Löschen mit Rückfrage, die Name, Adresse und Tour nennt. P1-K6 Start mit Aufgaben, Kennzahlen, „Zu klären“ und Tourkarten; Einnahmen und Spenden mit heutiger Berechnung; beide Links „Straßen zuordnen“ und die Tourkarten führen bis P3 bzw. P2 auf die heutigen Seiten; keine englischen Vorlagentexte. P1-K7 Export der Abholungsliste als CSV und Excel nach den gemeinsamen Exportregeln. P1-K8 Gemeinsame Regeln für Bedienung, Daten und Tests aus der Spezifikation.",
+    "tier": "L",
+    "dependsOn": [],
+    "examples": [
+      {
+        "id": "E1",
+        "given": "Annahmestelle „Annahmestelle Testhof“, Straße „Ahornweg“ auf Tour Nord, Straße „Birkenallee“ auf Tour Süd, noch keine Abholung",
+        "when": "die Orga erfasst Anmeldedatum 12.12.2026, Annahmestelle Testhof, Name „Erika Beispiel“, Ahornweg, Hausnummer 7, Zusatz b, 2 Bäume, Betrag 20 und klickt „Speichern“",
+        "then": "die Statusausgabe zeigt „Abholung gespeichert: Erika Beispiel, Ahornweg 7b. Sie steht auf Tour Nord.“ mit dem Link „Tour Nord öffnen“, und die Datenbank enthält genau diese eine Abholung"
+      },
+      {
+        "id": "E2",
+        "given": "das Erfassungsformular mit Name „Erika Beispiel“, Hausnummer 7, Zusatz b, 2 Bäume, Betrag 20 und leerer Straße",
+        "when": "die Orga klickt „Speichern“",
+        "then": "unter „Straße“ steht „Bitte Straße auswählen.“, das Feld ist als ungültig markiert und mit der Meldung verknüpft, alle anderen Eingaben stehen noch da, und es gibt keine neue Abholung"
+      },
+      {
+        "id": "E3",
+        "given": "das Erfassungsformular mit Straße Ahornweg, leerer Hausnummer und sonst gültigen Angaben, der Fokus steht im Feld Name",
+        "when": "die Orga drückt Strg+Enter",
+        "then": "unter „Hausnummer“ steht „Bitte Hausnummer angeben.“, die Eingaben bleiben, und es gibt keine neue Abholung"
+      },
+      {
+        "id": "E4",
+        "given": "das Erfassungsformular mit gültiger Abholung „Jonas Muster, Eichenstraße 12“, Anmeldedatum 12.12.2026, Annahmestelle Testhof",
+        "when": "die Orga klickt „Speichern & neu“",
+        "then": "die Abholung ist gespeichert, das Formular bleibt offen mit Anmeldedatum 12.12.2026 und Annahmestelle Testhof, Name, Straße, Hausnummer, Bäume und Betrag sind leer, und die Statusausgabe nennt die gespeicherte Abholung"
+      },
+      {
+        "id": "E5",
+        "given": "Straße „Lindenstraße“ ohne Sammeltour, Paket P3 ist noch nicht umgesetzt",
+        "when": "die Orga speichert „Otto Ohnetour, Lindenstraße 4“ mit 1 Baum und 10 Euro",
+        "then": "die Abholung ist gespeichert, die Statusausgabe zeigt „Abholung gespeichert: Otto Ohnetour, Lindenstraße 4. Achtung: Lindenstraße gehört noch zu keiner Sammeltour.“ mit dem Link „Straße einer Tour zuordnen“, der zur heutigen Straßenseite „/streets“ führt, und weder Tour Nord noch Tour Süd zeigt die Abholung"
+      },
+      {
+        "id": "E6",
+        "given": "die Abholungen „Lea Probe, Ahornweg 3“, „Erika Beispiel, Ahornweg 7b“ und „Karl Test, Birkenallee 21“",
+        "when": "die Orga sucht nach „Ahornweg 7“",
+        "then": "die Liste zeigt genau eine Zeile „Erika Beispiel“ mit „Bearbeiten“, und darüber steht „1 von 3 Abholungen“"
+      },
+      {
+        "id": "E7",
+        "given": "dieselben drei Abholungen",
+        "when": "die Orga sucht nach „Zypressenhain“",
+        "then": "statt der Tabelle steht „Keine Abholung gefunden“ mit der Schaltfläche „Suche zurücksetzen“"
+      },
+      {
+        "id": "E8",
+        "given": "die Abholung „Erika Beispiel, Ahornweg 7b“ auf Tour Nord",
+        "when": "die Orga öffnet sie über „Bearbeiten“, wählt die Straße Birkenallee und speichert",
+        "then": "die Statusausgabe zeigt „Änderung gespeichert: Erika Beispiel, Birkenallee 7b. Sie steht jetzt auf Tour Süd statt auf Tour Nord.“, der Listenfilter „Tour Süd“ zeigt sie, der Filter „Tour Nord“ nicht"
+      },
+      {
+        "id": "E9",
+        "given": "der Testbestand mit vier Abholungen, darunter „Lea Probe, Ahornweg 3“ auf Tour Nord",
+        "when": "die Orga klickt in Lea Probes Abholung „Löschen“ und bestätigt die Rückfrage",
+        "then": "die Rückfrage lautet „„Lea Probe, Ahornweg 3“ wird gelöscht und verschwindet von Tour Nord. Das lässt sich nicht rückgängig machen.“, danach zeigt die Statusausgabe „Abholung gelöscht: Lea Probe, Ahornweg 3.“ und die Liste „3 Abholungen“"
+      },
+      {
+        "id": "E10",
+        "given": "der Testbestand: vier Abholungen mit zusammen 6 Bäumen und 58 Euro, die Lindenstraße ohne Sammeltour und ohne Zetteltour, Paket P3 ist noch nicht umgesetzt",
+        "when": "die Orga öffnet den Start",
+        "then": "Einnahmen zeigt „58,00 €“, Spenden zeigt „40,00 €“, „Zu klären“ nennt „1 Straße ohne Sammeltour“ und „1 Straße ohne Zetteltour“, beide mit dem Link „Straßen zuordnen“ zur heutigen Straßenseite „/streets“, und die Seite enthält keinen der englischen Texte „Fetching data from GitHub“ oder „Your Success Is Our Biggest Priority“"
+      },
+      {
+        "id": "E11",
+        "given": "der Testbestand; Tour Nord hat „Lea Probe, Ahornweg 3“ und „Jonas Muster, Eichenstraße 12“ mit Kommentar „Baum liegt vor dem Gartentor“; der Ahornweg gilt ab Hausnummer 3 ohne Obergrenze, die Eichenstraße für 1 bis 60",
+        "when": "die Orga filtert die Liste auf Tour „Tour Nord“, sortiert nach „Name A–Z“ und exportiert als CSV",
+        "then": "die Kopfzeile lautet „Id,RegistrationPointId,RegistrationPointName,RegistrationDate,Customer,StreetId,Street,Housenumber,HousenumberPostfix,DisplayHousenumber,Phone,Mail,TreeCount,Donation,Comment,CreatedBy,UpdatedBy,UpdatedAt,CreatedAt,ContinueToNew“, danach folgen genau zwei Zeilen, zuerst Customer „Jonas Muster“ mit Street „Eichenstraße 1-60 | Musterstadt“ und Comment „Baum liegt vor dem Gartentor“, dann „Lea Probe“ mit Street „Ahornweg 3-ꝏ | Musterstadt“ und Phone „0151 0000 0003“"
+      },
+      {
+        "id": "E12",
+        "given": "der Testbestand mit vier Abholungen vom 05.12., 08.12., 10.12. und 11.12.2026, keine Suche und kein Filter",
+        "when": "die Orga exportiert die Abholungsliste als Excel",
+        "then": "die Excel-Datei hat dieselbe Kopfzeile wie die CSV-Datei und genau vier Datenzeilen in der Reihenfolge Mia Platzhalter, Karl Test, Jonas Muster, Lea Probe; bei Karl Test stehen TreeCount 3 und Donation 30 als Zahlen, bei Mia Platzhalter steht Comment „Hinterhaus, bitte klingeln“ in einer Zelle"
+      }
+    ]
+  },
+  {
+    "id": "P2",
+    "title": "Sammlung mit Tourdetail und Sammelausgaben",
+    "description": "Sammelteams brauchen ihre Tour lesbar am Smartphone und als Ausdruck; die Orga legt die Touren an und pflegt die Teams. Umfang: Liste der Sammeltouren, Neue Sammeltour und Bearbeiten als eigene Seite, Tourdetail nach Straße gruppiert mit Zählern und Leerzuständen, „Korrigieren“ aus dem Tourdetail, Löschen nach den gemeinsamen Löschregeln, Exporte der Tourliste (CSV, Excel) und des Tourdetails (PDF, CSV, Excel). Die Tourkarten auf dem Start führen ab jetzt zum neuen Tourdetail. Übernimmt Layout, Thema und Muster aus P1. Nicht im Umfang: Straßenpflege (P3), Zettelverteilung (P4), neue Rechte, eine Ansicht nur für die eigene Tour.",
+    "criteria": "P2-K1 Sammeltouren nach Namen sortiert, anlegen, Teamangaben bearbeiten; Löschen nach den gemeinsamen Löschregeln: eine Tour mit Straßen lässt sich nicht löschen. P2-K2 Tourdetail mit Teamangaben, Zählern, heutiger Reihenfolge (Position der Straße, Straßenname, Hausnummer), nach Straße gruppiert, Leerzuständen und am Smartphone als Karten; „Korrigieren“ öffnet die Abholung mit Link zurück zur Tour. P2-K3 Exporte der Tourliste als CSV und Excel und des Tourdetails als PDF, CSV und Excel nach den gemeinsamen Exportregeln; der PDF-Ausdruck bleibt wie heute ohne Telefon und E-Mail. P2-K4 Tourkarten auf dem Start führen zum neuen Tourdetail. P2-K5 Gemeinsame Regeln für Bedienung, Daten und Tests aus der Spezifikation.",
+    "tier": "M",
+    "dependsOn": ["P1"],
+    "examples": [
+      {
+        "id": "E1",
+        "given": "die Sammeltouren Tour Nord und Tour Süd",
+        "when": "die Orga legt „Tour West“ mit Teamleitung „Iris Leitung“, Fahrer „Uwe Fahrer“, Fahrzeug „Transporter 3“ und Mitarbeiter „Jan Helfer“ an und klickt „Speichern“",
+        "then": "die Statusausgabe zeigt „Tour gespeichert: Tour West.“, das Tourdetail von Tour West zeigt diese vier Teamangaben und „Dieser Tour ist noch keine Straße zugeordnet“, und die Tourliste zeigt Tour Nord, Tour Süd, Tour West in dieser Reihenfolge, Tour West mit „0 Straßen“"
+      },
+      {
+        "id": "E2",
+        "given": "Tour Nord mit Fahrer „Paul Fahrer“",
+        "when": "die Orga ändert unter „Team bearbeiten“ den Fahrer auf „Mia Lenker“ und speichert",
+        "then": "die Statusausgabe zeigt „Tour gespeichert: Tour Nord.“, das Tourdetail zeigt bei Fahrer „Mia Lenker“, und der PDF-Ausdruck von Tour Nord enthält „Fahrer: Mia Lenker“"
+      },
+      {
+        "id": "E3",
+        "given": "Tour Nord mit Ahornweg an Position 1 und Eichenstraße an Position 2 und den Abholungen Eichenstraße 12 (1 Baum), Ahornweg 7b (2 Bäume), Ahornweg 3 (1 Baum)",
+        "when": "das Sammelteam öffnet das Tourdetail von Tour Nord",
+        "then": "die Reihenfolge ist Ahornweg 3, Ahornweg 7b, Eichenstraße 12, gruppiert unter „Ahornweg“ und „Eichenstraße“, und oben steht „3 Abholungen“ und „4 Bäume“"
+      },
+      {
+        "id": "E4",
+        "given": "Tour Süd mit den Straßen Birkenallee und Kastanienweg und ohne Abholungen",
+        "when": "das Sammelteam öffnet das Tourdetail von Tour Süd",
+        "then": "es steht „Auf dieser Tour gibt es noch keine Abholungen“ mit der Schaltfläche „Abholung erfassen“"
+      },
+      {
+        "id": "E5",
+        "given": "Tour Nord mit der Abholung „Lea Probe, Ahornweg 3“",
+        "when": "das Sammelteam tippt im Tourdetail bei „Ahornweg 3“ auf „Korrigieren“",
+        "then": "die Seite „Abholung bearbeiten“ zeigt Name „Lea Probe“, Straße Ahornweg und Hausnummer 3 und den Link „Tour Nord öffnen“"
+      },
+      {
+        "id": "E6",
+        "given": "Tour Süd mit den Straßen Birkenallee und Kastanienweg und den Abholungen Birkenallee 21 und Kastanienweg 5a",
+        "when": "die Orga klickt in „Tour Süd bearbeiten“ auf „Löschen“",
+        "then": "der Dialog „Tour kann nicht gelöscht werden“ zeigt „„Tour Süd“ hat noch 2 Straßen: Birkenallee, Kastanienweg. Ordnen Sie diese Straßen zuerst einer anderen Tour oder keiner Tour zu. Danach lässt sich die Tour löschen.“ und nur die Schaltfläche „Schließen“; Tour Süd, beide Straßen und beide Abholungen bleiben unverändert"
+      },
+      {
+        "id": "E7",
+        "given": "Tour Nord (Transporter 1, Paul Fahrer, Anna Leitung, Mitarbeiter „Ben Helfer, Clara Helferin“) und Tour Süd",
+        "when": "die Orga exportiert die Tourliste als CSV",
+        "then": "die Kopfzeile lautet „Id,Name,Vehicle,Driver,TeamLeader,Staff,CreatedBy,UpdatedBy,UpdatedAt,CreatedAt“, danach folgen genau zwei Zeilen, zuerst Tour Nord, dann Tour Süd, und „Ben Helfer, Clara Helferin“ steht als ein Feld in Anführungszeichen"
+      },
+      {
+        "id": "E8",
+        "given": "dieselben zwei Sammeltouren",
+        "when": "die Orga exportiert die Tourliste als Excel",
+        "then": "die Excel-Datei hat dieselben zehn Spalten wie die CSV-Datei und genau zwei Datenzeilen, Tour Nord mit Vehicle „Transporter 1“ und Tour Süd mit Vehicle „Transporter 2“"
+      },
+      {
+        "id": "E9",
+        "given": "Tour Nord mit Ahornweg 3, Ahornweg 7b mit Kommentar „Baum steht links, \"hinter\" dem Zaun“ und Eichenstraße 12, alle in Musterstadt",
+        "when": "die Orga exportiert das Tourdetail als CSV",
+        "then": "die Kopfzeile lautet „Id,Address,Customer,TreeCount,Comment,Phone,Mail“, danach folgen genau drei Zeilen in der Reihenfolge des Tourdetails mit Address „Musterstadt | Ahornweg 3“, „Musterstadt | Ahornweg 7b“, „Musterstadt | Eichenstraße 12“, und der Kommentar bleibt ein einziges Feld mit Komma und Anführungszeichen"
+      },
+      {
+        "id": "E10",
+        "given": "Tour Nord mit „Lea Probe, Ahornweg 3“ (Telefon 0151 0000 0003) und „Jonas Muster, Eichenstraße 12“ (E-Mail jonas@beispiel.de)",
+        "when": "die Orga exportiert das Tourdetail als Excel",
+        "then": "die Excel-Datei hat die sieben Spalten Id, Address, Customer, TreeCount, Comment, Phone, Mail und genau zwei Datenzeilen, zuerst Lea Probe mit Phone „0151 0000 0003“, dann Jonas Muster mit Mail „jonas@beispiel.de“; TreeCount ist jeweils die Zahl 1"
+      },
+      {
+        "id": "E11",
+        "given": "dieselbe Tour Nord mit Fahrzeug „Transporter 1“, Fahrer „Paul Fahrer“, Teamleiter „Anna Leitung“ und Team „Ben Helfer, Clara Helferin“",
+        "when": "die Orga exportiert das Tourdetail als PDF",
+        "then": "der Ausdruck zeigt „Sammeltour: Tour Nord“, „Fahrzeug: Transporter 1“, „Fahrer: Paul Fahrer“, „Teamleiter: Anna Leitung“, „Team: Ben Helfer, Clara Helferin“ und „Anzahl: 2“, dann die Zeilen „Musterstadt | Ahornweg 3, Lea Probe, 1“ und „Musterstadt | Eichenstraße 12, Jonas Muster, 1, Baum liegt vor dem Gartentor“ und „Summe Bäume: 2“; „0151 0000 0003“ und „jonas@beispiel.de“ kommen nicht vor"
+      },
+      {
+        "id": "E12",
+        "given": "Tour Süd mit den Straßen Birkenallee und Kastanienweg und ohne Abholungen",
+        "when": "die Orga exportiert das Tourdetail als CSV",
+        "then": "der Exportdialog zeigt „Keine Zeilen. Die Datei enthält nur die Spaltenköpfe.“, und die Datei besteht nur aus der Kopfzeile „Id,Address,Customer,TreeCount,Comment,Phone,Mail“"
+      }
+    ]
+  },
+  {
+    "id": "P3",
+    "title": "Straßen und Annahmestellen",
+    "description": "Die Orga pflegt vor und während der Saison Straßen mit ihren Touren und die Annahmestellen. Umfang: Straßenliste mit Suche, Filtern „Ohne Sammeltour“ und „Ohne Zetteltour“ und Sortierung, Straßenformular als eigene Seite mit Sammeltour, Position, Zetteltour und Zettelzahl, Annahmestellen mit Liste und Formular, Löschen nach den gemeinsamen Löschregeln, Exporte von Straßen und Annahmestellen als CSV und Excel. Ab diesem Paket führen beide Links „Straßen zuordnen“ auf dem Start zur passend gefilterten Straßenliste und die Warnung nach dem Speichern direkt zum Formular der Straße. Übernimmt Layout, Thema und Muster aus P1. Nicht im Umfang: neue Löschregeln, Rückgängig, Zettelverteilung (P4), Datenmodelländerungen.",
+    "criteria": "P3-K1 Straßenliste mit Suche über Name, Ort, Ortsteil und Postleitzahl, Filtern „Ohne Sammeltour“ und „Ohne Zetteltour“, Sortierung „Name A–Z“ und „Sammeltour und Position“; Straßenformular als eigene Seite; Speichern meldet die Tour und mitwandernde Abholungen. P3-K2 Die beiden Links „Straßen zuordnen“ auf dem Start öffnen die Straßenliste mit dem Filter „Ohne Sammeltour“ beziehungsweise „Ohne Zetteltour“; „Straße einer Tour zuordnen“ nach dem Speichern einer Abholung öffnet das Formular dieser Straße. P3-K3 Annahmestellen nach Namen sortiert, anlegen und bearbeiten; eine neue Stelle ist sofort in der Erfassung wählbar. P3-K4 Löschen von Straße und Annahmestelle nach den gemeinsamen Löschregeln: die Rückfrage nennt die Abholungen, die mitgelöscht werden. P3-K5 Exporte von Straßen und Annahmestellen als CSV und Excel nach den gemeinsamen Exportregeln. P3-K6 Gemeinsame Regeln für Bedienung, Daten und Tests aus der Spezifikation.",
+    "tier": "M",
+    "dependsOn": ["P1"],
+    "examples": [
+      {
+        "id": "E1",
+        "given": "Tour Süd mit Birkenallee an Position 1 und Kastanienweg an Position 2",
+        "when": "die Orga legt die Straße „Ulmenweg“, 99999 Musterstadt, mit Sammeltour Tour Süd und Position 3 an und erfasst danach „Ute Ulme, Ulmenweg 2“",
+        "then": "das Tourdetail von Tour Süd zeigt „Ulmenweg 2“ als letzte Zeile"
+      },
+      {
+        "id": "E2",
+        "given": "Straße Ahornweg auf Tour Nord mit den Abholungen Ahornweg 3 und Ahornweg 7b",
+        "when": "die Orga stellt bei Ahornweg die Sammeltour auf Tour Süd und speichert",
+        "then": "die Statusausgabe zeigt „Straße gespeichert: Ahornweg. 2 Abholungen stehen jetzt auf Tour Süd.“, Tour Süd zeigt beide, Tour Nord keine davon"
+      },
+      {
+        "id": "E3",
+        "given": "der Testbestand mit fünf Straßen, davon nur die Lindenstraße ohne Sammeltour und ohne Zetteltour",
+        "when": "die Orga klickt auf dem Start unter „Zu klären“ auf „Straßen zuordnen“, einmal bei „1 Straße ohne Sammeltour“ und einmal bei „1 Straße ohne Zetteltour“",
+        "then": "der erste Link öffnet die Straßenliste mit dem Filter „Ohne Sammeltour“, der zweite mit dem Filter „Ohne Zetteltour“; beide Male zeigt die Liste genau eine Zeile „Lindenstraße“"
+      },
+      {
+        "id": "E4",
+        "given": "die Abholung „Otto Ohnetour, Lindenstraße 4“ wurde eben gespeichert, die Statusausgabe warnt, dass die Lindenstraße zu keiner Sammeltour gehört",
+        "when": "die Orga klickt in der Meldung auf „Straße einer Tour zuordnen“",
+        "then": "die Seite „Lindenstraße bearbeiten“ öffnet sich, im Feld „Sammeltour“ steht „Keine“, und zur Wahl stehen Tour Nord und Tour Süd"
+      },
+      {
+        "id": "E5",
+        "given": "das Formular „Neue Straße“ mit Postleitzahl 99999, Ort Musterstadt und leerem Straßennamen",
+        "when": "die Orga klickt „Speichern“",
+        "then": "unter „Straßenname“ steht „Bitte Straßennamen angeben.“, Postleitzahl und Ort bleiben stehen, und es gibt keine neue Straße"
+      },
+      {
+        "id": "E6",
+        "given": "nur die Annahmestelle „Annahmestelle Testhof“",
+        "when": "die Orga legt „Annahme Bahnhof“ mit Adresse „Bahnhofstraße 2, 99999 Musterstadt“ an und öffnet danach „Abholung erfassen“",
+        "then": "die Liste der Annahmestellen zeigt „Annahme Bahnhof“ vor „Annahmestelle Testhof“, und die Auswahl „Annahmestelle“ im Erfassungsformular bietet „Annahme Bahnhof“ an"
+      },
+      {
+        "id": "E7",
+        "given": "der Testbestand mit Straßen in den Ortsteilen Nord, Süd und Mitte",
+        "when": "die Orga sucht in der Straßenliste nach „Süd“ und exportiert als CSV",
+        "then": "die Kopfzeile lautet „Id,ZipCode,City,District,Name,DisplayName,LowestHouseNumber,HighestHouseNumber,DistributionTourId,DistributionTourFormCount,CollectionTourId,CollectionTourOrderNumber,CreatedBy,UpdatedBy,UpdatedAt,CreatedAt“, und danach folgen genau die Zeilen Birkenallee und Kastanienweg in dieser Reihenfolge"
+      },
+      {
+        "id": "E8",
+        "given": "der Testbestand: Ahornweg (Tour Nord, Position 1, ab Hausnummer 3 ohne Obergrenze), Eichenstraße (Tour Nord, 2, Hausnummern 1 bis 60), Birkenallee (Tour Süd, 1), Kastanienweg (Tour Süd, 2), Lindenstraße ohne Sammeltour",
+        "when": "die Orga sortiert die Straßenliste nach „Sammeltour und Position“ und exportiert als Excel",
+        "then": "die Excel-Datei hat dieselben 16 Spalten wie die CSV-Datei und fünf Datenzeilen in der Reihenfolge Ahornweg, Eichenstraße, Birkenallee, Kastanienweg, Lindenstraße; CollectionTourOrderNumber steht als Zahl 1, 2, 1, 2, 0 darin; DisplayName lautet bei Ahornweg „Ahornweg 3-ꝏ | Musterstadt“ und bei Eichenstraße „Eichenstraße 1-60 | Musterstadt“"
+      },
+      {
+        "id": "E9",
+        "given": "die Annahmestelle „Annahmestelle Testhof“ mit Adresse „Testweg 1, 99999 Musterstadt“",
+        "when": "die Orga exportiert die Annahmestellen als CSV",
+        "then": "die Kopfzeile lautet „Id,Name,Address,CreatedBy,UpdatedBy,UpdatedAt,CreatedAt“, die Adresse steht als ein einziges Feld in Anführungszeichen, und die Zeile hat genauso viele Felder wie die Kopfzeile"
+      },
+      {
+        "id": "E10",
+        "given": "die Annahmestellen „Annahmestelle Testhof“ und „Annahme Bahnhof“",
+        "when": "die Orga exportiert die Annahmestellen als Excel",
+        "then": "die Excel-Datei hat die sieben Spalten der CSV-Datei und genau zwei Datenzeilen, zuerst „Annahme Bahnhof“, dann „Annahmestelle Testhof“"
+      },
+      {
+        "id": "E11",
+        "given": "die Annahmestelle „Annahmestelle Testhof“ mit den vier Abholungen des Testbestands und die Annahmestelle „Annahme Bahnhof“ ohne Abholungen",
+        "when": "die Orga klickt bei Annahmestelle Testhof „Löschen“ und bestätigt mit „Annahmestelle und 4 Abholungen löschen“",
+        "then": "die Rückfrage lautete „„Annahmestelle Testhof“ wird gelöscht und mit ihr 4 Abholungen: Lea Probe, Ahornweg 3; Jonas Muster, Eichenstraße 12; Karl Test, Birkenallee 21 und 1 weitere. Das lässt sich nicht rückgängig machen.“; danach zeigt die Statusausgabe „Annahmestelle gelöscht: Annahmestelle Testhof. 4 Abholungen wurden mitgelöscht.“, die Annahmestellen-Liste nur „Annahme Bahnhof“ und die Abholungsliste „Noch keine Abholungen erfasst“"
+      },
+      {
+        "id": "E12",
+        "given": "die Straße Kastanienweg auf Tour Süd mit der Abholung „Mia Platzhalter, Kastanienweg 5a“, Birkenallee auf Tour Süd mit „Karl Test, Birkenallee 21“",
+        "when": "die Orga klickt bei Kastanienweg „Löschen“ und bestätigt mit „Straße und 1 Abholung löschen“",
+        "then": "die Rückfrage lautete „„Kastanienweg“ wird gelöscht und mit ihr 1 Abholung: Mia Platzhalter, Kastanienweg 5a. Das lässt sich nicht rückgängig machen.“; danach zeigt die Statusausgabe „Straße gelöscht: Kastanienweg. 1 Abholung wurde mitgelöscht.“, Tour Süd zeigt nur noch Birkenallee 21, und die Abholungsliste enthält Mia Platzhalter nicht mehr"
+      }
+    ]
+  },
+  {
+    "id": "P4",
+    "title": "Zettelverteilung",
+    "description": "Die Orga plant vor der Aktion das Verteilen der Info-Zettel und druckt die Listen für die Teams. Umfang: Liste der Zetteltouren, Neue Zetteltour und Bearbeiten als eigene Seite, Tourdetail mit Straßen, Zettelzahl und Summe, Löschen nach den gemeinsamen Löschregeln, Exporte der Tourliste (CSV, Excel) und des Tourdetails (PDF, CSV, Excel). Die Zuordnung einer Straße zur Zetteltour geschieht im Straßenformular aus P3. Excel im Tourdetail liefert künftig eine Datei; heute passiert dort nichts. Nicht im Umfang: neue Felder für die Verteilung, Änderungen am Straßenformular.",
+    "criteria": "P4-K1 Zetteltouren nach Namen sortiert, anlegen, Team bearbeiten; Löschen nach den gemeinsamen Löschregeln: eine Tour mit Straßen lässt sich nicht löschen. P4-K2 Tourdetail mit Straßen nach Namen, Zettelzahl und Summe; Leerzustand mit Link zu den Straßen; „Bearbeiten“ öffnet das Straßenformular aus P3. P4-K3 Exporte der Tourliste als CSV und Excel und des Tourdetails als PDF, CSV und Excel nach den gemeinsamen Exportregeln; Excel im Tourdetail liefert eine Datei. P4-K4 Gemeinsame Regeln für Bedienung, Daten und Tests aus der Spezifikation.",
+    "tier": "M",
+    "dependsOn": ["P1", "P3"],
+    "examples": [
+      {
+        "id": "E1",
+        "given": "die Zetteltouren Zettel Ost und Zettel West",
+        "when": "die Orga legt „Zettel Süd“ mit Mitarbeiter „Jugendgruppe C“ an und klickt „Speichern“",
+        "then": "die Statusausgabe zeigt „Tour gespeichert: Zettel Süd.“, das Tourdetail zeigt „Dieser Tour ist noch keine Straße zugeordnet“ mit dem Link „Straßen öffnen“, und die Tourliste zeigt Zettel Ost, Zettel Süd, Zettel West in dieser Reihenfolge, Zettel Süd mit „0 Straßen“ und „0 Zettel“"
+      },
+      {
+        "id": "E2",
+        "given": "Zettel West mit Mitarbeiter „Jugendgruppe A“",
+        "when": "die Orga ändert unter „Bearbeiten“ den Mitarbeiter auf „Pfadfinder West“ und speichert",
+        "then": "das Tourdetail zeigt „Mitarbeiter Pfadfinder West“, und der PDF-Ausdruck von Zettel West enthält „Team: Pfadfinder West“"
+      },
+      {
+        "id": "E3",
+        "given": "Zettel Ost mit Kastanienweg (30 Zettel) und die Lindenstraße ohne Zetteltour",
+        "when": "die Orga setzt im Formular der Lindenstraße die Zetteltour „Zettel Ost“ und 20 Zettel und speichert",
+        "then": "das Tourdetail von Zettel Ost zeigt Kastanienweg mit 30 und Lindenstraße mit 20 Zetteln und die Summe 50, und der Start nennt keine Straße ohne Zetteltour mehr"
+      },
+      {
+        "id": "E4",
+        "given": "Zettel West mit Ahornweg (40 Zettel), Eichenstraße (35) und Birkenallee (25)",
+        "when": "die Orga öffnet das Tourdetail von Zettel West",
+        "then": "die Tabelle zeigt Ahornweg, Birkenallee und Eichenstraße mit ihren Zettelzahlen und in der Fußzeile die Summe 100"
+      },
+      {
+        "id": "E5",
+        "given": "Zettel Ost mit der Straße Kastanienweg",
+        "when": "die Orga klickt in „Zettel Ost bearbeiten“ auf „Löschen“",
+        "then": "der Dialog „Tour kann nicht gelöscht werden“ zeigt „„Zettel Ost“ hat noch 1 Straße: Kastanienweg. Ordnen Sie diese Straße zuerst einer anderen Tour oder keiner Tour zu. Danach lässt sich die Tour löschen.“ und nur „Schließen“; Zettel Ost und Kastanienweg bleiben unverändert"
+      },
+      {
+        "id": "E6",
+        "given": "Zettel Ost (Jugendgruppe B) und Zettel West (Jugendgruppe A)",
+        "when": "die Orga exportiert die Tourliste als CSV",
+        "then": "die Kopfzeile lautet „Id,Name,Staff,CreatedBy,UpdatedBy,UpdatedAt,CreatedAt“, danach folgen genau zwei Zeilen, zuerst Zettel Ost, dann Zettel West"
+      },
+      {
+        "id": "E7",
+        "given": "dieselben zwei Zetteltouren",
+        "when": "die Orga exportiert die Tourliste als Excel",
+        "then": "die Excel-Datei hat die sieben Spalten der CSV-Datei und genau zwei Datenzeilen, Zettel Ost mit Staff „Jugendgruppe B“ und Zettel West mit Staff „Jugendgruppe A“"
+      },
+      {
+        "id": "E8",
+        "given": "Zettel West mit Team „Jugendgruppe A“ und den Straßen Ahornweg (40), Eichenstraße (35) und Birkenallee (25) in Musterstadt",
+        "when": "die Orga exportiert das Tourdetail als PDF",
+        "then": "der Ausdruck zeigt „Zetteltour: Zettel West“ und „Team: Jugendgruppe A“, dann je Straße eine Zeile „Musterstadt, Ahornweg, 40“, „Musterstadt, Birkenallee, 25“, „Musterstadt, Eichenstraße, 35“, die zweimal nebeneinander steht, und zweimal „Summe Zettel: 100“"
+      },
+      {
+        "id": "E9",
+        "given": "dieselbe Zettel West, der Ahornweg gilt ab Hausnummer 3 ohne Obergrenze; Kastanienweg gehört zu Zettel Ost",
+        "when": "die Orga exportiert das Tourdetail als CSV",
+        "then": "die Datei hat die 16 Spalten des Straßenexports und genau drei Zeilen Ahornweg, Birkenallee, Eichenstraße mit DistributionTourFormCount 40, 25 und 35; DisplayName lautet bei Ahornweg „Ahornweg 3-ꝏ | Musterstadt“; Kastanienweg fehlt"
+      },
+      {
+        "id": "E10",
+        "given": "dieselbe Zettel West",
+        "when": "die Orga exportiert das Tourdetail als Excel",
+        "then": "es entsteht eine Excel-Datei mit den 16 Spalten des Straßenexports und genau drei Datenzeilen Ahornweg, Birkenallee, Eichenstraße; DistributionTourFormCount steht als Zahl 40, 25 und 35 darin"
+      },
+      {
+        "id": "E11",
+        "given": "die Zetteltour „Zettel Süd“ mit Mitarbeiter „Jugendgruppe C“ und ohne Straße",
+        "when": "die Orga exportiert das Tourdetail als PDF",
+        "then": "der Ausdruck zeigt „Zetteltour: Zettel Süd“ und „Team: Jugendgruppe C“, keine Straßenzeile und zweimal „Summe Zettel: 0“"
+      }
+    ]
+  },
+  {
+    "id": "P5",
+    "title": "Anmeldung und Profil",
+    "description": "Alle Nutzer melden sich an, registrieren sich, setzen ihr Passwort zurück, ändern es und melden sich ab. Umfang: Anmeldeseite, Passwort vergessen, Registrieren, Profil mit Passwortänderung und Abmelden, alle Texte dieser Seiten auf Deutsch, Gestaltung aus P1. SecurityService, AccountController, die versendeten E-Mails und die bestehende Berechtigungslogik bleiben. Nicht im Umfang: Benutzer und Rollen (P6), neue Rechte oder Rollenprüfungen, ein anderes Anmeldeverfahren wie Microsoft 365, Änderungen am E-Mail-Versand und an den E-Mail-Texten.",
+    "criteria": "P5-K1 Anmeldung mit deutschen Texten und verständlicher Fehlermeldung, danach zur gewünschten Seite; ein noch nicht bestätigtes Konto wird wie heute abgewiesen, mit deutschem Hinweis. P5-K2 Registrieren und Passwort vergessen lösen dieselben E-Mails aus wie heute und melden das Ergebnis auf Deutsch. P5-K3 Profil: Passwort ändern mit Rückmeldung; Abmelden im Konto-Menü und unter „Mehr“. P5-K4 Berechtigungen unverändert; geschützte Seiten verlangen weiter eine Anmeldung; Passwortfelder erlauben Einfügen und Passwortmanager. P5-K5 Gemeinsame Regeln für Bedienung, Daten und Tests aus der Spezifikation.",
+    "tier": "M",
+    "dependsOn": ["P1"],
+    "examples": [
+      {
+        "id": "E1",
+        "given": "niemand ist angemeldet, das Konto orga@beispiel.de ist bestätigt",
+        "when": "jemand ruft die Seite der Abholungen auf und meldet sich dort mit orga@beispiel.de und dem richtigen Passwort an",
+        "then": "zuerst erscheint die Anmeldeseite, nach der Anmeldung die Seite der Abholungen"
+      },
+      {
+        "id": "E2",
+        "given": "die Anmeldeseite",
+        "when": "jemand gibt orga@beispiel.de mit falschem Passwort ein und klickt „Anmelden“",
+        "then": "die Seite zeigt „E-Mail oder Passwort stimmt nicht.“, und die E-Mail steht noch im Feld"
+      },
+      {
+        "id": "E3",
+        "given": "die Seite „Konto registrieren“, ein Test-Postfach statt echtem E-Mail-Versand, noch kein Konto neu@beispiel.de",
+        "when": "jemand registriert neu@beispiel.de mit zweimal demselben Passwort",
+        "then": "die Anmeldeseite zeigt „Konto angelegt. Bitte bestätigen Sie es über den Link in der E-Mail, dann können Sie sich anmelden.“, das Test-Postfach enthält genau eine E-Mail an neu@beispiel.de mit dem Betreff „Confirm your registration“, und das Konto ist noch nicht bestätigt"
+      },
+      {
+        "id": "E4",
+        "given": "das eben registrierte, noch nicht bestätigte Konto neu@beispiel.de",
+        "when": "jemand meldet sich mit neu@beispiel.de und dem bei der Registrierung gewählten Passwort an",
+        "then": "die Anmeldeseite zeigt „Ihr Konto ist noch nicht bestätigt. Bitte öffnen Sie zuerst den Link in der E-Mail.“, die E-Mail steht noch im Feld, und niemand ist angemeldet"
+      },
+      {
+        "id": "E5",
+        "given": "die Seite „Passwort vergessen“, das bestätigte Konto orga@beispiel.de, ein Test-Postfach",
+        "when": "jemand gibt orga@beispiel.de ein und klickt „Neues Passwort anfordern“",
+        "then": "die Anmeldeseite zeigt „Wenn es zu dieser E-Mail ein Konto gibt, kommt gleich eine E-Mail mit einem Bestätigungslink. Nach der Bestätigung bekommen Sie ein neues Passwort per E-Mail.“, das Test-Postfach enthält genau eine E-Mail an orga@beispiel.de mit dem Betreff „Confirm your password reset“, und das bisherige Passwort gilt weiter"
+      },
+      {
+        "id": "E6",
+        "given": "die Seite „Passwort vergessen“",
+        "when": "jemand klickt „Neues Passwort anfordern“ ohne E-Mail",
+        "then": "am Feld steht „Bitte E-Mail angeben.“, und es wird keine E-Mail verschickt"
+      },
+      {
+        "id": "E7",
+        "given": "die Profilseite von orga@beispiel.de",
+        "when": "die Orga gibt ein neues Passwort und eine abweichende Wiederholung ein und klickt „Passwort ändern“",
+        "then": "an „Neues Passwort wiederholen“ steht „Die Passwörter stimmen nicht überein.“, und das Passwort ist unverändert"
+      },
+      {
+        "id": "E8",
+        "given": "die Profilseite von orga@beispiel.de",
+        "when": "die Orga gibt das richtige bisherige Passwort und zweimal dasselbe neue ein und klickt „Passwort ändern“",
+        "then": "die Statusausgabe zeigt „Passwort geändert.“, und die Anmeldung gelingt danach nur mit dem neuen Passwort"
+      },
+      {
+        "id": "E9",
+        "given": "orga@beispiel.de ist angemeldet",
+        "when": "die Orga wählt im Konto-Menü „Abmelden“ und ruft danach die Seite der Abholungen auf",
+        "then": "es erscheint die Anmeldeseite statt der Abholungen"
+      }
+    ]
+  },
+  {
+    "id": "P6",
+    "title": "Benutzer und Rollen",
+    "description": "Die Orga verwaltet die Konten und Rollen. Umfang: Benutzerliste mit Rollen, Benutzerformular als eigene Seite, Rollenliste mit Anlegen und Löschen, Gestaltung aus P1. SecurityService und die bestehende Berechtigungslogik bleiben. Nicht im Umfang: Anmeldung und Profil (P5), neue Rechte oder Rollenprüfungen.",
+    "criteria": "P6-K1 Benutzer: Liste mit Rollen, anlegen, bearbeiten, Rollen zuweisen und entziehen, Passwort setzen, löschen mit Rückfrage. P6-K2 Rollen anlegen, ein doppelter Name wird am Feld abgewiesen; löschen mit Rückfrage, die die Konten nennt, die die Rolle verlieren; ein Hinweis sagt, dass Rollen heute keine Rechte steuern. P6-K3 Berechtigungen unverändert. P6-K4 Gemeinsame Regeln für Bedienung, Daten und Tests aus der Spezifikation.",
+    "tier": "S",
+    "dependsOn": ["P1"],
+    "examples": [
+      {
+        "id": "E1",
+        "given": "die Rollen „Orga“ und „Annahme“",
+        "when": "die Orga legt den Benutzer team-west@beispiel.de mit Rolle „Orga“ und Passwort an",
+        "then": "die Statusausgabe zeigt „Benutzer gespeichert: team-west@beispiel.de (Orga).“, und die Benutzerliste zeigt team-west@beispiel.de mit der Rolle „Orga“"
+      },
+      {
+        "id": "E2",
+        "given": "der Benutzer annahme@beispiel.de mit der Rolle „Annahme“",
+        "when": "die Orga öffnet ihn über „Bearbeiten“, nimmt den Haken bei „Annahme“ weg, setzt ihn bei „Orga“ und speichert",
+        "then": "die Statusausgabe zeigt „Benutzer gespeichert: annahme@beispiel.de (Orga).“, die Benutzerliste zeigt bei ihm nur „Orga“, und die Rollenliste zählt bei „Annahme“ 0 Benutzer"
+      },
+      {
+        "id": "E3",
+        "given": "der Benutzer team-sued@beispiel.de",
+        "when": "die Orga klickt bei ihm „Löschen“ und bestätigt",
+        "then": "die Rückfrage nennt team-sued@beispiel.de, danach fehlt das Konto in der Liste, und eine Anmeldung damit scheitert"
+      },
+      {
+        "id": "E4",
+        "given": "die Rollen „Orga“ und „Annahme“",
+        "when": "die Orga gibt unter „Neue Rolle“ den Namen „Fahrer“ ein und klickt „Rolle anlegen“",
+        "then": "die Statusausgabe zeigt „Rolle angelegt: Fahrer.“, die Rollenliste zeigt Orga, Annahme und Fahrer, „Fahrer“ genau einmal und mit 0 Benutzern, und im Benutzerformular ist „Fahrer“ wählbar"
+      },
+      {
+        "id": "E5",
+        "given": "die Rollen „Orga“, „Annahme“ und „Fahrer“",
+        "when": "die Orga gibt unter „Neue Rolle“ noch einmal „Fahrer“ ein und klickt „Rolle anlegen“",
+        "then": "am Feld steht „Diese Rolle gibt es schon.“, der Name bleibt im Feld, und die Rollenliste zeigt „Fahrer“ weiterhin genau einmal"
+      },
+      {
+        "id": "E6",
+        "given": "die Rolle „Annahme“, die nur annahme@beispiel.de hat",
+        "when": "die Orga klickt in der Rollenliste bei „Annahme“ auf „Löschen“ und bestätigt",
+        "then": "die Rückfrage lautete „Die Rolle „Annahme“ wird gelöscht und 1 Konto entzogen: annahme@beispiel.de. Die Konten bleiben bestehen und können sich weiter anmelden. Das lässt sich nicht rückgängig machen.“; danach zeigt die Rollenliste nur „Orga“, die Benutzerliste bei annahme@beispiel.de „keine“, und annahme@beispiel.de kann sich weiter anmelden"
+      }
+    ]
+  }
+]
