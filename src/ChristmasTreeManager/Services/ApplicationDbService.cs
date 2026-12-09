@@ -193,7 +193,10 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<Registration> DeleteRegistration(string id)
     {
+        // FromEntity reads the street and registration point; load them with the registration, because this context may not track them.
         var itemToDelete = _context.Registrations
+            .Include(i => i.Street)
+            .Include(i => i.RegistrationPoint)
             .FirstOrDefault(i => i.Id == id);
 
         if (itemToDelete is null)

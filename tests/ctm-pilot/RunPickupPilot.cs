@@ -119,6 +119,14 @@ await Store.Run(checks, "Liste: E6, E7, P1-K4", async (services, _) =>
     await Listing.EditedRowLeavesSearch(services, checks);
 });
 
+// Löschen direkt aus der frisch geöffneten Liste, auf einem eigenen Bestand, den vorher keine Sitzung berührt hat.
+await Store.Run(checks, "Liste: Löschen ohne vorherigen Dialog, P1-K4", async (services, _) =>
+{
+    await Stock.SeedMasterData(services);
+    await Stock.SeedThreePickups(services);
+    await Listing.DeleteFromFreshList(services, checks);
+});
+
 // Suche und beide Filter zusammen an der gerenderten Liste, auf einem Bestand mit zwei Annahmestellen.
 await Store.Run(checks, "Liste: kombinierte Auswahl, P1-K4", async (services, _) =>
 {
@@ -1097,6 +1105,52 @@ static class Listing
         checks.That("P1-K4", "Nach der Korrektur bleibt die Suche stehen und zeigt den Leerzustand mit „Suche zurücksetzen“",
             session.Value("q") == "Karl" && Count(session) == $"0 von {total} Abholungen" && session.Tree().All(n => n.HasClass("ctm-empty")).Single().All(n => n.Name == "button" && n.Text().Trim() == "Suche zurücksetzen").Count() == 1
             && session.Errors.Count == 0, $"q='{session.Value("q")}' {Count(session)} {session.ErrorText}");
+    }
+
+    /// <summary>
+    /// Löschen direkt aus der frisch geöffneten Liste: Die Sitzung hat zuvor weder einen Dialog geöffnet noch Straßen
+    /// mit Änderungsverfolgung geladen. Die Rückmeldung muss zum Ergebnis passen.
+    /// </summary>
+    public static async Task DeleteFromFreshList(IServiceProvider services, Checks checks)
+    {
+        var leaId = await Store.Query(services, db => db.Registrations.Where(r => r.Customer == "Lea Probe").Select(r => r.Id).SingleAsync());
+        var before = await Store.PickupCount(services);
+
+        await using var session = await OpenList(services);
+        await session.ClickWithoutWaiting(session.Tree().ById($"delete-{leaId}")!);
+        await session.WaitFor(() => session.OpenedDialogs.Count == 1, "Rückfrage öffnet sich");
+        await session.ClickWithoutWaiting(session.Tree().All(n => n.IsButton("Löschen")).Single());
+        await session.WaitFor(() => session.ClosedResults.Count == 1 && !Names(session).Contains("Lea Probe"), "Rückfrage schließt nach Bestätigen");
+
+        var stillStored = await Store.Query(services, db => db.Registrations.AnyAsync(r => r.Id == leaId));
+        checks.That("P1-K4", "Löschen aus der frisch geöffneten Liste, ohne vorherigen Dialog: Die Abholung ist gelöscht, Liste und Trefferzahl sind aktuell",
+            session.OpenedDialogs.SequenceEqual(["Abholung löschen"]) && !stillStored && await Store.PickupCount(services) == before - 1
+            && Names(session).SequenceEqual(["Erika Beispiel", "Karl Test"]) && Count(session) == "2 Abholungen",
+            $"gespeichert={stillStored}, Abholungen={await Store.PickupCount(services)} [{string.Join(", ", Names(session))}] {Count(session)}");
+        checks.That("P1-K4", "Löschen aus der frisch geöffneten Liste: Nach der erfolgreichen Löschung steht keine Fehlermeldung in der Statusausgabe",
+            session.StatusLines().Count == 0 && session.Tree().ById("status")!.All(n => n.HasClass("ctm-flash")).Count() == 0 && session.Errors.Count == 0,
+            $"[{string.Join(" | ", session.StatusLines())}] {session.ErrorText}");
+        checks.That("P1-K8", "Nach dem Löschen geht der Fokus auf die Überschrift der Liste", session.Js.LastFocus == "page-title", session.Js.LastFocus);
+
+        // Der Dienst allein, in einem Datenkontext, der nur diese Abholung kennt: Er liefert die gelöschte Abholung samt Straße und Annahmestelle.
+        var karlId = await Store.Query(services, db => db.Registrations.Where(r => r.Customer == "Karl Test").Select(r => r.Id).SingleAsync());
+        Registration? deleted = null;
+        string? failure = null;
+        await using (var scope = services.CreateAsyncScope())
+        {
+            try
+            {
+                deleted = await scope.ServiceProvider.GetRequiredService<ApplicationDbService>().DeleteRegistration(karlId);
+            }
+            catch (Exception ex)
+            {
+                failure = $"{ex.GetType().Name}: {ex.Message}";
+            }
+        }
+        checks.That("P1-K4", "Der bestehende Löschdienst liefert in einem frischen Datenkontext die gelöschte Abholung mit Straße und Annahmestelle, ohne Ausnahme",
+            failure is null && deleted is { Customer: "Karl Test", RegistrationPointName: Stock.PointName } && deleted.Street == "Birkenallee 1-30 | Musterstadt"
+            && !await Store.Query(services, db => db.Registrations.AnyAsync(r => r.Id == karlId)),
+            failure ?? $"{deleted?.Customer} | {deleted?.Street} | {deleted?.RegistrationPointName}");
     }
 
     /// <summary>Auch die ID in der Adresse ist Eingabe.</summary>
