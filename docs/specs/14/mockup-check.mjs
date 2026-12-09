@@ -66,8 +66,28 @@ const addrs = (s, tourId) => M.collectionTourDetail(s, tourId).rows.map(r => r.a
   check('AC2-S6', 'Tour Süd zeigt die Abholung nicht', !addrs(s, 'c2').includes('Ahornweg 7b'));
 
   const next = M.nextEntry(valid);
-  check('AC2-S7', 'Speichern & neu übernimmt Datum und Annahmestelle, alles andere ist leer',
-    next.date === '2026-12-12' && next.pointId === 'p1' && next.name === '' && next.streetId === '' && next.housenumber === '' && next.trees === '' && next.amount === '');
+  const emptyRest = v => ['name', 'streetId', 'housenumber', 'postfix', 'phone', 'mail', 'comment'].every(k => v[k] === '');
+  check('AC2-S7', 'Speichern & neu übernimmt Datum und Annahmestelle, Anzahl Bäume steht wieder auf 1 und Betrag auf 3 €, alles andere ist leer',
+    next.date === '2026-12-12' && next.pointId === 'p1' && emptyRest(next) && next.trees === '1' && M.parseAmount(next.amount) === 3, JSON.stringify(next));
+
+  // Vorbelegung beim Öffnen, auf einem eigenen Bestand: Die Prüfungen darunter behalten ihren Stand.
+  const sOpen = fresh();
+  const opened = M.newRegistrationDefaults(sOpen);
+  check('AC2-S7a', 'Beim Öffnen sind Anzahl Bäume mit 1 und Betrag mit 3 € vorbelegt, dieselben Startwerte wie im Folgeformular; alles andere außer Datum und Annahmestelle ist leer',
+    opened.trees === '1' && M.parseAmount(opened.amount) === 3 && opened.trees === next.trees && opened.amount === next.amount &&
+    opened.date === sOpen.today && opened.pointId === 'p1' && emptyRest(opened), JSON.stringify(opened));
+  const openedHtml = V.page({ state: sOpen, route: M.resolveRoute('#/abholungen/neu'), ui: {} });
+  const shown = name => (openedHtml.match(new RegExp(`<input id="f-${name}"[^>]*\\svalue="([^"]*)"`)) || [])[1];
+  check('AC2-S7b', 'Das frisch geöffnete Formular zeigt die Startwerte in „Anzahl Bäume“ und „Betrag in Euro“',
+    shown('trees') === opened.trees && shown('amount') === opened.amount, `Bäume=${shown('trees')}, Betrag=${shown('amount')}`);
+  const emptied = M.saveRegistration(sOpen, { ...opened, name: 'Lars Leerfeld', streetId: 's3', housenumber: '6', trees: '', amount: '' }, null);
+  check('AC2-S7c', 'Beide vorbelegten Felder geleert: Meldungen für Anzahl Bäume und Betrag, nichts gespeichert',
+    !emptied.ok && Object.keys(emptied.errors).join() === 'trees,amount' && emptied.errors.trees === 'Bitte Anzahl der Bäume angeben.' &&
+    emptied.errors.amount === 'Bitte Betrag angeben.' && sOpen.registrations.length === 4, JSON.stringify(emptied.errors));
+  const untouched = M.saveRegistration(sOpen, { ...opened, name: 'Tina Tastatur', streetId: 's3', housenumber: '5', trees: '4' }, null);
+  check('AC2-S7d', 'Nur die Baumzahl geändert: gespeichert mit 4 Bäumen und dem unberührten Betrag 3 €; der Betrag rechnet nicht mit',
+    untouched.ok && untouched.registration.trees === 4 && untouched.registration.amount === 3 && sOpen.registrations.length === 5,
+    JSON.stringify(untouched.registration || untouched.errors));
 
   const hits = q => M.searchRegistrations(s, { q }).map(r => r.name);
   check('AC2-S8', 'Suche findet nach Name und nach Straße mit Hausnummer',
@@ -266,6 +286,11 @@ const pkgIds = packages.map(p => p.id);
   let s = fresh('saisonstart');
   says('P1', 'E1', M.saveRegistration(s, valid, null).message);
   says('P1', 'E5', M.saveRegistration(s, { ...valid, name: 'Otto Ohnetour', streetId: 's5', housenumber: '4', postfix: '', trees: '1', amount: '10' }, null).message);
+  const jonasNext = M.nextEntry({ ...valid, name: 'Jonas Muster', streetId: 's2', housenumber: '12', postfix: '', trees: '2', amount: '10' });
+  check('AC4-B P1-E4', 'Beispiel P1 E4 nennt die Startwerte des Folgeformulars: Anzahl Bäume 1 und Betrag 3',
+    ex('P1', 'E4').then.includes(`Anzahl Bäume steht auf ${jonasNext.trees} und Betrag auf ${M.parseAmount(jonasNext.amount)}`) &&
+    ex('P1', 'E4').then.includes('Name, Straße und Hausnummer sind leer') && !ex('P1', 'E4').then.includes('Betrag sind leer') &&
+    jonasNext.date === '2026-12-12' && jonasNext.pointId === 'p1' && jonasNext.name === '' && jonasNext.streetId === '' && jonasNext.housenumber === '', ex('P1', 'E4').then);
   s = fresh();
   const erika = M.saveRegistration(s, valid, null).registration;
   says('P1', 'E8', M.saveRegistration(s, { ...M.registrationInput(erika), streetId: 's3' }, erika.id).message);

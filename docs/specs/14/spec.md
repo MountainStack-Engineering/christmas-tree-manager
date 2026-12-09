@@ -117,10 +117,10 @@ Start --> Abholung erfassen --> Speichern
                  +--> Korrigieren --> Abholung bearbeiten
 ```
 
-- **Erfassen.** Pflichtfelder wie heute: Anmeldedatum, Annahmestelle, Name, Straße, Hausnummer, Anzahl Bäume, Betrag. Telefon, E-Mail und Kommentar sind aufklappbar. Unter der Straße steht sofort, auf welche Tour die Abholung kommt.
+- **Erfassen.** Pflichtfelder wie heute: Anmeldedatum, Annahmestelle, Name, Straße, Hausnummer, Anzahl Bäume, Betrag. Telefon, E-Mail und Kommentar sind aufklappbar. Unter der Straße steht sofort, auf welche Tour die Abholung kommt. Beim Öffnen sind Anzahl Bäume mit 1 und Betrag mit 3 € vorbelegt; beide Werte lassen sich ändern.
 - **Fehler.** Die deutschen Meldungen aus dem Pilot stehen am Feld. Oben fasst ein Hinweis zusammen, was fehlt, und der Fokus springt ins erste fehlerhafte Feld. Alle Eingaben bleiben, nichts wird gespeichert. Das gilt für Speichern, Speichern & neu und Strg+Enter.
 - **Speichern.** Die Liste öffnet sich, die neue Zeile ist markiert, und die Meldung nennt Name, Adresse und Tour mit Link. Ohne Tour warnt sie.
-- **Speichern & neu.** Das Formular leert sich bis auf Datum und Annahmestelle. Der Fokus steht im Namen, daneben die Abholungen dieser Sitzung.
+- **Speichern & neu.** Das Formular leert sich bis auf Datum und Annahmestelle; Anzahl Bäume steht wieder auf 1 und Betrag auf 3 €. Der Fokus steht im Namen, daneben die Abholungen dieser Sitzung.
 - **Suchen.** Ein Feld durchsucht Name, Straße mit Hausnummer, Telefon und Kommentar. Dazu kommen Filter für Annahmestelle und Tour, auch „Ohne Tour“, und die Sortierung „Neueste zuerst“, „Name A–Z“ oder „Straße und Hausnummer“. Die Trefferzahl steht über der Liste. Ohne Treffer gibt es einen Hinweis mit „Suche zurücksetzen“.
 - **Korrigieren.** „Bearbeiten“ in jeder Zeile, „Korrigieren“ im Tourdetail, kein Doppelklick nötig. Wechselt die Tour, sagt die Meldung von wo nach wo.
 - **Tourdetail.** Teamangaben und Zähler oben. Die Abholungen stehen nach Straße gruppiert in der heutigen Reihenfolge: Position der Straße, Straßenname, Hausnummer. Eine Tour ohne Straßen und eine Tour ohne Abholungen erklären jeweils den nächsten Schritt.

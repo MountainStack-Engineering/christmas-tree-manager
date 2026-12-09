@@ -29,7 +29,7 @@
         "id": "E4",
         "given": "das Erfassungsformular mit gültiger Abholung „Jonas Muster, Eichenstraße 12“, Anmeldedatum 12.12.2026, Annahmestelle Testhof",
         "when": "die Orga klickt „Speichern & neu“",
-        "then": "die Abholung ist gespeichert, das Formular bleibt offen mit Anmeldedatum 12.12.2026 und Annahmestelle Testhof, Name, Straße, Hausnummer, Bäume und Betrag sind leer, und die Statusausgabe nennt die gespeicherte Abholung"
+        "then": "die Abholung ist gespeichert, das Formular bleibt offen mit Anmeldedatum 12.12.2026 und Annahmestelle Testhof, Name, Straße und Hausnummer sind leer, Anzahl Bäume steht auf 1 und Betrag auf 3, und die Statusausgabe nennt die gespeicherte Abholung"
       },
       {
         "id": "E5",

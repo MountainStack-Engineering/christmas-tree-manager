@@ -19,6 +19,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Projektmappenelemente", "Pr
 		..\.github\workflows\master_build-image.yml = ..\.github\workflows\master_build-image.yml
 	EndProjectSection
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CtmPilot", "..\tests\ctm-pilot-build\CtmPilot.csproj", "{F1DC509E-6002-4DBD-AE82-C536D1474BF6}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -45,6 +47,10 @@ Global
 		{E115C774-0FE8-45A6-B96C-1E67F514466D}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{E115C774-0FE8-45A6-B96C-1E67F514466D}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{E115C774-0FE8-45A6-B96C-1E67F514466D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F1DC509E-6002-4DBD-AE82-C536D1474BF6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F1DC509E-6002-4DBD-AE82-C536D1474BF6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F1DC509E-6002-4DBD-AE82-C536D1474BF6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F1DC509E-6002-4DBD-AE82-C536D1474BF6}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

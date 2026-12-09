@@ -110,6 +110,31 @@ public class ApplicationDbService(ApplicationDbContext context)
         return await Task.FromResult(Registration.FromEntity(itemToReturn));
     }
 
+    /// <summary>
+    /// Alle Abholungen für die Liste. Straße, deren Sammeltour und Annahmestelle werden ausdrücklich geladen,
+    /// ohne Änderungsverfolgung, damit die Tour dem Stand der Datenbank entspricht.
+    /// </summary>
+    public async Task<List<PickupRow>> GetPickupRows(CancellationToken cancellationToken = default)
+    {
+        var entities = await PickupQuery().ToListAsync(cancellationToken);
+        return entities.Select(PickupRow.FromEntity).ToList();
+    }
+
+    /// <summary>Eine Abholung mit ihrer Tour, frisch gelesen; <c>null</c>, wenn es die ID nicht gibt.</summary>
+    public async Task<PickupRow?> GetPickupRowById(string id, CancellationToken cancellationToken = default)
+    {
+        var entity = await PickupQuery().FirstOrDefaultAsync(i => i.Id == id, cancellationToken);
+        return entity is null ? null : PickupRow.FromEntity(entity);
+    }
+
+    private IQueryable<RegistrationEntity> PickupQuery()
+    {
+        return _context.Registrations
+            .AsNoTracking()
+            .Include(i => i.Street).ThenInclude(s => s.CollectionTour)
+            .Include(i => i.RegistrationPoint);
+    }
+
     public async Task<Registration> CreateRegistration(string user, Registration registration)
     {
         var entity = registration.ToEntity();
@@ -168,7 +193,10 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<Registration> DeleteRegistration(string id)
     {
+        // FromEntity reads the street and registration point; load them with the registration, because this context may not track them.
         var itemToDelete = _context.Registrations
+            .Include(i => i.Street)
+            .Include(i => i.RegistrationPoint)
             .FirstOrDefault(i => i.Id == id);
 
         if (itemToDelete is null)
