@@ -1,0 +1,34 @@
+@page "/more"
+
+@attribute [Authorize]
+
+<PageTitle>Mehr – Christbaum Manager</PageTitle>
+<div class="ctm-page">
+    <div class="ctm-page-head">
+        <div>
+            <h1>Mehr</h1>
+        </div>
+    </div>
+    <div class="ctm-stack">
+        <section class="ctm-stack" aria-labelledby="more-data">
+            <h2 id="more-data" class="ctm-section-title">Touren und Stammdaten</h2>
+            <a class="ctm-task" href="distribution-tours"><CtmIcon Name="flyer" /><strong>Zettelverteilung</strong></a>
+            <a class="ctm-task" href="streets"><CtmIcon Name="road" /><strong>Straßen</strong></a>
+            <a class="ctm-task" href="registration-points"><CtmIcon Name="pin" /><strong>Annahmestellen</strong></a>
+        </section>
+        <section class="ctm-stack" aria-labelledby="more-account">
+            <h2 id="more-account" class="ctm-section-title">Konto</h2>
+            <a class="ctm-task" href="profile"><CtmIcon Name="user" /><strong>Profil und Passwort</strong></a>
+            <a class="ctm-task" href="application-users"><CtmIcon Name="users" /><strong>Benutzer</strong></a>
+            <a class="ctm-task" href="application-roles"><CtmIcon Name="shield" /><strong>Rollen</strong></a>
+            <button type="button" class="ctm-btn block" @onclick="Logout"><CtmIcon Name="logout" />Abmelden</button>
+        </section>
+    </div>
+</div>
+
+@code {
+    [Inject]
+    protected SecurityService Security { get; set; } = null!;
+
+    private void Logout() => Security.Logout();
+}

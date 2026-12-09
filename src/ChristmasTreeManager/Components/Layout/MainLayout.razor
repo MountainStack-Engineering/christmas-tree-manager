@@ -1,83 +1,197 @@
 @inherits LayoutComponentBase
+@implements IDisposable
 
-@inject CookieThemeService CookieThemeService
 @inject NavigationManager NavigationManager
-@inject DialogService DialogService
-@inject ContextMenuService ContextMenuService
-@inject TooltipService TooltipService
-@inject NotificationService NotificationService
+@inject WorkspaceSession Session
+@inject IJSRuntime JSRuntime
 
-<RadzenComponents />
-
-<PageTitle>ChristmasTreeManager</PageTitle>
-<RadzenLayout style="grid-template-areas: 'rz-sidebar rz-header' 'rz-sidebar rz-body';">
-    <RadzenHeader>
-        <RadzenRow JustifyContent="JustifyContent.Start" AlignItems="AlignItems.Center" Gap="0">
-            <RadzenColumn Size="5">
-                <RadzenSidebarToggle Click="@SidebarToggleClick"></RadzenSidebarToggle>
-            </RadzenColumn>
-            <RadzenColumn Size="7">
-                <RadzenStack AlignItems="AlignItems.Center" Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End">
-                    <RadzenAppearanceToggle LightTheme="standard" DarkTheme="standard-dark" />
-                    <RadzenProfileMenu Visible="@Security.IsAuthenticated()" Click="@ProfileMenuClick">
-                        <ChildContent>
-                            <RadzenProfileMenuItem Path="profile" Icon="settings" Text="Profil" />
-                            <RadzenProfileMenuItem Path="application-users" Icon="person" Text="Benutzer" />
-                            <RadzenProfileMenuItem Path="application-roles" Icon="security" Text="Rollen" />
-                            <RadzenProfileMenuItem Text="Abmelden" Value="Logout" Icon="power_settings_new" />
-                        </ChildContent>
-                        <Template>
-                            @Security.UserName
-                            <RadzenGravatar Email="@Security.User?.Email" />
-                        </Template>
-                    </RadzenProfileMenu>
-                </RadzenStack>
-            </RadzenColumn>
-        </RadzenRow>
-    </RadzenHeader>
-    <RadzenBody Expanded="@sidebarExpanded">
-        <RadzenRow class="rz-mx-auto rz-px-4 rz-pt-2 rz-pt-md-4 rz-pt-lg-6 rz-pt-xl-12 rz-pb-2 rz-pb-lg-12" Style="max-width: 1440px;">
-            <RadzenColumn Size="12">
-                @Body
-            </RadzenColumn>
-        </RadzenRow>
-    </RadzenBody>
-    <RadzenSidebar Expanded="@sidebarExpanded" style="z-index: 2">
-        <RadzenStack AlignItems="Radzen.AlignItems.Center" class="rz-py-4 rz-py-lg-6" Style="padding: var(--rz-panel-menu-item-padding); border-bottom: var(--rz-panel-menu-item-border);">
-            <RadzenImage Path="images/logo.png" style="width: 48px; height: 48px;"></RadzenImage>
-            <RadzenText Text="ChristmasTreeManager" TextStyle="Radzen.Blazor.TextStyle.Subtitle1" class="rz-mb-0" style="color: var(--rz-sidebar-color);" />
-        </RadzenStack>
-        <RadzenPanelMenu>
-            <RadzenPanelMenuItem Text="Start" Path="" />
-            <RadzenPanelMenuItem Text="Anmeldungen" Path="registrations" />
-            <RadzenPanelMenuItem Text="Straßen" Path="streets" />
-            <RadzenPanelMenuItem Text="Zettelaustragen" Path="distribution-tours" />
-            <RadzenPanelMenuItem Text="Sammlung" Path="collection-tours" />
-            <RadzenPanelMenuItem Text="Annahmestellen" Path="registration-points" />
-        </RadzenPanelMenu>
-        <RadzenStack AlignItems="Radzen.AlignItems.Center" Gap="0" class="rz-py-4 rz-py-lg-6" Style="padding: var(--rz-panel-menu-item-padding);">
-            <RadzenText Text="ChristmasTreeManager v1.0.0" TextStyle="Radzen.Blazor.TextStyle.Caption" style="color: var(--rz-text-disabled-color);" TagName="Radzen.Blazor.TagName.P" TextAlign="Radzen.TextAlign.Center" />
-            <RadzenText Text="Copyright Schoizei Ⓒ 2024" TextStyle="Radzen.Blazor.TextStyle.Caption" class="rz-mb-0" style="color: var(--rz-text-disabled-color);" TagName="Radzen.Blazor.TagName.P" TextAlign="Radzen.TextAlign.Center" />
-        </RadzenStack>
-    </RadzenSidebar>
-</RadzenLayout>
+<PageTitle>Christbaum Manager</PageTitle>
+<div class="ctm-app">
+    @* Dialoge und Meldungen der Radzen-Komponenten bleiben im Rahmen und liegen über Navigation und Speicherleiste. *@
+    <RadzenComponents />
+    <div class="ctm-shell">
+        <button type="button" class="ctm-btn ctm-skip" @onclick="SkipToContent">Zum Inhalt springen</button>
+        <header class="ctm-topbar">
+            @if (back is not null)
+            {
+                <a class="ctm-btn ctm-back" href="@back.Href"><CtmIcon Name="back" />@back.Label</a>
+            }
+            <a class="ctm-brand" href="./"><span class="ctm-brand-mark"><CtmIcon Name="tree" /></span><span>Christbaum Manager</span></a>
+            <span class="ctm-grow"></span>
+            <a class="ctm-btn primary ctm-top-cta" href="registration/add"><CtmIcon Name="plus" /><span class="ctm-cta-text">Abholung erfassen</span></a>
+            @if (Security.IsAuthenticated())
+            {
+                <div class="ctm-account" @onkeydown="AccountKeyDown">
+                    <button type="button" id="account-toggle" class="ctm-btn" aria-expanded="@(accountOpen ? "true" : "false")" aria-controls="account-menu" aria-label="@($"Konto {Security.UserName}")" @onclick="ToggleAccount">
+                        <CtmIcon Name="user" /><span class="ctm-who">@Security.UserName</span>
+                    </button>
+                    <div class="ctm-menu" id="account-menu" hidden="@(!accountOpen)">
+                        <a href="profile"><CtmIcon Name="user" />Profil</a>
+                        <a href="application-users"><CtmIcon Name="users" />Benutzer</a>
+                        <a href="application-roles"><CtmIcon Name="shield" />Rollen</a>
+                        <button type="button" @onclick="Logout"><CtmIcon Name="logout" />Abmelden</button>
+                    </div>
+                </div>
+            }
+        </header>
+        <nav class="ctm-sidebar" aria-label="Hauptmenü">
+            <a class="ctm-brand" href="./"><span class="ctm-brand-mark"><CtmIcon Name="tree" /></span><span>Christbaum Manager</span></a>
+            <a class="ctm-btn primary ctm-side-cta" href="registration/add"><CtmIcon Name="plus" />Abholung erfassen</a>
+            @foreach (var group in NavGroups)
+            {
+                <div class="ctm-nav-group">
+                    <p class="ctm-nav-title">@group.Title</p>
+                    @foreach (var item in group.Items)
+                    {
+                        <a class="ctm-nav-link" href="@item.Href" aria-current="@(item.Key == currentKey ? "page" : null)"><CtmIcon Name="@item.Icon" /><span>@item.Label</span></a>
+                    }
+                </div>
+            }
+            <p class="ctm-foot">ChristmasTreeManager v1.0.0<br />Copyright Schoizei Ⓒ 2024</p>
+        </nav>
+        <main class="ctm-main" id="main-content" tabindex="-1">
+            @* Dauerhafte Statusausgabe: bleibt stehen, bis die nächste Aktion oder Navigation sie ersetzt. *@
+            <div id="status" class="ctm-status" role="status" aria-live="polite">
+                @if (Session.Status is { } status)
+                {
+                    <div class="ctm-flash @FlashClass(status.Kind)">
+                        <CtmIcon Name="@(status.Kind == StatusKind.Ok ? "check" : "alert")" />
+                        <div>
+                            <p>@status.Text</p>
+                            @if (status.Note is not null)
+                            {
+                                <p>@status.Note</p>
+                            }
+                            @if (status.LinkHref is not null)
+                            {
+                                <p><a href="@status.LinkHref">@status.LinkLabel</a></p>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+            @Body
+        </main>
+        <nav class="ctm-tabbar" aria-label="Hauptmenü unten">
+            @foreach (var tab in Tabs)
+            {
+                <a href="@tab.Href" aria-current="@(tab.Keys.Contains(currentKey) ? "page" : null)"><CtmIcon Name="@tab.Icon" /><span>@tab.Label</span></a>
+            }
+        </nav>
+    </div>
+</div>
 
 @code {
+    private sealed record NavItem(string Key, string Href, string Label, string Icon);
+    private sealed record NavGroup(string Title, NavItem[] Items);
+    private sealed record Tab(string[] Keys, string Href, string Label, string Icon);
+    private sealed record BackLink(string Href, string Label);
+
+    // Menüpunkte späterer Pakete führen bis dahin auf die heutigen Seiten.
+    private static readonly NavGroup[] NavGroups =
+    [
+        new("Arbeit",
+        [
+            new("start", "./", "Start", "home"),
+            new("abholungen", "registrations", "Abholungen", "list"),
+            new("sammlung", "collection-tours", "Sammlung", "truck"),
+            new("zettel", "distribution-tours", "Zettelverteilung", "flyer")
+        ]),
+        new("Stammdaten",
+        [
+            new("strassen", "streets", "Straßen", "road"),
+            new("annahmestellen", "registration-points", "Annahmestellen", "pin")
+        ])
+    ];
+
+    private static readonly Tab[] Tabs =
+    [
+        new(["start"], "./", "Start", "home"),
+        new(["abholungen"], "registrations", "Abholungen", "list"),
+        new(["sammlung", "zettel"], "collection-tours", "Touren", "truck"),
+        new(["mehr", "strassen", "annahmestellen", "profil", "benutzer", "rollen"], "more", "Mehr", "more")
+    ];
+
     [Inject]
     protected SecurityService Security { get; set; } = null!;
 
-    bool sidebarExpanded = true;
+    private string currentKey = string.Empty;
+    private BackLink? back;
+    private bool accountOpen;
 
-    void SidebarToggleClick()
+    protected override void OnInitialized()
     {
-        sidebarExpanded = !sidebarExpanded;
+        NavigationManager.LocationChanged += OnLocationChanged;
+        Session.Changed += OnSessionChanged;
+        ReadLocation();
     }
 
-    protected void ProfileMenuClick(RadzenProfileMenuItem args)
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
     {
-        if (args.Value == "Logout")
+        accountOpen = false;
+        // Eine Meldung gehört zu der Seite, auf der sie entstand; die Zielseite kann ihre eigene schon gesetzt haben.
+        Session.ClearStatusUnlessAt(args.Location);
+        ReadLocation();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void ReadLocation()
+    {
+        var path = NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', '#')[0];
+        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var first = segments.Length == 0 ? string.Empty : segments[0].ToLowerInvariant();
+
+        // Unterseiten zählen zu ihrem Bereich: Erfassen zu Abholungen, das Tourdetail zu Sammlung.
+        currentKey = first switch
         {
-            Security.Logout();
-        }
+            "" or "~" => "start",
+            "registrations" or "registration" => "abholungen",
+            "collection-tours" or "collection-tour" => "sammlung",
+            "distribution-tours" or "distribution-tour" => "zettel",
+            "streets" or "street" => "strassen",
+            "registration-points" or "registration-point" => "annahmestellen",
+            "profile" => "profil",
+            "application-users" or "application-user" => "benutzer",
+            "application-roles" or "application-role" => "rollen",
+            "more" => "mehr",
+            _ => string.Empty
+        };
+
+        back = segments.Length < 2 ? null : first switch
+        {
+            "registration" => new("registrations", "Alle Abholungen"),
+            "collection-tours" => new("collection-tours", "Alle Touren"),
+            "distribution-tours" => new("distribution-tours", "Alle Zetteltouren"),
+            "application-user" => new("application-users", "Alle Benutzer"),
+            _ => null
+        };
+    }
+
+    private static string FlashClass(StatusKind kind) => kind switch
+    {
+        StatusKind.Warning => "warn",
+        StatusKind.Error => "error",
+        _ => "ok"
+    };
+
+    private void ToggleAccount() => accountOpen = !accountOpen;
+
+    private async Task AccountKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key != "Escape" || !accountOpen) return;
+        accountOpen = false;
+        await JSRuntime.InvokeVoidAsync("ctmForm.focus", "account-toggle");
+    }
+
+    private async Task SkipToContent() => await JSRuntime.InvokeVoidAsync("ctmForm.focus", "main-content");
+
+    private void Logout() => Security.Logout();
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+        Session.Changed -= OnSessionChanged;
     }
 }

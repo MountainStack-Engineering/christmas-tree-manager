@@ -1,26 +1,77 @@
-# CTM-Pilot: Abholung erfassen und auf der Sammlungstour wiederfinden
+# Abholung erfassen, wiederfinden und auf der Sammlungstour sehen
 
-Pilotablauf zu Issue #9. Das Orga-Team erfasst eine Abholung über **Anmeldungen → Neu**. Danach findet es sie über **Sammlung → Tour → Anmeldungen** auf der Sammlungstour, die der Straße zugeordnet ist. Der Pilot läuft lokal mit synthetischen Daten in einer frischen SQLite-Datenbank.
+Diese Seite beschreibt den Hauptweg des Christbaum Managers nach der Umstellung auf die neue Arbeitsoberfläche (Issue #16, erstes Paket der Spezifikation in `docs/specs/14`). Sie ersetzt die Beschreibung des Pilots aus Issue #9; dessen Prüfungen laufen weiter und sind unten zugeordnet.
 
-Außerhalb dieses Pilots liegen die Produktivumstellung, echte Daten, der PayPal-Import und die Datenmigration.
+Das Orga-Team erfasst eine Abholung über **Abholung erfassen**, findet sie in der Liste **Abholungen** wieder und sieht sie über den Link in der Meldung auf der Sammeltour, die der Straße zugeordnet ist. Der Ablauf läuft lokal mit synthetischen Daten in einer frischen SQLite-Datenbank.
 
-## Was sich in der Erfassungsmaske geändert hat
+Außerhalb dieses Stands liegen die Produktivumstellung, echte Daten, der PayPal-Import und die Datenmigration.
 
-- **Deutsche Meldungen am Feld.** Die Pflichtfelder der Maske *Neue Anmeldung* melden sich auf Deutsch:
+## Was sich geändert hat
 
-  | Feld | Meldung |
-  | --- | --- |
-  | Anmeldedatum | Bitte Anmeldedatum angeben. |
-  | Anmeldestelle | Bitte Annahmestelle auswählen. |
-  | Name | Bitte Namen angeben. |
-  | Straße | Bitte Straße auswählen. |
-  | Hausnummer | Bitte Hausnummer angeben. |
-  | Anzahl Bäume | Bitte Anzahl der Bäume angeben. |
-  | Betrag | Bitte Betrag angeben. |
+### Rahmen und Menü
 
-- **Ohne Adresse wird nichts gespeichert.** Straße und Hausnummer bilden die Adresse. Fehlt eine davon, bleibt der Dialog offen und die Meldung erscheint unter dem leeren Feld. Alle übrigen Eingaben bleiben stehen, und es entsteht keine Anmeldung. Das gilt für **Speichern**, für **Speichern&Neu** und für das Tastenkürzel **Strg+Enter**. Bisher hat Strg+Enter die Prüfung übersprungen und nur „Anmeldung konnte nicht erstellt werden“ gezeigt.
-- **Beschriftungen gehören zu ihrem Feld.** Die Beschriftungen *Anmeldestelle*, *Name* und *Straße* verweisen jetzt auf ihr Eingabefeld.
-- **Neue Straßen behalten ihre Tour.** Wählt man beim Anlegen einer Straße (**Straßen → Add**) eine Sammlungstour oder Zetteltour, wird diese Auswahl jetzt gespeichert. Bisher blieb die neue Straße ohne Tour, und ihre Abholungen erschienen auf keiner Sammlungstour, bis man die Straße nachträglich bearbeitete.
+- **Am Bürorechner** steht das Menü links in zwei Gruppen: *Arbeit* mit Start, Abholungen, Sammlung und Zettelverteilung, *Stammdaten* mit Straßen und Annahmestellen. Darüber steht immer **Abholung erfassen**. Profil, Benutzer, Rollen und Abmelden liegen im Konto-Menü oben rechts.
+- **Am Smartphone** liegt das Menü unten: Start, Abholungen, Touren und Mehr. Unter **Mehr** stehen Zettelverteilung, Straßen, Annahmestellen, Profil, Benutzer, Rollen und Abmelden. **Abholung erfassen** steht oben als Plus-Symbol. Unterseiten zeigen oben den Rückweg, zum Beispiel „Alle Abholungen“.
+- **Neue Namen:** „Abholungen“ statt „Anmeldungen“, „Zettelverteilung“ statt „Zettelaustragen“.
+- **Der Schalter für die dunkle Darstellung entfällt.** Die App ist immer hell, auch wenn der Browser die frühere Wahl noch gespeichert hat.
+- **Heutige Seiten bleiben erreichbar.** Start, Sammlung, Zettelverteilung, Straßen, Annahmestellen, Profil, Benutzer und Rollen sehen innen aus wie bisher und stehen im neuen Rahmen. Sie werden in späteren Paketen neu gestaltet.
+
+### Abholung erfassen
+
+**Abholung erfassen** öffnet eine eigene Seite statt eines Dialogs. Die Adresse ist `/registration/add`; man kann sie direkt aufrufen und neu laden.
+
+- **Pflichtfelder** sind mit * markiert: Anmeldedatum, Annahmestelle, Name, Straße, Hausnummer, Anzahl Bäume, Betrag in Euro. Das Feld heißt jetzt **Annahmestelle**, nicht mehr „Anmeldestelle“. Gibt es nur eine Annahmestelle, ist sie vorgewählt. Das Anmeldedatum ist mit dem heutigen Tag vorbelegt.
+- **Anzahl Bäume und Betrag sind leer.** Bisher waren 1 Baum und 3,00 € vorbelegt. Beide Angaben trägt man jetzt bei jeder Abholung ein. Den Betrag schreibt man mit Komma, zum Beispiel `12,50`.
+- **Zusatz** zur Hausnummer hat ein eigenes beschriftetes Feld, zum Beispiel `b`.
+- **Telefon, E-Mail und Kommentar** sind freiwillig und stehen im aufklappbaren Abschnitt darunter.
+- **Tour unter der Straße.** Sobald eine Straße gewählt ist, steht darunter „Kommt auf Tour Nord“ oder der Hinweis, dass die Straße noch zu keiner Sammeltour gehört. Die Tour ergibt sich aus der Straße; eine Abholung bekommt keine eigene Tourwahl.
+
+**Meldungen am Feld.** Fehlt eine Angabe, bleibt die Seite stehen. Oben fasst ein Hinweis zusammen, was fehlt, die Meldung steht unter dem Feld, und der Fokus springt ins erste fehlerhafte Feld. Alle Eingaben bleiben, es entsteht keine Abholung. Das gilt für **Speichern**, für **Speichern & neu** und für **Strg+Enter**.
+
+| Feld | Meldung, wenn es leer ist |
+| --- | --- |
+| Anmeldedatum | Bitte Anmeldedatum angeben. |
+| Annahmestelle | Bitte Annahmestelle auswählen. |
+| Name | Bitte Namen angeben. |
+| Straße | Bitte Straße auswählen. |
+| Hausnummer | Bitte Hausnummer angeben. |
+| Anzahl Bäume | Bitte Anzahl der Bäume angeben. |
+| Betrag | Bitte Betrag angeben. |
+
+Eingaben, die keine Zahl sind, bekommen eine eigene Meldung: „Bitte nur die Zahl angeben. Buchstaben wie „b“ gehören in „Zusatz“.“ bei der Hausnummer, „Bitte die Anzahl der Bäume als ganze Zahl angeben.“ und „Bitte den Betrag als Zahl angeben, zum Beispiel 12,50.“
+
+**Speichern, Speichern & neu, Strg+Enter.**
+
+- **Speichern** wechselt zur Liste *Abholungen*. Die neue Zeile ist markiert, und die Meldung nennt die Tour.
+- **Speichern & neu** bleibt auf dem Formular. Datum und Annahmestelle sind übernommen, alle anderen Felder sind leer, der Fokus steht im Namen. Rechts stehen unter „In dieser Sitzung erfasst“ die letzten fünf Abholungen mit ihrer Tour.
+- **Strg+Enter löst jetzt „Speichern“ aus.** Bisher löste es „Speichern&Neu“ aus. Das Kürzel wirkt in jedem Feld des Formulars, auch im Kommentar.
+- **Abbrechen** führt ohne Speichern zur Liste.
+
+**Meldung nach dem Speichern.** Sie steht oben auf der Seite und bleibt, bis man weiterarbeitet oder die Seite wechselt.
+
+| Straße | Meldung | Link |
+| --- | --- | --- |
+| mit Sammeltour | Abholung gespeichert: Erika Beispiel, Ahornweg 7b. Sie steht auf Tour Nord. | **Tour Nord öffnen** führt zur Touransicht der Sammlung |
+| ohne Sammeltour | Abholung gespeichert: Otto Ohnetour, Lindenstraße 4. Achtung: Lindenstraße gehört noch zu keiner Sammeltour. | **Straße einer Tour zuordnen** führt zur Seite *Straßen* |
+
+Auf der Seite *Straßen* öffnet man die Straße wie bisher per Doppelklick und wählt die Sammlungstour. Lehnt die Datenbank das Speichern ab, etwa weil die Straße inzwischen gelöscht wurde, steht oben „Die Abholung konnte nicht gespeichert werden.“; die Eingaben bleiben für einen neuen Versuch stehen.
+
+### Abholungen suchen
+
+Die Liste *Abholungen* zeigt Name, Adresse, Bäume, Betrag, Tour und Annahmestelle mit Anmeldedatum. Am Smartphone wird jede Zeile zu einer Karte.
+
+- **Suchen** durchsucht Name, Straße mit Hausnummer und Zusatz, Telefon und Kommentar. Mehrere Wörter müssen alle vorkommen, Groß- und Kleinschreibung spielt keine Rolle. `Ahornweg 7` findet „Ahornweg 7b“. Die Suche startet mit Enter oder **Suchen**.
+- **Filter** für Annahmestelle und Tour, auch **Ohne Tour**, wirken sofort und lassen sich mit der Suche kombinieren.
+- **Sortieren:** „Neueste zuerst“ nach Anmeldedatum, bei gleichem Tag die zuletzt erfasste zuerst; „Name A–Z“; „Straße und Hausnummer“ mit der Hausnummer als Zahl.
+- **Trefferzahl** über der Liste: „3 Abholungen“ ohne Suche und Filter, sonst „1 von 3 Abholungen“.
+- **Leere Liste:** Zum Saisonstart steht „Noch keine Abholungen erfasst“ mit **Abholung erfassen**. Ohne Treffer steht „Keine Abholung gefunden“ mit **Suche zurücksetzen**; das leert Suchtext und beide Filter.
+
+### Was bis zu den Folgetickets wie heute arbeitet
+
+- **Bearbeiten** steht jetzt sichtbar in jeder Zeile, ein Doppelklick ist nicht mehr nötig. Es öffnet weiter den bisherigen Dialog, jetzt mit dem Titel „Abholung bearbeiten“. Die eigene Bearbeitungsseite und die Meldung beim Tourwechsel folgen.
+- **Löschen** steht in jeder Zeile und fragt wie bisher nach. Die Rückfrage mit Name, Adresse und Tour folgt.
+- **Alle Abholungen exportieren** liefert als CSV und Excel wie bisher alle Abholungen. Suche und Filter werden noch nicht in die Datei übernommen; das steht an der Aktion.
+- **Start** zeigt die bisherige Übersicht im neuen Rahmen.
 
 ## Automatisierter Durchlauftest
 
@@ -34,22 +85,59 @@ Voraussetzungen: das .NET-10-SDK und Zugriff auf die NuGet-Quelle für die Wiede
 
 Der Test arbeitet so:
 
-- Jeder Aufruf führt den ganzen Durchlauf zweimal aus, jedes Mal auf einer eigenen, neuen SQLite-Datenbank im temporären Verzeichnis des Systems. Der Test prüft, dass sie vor dem Start nicht existiert und nach den Migrationen leer ist. Dann schreibt er die synthetischen Stammdaten aus der Tabelle unten. Annahmestelle und Touren schreibt er direkt, die beiden Straßen legt er wie in der Anleitung über **Straßen → Add** mit gewählter Sammlungstour an. Am Ende jedes Durchlaufs löscht er die Datenbank wieder. Jeder Durchlauf beginnt also mit frischem Zustand.
-- Er rendert die echten Komponenten serverseitig: die Seite *Straßen* mit dem Dialog *Neue Straße*, die Seite *Anmeldungen* mit dem Radzen-Dialog *Neue Anmeldung* und die Touransicht *RegistrationsForCollectionTour*. Gespeichert wird über die echte EF-Core-Speicherung. Ersetzt sind nur die Browserdienste, also JavaScript-Interop und Navigation.
-- Jede Prüfung steht als `PASS` oder `FAIL` mit ihrer Kriteriums-ID in der Ausgabe. Exitcode `0` heißt alles grün, `1` heißt mindestens eine Abweichung.
+- Jeder Abschnitt läuft auf einer eigenen, neuen SQLite-Datenbank im temporären Verzeichnis des Systems, die er am Ende wieder löscht. Der Pilot-Durchlauf läuft zweimal. Die Daten sind synthetisch: der Pilotbestand aus der Tabelle unten und der Testbestand der Spezifikation mit Annahmestelle Testhof, Tour Nord und Tour Süd, Ahornweg (ab Hausnummer 3) und Eichenstraße auf Tour Nord, Birkenallee und Kastanienweg auf Tour Süd und der Lindenstraße ohne Tour.
+- Er rendert die echten Komponenten serverseitig: den gemeinsamen Rahmen mit den Seiten *Abholung erfassen*, *Abholungen* und *Mehr*, die Seite *Straßen* mit dem Dialog *Neue Straße* und die Touransicht der Sammlung. Gespeichert wird über die echte EF-Core-Speicherung. Ersetzt sind nur die Browserdienste, also JavaScript-Interop und Navigation. E-Mails verschickt der Ablauf nicht.
+- Der Lauf stellt die Kultur des Rechners auf die invariante Kultur. Betrag, Datum und Sortierung müssen also aus der App selbst deutsch sein.
+- Jede Prüfung steht als `PASS` oder `FAIL` mit ihrer ID in der Ausgabe. Am Anfang steht die verwendete Version von Radzen.Blazor, am Ende die Zahl der Prüfungen je ID. Exitcode `0` heißt alles grün, `1` heißt mindestens eine Abweichung oder eine ID ohne Prüfung.
+
+### Beispiele der Spezifikation
+
+| ID | Was der Test prüft |
+| --- | --- |
+| E1 | Erika Beispiel, Ahornweg 7b, 12.12.2026, Testhof, 2 Bäume, Betrag 20 über **Speichern**: Die Statusausgabe auf der Liste zeigt „Abholung gespeichert: Erika Beispiel, Ahornweg 7b. Sie steht auf Tour Nord.“ mit dem Link „Tour Nord öffnen“ zur Touransicht, die Zeile ist markiert, und die Datenbank enthält genau diese eine Abholung. |
+| E2 | Dieselben Angaben ohne Straße über **Speichern**: Unter „Straße“ steht „Bitte Straße auswählen.“, das Feld ist als ungültig markiert und mit der Meldung verknüpft, alle anderen Eingaben stehen noch da, es gibt keine neue Abholung. |
+| E3 | Straße Ahornweg, leere Hausnummer, **Strg+Enter**: Unter „Hausnummer“ steht „Bitte Hausnummer angeben.“, die Eingaben bleiben, es gibt keine neue Abholung. |
+| E4 | Jonas Muster, Eichenstraße 12 über **Speichern & neu**: Die Abholung ist gespeichert, das Formular bleibt offen mit Anmeldedatum 12.12.2026 und Annahmestelle Testhof, Name, Straße, Hausnummer, Bäume und Betrag sind leer, die Statusausgabe nennt die gespeicherte Abholung. |
+| E5 | Otto Ohnetour, Lindenstraße 4, 1 Baum, 10 Euro: Die Abholung ist gespeichert, die Statusausgabe warnt „… Achtung: Lindenstraße gehört noch zu keiner Sammeltour.“ mit dem Link „Straße einer Tour zuordnen“ nach `/streets`, und weder Tour Nord noch Tour Süd zeigt die Abholung. |
+| E6 | Im Bestand mit Lea Probe (Ahornweg 3), Erika Beispiel (Ahornweg 7b) und Karl Test (Birkenallee 21) zeigt die Suche nach „Ahornweg 7“ genau eine Zeile „Erika Beispiel“ mit „Bearbeiten“, darüber steht „1 von 3 Abholungen“. |
+| E7 | Im selben Bestand zeigt die Suche nach „Zypressenhain“ statt der Tabelle „Keine Abholung gefunden“ mit der Schaltfläche „Suche zurücksetzen“; danach stehen wieder alle drei Abholungen da. |
+
+### Kriterien des Pakets
+
+| ID | Was der Test prüft |
+| --- | --- |
+| P1-K1 | Menü links mit beiden Gruppen und Menü unten mit Start, Abholungen, Touren und Mehr; alle Einträge führen auf die heutigen Seiten. „Abholung erfassen“ steht im Rahmen jeder Seite. Der aktive Eintrag ist gekennzeichnet, auch auf Unterseiten, die ihren Rückweg zeigen. Das Konto-Menü erscheint nur angemeldet; „Mehr“ enthält alle sechs Ziele und Abmelden. Jede Seite außer `/login` und `/unauthorized` verlangt die Anmeldung. Der Themenschalter und das Themen-Cookie sind entfallen. |
+| P1-K2 | Alle sieben Pflichtfeldmeldungen, die Meldungen für Eingaben, die keine Zahl sind, Betrag `12,50` als 12,5, leere Vorgaben für Bäume und Betrag, Tab-Reihenfolge ohne feste Positionen, Strg+Enter ohne Ausnahme für bestimmte Felder, Fokus im ersten fehlerhaften Feld. Zweimal „Speichern“ ergibt einen Datensatz. Lehnt die Datenbank ab, bleiben Seite und Eingaben stehen. |
+| P1-K3 | Tour unter der Straße, Meldung mit Tour oder Warnung, Wechsel zur Liste nur mit der ID in der Adresse, „In dieser Sitzung erfasst“ mit höchstens fünf Einträgen. Wird die Straße bei offenem Formular an anderer Stelle einer Tour zugeordnet, nennt die Meldung die Tour. |
+| P1-K4 | Suche über alle vier Felder, kombinierte Filter, „Ohne Tour“, die drei Sortierungen samt Gleichstand, Trefferzahl und beide Leerzustände, einmal an der Auswahlregel direkt und einmal an der gerenderten Liste. Suchtext mit Anführungszeichen, Klammern und „or“ ergibt den Leerzustand. „Bearbeiten“ und „Löschen“ mit eindeutigem Namen je Zeile; nach dem Dialog bleiben Suche und Sortierung. Die Exportaktion nennt ihren Umfang und ruft die bisherigen Adressen ohne Suchparameter auf. |
+| P1-K8 | Jedes Eingabefeld hat eine verknüpfte Beschriftung, die Fehlerliste meldet sich als Alarm, die Statusausgabe als Status. Das Stylesheet enthält den Fokusrahmen, mindestens 44 Pixel für alle verwendeten Schaltflächen, die Kartenansicht, die Speicherleiste über der unteren Navigation und den Abstand für die Navigation am Smartphone. Die 20 Spalten des Exports der Abholungen sind unverändert. |
+
+### Prüfungen des Pilots aus Issue #9
+
+Die Prüfungen des Pilots laufen einzeln weiter. Weil die Erfassung keine Dialogschleife mehr ist, heißen drei davon anders:
+
+| Bisher | Jetzt |
+| --- | --- |
+| Dialog bleibt offen | Seite bleibt, keine Navigation |
+| Kein weiterer Dialog öffnet sich | Kein Dialog öffnet sich |
+| Dialog mit Ergebnis geschlossen, Erfolgsmeldung „Anmeldung gespeichert!“ | Wechsel zur Liste, Erfolgsmeldung in der Statusausgabe |
+
+Die Pilotfälle tragen den Betrag jetzt ausdrücklich ein, weil er nicht mehr vorbelegt ist.
 
 | ID | Was der Test prüft |
 | --- | --- |
 | AC3 (Einrichtung) | Beide Straßen, über **Straßen → Add** mit Sammlungstour angelegt: Der Dialog schließt, und die gespeicherte Straße ist über einen neuen Datenkontext der gewählten Tour zugeordnet. |
-| AC2 | Vier Fälle: fehlende Straße mit **Speichern**, fehlende Hausnummer mit **Speichern&Neu**, fehlende Straße mit **Strg+Enter** und fehlende Hausnummer mit **Strg+Enter**. In jedem Fall: Die deutsche Meldung steht am leeren Feld, und dessen Beschriftung verweist auf dieses Feld. Annahmestelle, Name, Hausnummer oder Straße, Zusatz und Baumanzahl bleiben erhalten. Der Dialog bleibt offen, es öffnet sich kein weiterer Dialog, und es erscheint kein Erstellungsfehler. Über einen neuen Datenkontext bleiben die Datenbank und beide Touren leer. |
-| AC1 | Eine gültige Abholung *Ahornweg 7b* mit zwei Bäumen, über **Speichern** erfasst: kein Fehlerhinweis, die Erfolgsmeldung erscheint, und der Dialog schließt mit Ergebnis. Nach erneutem Laden gibt es genau eine Anmeldung. Die Pilot-Tour Nord zeigt genau eine Zeile mit der Adresse `Musterstadt \| Ahornweg 7b` und der Anzahl `2`. |
+| AC2 | Vier Fälle: fehlende Straße mit **Speichern**, fehlende Hausnummer mit **Speichern & neu**, fehlende Straße mit **Strg+Enter** und fehlende Hausnummer mit **Strg+Enter**. In jedem Fall: Die deutsche Meldung steht am leeren Feld, und dessen Beschriftung verweist auf dieses Feld. Annahmestelle, Name, Hausnummer oder Straße, Zusatz, Baumanzahl und Betrag bleiben erhalten. Die Seite bleibt stehen, es öffnet sich kein Dialog, und es erscheint kein Speicherfehler. Über einen neuen Datenkontext bleiben die Datenbank und beide Touren leer. |
+| AC1 | Eine gültige Abholung *Ahornweg 7b* mit zwei Bäumen, über **Speichern** erfasst: kein Fehlerhinweis, die Seite wechselt zur Liste, und die Statusausgabe meldet die Abholung mit ihrer Tour. Nach erneutem Laden gibt es genau eine Abholung. Die Pilot-Tour Nord zeigt genau eine Zeile mit der Adresse `Musterstadt \| Ahornweg 7b` und der Anzahl `2`. |
 | AC3 | Beide Touren werden getrennt über ihre IDs geöffnet. Die ID der gespeicherten Abholung steht genau einmal in der Pilot-Tour Nord und keinmal in der Pilot-Tour Süd, die auch keine Zeile mit der Adresse zeigt. Beide Durchläufe beginnen auf einem neuen, leeren Store und erzeugen je eine eigene Abholung. |
 
 Grenzen des Tests:
 
-- Die Straßen- und Annahmestellen-Auswahl ist virtualisiert und braucht ohne Browser eine Layoutmessung. Der Test wählt deshalb über die Auswahlmethode der Radzen-Komponente, die sonst ein Klick auf den Listeneintrag auslöst.
-- Strg+Enter löst der Test so aus, wie das Browser-Skript die .NET-Seite aufruft.
-- Die Anmeldegrenze `[Authorize]` prüft der Router der App. Der Test rendert die Komponenten direkt und deckt die Anmeldung daher nicht ab.
+- Er hat keinen Browser. Wie die Seiten am Bürorechner und am Smartphone aussehen und wie sie sich mit Tastatur und Touch bedienen lassen, prüft der Owner bei der Abnahme (siehe unten). Der Test prüft dafür Markup, Stylesheet und Handler.
+- Strg+Enter löst der Test so aus, wie das Browser-Skript die .NET-Seite aufruft. Wohin der Fokus geht, liest er an den Aufrufen des Fokushelfers ab.
+- Die Anmeldegrenze `[Authorize]` prüft der Router der App. Der Test rendert die Komponenten direkt; er prüft, dass jede Seite das Attribut trägt, meldet sich aber nicht an.
+- Er läuft gegen SQLite. Der Betrieb mit Postgres ist damit nicht geprüft.
+- Die CI baut nur. Diesen Test führt sie nicht aus.
 
 ## Bedienbarer Stand lokal
 
@@ -64,11 +152,11 @@ dotnet run --project src/ChristmasTreeManager --urls http://127.0.0.1:5000
 
 Beim Start legt die App die Tabellen über die Migrationen an. Danach `http://127.0.0.1:5000` im Browser öffnen.
 
-**Anmeldung.** Nur in der Umgebung `Development` nimmt die Anmeldeseite den lokalen Entwicklungszugang an: Benutzername `admin`, Kennwort `admin`. In jeder anderen Umgebung ist er abgeschaltet. Die App selbst prüft die Loopback-Adresse nicht. Dass nur der eigene Rechner zugreift, sorgt allein der Start mit `--urls http://127.0.0.1:5000`. Die Seiten *Anmeldungen* und *Sammlung* bleiben ohne Anmeldung gesperrt.
+**Anmeldung.** Nur in der Umgebung `Development` nimmt die Anmeldeseite den lokalen Entwicklungszugang an: Benutzername `admin`, Kennwort `admin`. In jeder anderen Umgebung ist er abgeschaltet. Die App selbst prüft die Loopback-Adresse nicht. Dass nur der eigene Rechner zugreift, sorgt allein der Start mit `--urls http://127.0.0.1:5000`. Alle Seiten außer der Anmeldung bleiben ohne Anmeldung gesperrt.
 
 ### Stammdaten anlegen
 
-Dieselben synthetischen Daten wie im Test über die Oberfläche anlegen. Auf diesen Seiten heißt die Schaltfläche für einen neuen Eintrag **Add**.
+Dieselben synthetischen Daten wie im Test über die Oberfläche anlegen. Auf diesen Seiten heißt die Schaltfläche für einen neuen Eintrag noch **Add**.
 
 | Menü → Add | Eingaben |
 | --- | --- |
@@ -77,12 +165,26 @@ Dieselben synthetischen Daten wie im Test über die Oberfläche anlegen. Auf die
 | Sammlung | Name `Pilot-Tour Süd` |
 | Straßen | Postleitzahl `99999`, Stadt `Musterstadt`, Ortsteil `Pilot`, Name `Ahornweg`, Sammlungstour `Pilot-Tour Nord` |
 | Straßen | Postleitzahl `99999`, Stadt `Musterstadt`, Ortsteil `Pilot`, Name `Birkenallee`, Sammlungstour `Pilot-Tour Süd` |
+| Straßen | Postleitzahl `99999`, Stadt `Musterstadt`, Ortsteil `Pilot`, Name `Lindenstraße`, ohne Sammlungstour |
 
 ### Ablauf prüfen
 
-1. **Anmeldungen → Neu.** Annahmestelle `Pilot-Annahmestelle Testhof` wählen und den Namen `Erika Pilot` eingeben. Die Straße leer lassen, Hausnummer `7`, Zusatz `b`, Anzahl Bäume `2`. Dann **Speichern** und anschließend **Strg+Enter** im Namensfeld. Unter *Straße* steht „Bitte Straße auswählen.“, alle Eingaben bleiben stehen, und der Dialog bleibt offen.
-2. Straße `Ahornweg | Musterstadt` wählen und **Speichern**. Die Meldung „Anmeldung gespeichert!“ erscheint, und der Dialog schließt.
-3. Im Menü **Sammlung** bei `Pilot-Tour Nord` die grüne Schaltfläche (Symbol *assignment*) klicken. Die Liste zeigt genau eine Zeile mit der Adresse `Musterstadt | Ahornweg 7b` und der Anzahl `2`.
-4. Dasselbe bei `Pilot-Tour Süd`: Diese Abholung erscheint dort nicht.
+1. **Abholung erfassen** im Menü links wählen. Der Fokus steht im Namen, die Annahmestelle ist vorgewählt, Anzahl Bäume und Betrag sind leer.
+2. Namen `Erika Pilot` eingeben, die Straße leer lassen, Hausnummer `7`, Zusatz `b`, Anzahl Bäume `2`, Betrag `20`. Dann **Speichern** und anschließend **Strg+Enter** im Namensfeld. Unter *Straße* steht „Bitte Straße auswählen.“, oben steht der Hinweis, alle Eingaben bleiben stehen.
+3. Straße `Ahornweg | Musterstadt` wählen. Darunter steht „Kommt auf Pilot-Tour Nord“. **Speichern.** Die Liste öffnet sich, die neue Zeile ist markiert, und oben steht „Abholung gespeichert: Erika Pilot, Ahornweg 7b. Sie steht auf Pilot-Tour Nord.“
+4. **Pilot-Tour Nord öffnen** in der Meldung wählen. Die Touransicht zeigt genau eine Zeile mit der Adresse `Musterstadt | Ahornweg 7b` und der Anzahl `2`. Über „Alle Touren“ zurück und `Pilot-Tour Süd` öffnen: Diese Abholung erscheint dort nicht.
+5. Wieder **Abholung erfassen**: `Otto Ohnetour`, `Lindenstraße`, Hausnummer `4`, 1 Baum, Betrag `10`, dann **Speichern & neu**. Die Meldung warnt, dass die Lindenstraße noch zu keiner Sammeltour gehört, mit dem Link „Straße einer Tour zuordnen“. Das Formular ist bis auf Datum und Annahmestelle leer, rechts steht die Abholung unter „In dieser Sitzung erfasst“ mit „keine Tour“.
+6. **Abholungen** öffnen und nach `Ahornweg 7` suchen: eine Zeile, darüber „1 von 2 Abholungen“. Nach `Zypressenhain` suchen: „Keine Abholung gefunden“ mit **Suche zurücksetzen**. Den Tourfilter auf **Ohne Tour** stellen: nur Otto Ohnetour.
 
-Wie die Maske und die Touransicht aussehen und ob sich der Dialog mit der Tastatur gut bedienen lässt, prüft der Owner bei der Abnahme an diesem Stand. Die CI deckt das nicht ab.
+### Sicht und Bedienung, vom Owner zu prüfen
+
+Diese Punkte kann der Test nicht zeigen. Sie gehören zur Abnahme am Bürorechner und am Smartphone oder in der Smartphone-Ansicht des Browsers.
+
+- **Bürorechner:** Menü links, Konto oben rechts, Formular mit Seitenspalte, Tabelle mit sichtbarem „Bearbeiten“ und „Löschen“.
+- **Smartphone:** Menü unten, „Abholung erfassen“ oben als Plus, „Mehr“ mit allen Einträgen. Die Liste zeigt Karten, „Bearbeiten“ und „Löschen“ stehen getrennt untereinander. Im Formular klebt die Leiste mit „Speichern“ über dem Menü, und der letzte Inhalt jeder Seite wird vom Menü nicht verdeckt.
+- **Dialoge am Smartphone:** „Bearbeiten“ und die Rückfrage beim Löschen liegen über dem Menü unten.
+- **Tastatur:** Mit Tab durch Menü, Formular und Liste gehen. Die Reihenfolge folgt der Seite, und ein blauer Rahmen zeigt immer, wo der Fokus steht. Das Konto-Menü schließt mit Esc.
+- **Strg+Enter ohne Feldwechsel:** Im Formular als Letztes den Betrag tippen und sofort Strg+Enter drücken. Die Abholung wird mit diesem Betrag gespeichert.
+- **Direktaufruf:** `http://127.0.0.1:5000/registration/add` direkt öffnen und neu laden. Danach steht der Fokus im Namen, und Speichern und Strg+Enter arbeiten.
+- **Helle Darstellung:** Wer früher die dunkle Darstellung gewählt hatte, sieht die App jetzt hell.
+- **Heutige Seiten im neuen Rahmen:** Anmeldung, Start, Sammlung und Straßen ansehen, auch am Smartphone. Sie müssen lesbar und bedienbar sein.

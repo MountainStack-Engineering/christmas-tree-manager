@@ -1,210 +1,295 @@
-﻿@using Toolbelt.Blazor.HotKeys2
+@using Toolbelt.Blazor.HotKeys2
 @implements IAsyncDisposable
 @page "/registration/add"
 
 @attribute [Authorize]
 @inject IJSRuntime JSRuntime
 @inject NavigationManager NavigationManager
-@inject DialogService DialogService
-@inject ContextMenuService ContextMenuService
-@inject TooltipService TooltipService
-@inject NotificationService NotificationService
 @inject ApplicationDbService ApplicationDbService
+@inject WorkspaceSession Session
 @inject HotKeys HotKeys
+@inject ILogger<AddRegistration> Logger
 
-<RadzenColumn SizeMD=12>
-    <RadzenAlert Shade="Shade.Lighter" Variant="Variant.Flat" Size="AlertSize.Small" AlertStyle="AlertStyle.Danger" Visible="@errorVisible">Anmeldung konnte nicht erstellt werden</RadzenAlert>
-    <RadzenTemplateForm @ref="form" TItem="Registration" Data="@registration" Visible="@(registration != null && canEdit)" Submit="@FormSubmit">
-        <RadzenRow style="margin-bottom: 1rem">
-            <RadzenColumn SizeMD="3">
-                <RadzenLabel Text="Anmeldedatum" Component="RegistrationDate" style="width: 100%" />
-            </RadzenColumn>
-            <RadzenColumn SizeMD="9">
-                <RadzenDatePicker Style="display: block; width: 100%" @bind-Value="@registration!.RegistrationDate" Name="RegistrationDate" DateFormat="dd.MM.yyyy" TabIndex="1" />
-                <RadzenRequiredValidator Component="RegistrationDate" Text="Bitte Anmeldedatum angeben." />
-            </RadzenColumn>
-        </RadzenRow>
-        <RadzenRow style="margin-bottom: 1rem">
-            <RadzenColumn SizeMD="3">
-                <RadzenLabel Text="Anmeldestelle" Component="RegistrationPointId" style="width: 100%" />
-            </RadzenColumn>
-            <RadzenColumn SizeMD="9">
-                <RadzenDropDown Name="RegistrationPointId" Data="@registrationPointsForRegistrationPointId" @bind-Value="@registration!.RegistrationPointId" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" FilterOperator="StringFilterOperator.StartsWith" AllowFiltering="true" TextProperty="Name" ValueProperty="Id" AllowVirtualization="true" AllowClear="true" Placeholder="Annahmestelle ausw&auml;hlen..." Style="display: block; width: 100%" OpenOnFocus="true" TabIndex="2" />
-                <RadzenRequiredValidator Component="RegistrationPointId" Text="Bitte Annahmestelle auswählen." />
-            </RadzenColumn>
-        </RadzenRow>
-        <RadzenRow style="margin-bottom: 1rem">
-            <RadzenColumn SizeMD="3">
-                <RadzenLabel Text="Name" Component="txtCustomer" style="width: 100%" />
-            </RadzenColumn>
-            <RadzenColumn SizeMD="9">
-                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@registration!.Customer" Name="Customer" id="txtCustomer" TabIndex="3" />
-                <RadzenRequiredValidator Component="Customer" Text="Bitte Namen angeben." />
-            </RadzenColumn>
-        </RadzenRow>
-        <RadzenRow style="margin-bottom: 1rem">
-            <RadzenColumn SizeMD="3">
-                <RadzenLabel Text="Stra&szlig;e" Component="StreetId" style="width: 100%" />
-            </RadzenColumn>
-            <RadzenColumn SizeMD="9">
-                <RadzenDropDown Name="StreetId" Data="@streetsForStreetId" @bind-Value="@registration!.StreetId" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" FilterOperator="StringFilterOperator.StartsWith" AllowFiltering="true" TextProperty="DisplayName" ValueProperty="Id" AllowVirtualization="true" AllowClear="true" Placeholder="Stra&szlig;e ausw&auml;hlen..." Style="display: block; width: 100%" OpenOnFocus="true" TabIndex="4" />
-                <RadzenRequiredValidator Component="StreetId" Text="Bitte Straße auswählen." />
-            </RadzenColumn>
-        </RadzenRow>
-        <RadzenRow style="margin-bottom: 1rem">
-            <RadzenColumn SizeMD="3">
-                <RadzenLabel Text="Hausnummer" Component="Housenumber" style="width: 100%" />
-            </RadzenColumn>
-            <RadzenColumn SizeMD="7">
-                <RadzenNumeric style="display: block; width: 100%" @bind-Value="@registration!.Housenumber" Name="Housenumber" TabIndex="5" />
-                <RadzenRequiredValidator Component="Housenumber" Text="Bitte Hausnummer angeben." />
-            </RadzenColumn>
-            <RadzenColumn SizeMD="2">
-                <RadzenTextBox style="width: 100%" @bind-Value="@registration!.HousenumberPostfix" Name="HousenumberPostfix" TabIndex="6" />
-            </RadzenColumn>
-        </RadzenRow>
-        <RadzenRow style="margin-bottom: 1rem">
-            <RadzenColumn SizeMD="3">
-                <RadzenLabel Text="Anzahl B&auml;ume" Component="TreeCount" style="width: 100%" />
-            </RadzenColumn>
-            <RadzenColumn SizeMD="9">
-                <RadzenNumeric style="display: block; width: 100%" @bind-Value="@registration!.TreeCount" Name="TreeCount" TabIndex="7" />
-                <RadzenRequiredValidator Component="TreeCount" Text="Bitte Anzahl der Bäume angeben." />
-            </RadzenColumn>
-        </RadzenRow>
-        <RadzenRow style="margin-bottom: 1rem">
-            <RadzenColumn SizeMD="3">
-                <RadzenLabel Text="Betrag" Component="Donation" style="width: 100%" />
-            </RadzenColumn>
-            <RadzenColumn SizeMD="9">
-                <RadzenNumeric style="display: block; width: 100%" @bind-Value="@registration!.Donation" Format="c" Name="Donation" TabIndex="8" />
-                <RadzenRequiredValidator Component="Donation" Text="Bitte Betrag angeben." />
-            </RadzenColumn>
-        </RadzenRow>
-        <RadzenRow style="margin-bottom: 1rem">
-            <RadzenColumn SizeMD="3">
-                <RadzenLabel Text="Telefon" Component="Phone" style="width: 100%" />
-            </RadzenColumn>
-            <RadzenColumn SizeMD="9">
-                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@registration!.Phone" Name="Phone" TabIndex="9" />
-            </RadzenColumn>
-        </RadzenRow>
-        <RadzenRow style="margin-bottom: 1rem">
-            <RadzenColumn SizeMD="3">
-                <RadzenLabel Text="E-Mail" Component="Mail" style="width: 100%" />
-            </RadzenColumn>
-            <RadzenColumn SizeMD="9">
-                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@registration!.Mail" Name="Mail" TabIndex="10" />
-            </RadzenColumn>
-        </RadzenRow>
-        <RadzenRow style="margin-bottom: 1rem">
-            <RadzenColumn SizeMD="3">
-                <RadzenLabel Text="Kommentar" Component="Comment" style="width: 100%" />
-            </RadzenColumn>
-            <RadzenColumn SizeMD="9">
-                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@registration!.Comment" Name="Comment" TabIndex="11" />
-            </RadzenColumn>
-        </RadzenRow>
-        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">
-            <RadzenButton ButtonStyle="ButtonStyle.Light" Variant="Variant.Flat" Click="@CancelButtonClick" Text="Abbruch" />
-            <RadzenButton ButtonStyle="ButtonStyle.Secondary" ButtonType="ButtonType.Submit" Icon="save" Text="Speichern" Variant="Variant.Flat" Click="@SubmitClick" />
-            <RadzenButton ButtonStyle="ButtonStyle.Primary" ButtonType="ButtonType.Submit" Icon="save" Text="Speichern&Neu" Variant="Variant.Flat" Click="@SubmitAndNewClick" />
-        </RadzenStack>
-    </RadzenTemplateForm>
-</RadzenColumn>
+<PageTitle>Abholung erfassen – Christbaum Manager</PageTitle>
+<div class="ctm-page">
+    <div class="ctm-page-head">
+        <div>
+            <h1>Abholung erfassen</h1>
+            <p class="ctm-lead">Pflichtfelder sind mit * markiert.</p>
+        </div>
+    </div>
+    <div class="ctm-form-layout">
+        <form class="ctm-form" novalidate @onsubmit="() => SaveAsync(continueWithNext: false)">
+            @if (saveFailed)
+            {
+                <div class="ctm-err-summary" id="save-error" role="alert" tabindex="-1">
+                    <p><strong>Die Abholung konnte nicht gespeichert werden.</strong> Ihre Eingaben stehen noch da. Bitte prüfen Sie Straße und Annahmestelle und speichern Sie noch einmal.</p>
+                </div>
+            }
+            @if (errors.Count > 0)
+            {
+                <div class="ctm-err-summary" id="err-summary" role="alert" tabindex="-1">
+                    <p><strong>Noch nicht gespeichert.</strong> Bitte @(errors.Count == 1 ? "eine Angabe" : $"{errors.Count} Angaben") ergänzen. Alles andere bleibt stehen.</p>
+                    <ul>
+                        @foreach (var error in errors)
+                        {
+                            <li><button type="button" class="ctm-link-btn" @onclick="() => FocusAsync(FieldId(error.Field))">@error.Label: @error.Message</button></li>
+                        }
+                    </ul>
+                </div>
+            }
+            <fieldset class="ctm-group">
+                <legend>Wer und wo</legend>
+                <div class="ctm-fields">
+                    <div class="ctm-field span-2">
+                        <label for="f-RegistrationDate">Anmeldedatum <span class="ctm-req" aria-hidden="true">*</span></label>
+                        <input id="f-RegistrationDate" name="RegistrationDate" type="date" aria-required="true" aria-invalid="@Invalid(nameof(PickupForm.RegistrationDate))" aria-describedby="f-RegistrationDate-err" @bind="form.RegistrationDate" @bind:event="oninput" @bind:format="yyyy-MM-dd" />
+                        <p class="ctm-err" id="f-RegistrationDate-err" hidden="@(ErrorFor(nameof(PickupForm.RegistrationDate)) is null)">@ErrorFor(nameof(PickupForm.RegistrationDate))</p>
+                    </div>
+                    <div class="ctm-field span-4">
+                        <label for="f-RegistrationPointId">Annahmestelle <span class="ctm-req" aria-hidden="true">*</span></label>
+                        <select id="f-RegistrationPointId" name="RegistrationPointId" aria-required="true" aria-invalid="@Invalid(nameof(PickupForm.RegistrationPointId))" aria-describedby="f-RegistrationPointId-err" @bind="form.RegistrationPointId">
+                            <option value="">Bitte wählen</option>
+                            @foreach (var point in registrationPoints)
+                            {
+                                <option value="@point.Id">@point.Name</option>
+                            }
+                        </select>
+                        <p class="ctm-err" id="f-RegistrationPointId-err" hidden="@(ErrorFor(nameof(PickupForm.RegistrationPointId)) is null)">@ErrorFor(nameof(PickupForm.RegistrationPointId))</p>
+                    </div>
+                    <div class="ctm-field span-6">
+                        <label for="f-Customer">Name <span class="ctm-req" aria-hidden="true">*</span></label>
+                        <input id="f-Customer" name="Customer" type="text" autocomplete="off" aria-required="true" aria-invalid="@Invalid(nameof(PickupForm.Customer))" aria-describedby="f-Customer-err" @bind="form.Customer" @bind:event="oninput" />
+                        <p class="ctm-err" id="f-Customer-err" hidden="@(ErrorFor(nameof(PickupForm.Customer)) is null)">@ErrorFor(nameof(PickupForm.Customer))</p>
+                    </div>
+                    <div class="ctm-field span-3">
+                        <label for="f-StreetId">Straße <span class="ctm-req" aria-hidden="true">*</span></label>
+                        <select id="f-StreetId" name="StreetId" aria-required="true" aria-invalid="@Invalid(nameof(PickupForm.StreetId))" aria-describedby="f-StreetId-err tour-hint" @bind="form.StreetId">
+                            <option value="">Bitte wählen</option>
+                            @foreach (var street in streets)
+                            {
+                                <option value="@street.Id">@street.DisplayName</option>
+                            }
+                        </select>
+                        <p class="ctm-err" id="f-StreetId-err" hidden="@(ErrorFor(nameof(PickupForm.StreetId)) is null)">@ErrorFor(nameof(PickupForm.StreetId))</p>
+                    </div>
+                    <div class="ctm-field span-2">
+                        <label for="f-Housenumber">Hausnummer <span class="ctm-req" aria-hidden="true">*</span></label>
+                        <input id="f-Housenumber" name="Housenumber" type="text" inputmode="numeric" autocomplete="off" aria-required="true" aria-invalid="@Invalid(nameof(PickupForm.Housenumber))" aria-describedby="f-Housenumber-err" @bind="form.Housenumber" @bind:event="oninput" />
+                        <p class="ctm-err" id="f-Housenumber-err" hidden="@(ErrorFor(nameof(PickupForm.Housenumber)) is null)">@ErrorFor(nameof(PickupForm.Housenumber))</p>
+                    </div>
+                    <div class="ctm-field span-1">
+                        <label for="f-HousenumberPostfix">Zusatz</label>
+                        <input id="f-HousenumberPostfix" name="HousenumberPostfix" type="text" autocomplete="off" aria-describedby="f-HousenumberPostfix-hint" @bind="form.HousenumberPostfix" @bind:event="oninput" />
+                        <p class="ctm-hint" id="f-HousenumberPostfix-hint">z. B. b</p>
+                    </div>
+                    <div class="span-6">
+                        @* Die Sammeltour ergibt sich aus der Straße; eine Abholung bekommt keine eigene Tourwahl. *@
+                        @if (SelectedStreet is not { } selected)
+                        {
+                            <p class="ctm-tour-hint" id="tour-hint" aria-live="polite"><CtmIcon Name="truck" />Die Tour ergibt sich aus der Straße.</p>
+                        }
+                        else if (selected.CollectionTour is { } tour)
+                        {
+                            <p class="ctm-tour-hint" id="tour-hint" aria-live="polite"><CtmIcon Name="truck" />Kommt auf @tour.Name</p>
+                        }
+                        else
+                        {
+                            <p class="ctm-tour-hint warn" id="tour-hint" aria-live="polite"><CtmIcon Name="alert" />@selected.Name gehört noch zu keiner Sammeltour. Speichern geht trotzdem.</p>
+                        }
+                    </div>
+                </div>
+            </fieldset>
+            <fieldset class="ctm-group">
+                <legend>Bäume und Betrag</legend>
+                <div class="ctm-fields">
+                    <div class="ctm-field span-3">
+                        <label for="f-TreeCount">Anzahl Bäume <span class="ctm-req" aria-hidden="true">*</span></label>
+                        <input id="f-TreeCount" name="TreeCount" type="text" inputmode="numeric" autocomplete="off" aria-required="true" aria-invalid="@Invalid(nameof(PickupForm.TreeCount))" aria-describedby="f-TreeCount-err" @bind="form.TreeCount" @bind:event="oninput" />
+                        <p class="ctm-err" id="f-TreeCount-err" hidden="@(ErrorFor(nameof(PickupForm.TreeCount)) is null)">@ErrorFor(nameof(PickupForm.TreeCount))</p>
+                    </div>
+                    <div class="ctm-field span-3">
+                        <label for="f-Donation">Betrag in Euro <span class="ctm-req" aria-hidden="true">*</span></label>
+                        <input id="f-Donation" name="Donation" type="text" inputmode="decimal" autocomplete="off" aria-required="true" aria-invalid="@Invalid(nameof(PickupForm.Donation))" aria-describedby="f-Donation-hint f-Donation-err" @bind="form.Donation" @bind:event="oninput" />
+                        <p class="ctm-hint" id="f-Donation-hint">z. B. 12,50</p>
+                        <p class="ctm-err" id="f-Donation-err" hidden="@(ErrorFor(nameof(PickupForm.Donation)) is null)">@ErrorFor(nameof(PickupForm.Donation))</p>
+                    </div>
+                </div>
+            </fieldset>
+            <details class="ctm-more">
+                <summary>Telefon, E-Mail und Kommentar (freiwillig)</summary>
+                <div class="ctm-fields">
+                    <div class="ctm-field span-3">
+                        <label for="f-Phone">Telefon</label>
+                        <input id="f-Phone" name="Phone" type="tel" autocomplete="off" @bind="form.Phone" @bind:event="oninput" />
+                    </div>
+                    <div class="ctm-field span-3">
+                        <label for="f-Mail">E-Mail</label>
+                        <input id="f-Mail" name="Mail" type="email" autocomplete="off" @bind="form.Mail" @bind:event="oninput" />
+                    </div>
+                    <div class="ctm-field span-6">
+                        <label for="f-Comment">Kommentar für das Sammelteam</label>
+                        <textarea id="f-Comment" name="Comment" aria-describedby="f-Comment-hint" @bind="form.Comment" @bind:event="oninput"></textarea>
+                        <p class="ctm-hint" id="f-Comment-hint">z. B. „Baum liegt hinter dem Haus“</p>
+                    </div>
+                </div>
+            </details>
+            <div class="ctm-form-actions sticky">
+                @* Solange die Seite nur vorgerendert ist, sind die Schaltflächen gesperrt: Ein Absenden ohne Verbindung trüge die Eingaben in die Adresse. *@
+                <button type="submit" class="ctm-btn primary" disabled="@(!RendererInfo.IsInteractive)"><CtmIcon Name="check" />Speichern</button>
+                <button type="button" class="ctm-btn" disabled="@(!RendererInfo.IsInteractive)" @onclick="() => SaveAsync(continueWithNext: true)">Speichern &amp; neu</button>
+                <a class="ctm-btn ghost" href="registrations">Abbrechen</a>
+            </div>
+            <p class="ctm-kbd"><kbd>Strg</kbd> + <kbd>Enter</kbd> speichert. „Speichern &amp; neu“ behält Datum und Annahmestelle für die nächste Abholung.</p>
+        </form>
+        <aside class="ctm-aside" aria-label="Zusatzinformationen">
+            <div class="ctm-card">
+                <h2>In dieser Sitzung erfasst</h2>
+                @if (Session.RecentPickups.Count == 0)
+                {
+                    <p class="ctm-muted">Noch nichts. Nach „Speichern &amp; neu“ steht hier, was Sie erfasst haben.</p>
+                }
+                else
+                {
+                    <ul class="ctm-mini-list">
+                        @foreach (var recent in Session.RecentPickups)
+                        {
+                            <li><span>@recent.Title</span><span class="ctm-muted">@(recent.TourName ?? "keine Tour")</span></li>
+                        }
+                    </ul>
+                }
+            </div>
+        </aside>
+    </div>
+</div>
 
 @code {
-
     [Inject]
     protected SecurityService Security { get; set; } = null!;
 
-    [Parameter]
-    public Registration? PreviousRegistration { get; set; }
+    /// <summary>Tastenkürzel der Seite; besteht erst nach dem ersten interaktiven Rendern und nur, solange das Formular offen ist.</summary>
+    public HotKeysContext? Shortcuts { get; private set; }
 
-    protected HotKeysContext _hotKeysContext = null!;
-    protected RadzenTemplateForm<Registration>? form;
-    protected bool hasChanges = false;
-    protected bool canEdit = true;
-    protected bool errorVisible;
-    protected Registration registration = null!;
-    protected IEnumerable<RegistrationPoint> registrationPointsForRegistrationPointId = null!;
-    protected IEnumerable<Street> streetsForStreetId = null!;
+    private PickupForm form = PickupForm.CreateDefault(DateTime.UtcNow);
+    private IReadOnlyList<PickupFormError> errors = [];
+    private List<RegistrationPoint> registrationPoints = [];
+    private List<Street> streets = [];
+    private bool saveFailed;
+    private bool saving;
+    // Nach einem erfolgreichen „Speichern“ nimmt diese Formularinstanz nichts mehr an, bis die Navigation erfolgt ist.
+    private bool completed;
+    private string? focusAfterRender;
 
-    public async ValueTask DisposeAsync()
-    {
-        if (_hotKeysContext is not null)
-        {
-            await _hotKeysContext.DisposeAsync();
-        }
-    }
+    private Street? SelectedStreet => streets.FirstOrDefault(s => s.Id == form.StreetId);
 
-
+    // Die Initialisierung liest nur: Die Seite wird beim direkten Aufruf zuerst auf dem Server vorgerendert.
     protected override async Task OnInitializedAsync()
     {
-        _hotKeysContext = HotKeys
-            .CreateContext()
-            .Add(ModCode.Ctrl, Code.Enter, HotKeySubmitAndNew, new() { Exclude = Exclude.InputNonText | Exclude.TextArea });
-
-        registration = new Registration();
-        if (PreviousRegistration is not null)
+        var german = System.Globalization.CultureInfo.GetCultureInfo("de-DE").CompareInfo;
+        registrationPoints = (await ApplicationDbService.GetRegistrationPoints()).ToList();
+        registrationPoints.Sort((a, b) => german.Compare(a.Name, b.Name, System.Globalization.CompareOptions.IgnoreCase));
+        // Die Sammeltour wird ausdrücklich mitgeladen, sonst fehlt sie in der Vorschau unter der Straße.
+        streets = (await ApplicationDbService.GetStreets(new Query { Expand = "CollectionTour" })).ToList();
+        streets.Sort((a, b) =>
         {
-            registration.RegistrationDate = PreviousRegistration.RegistrationDate;
-            registration.RegistrationPointId = PreviousRegistration.RegistrationPointId;
-        }
+            var byName = german.Compare(a.Name, b.Name, System.Globalization.CompareOptions.IgnoreCase);
+            return byName != 0 ? byName : a.LowestHouseNumber.CompareTo(b.LowestHouseNumber);
+        });
 
-        registrationPointsForRegistrationPointId = await ApplicationDbService.GetRegistrationPoints();
-        streetsForStreetId = await ApplicationDbService.GetStreets();
+        form = PickupForm.CreateDefault(DateTime.UtcNow, registrationPoints.Count == 1 ? registrationPoints[0].Id : null);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        await base.OnAfterRenderAsync(firstRender);
-
         if (firstRender)
         {
-            await JSRuntime.InvokeVoidAsync("eval", $@"document.getElementById(""txtCustomer"").focus()");
+            // Strg+Enter wirkt in jedem Feld, auch in Zahlen-, Datums- und mehrzeiligen Feldern.
+            Shortcuts = HotKeys.CreateContext()
+                .Add(ModCode.Ctrl, Code.Enter, SaveFromShortcutAsync, new HotKeyOptions { Exclude = Exclude.None });
+            focusAfterRender = FieldId(nameof(PickupForm.Customer));
         }
-    }
 
-    protected async Task SubmitClick(MouseEventArgs args)
-    {
-        registration.ContinueToNew = false;
-    }
-
-    protected async Task SubmitAndNewClick(MouseEventArgs args)
-    {
-        registration.ContinueToNew = true;
-    }
-    private async ValueTask HotKeySubmitAndNew()
-    {
-        // Same form validation as the submit buttons: an invalid form keeps its values and nothing is written.
-        if (form?.EditContext?.Validate() != true)
+        if (focusAfterRender is { } target)
         {
-            return;
+            focusAfterRender = null;
+            await FocusAsync(target);
         }
-
-        registration.ContinueToNew = true;
-        await FormSubmit();
     }
 
-    protected async Task FormSubmit()
+    private async ValueTask SaveFromShortcutAsync()
     {
+        await SaveAsync(continueWithNext: false);
+        StateHasChanged();
+    }
+
+    /// <summary>Gemeinsamer Weg für „Speichern“, „Speichern &amp; neu“ und Strg+Enter: erst prüfen, dann speichern.</summary>
+    private async Task SaveAsync(bool continueWithNext)
+    {
+        if (saving || completed) return;
+        saving = true;
         try
         {
-            await ApplicationDbService.CreateRegistration(Security.UserName, registration);
-            NotificationService.Notify(NotificationSeverity.Success, "Anmeldung gespeichert!", duration: 1500);
-            DialogService.Close(registration);
+            saveFailed = false;
+            Session.ClearStatus();
+
+            if (!form.TryCreateRegistration(out var registration, out errors))
+            {
+                focusAfterRender = FieldId(errors[0].Field);
+                return;
+            }
+
+            Registration created;
+            try
+            {
+                created = await ApplicationDbService.CreateRegistration(Security.UserName, registration!);
+            }
+            catch (Exception ex)
+            {
+                // Zum Beispiel wurde die Straße inzwischen gelöscht. Eingaben bleiben, ein neuer Versuch ist möglich.
+                Logger.LogWarning(ex, "Abholung konnte nicht gespeichert werden.");
+                saveFailed = true;
+                focusAfterRender = "save-error";
+                return;
+            }
+
+            // Die Tour kommt aus einem frischen Lesezugriff, nicht aus dem Rückgabewert des Schreibens.
+            var saved = await ApplicationDbService.GetPickupRowById(created.Id!);
+            if (saved is not null) Session.RememberPickup(saved);
+
+            if (continueWithNext)
+            {
+                form = form.NextEntry();
+                if (saved is not null)
+                {
+                    Session.ShowStatus(StatusMessage.ForSavedPickup(saved, "Datum und Annahmestelle sind übernommen."), NavigationManager.Uri);
+                }
+                focusAfterRender = FieldId(nameof(PickupForm.Customer));
+                return;
+            }
+
+            // Die Liste liest die Abholung über ihre ID und meldet die Tour. In der Adresse steht nur die ID.
+            completed = true;
+            NavigationManager.NavigateTo($"registrations?saved={Uri.EscapeDataString(created.Id!)}");
         }
-        catch (Exception ex)
+        finally
         {
-            hasChanges = ex is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException;
-            canEdit = !(ex is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException);
-            errorVisible = true;
+            saving = false;
         }
     }
 
-    protected async Task CancelButtonClick(MouseEventArgs args)
+    private string? ErrorFor(string field) => errors.FirstOrDefault(e => e.Field == field)?.Message;
+
+    private string? Invalid(string field) => ErrorFor(field) is null ? null : "true";
+
+    private static string FieldId(string field) => $"f-{field}";
+
+    private async Task FocusAsync(string elementId) => await JSRuntime.InvokeVoidAsync("ctmForm.focus", elementId);
+
+    public async ValueTask DisposeAsync()
     {
-        DialogService.Close(null);
+        if (Shortcuts is not null)
+        {
+            await Shortcuts.DisposeAsync();
+        }
     }
 }
