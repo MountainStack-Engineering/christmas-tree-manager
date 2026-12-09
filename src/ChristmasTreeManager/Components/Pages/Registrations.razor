@@ -232,7 +232,8 @@
             Session.ClearStatus();
             await DialogService.OpenAsync<EditRegistration>("Abholung bearbeiten", new Dictionary<string, object> { { "Id", row.Id } });
             await ReloadAsync();
-            await FocusAsync($"edit-{row.Id}");
+            // Fällt die geänderte Abholung aus Suche oder Filter, gibt es ihre Schaltfläche nicht mehr: Der Fokus geht dann auf die Überschrift der Liste.
+            await FocusAsync(view.Any(r => r.Id == row.Id) ? $"edit-{row.Id}" : "page-title");
         }
         finally
         {

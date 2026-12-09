@@ -11,7 +11,8 @@ Außerhalb dieses Stands liegen die Produktivumstellung, echte Daten, der PayPal
 ### Rahmen und Menü
 
 - **Am Bürorechner** steht das Menü links in zwei Gruppen: *Arbeit* mit Start, Abholungen, Sammlung und Zettelverteilung, *Stammdaten* mit Straßen und Annahmestellen. Darüber steht immer **Abholung erfassen**. Profil, Benutzer, Rollen und Abmelden liegen im Konto-Menü oben rechts.
-- **Am Smartphone** liegt das Menü unten: Start, Abholungen, Touren und Mehr. Unter **Mehr** stehen Zettelverteilung, Straßen, Annahmestellen, Profil, Benutzer, Rollen und Abmelden. **Abholung erfassen** steht oben als Plus-Symbol. Unterseiten zeigen oben den Rückweg, zum Beispiel „Alle Abholungen“.
+- **Am Smartphone** liegt das Menü unten: Start, Abholungen, Touren und Mehr. Unter **Mehr** stehen Zettelverteilung, Straßen, Annahmestellen, Profil, Benutzer, Rollen und Abmelden. **Abholung erfassen** steht oben als Plus-Symbol.
+- **Rückweg auf Unterseiten.** Jede Unterseite zeigt oben den Rückweg zu ihrer Übersicht: „Alle Abholungen“, „Alle Touren“, „Alle Zetteltouren“, „Alle Straßen“, „Alle Annahmestellen“, „Alle Benutzer“ oder „Alle Rollen“. Das gilt auch für die heutigen Seiten zum Anlegen und Bearbeiten, wenn man sie direkt über ihre Adresse öffnet, zum Beispiel `/street/add`.
 - **Neue Namen:** „Abholungen“ statt „Anmeldungen“, „Zettelverteilung“ statt „Zettelaustragen“.
 - **Der Schalter für die dunkle Darstellung entfällt.** Die App ist immer hell, auch wenn der Browser die frühere Wahl noch gespeichert hat.
 - **Heutige Seiten bleiben erreichbar.** Start, Sammlung, Zettelverteilung, Straßen, Annahmestellen, Profil, Benutzer und Rollen sehen innen aus wie bisher und stehen im neuen Rahmen. Sie werden in späteren Paketen neu gestaltet.
@@ -63,12 +64,12 @@ Die Liste *Abholungen* zeigt Name, Adresse, Bäume, Betrag, Tour und Annahmestel
 - **Suchen** durchsucht Name, Straße mit Hausnummer und Zusatz, Telefon und Kommentar. Mehrere Wörter müssen alle vorkommen, Groß- und Kleinschreibung spielt keine Rolle. `Ahornweg 7` findet „Ahornweg 7b“. Die Suche startet mit Enter oder **Suchen**.
 - **Filter** für Annahmestelle und Tour, auch **Ohne Tour**, wirken sofort und lassen sich mit der Suche kombinieren.
 - **Sortieren:** „Neueste zuerst“ nach Anmeldedatum, bei gleichem Tag die zuletzt erfasste zuerst; „Name A–Z“; „Straße und Hausnummer“ mit der Hausnummer als Zahl.
-- **Trefferzahl** über der Liste: „3 Abholungen“ ohne Suche und Filter, sonst „1 von 3 Abholungen“.
+- **Trefferzahl** über der Liste: „3 Abholungen“ ohne Suche und Filter, sonst „1 von 3 Abholungen“. Bei Suche oder Filter steht daneben **Suche zurücksetzen**.
 - **Leere Liste:** Zum Saisonstart steht „Noch keine Abholungen erfasst“ mit **Abholung erfassen**. Ohne Treffer steht „Keine Abholung gefunden“ mit **Suche zurücksetzen**; das leert Suchtext und beide Filter.
 
 ### Was bis zu den Folgetickets wie heute arbeitet
 
-- **Bearbeiten** steht jetzt sichtbar in jeder Zeile, ein Doppelklick ist nicht mehr nötig. Es öffnet weiter den bisherigen Dialog, jetzt mit dem Titel „Abholung bearbeiten“. Die eigene Bearbeitungsseite und die Meldung beim Tourwechsel folgen.
+- **Bearbeiten** steht jetzt sichtbar in jeder Zeile, ein Doppelklick ist nicht mehr nötig. Es öffnet weiter den bisherigen Dialog, jetzt mit dem Titel „Abholung bearbeiten“. Nach dem Schließen steht der Fokus wieder auf „Bearbeiten“ der Zeile. Passt die Abholung nach der Korrektur nicht mehr zu Suche oder Filter, verschwindet sie aus den Treffern, und der Fokus steht auf der Überschrift „Abholungen“; Suche und Filter bleiben stehen. Die eigene Bearbeitungsseite und die Meldung beim Tourwechsel folgen.
 - **Löschen** steht in jeder Zeile und fragt wie bisher nach. Die Rückfrage mit Name, Adresse und Tour folgt.
 - **Alle Abholungen exportieren** liefert als CSV und Excel wie bisher alle Abholungen. Suche und Filter werden noch nicht in die Datei übernommen; das steht an der Aktion.
 - **Start** zeigt die bisherige Übersicht im neuen Rahmen.
@@ -83,10 +84,19 @@ dotnet run --file tests/ctm-pilot/RunPickupPilot.cs
 
 Voraussetzungen: das .NET-10-SDK und Zugriff auf die NuGet-Quelle für die Wiederherstellung. Ein Browser, Docker oder eine laufende App werden nicht gebraucht.
 
+**Der Test gehört zum Release-Build und damit zur CI.** Das Projekt `tests/ctm-pilot-build/CtmPilot.csproj` nimmt dieselbe Datei in die Projektmappe auf. Der Befehl der Prüfung `verify` übersetzt sie und führt den Test danach aus:
+
+```sh
+dotnet build src/ChristmasTreeManager.sln --configuration Release
+```
+
+Die Zeilen `PASS` und `FAIL` stehen dann im Build-Protokoll. Eine Abweichung oder eine ID ohne Prüfung lässt den Build scheitern. Ein Debug-Build führt den Test nicht aus; im Release-Build schaltet `-p:RunCtmPilot=false` ihn ab. Das Veröffentlichen der Projektmappe mit `dotnet publish` baut das Testprojekt nicht und führt den Test nicht aus.
+
 Der Test arbeitet so:
 
 - Jeder Abschnitt läuft auf einer eigenen, neuen SQLite-Datenbank im temporären Verzeichnis des Systems, die er am Ende wieder löscht. Der Pilot-Durchlauf läuft zweimal. Die Daten sind synthetisch: der Pilotbestand aus der Tabelle unten und der Testbestand der Spezifikation mit Annahmestelle Testhof, Tour Nord und Tour Süd, Ahornweg (ab Hausnummer 3) und Eichenstraße auf Tour Nord, Birkenallee und Kastanienweg auf Tour Süd und der Lindenstraße ohne Tour.
-- Er rendert die echten Komponenten serverseitig: den gemeinsamen Rahmen mit den Seiten *Abholung erfassen*, *Abholungen* und *Mehr*, die Seite *Straßen* mit dem Dialog *Neue Straße* und die Touransicht der Sammlung. Gespeichert wird über die echte EF-Core-Speicherung. Ersetzt sind nur die Browserdienste, also JavaScript-Interop und Navigation. E-Mails verschickt der Ablauf nicht.
+- Er rendert die echten Komponenten serverseitig: den gemeinsamen Rahmen mit den Seiten *Abholung erfassen*, *Abholungen* und *Mehr*, die Seite *Straßen* mit dem Dialog *Neue Straße* und die Touransicht der Sammlung. Gespeichert wird über die echte EF-Core-Speicherung. Ersetzt sind nur die Browserdienste, also JavaScript-Interop und Navigation.
+- Statt echtem E-Mail-Versand hat der Lauf ein Test-Postfach: einen kleinen Empfänger an der Loopback-Adresse, der Nachrichten nur sammelt. Die Mail-Einstellungen (`Smtp`) jedes Stores zeigen darauf. Zu Beginn sendet der Test eine Probenachricht mit denselben Einstellungen und demselben Client wie die App und findet sie im Test-Postfach. Am Ende prüft er, dass kein Ablauf eine E-Mail ausgelöst hat.
 - Der Lauf stellt die Kultur des Rechners auf die invariante Kultur. Betrag, Datum und Sortierung müssen also aus der App selbst deutsch sein.
 - Jede Prüfung steht als `PASS` oder `FAIL` mit ihrer ID in der Ausgabe. Am Anfang steht die verwendete Version von Radzen.Blazor, am Ende die Zahl der Prüfungen je ID. Exitcode `0` heißt alles grün, `1` heißt mindestens eine Abweichung oder eine ID ohne Prüfung.
 
@@ -106,11 +116,11 @@ Der Test arbeitet so:
 
 | ID | Was der Test prüft |
 | --- | --- |
-| P1-K1 | Menü links mit beiden Gruppen und Menü unten mit Start, Abholungen, Touren und Mehr; alle Einträge führen auf die heutigen Seiten. „Abholung erfassen“ steht im Rahmen jeder Seite. Der aktive Eintrag ist gekennzeichnet, auch auf Unterseiten, die ihren Rückweg zeigen. Das Konto-Menü erscheint nur angemeldet; „Mehr“ enthält alle sechs Ziele und Abmelden. Jede Seite außer `/login` und `/unauthorized` verlangt die Anmeldung. Der Themenschalter und das Themen-Cookie sind entfallen. |
+| P1-K1 | Menü links mit beiden Gruppen und Menü unten mit Start, Abholungen, Touren und Mehr; alle Einträge führen auf die heutigen Seiten. „Abholung erfassen“ steht im Rahmen jeder Seite. Der aktive Eintrag ist gekennzeichnet, auch auf Unterseiten. Jede Unterseite der App zeigt den Rückweg zu ihrer Übersicht, auch die Seiten zum Anlegen und Bearbeiten. Das Konto-Menü erscheint nur angemeldet; „Mehr“ enthält alle sechs Ziele und Abmelden. Jede Seite außer `/login` und `/unauthorized` verlangt die Anmeldung. Der Themenschalter und das Themen-Cookie sind entfallen. |
 | P1-K2 | Alle sieben Pflichtfeldmeldungen, die Meldungen für Eingaben, die keine Zahl sind, Betrag `12,50` als 12,5, leere Vorgaben für Bäume und Betrag, Tab-Reihenfolge ohne feste Positionen, Strg+Enter ohne Ausnahme für bestimmte Felder, Fokus im ersten fehlerhaften Feld. Zweimal „Speichern“ ergibt einen Datensatz. Lehnt die Datenbank ab, bleiben Seite und Eingaben stehen. |
 | P1-K3 | Tour unter der Straße, Meldung mit Tour oder Warnung, Wechsel zur Liste nur mit der ID in der Adresse, „In dieser Sitzung erfasst“ mit höchstens fünf Einträgen. Wird die Straße bei offenem Formular an anderer Stelle einer Tour zugeordnet, nennt die Meldung die Tour. |
-| P1-K4 | Suche über alle vier Felder, kombinierte Filter, „Ohne Tour“, die drei Sortierungen samt Gleichstand, Trefferzahl und beide Leerzustände, einmal an der Auswahlregel direkt und einmal an der gerenderten Liste. Suchtext mit Anführungszeichen, Klammern und „or“ ergibt den Leerzustand. „Bearbeiten“ und „Löschen“ mit eindeutigem Namen je Zeile; nach dem Dialog bleiben Suche und Sortierung. Die Exportaktion nennt ihren Umfang und ruft die bisherigen Adressen ohne Suchparameter auf. |
-| P1-K8 | Jedes Eingabefeld hat eine verknüpfte Beschriftung, die Fehlerliste meldet sich als Alarm, die Statusausgabe als Status. Das Stylesheet enthält den Fokusrahmen, mindestens 44 Pixel für alle verwendeten Schaltflächen, die Kartenansicht, die Speicherleiste über der unteren Navigation und den Abstand für die Navigation am Smartphone. Die 20 Spalten des Exports der Abholungen sind unverändert. |
+| P1-K4 | Suche über alle vier Felder, kombinierte Filter, „Ohne Tour“, die drei Sortierungen samt Gleichstand, Trefferzahl und beide Leerzustände, einmal an der Auswahlregel direkt und einmal an der gerenderten Liste. Dort zeigt ein Bestand mit zwei Annahmestellen, dass die Suche über den Kommentar trifft, dass Suche, Tour und Annahmestelle zusammen weniger zeigen als jeder Filter allein und dass die Hausnummern 3, 7b und 12 einer Straße in dieser Reihenfolge stehen. Suchtext mit Anführungszeichen, Klammern und „or“ ergibt den Leerzustand. „Bearbeiten“ und „Löschen“ mit eindeutigem Namen je Zeile; nach dem Dialog bleiben Suche und Sortierung, auch wenn die korrigierte Abholung aus den Treffern fällt. Die Exportaktion nennt ihren Umfang und ruft die bisherigen Adressen ohne Suchparameter auf. |
+| P1-K8 | Jedes Eingabefeld hat eine verknüpfte Beschriftung, die Fehlerliste meldet sich als Alarm, die Statusausgabe als Status. Das Stylesheet enthält den Fokusrahmen, mindestens 44 Pixel für alle verwendeten Schaltflächen samt den Textschaltflächen der Fehlerliste und „Suche zurücksetzen“, die Kartenansicht, die Speicherleiste über der unteren Navigation und den Abstand für die Navigation am Smartphone. Nach „Bearbeiten“ geht der Fokus zurück auf die Zeile oder, wenn sie aus den Treffern gefallen ist, auf die Überschrift der Liste. Die 20 Spalten des Exports der Abholungen sind unverändert. Die Testkonfiguration hat ein Test-Postfach statt echtem E-Mail-Versand. |
 
 ### Prüfungen des Pilots aus Issue #9
 
@@ -137,7 +147,7 @@ Grenzen des Tests:
 - Strg+Enter löst der Test so aus, wie das Browser-Skript die .NET-Seite aufruft. Wohin der Fokus geht, liest er an den Aufrufen des Fokushelfers ab.
 - Die Anmeldegrenze `[Authorize]` prüft der Router der App. Der Test rendert die Komponenten direkt; er prüft, dass jede Seite das Attribut trägt, meldet sich aber nicht an.
 - Er läuft gegen SQLite. Der Betrieb mit Postgres ist damit nicht geprüft.
-- Die CI baut nur. Diesen Test führt sie nicht aus.
+- Die Radzen-Version ist im App-Projekt nicht festgelegt. Der Lauf nennt die verwendete Version in seiner ersten Zeile.
 
 ## Bedienbarer Stand lokal
 
@@ -186,5 +196,8 @@ Diese Punkte kann der Test nicht zeigen. Sie gehören zur Abnahme am Bürorechne
 - **Tastatur:** Mit Tab durch Menü, Formular und Liste gehen. Die Reihenfolge folgt der Seite, und ein blauer Rahmen zeigt immer, wo der Fokus steht. Das Konto-Menü schließt mit Esc.
 - **Strg+Enter ohne Feldwechsel:** Im Formular als Letztes den Betrag tippen und sofort Strg+Enter drücken. Die Abholung wird mit diesem Betrag gespeichert.
 - **Direktaufruf:** `http://127.0.0.1:5000/registration/add` direkt öffnen und neu laden. Danach steht der Fokus im Namen, und Speichern und Strg+Enter arbeiten.
+- **Rückweg:** `http://127.0.0.1:5000/street/add` und `http://127.0.0.1:5000/collection-tour/add` direkt öffnen. Oben steht „Alle Straßen“ beziehungsweise „Alle Touren“ und führt zur Übersicht.
+- **Kleine Schaltflächen am Smartphone:** Im Formular ohne Angaben speichern und einen Eintrag der Fehlerliste antippen; in der Liste nach `Ahornweg` suchen und **Suche zurücksetzen** neben der Trefferzahl antippen. Beide lassen sich gut treffen.
+- **Fokus nach der Korrektur:** In der Liste nach einem Namen suchen, die Zeile über **Bearbeiten** öffnen, den Namen ändern und speichern. Die Zeile verschwindet aus den Treffern, und der nächste Tab-Schritt beginnt oben in der Liste.
 - **Helle Darstellung:** Wer früher die dunkle Darstellung gewählt hatte, sieht die App jetzt hell.
 - **Heutige Seiten im neuen Rahmen:** Anmeldung, Start, Sammlung und Straßen ansehen, auch am Smartphone. Sie müssen lesbar und bedienbar sein.

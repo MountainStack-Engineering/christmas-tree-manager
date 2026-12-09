@@ -1,7 +1,7 @@
 # ChristmasTreeManager
 
 ## Record a pickup, find it again and see it on the collection tour
-The new workspace (menu on the left on a desktop, at the bottom on a phone), the page *Abholung erfassen* with its German field messages and status messages, the searchable list *Abholungen*, how to start the app locally with synthetic data, and the automated walkthrough test (`dotnet run --file tests/ctm-pilot/RunPickupPilot.cs`): see [docs/product/ctm-pilot.md](docs/product/ctm-pilot.md).
+The new workspace (menu on the left on a desktop, at the bottom on a phone), the page *Abholung erfassen* with its German field messages and status messages, the searchable list *Abholungen*, how to start the app locally with synthetic data, and the automated walkthrough test (`dotnet run --file tests/ctm-pilot/RunPickupPilot.cs`, also run by the Release build of the solution): see [docs/product/ctm-pilot.md](docs/product/ctm-pilot.md).
 
 ## Hosting app with docker
 1. enable ssh root login

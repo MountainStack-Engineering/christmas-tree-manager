@@ -194,7 +194,7 @@ a:focus {
 .ctm-btn.small { min-height: 44px; padding: 0 12px; font-size: 15px; }
 .ctm-btn.block { width: 100%; }
 .ctm-btn:disabled { opacity: .6; cursor: default; }
-.ctm-link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--ctm-primary); text-decoration: underline; cursor: pointer; min-height: 24px; text-align: left; }
+.ctm-link-btn { display: inline-flex; align-items: center; background: none; border: 0; padding: 0; font: inherit; color: var(--ctm-primary); text-decoration: underline; cursor: pointer; min-height: 44px; text-align: left; }
 .ctm-page h1 { margin: 0; font-size: 1.75rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; outline: none; }
 .ctm-page h2 { margin: 0; font-size: 1.2rem; font-weight: 650; line-height: 1.25; }
 .ctm-page p { margin: 0; }

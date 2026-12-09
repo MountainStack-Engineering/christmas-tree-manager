@@ -14,6 +14,9 @@
 // Aufruf aus dem Repository-Wurzelverzeichnis:
 //   dotnet run --file tests/ctm-pilot/RunPickupPilot.cs
 // Exitcode 0 = alle Prüfungen grün und jede Kriteriums-ID geprüft, 1 = mindestens eine Abweichung.
+//
+// Derselbe Lauf gehört zum Release-Build der Projektmappe (tests/ctm-pilot-build/CtmPilot.csproj) und
+// damit zur Prüfung „verify“ der CI: Eine Abweichung lässt den Build scheitern.
 
 using ChristmasTreeManager.Components.Layout;
 using ChristmasTreeManager.Components.Pages;
@@ -28,6 +31,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -35,8 +39,11 @@ using Radzen;
 using Radzen.Blazor;
 using System.Globalization;
 using System.Net;
+using System.Net.Mail;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Claims;
+using System.Text;
 using System.Text.RegularExpressions;
 using Toolbelt.Blazor.Extensions.DependencyInjection;
 using Toolbelt.Blazor.HotKeys2;
@@ -51,6 +58,11 @@ CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
 var checks = new Checks();
 var pickupIds = new List<string>();
 Console.WriteLine($"Radzen.Blazor {typeof(RadzenDialog).Assembly.GetName().Version}");
+
+// G5: Der ganze Lauf hat ein Test-Postfach statt echtem E-Mail-Versand. Jeder Store bekommt dessen Einstellungen.
+await using var mailbox = new TestMailbox();
+Store.Mailbox = mailbox;
+await Store.Run(checks, "Testkonfiguration: Test-Postfach, P1-K8", (services, _) => Mail.MailboxReceivesWhatTheAppSettingsSend(services, checks, mailbox));
 
 // AC3: Der Pilotdurchlauf läuft zweimal, jedes Mal auf einem neuen, frischen synthetischen Store.
 foreach (var run in new[] { 1, 2 })
@@ -104,6 +116,15 @@ await Store.Run(checks, "Liste: E6, E7, P1-K4", async (services, _) =>
     await Listing.RenderedSelection(services, checks);
     await Listing.RowActionsAndExport(services, checks);
     await Listing.SavedIdIsInput(services, checks);
+    await Listing.EditedRowLeavesSearch(services, checks);
+});
+
+// Suche und beide Filter zusammen an der gerenderten Liste, auf einem Bestand mit zwei Annahmestellen.
+await Store.Run(checks, "Liste: kombinierte Auswahl, P1-K4", async (services, _) =>
+{
+    await Stock.SeedMasterData(services);
+    await Stock.SeedTwoPointsPickups(services);
+    await Listing.RenderedCombination(services, checks);
 });
 
 // Gemeinsamer Rahmen: Menüs, Konto, Unterseiten, Zugriffsschutz.
@@ -122,6 +143,7 @@ Rules.Selection(checks);
 Rules.FormModel(checks);
 Rules.ExportContract(checks);
 Rules.Stylesheet(checks);
+Mail.NoFlowSentMail(checks, mailbox);
 
 return checks.Report();
 
@@ -149,6 +171,9 @@ static class Synthetic
 /// <summary>Ein frischer SQLite-Store je Abschnitt, mit eigenen Diensten und anschließendem Aufräumen.</summary>
 static class Store
 {
+    /// <summary>Das Test-Postfach des Laufs; seine Einstellungen stehen in der Konfiguration jedes Stores.</summary>
+    public static TestMailbox? Mailbox { get; set; }
+
     public static async Task Run(Checks checks, string title, Func<IServiceProvider, bool, Task> body)
     {
         Console.WriteLine($"--- {title} auf frischem synthetischem Store ---");
@@ -179,6 +204,9 @@ static class Store
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        // Testkonfiguration nach G5: Die Mail-Einstellungen der App (Abschnitt „Smtp“) zeigen auf das Test-Postfach.
+        var mailbox = Mailbox ?? throw new InvalidOperationException("Das Test-Postfach fehlt.");
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(mailbox.AppSettings()).Build());
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly)));
         services.AddScoped<ApplicationDbService>();
@@ -368,6 +396,8 @@ static class Stock
     public const string City = "Musterstadt";
     public const string PointId = "ex-rp-testhof";
     public const string PointName = "Annahmestelle Testhof";
+    public const string SecondPointId = "ex-rp-rathaus";
+    public const string SecondPointName = "Annahmestelle Rathaus";
     public const string NordId = "ex-tour-nord";
     public const string NordName = "Tour Nord";
     public const string SuedId = "ex-tour-sued";
@@ -395,21 +425,39 @@ static class Stock
 
     private static StreetEntity Street(string id, string name, string district, uint low, uint high, string? tourId, uint order) => new()
     {
-        Id = id, Name = name, ZipCode = "99999", City = City, District = district,
-        LowestHouseNumber = low, HighestHouseNumber = high, CollectionTourId = tourId, CollectionTourOrderNumber = order
+        Id = id,
+        Name = name,
+        ZipCode = "99999",
+        City = City,
+        District = district,
+        LowestHouseNumber = low,
+        HighestHouseNumber = high,
+        CollectionTourId = tourId,
+        CollectionTourOrderNumber = order
     };
 
     /// <summary>Schreibt eine Abholung direkt in den Bestand und liefert ihre ID.</summary>
-    public static Task<string> AddPickup(IServiceProvider services, string customer, string streetId, uint housenumber, string postfix, int day, uint trees, double amount, string phone = "", string comment = "") =>
+    public static Task<string> AddPickup(IServiceProvider services, string customer, string streetId, uint housenumber, string postfix, int day, uint trees, double amount, string phone = "", string comment = "", string pointId = PointId) =>
         Store.Query(services, async db =>
         {
             var id = Guid.NewGuid().ToString();
             var created = new DateTime(2026, 12, day, 9, 0, 0, DateTimeKind.Utc).AddMinutes(await db.Registrations.CountAsync());
             db.Registrations.Add(new RegistrationEntity
             {
-                Id = id, RegistrationPointId = PointId, RegistrationDate = new DateTime(2026, 12, day, 0, 0, 0, DateTimeKind.Utc), Customer = customer,
-                StreetId = streetId, Housenumber = housenumber, HousenumberPostfix = postfix, TreeCount = trees, Donation = amount, Phone = phone, Comment = comment,
-                CreatedBy = "orga@beispiel.de", CreatedAt = created, UpdatedAt = created
+                Id = id,
+                RegistrationPointId = pointId,
+                RegistrationDate = new DateTime(2026, 12, day, 0, 0, 0, DateTimeKind.Utc),
+                Customer = customer,
+                StreetId = streetId,
+                Housenumber = housenumber,
+                HousenumberPostfix = postfix,
+                TreeCount = trees,
+                Donation = amount,
+                Phone = phone,
+                Comment = comment,
+                CreatedBy = "orga@beispiel.de",
+                CreatedAt = created,
+                UpdatedAt = created
             });
             await db.SaveChangesAsync();
             return id;
@@ -421,6 +469,25 @@ static class Stock
         await AddPickup(services, "Lea Probe", Ahornweg, 3, "", 5, 1, 8, phone: "0151 0000 0003");
         await AddPickup(services, "Erika Beispiel", Ahornweg, 7, "b", 12, 2, 20);
         await AddPickup(services, "Karl Test", Birkenallee, 21, "", 10, 3, 30, phone: "0151 0000 0021");
+    }
+
+    /// <summary>
+    /// Sechs Abholungen an zwei Annahmestellen, damit jeder Filter allein etwas anderes zeigt als beide zusammen:
+    /// drei Hausnummern im Ahornweg (3, 7b, 12), drei Abholungen am selben Tag und zwei Kommentare mit „Gartentor“.
+    /// </summary>
+    public static async Task SeedTwoPointsPickups(IServiceProvider services)
+    {
+        await Store.Query(services, async db =>
+        {
+            db.RegistrationPoints.Add(new RegistrationPointEntity { Id = SecondPointId, Name = SecondPointName, Address = "Marktplatz 1, 99999 Musterstadt" });
+            return await db.SaveChangesAsync();
+        });
+        await AddPickup(services, "Lea Probe", Ahornweg, 3, "", 5, 1, 8, phone: "0151 0000 0003");
+        await AddPickup(services, "Erika Beispiel", Ahornweg, 7, "b", 12, 2, 20);
+        await AddPickup(services, "Karl Test", Birkenallee, 21, "", 10, 3, 30, phone: "0151 0000 0021", pointId: SecondPointId);
+        await AddPickup(services, "Jonas Muster", Eichenstrasse, 12, "", 10, 1, 10, comment: "Baum liegt vor dem Gartentor", pointId: SecondPointId);
+        await AddPickup(services, "Nora Nachbar", Ahornweg, 12, "", 10, 1, 5, pointId: SecondPointId);
+        await AddPickup(services, "Otto Ohnetour", Lindenstrasse, 4, "", 11, 1, 10, comment: "Gartentor klemmt");
     }
 }
 
@@ -639,8 +706,13 @@ static class Capture
         await session.Save(Pilot.Trigger.SaveButton);
         var expected = new Dictionary<string, string>
         {
-            ["RegistrationDate"] = "Bitte Anmeldedatum angeben.", ["RegistrationPointId"] = "Bitte Annahmestelle auswählen.", ["Customer"] = "Bitte Namen angeben.",
-            ["StreetId"] = "Bitte Straße auswählen.", ["Housenumber"] = "Bitte Hausnummer angeben.", ["TreeCount"] = "Bitte Anzahl der Bäume angeben.", ["Donation"] = "Bitte Betrag angeben."
+            ["RegistrationDate"] = "Bitte Anmeldedatum angeben.",
+            ["RegistrationPointId"] = "Bitte Annahmestelle auswählen.",
+            ["Customer"] = "Bitte Namen angeben.",
+            ["StreetId"] = "Bitte Straße auswählen.",
+            ["Housenumber"] = "Bitte Hausnummer angeben.",
+            ["TreeCount"] = "Bitte Anzahl der Bäume angeben.",
+            ["Donation"] = "Bitte Betrag angeben."
         };
         var wrong = expected.Where(e => session.ErrorAt(e.Key) != e.Value).Select(e => $"{e.Key}: {session.ErrorAt(e.Key) ?? "keine"}").ToList();
         checks.That("P1-K2", "Leeres Formular: alle sieben deutschen Pflichtfeldmeldungen stehen am Feld", wrong.Count == 0 && session.VisibleErrors().Count == 7, string.Join(" | ", wrong));
@@ -864,7 +936,12 @@ static class Listing
         await Search(list, "probe");
         checks.That("P1-K4", "Suche, Annahmestelle und Tour lassen sich kombinieren", Names(list).SequenceEqual(["Lea Probe"]) && Count(list) == "1 von 4 Abholungen", $"{string.Join(", ", Names(list))} | {Count(list)}");
         await Search(list, "gartentor");
-        checks.That("P1-K4", "Die Suche findet über den Kommentar, der Tourfilter gilt weiter", Names(list).Count == 0 && list.ChosenText("tour") == Stock.NordName, string.Join(", ", Names(list)));
+        checks.That("P1-K4", "Der Tourfilter gilt bei der Suche über den Kommentar weiter: Tour Nord blendet den Treffer der Lindenstraße aus",
+            Names(list).Count == 0 && list.ChosenText("tour") == Stock.NordName && Count(list) == "0 von 4 Abholungen", $"{string.Join(", ", Names(list))} | {Count(list)}");
+        await list.Choose("tour", "Ohne Tour");
+        checks.That("P1-K4", "Die Suche findet über den Kommentar: „gartentor“ zeigt Otto Ohnetour mit seinem Kommentar",
+            Names(list).SequenceEqual(["Otto Ohnetour"]) && Count(list) == "1 von 4 Abholungen" && list.Tree().All(n => n.HasClass("ctm-cell-sub")).Any(n => n.Text().Trim() == "Baum liegt vor dem Gartentor"),
+            $"{string.Join(", ", Names(list))} | {Count(list)}");
 
         await list.Click(list.NativeButton("Suche zurücksetzen"));
         checks.That("P1-K4", "„Suche zurücksetzen“ leert Suchtext und beide Filter, die Sortierung bleibt",
@@ -950,6 +1027,76 @@ static class Listing
             targets.SequenceEqual([("http://localhost/export/registrations/csv(fileName='Registrations')?$expand=RegistrationPoint,Street", true), ("http://localhost/export/registrations/excel(fileName='Registrations')?$expand=RegistrationPoint,Street", true)]),
             string.Join(" | ", targets));
         checks.That("P1-K4", "Zeilenaktionen und Export: Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
+    }
+
+    /// <summary>Suche, Annahmestelle und Tour zusammen an der gerenderten Liste; jeder Filter allein zeigt etwas anderes.</summary>
+    public static async Task RenderedCombination(IServiceProvider services, Checks checks)
+    {
+        await using var list = await OpenList(services);
+        string Shown() => $"{string.Join(", ", Names(list))} | {Count(list)}";
+
+        checks.That("P1-K4", "Gerenderte Liste: „Neueste zuerst“ stellt bei gleichem Anmeldedatum die zuletzt erfasste Abholung nach oben",
+            Names(list).SequenceEqual(["Erika Beispiel", "Otto Ohnetour", "Nora Nachbar", "Jonas Muster", "Karl Test", "Lea Probe"]) && Count(list) == "6 Abholungen", Shown());
+
+        await Search(list, "gartentor");
+        var comments = list.Tree().All(n => n.HasClass("ctm-cell-sub")).Select(n => n.Text().Trim()).ToList();
+        checks.That("P1-K4", "Gerenderte Liste: Die Suche nach „gartentor“ findet beide Abholungen mit diesem Wort im Kommentar",
+            Names(list).SequenceEqual(["Otto Ohnetour", "Jonas Muster"]) && Count(list) == "2 von 6 Abholungen" && comments.Contains("Baum liegt vor dem Gartentor") && comments.Contains("Gartentor klemmt"), Shown());
+        await list.Choose("tour", Stock.NordName);
+        checks.That("P1-K4", "Gerenderte Liste: Kommentarsuche und Tour Nord zusammen zeigen nur Jonas Muster", Names(list).SequenceEqual(["Jonas Muster"]) && Count(list) == "1 von 6 Abholungen", Shown());
+        await list.Choose("stelle", Stock.PointName);
+        checks.That("P1-K4", "Gerenderte Liste: Kommt die Annahmestelle Testhof dazu, bleibt kein Treffer",
+            Names(list).Count == 0 && Count(list) == "0 von 6 Abholungen" && list.Tree().All(n => n.HasClass("ctm-empty")).Count() == 1, Shown());
+        await list.Choose("stelle", Stock.SecondPointName);
+        checks.That("P1-K4", "Gerenderte Liste: Mit der Annahmestelle Rathaus steht Jonas Muster wieder da", Names(list).SequenceEqual(["Jonas Muster"]) && Count(list) == "1 von 6 Abholungen", Shown());
+
+        await Search(list, "");
+        await list.Choose("sort", "Name A–Z");
+        var both = Names(list);
+        await list.Choose("stelle", "Alle");
+        var tourOnly = Names(list);
+        await list.Choose("tour", "Alle");
+        await list.Choose("stelle", Stock.SecondPointName);
+        var pointOnly = Names(list);
+        checks.That("P1-K4", "Gerenderte Liste: Tour Nord und Annahmestelle Rathaus zusammen zeigen weniger als jeder Filter allein",
+            both.SequenceEqual(["Jonas Muster", "Nora Nachbar"]) && tourOnly.SequenceEqual(["Erika Beispiel", "Jonas Muster", "Lea Probe", "Nora Nachbar"]) && pointOnly.SequenceEqual(["Jonas Muster", "Karl Test", "Nora Nachbar"])
+            && Count(list) == "3 von 6 Abholungen",
+            $"beide=[{string.Join(", ", both)}] Tour=[{string.Join(", ", tourOnly)}] Annahmestelle=[{string.Join(", ", pointOnly)}] {Count(list)}");
+
+        await list.Choose("stelle", "Alle");
+        await list.Choose("tour", Stock.NordName);
+        await list.Choose("sort", "Straße und Hausnummer");
+        var addresses = list.Tree().All(n => n.Name == "td" && n.Attr("data-label") == "Adresse").Select(td => td.Children.First().Text().Trim()).ToList();
+        checks.That("P1-K4", "Gerenderte Liste: „Straße und Hausnummer“ ordnet die Hausnummern einer Straße als Zahl: Ahornweg 3, 7b, 12, danach die Eichenstraße",
+            Names(list).SequenceEqual(["Lea Probe", "Erika Beispiel", "Nora Nachbar", "Jonas Muster"]) && addresses.SequenceEqual(["Ahornweg 3", "Ahornweg 7b", "Ahornweg 12", "Eichenstraße 12"]),
+            $"{Shown()} [{string.Join(", ", addresses)}]");
+        checks.That("P1-K4", "Kombinierte Auswahl: Keine Renderfehler", list.Errors.Count == 0, list.ErrorText);
+    }
+
+    /// <summary>Fällt die korrigierte Abholung aus den Suchtreffern, bleibt der Tastaturfokus an einer erreichbaren Stelle der Liste.</summary>
+    public static async Task EditedRowLeavesSearch(IServiceProvider services, Checks checks)
+    {
+        await using var session = await OpenList(services);
+        var karlId = await Store.Query(services, db => db.Registrations.Where(r => r.Customer == "Karl Test").Select(r => r.Id).SingleAsync());
+        var total = await Store.PickupCount(services);
+
+        await Search(session, "Karl");
+        var found = Names(session);
+        await session.ClickWithoutWaiting(session.Tree().ById($"edit-{karlId}")!);
+        await session.WaitFor(() => session.DialogOpen<EditRegistration>(), "Bearbeitungsdialog öffnet sich");
+        // Die Korrektur im bestehenden Dialog ändert das einzige Merkmal, das zur Suche passt.
+        await session.ChangeInDialog<EditRegistration>("Customer", "Carl Test");
+        await session.SubmitRadzenDialog<EditRegistration>("Speichern");
+
+        var stored = await Store.Query(services, db => db.Registrations.Where(r => r.Id == karlId).Select(r => r.Customer).SingleAsync());
+        var title = session.Tree().ById("page-title");
+        checks.That("P1-K8", "Fällt die bearbeitete Abholung aus den Suchtreffern, geht der Fokus nach dem Dialog auf die Überschrift der Liste",
+            found.SequenceEqual(["Karl Test"]) && stored == "Carl Test" && !session.DialogOpen<EditRegistration>() && session.Tree().ById($"edit-{karlId}") is null
+            && session.Js.LastFocus == "page-title" && title?.Name == "h1" && title.Attr("tabindex") == "-1",
+            $"gefunden=[{string.Join(", ", found)}], gespeichert={stored}, Fokus={session.Js.LastFocus}");
+        checks.That("P1-K4", "Nach der Korrektur bleibt die Suche stehen und zeigt den Leerzustand mit „Suche zurücksetzen“",
+            session.Value("q") == "Karl" && Count(session) == $"0 von {total} Abholungen" && session.Tree().All(n => n.HasClass("ctm-empty")).Single().All(n => n.Name == "button" && n.Text().Trim() == "Suche zurücksetzen").Count() == 1
+            && session.Errors.Count == 0, $"q='{session.Value("q")}' {Count(session)} {session.ErrorText}");
     }
 
     /// <summary>Auch die ID in der Adresse ist Eingabe.</summary>
@@ -1051,13 +1198,20 @@ static class Frame
             ("", "Start", "Start", null),
             ("registration/add", "Abholungen", "Abholungen", "Alle Abholungen -> /registrations"),
             ("collection-tours", "Sammlung", "Touren", null),
+            ("registration/edit", "Abholungen", "Abholungen", "Alle Abholungen -> /registrations"),
             ($"collection-tours/{Stock.NordId}/registrations", "Sammlung", "Touren", "Alle Touren -> /collection-tours"),
+            ("collection-tour/add", "Sammlung", "Touren", "Alle Touren -> /collection-tours"),
             ("distribution-tours/zettel-west/streets", "Zettelverteilung", "Touren", "Alle Zetteltouren -> /distribution-tours"),
+            ("distribution-tour/add", "Zettelverteilung", "Touren", "Alle Zetteltouren -> /distribution-tours"),
             ("streets", "Straßen", "Mehr", null),
+            ("street/add", "Straßen", "Mehr", "Alle Straßen -> /streets"),
             ("registration-points", "Annahmestellen", "Mehr", null),
+            ("registration-point/add", "Annahmestellen", "Mehr", "Alle Annahmestellen -> /registration-points"),
             ("profile", null, "Mehr", null),
             ("application-users", null, "Mehr", null),
+            ("application-user/add", null, "Mehr", "Alle Benutzer -> /application-users"),
             ("application-roles", null, "Mehr", null),
+            ("application-role/add", null, "Mehr", "Alle Rollen -> /application-roles"),
             ("more", null, "Mehr", null)
         };
         foreach (var (address, side, tab, back) in cases)
@@ -1068,6 +1222,18 @@ static class Frame
                 Current(session, "Hauptmenü") == side && Current(session, "Hauptmenü unten") == tab && backLink == back && session.Errors.Count == 0,
                 $"links={Current(session, "Hauptmenü")}, unten={Current(session, "Hauptmenü unten")}, Rückweg={backLink} {session.ErrorText}");
         }
+
+        // Jede Unterseite der App, auch die heutigen Seiten zum Anlegen und Bearbeiten: Der Rückweg führt zu einer Übersicht, die es gibt.
+        var routes = typeof(MainLayout).Assembly.GetTypes().SelectMany(t => t.GetCustomAttributes<RouteAttribute>()).Select(r => r.Template).ToList();
+        var subPages = routes.Where(r => r.Trim('/').Split('/').Length >= 2).Order(StringComparer.Ordinal).ToList();
+        var withoutBack = new List<string>();
+        foreach (var route in subPages)
+        {
+            await using var session = await UiSession.Start<More>(services, Regex.Replace(route.TrimStart('/'), @"\{[^}]+\}", "x1"));
+            var target = session.Tree().All(n => n.Name == "a" && n.HasClass("ctm-back")).Select(a => session.PathOf(a)).SingleOrDefault();
+            if (target is null || !routes.Contains(target) || target.Trim('/').Contains('/') || session.Errors.Count > 0) withoutBack.Add($"{route} -> {target ?? "kein Rückweg"}");
+        }
+        checks.That("P1-K1", $"Alle {subPages.Count} Unterseiten der App zeigen im Rahmen den Rückweg zu ihrer Übersicht", withoutBack.Count == 0 && subPages.Count >= 14, string.Join(" | ", withoutBack));
     }
 
     public static async Task Accessibility(IServiceProvider services, Checks checks)
@@ -1075,6 +1241,7 @@ static class Frame
         var used = new HashSet<string>();
         var unstyled = new List<string>();
         var tabIndexes = new List<string>();
+        var textButtons = new List<string>();
         foreach (var open in new Func<Task<UiSession>>[]
                  {
                      () => UiSession.Start<AddRegistration>(services, "registration/add", signedIn: true),
@@ -1083,21 +1250,31 @@ static class Frame
                  })
         {
             await using var session = await open();
+            // Die Textschaltflächen erscheinen erst mit einer Fehlerliste und über einer gefilterten Liste mit Treffern.
             if (session.PageShown<AddRegistration>()) await session.Save(Pilot.Trigger.SaveButton);
+            if (session.PageShown<Registrations>())
+            {
+                await session.Type("q", "Ahornweg");
+                await session.Submit("ctm-searchbar");
+            }
             var frame = session.Tree().All(n => n.HasClass("ctm-shell")).Single();
+            textButtons.AddRange(frame.All(n => n.Name == "button" && n.HasClass("ctm-link-btn")).Select(n => n.Text().Trim()));
             tabIndexes.AddRange(Markup.PositiveTabIndexes(frame));
             foreach (var control in frame.All(n => n.Name is "button" or "a"))
             {
                 var classes = (control.Attr("class") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal).ToArray();
-                if (classes.Contains("ctm-btn")) used.Add(string.Join(" ", classes));
-                else if (control.Name == "button" && !classes.Contains("ctm-link-btn") && !frame.All(n => n.HasClass("ctm-menu")).Any(m => m.All(n => n == control).Any()))
+                if (classes.Contains("ctm-btn") || classes.Contains("ctm-link-btn")) used.Add(string.Join(" ", classes));
+                else if (control.Name == "button" && !frame.All(n => n.HasClass("ctm-menu")).Any(m => m.All(n => n == control).Any()))
                     unstyled.Add($"<button class=\"{control.Attr("class")}\">{control.Text().Trim()}</button>");
             }
         }
 
-        checks.That("P1-K8", "Jede Schaltfläche des Rahmens und der neuen Seiten nutzt eine Klasse mit Mindesthöhe (Textlinks und Konto-Einträge ausgenommen)", unstyled.Count == 0 && used.Count >= 6, string.Join(" | ", unstyled));
+        checks.That("P1-K8", "Jede Schaltfläche des Rahmens und der neuen Seiten nutzt eine Klasse mit Mindesthöhe (Konto-Einträge über die Regel des Konto-Menüs)", unstyled.Count == 0 && used.Count >= 7, string.Join(" | ", unstyled));
         var small = Rules.ButtonClassesBelow44(used);
         checks.That("P1-K8", $"Alle {used.Count} verwendeten Schaltflächen-Klassen (z. B. „ctm-btn danger small“) sind mindestens 44 Pixel hoch", small.Count == 0 && used.Contains("ctm-btn danger small"), string.Join(" | ", small));
+        checks.That("P1-K8", "Auch die Textschaltflächen der Fehlerliste und „Suche zurücksetzen“ über den Treffern sind mindestens 44 Pixel hoch",
+            used.Contains("ctm-link-btn") && Rules.ButtonClassesBelow44(["ctm-link-btn"]).Count == 0 && textButtons.Contains("Suche zurücksetzen") && textButtons.Any(t => t.StartsWith("Straße: ")),
+            $"{string.Join(" | ", Rules.ButtonClassesBelow44(["ctm-link-btn"]))} [{string.Join(" | ", textButtons)}]");
         checks.That("P1-K8", "Kein positives tabindex im Rahmen und auf den neuen Seiten", tabIndexes.Count == 0, string.Join(", ", tabIndexes));
     }
 
@@ -1144,9 +1321,19 @@ static class Rules
 
     private static PickupRow Row(string id, string customer, string street, uint number, string postfix = "", int day = 10, int minute = 0, string phone = "", string comment = "", string? tourId = "nord", string point = "p1") => new()
     {
-        Id = id, Customer = customer, StreetName = street, Housenumber = number, HousenumberPostfix = postfix, Phone = phone, Comment = comment,
-        RegistrationDate = new DateTime(2026, 12, day, 0, 0, 0, DateTimeKind.Utc), CreatedAt = new DateTime(2026, 12, 1, 8, minute, 0, DateTimeKind.Utc),
-        RegistrationPointId = point, RegistrationPointName = point, CollectionTourId = tourId, CollectionTourName = tourId
+        Id = id,
+        Customer = customer,
+        StreetName = street,
+        Housenumber = number,
+        HousenumberPostfix = postfix,
+        Phone = phone,
+        Comment = comment,
+        RegistrationDate = new DateTime(2026, 12, day, 0, 0, 0, DateTimeKind.Utc),
+        CreatedAt = new DateTime(2026, 12, 1, 8, minute, 0, DateTimeKind.Utc),
+        RegistrationPointId = point,
+        RegistrationPointName = point,
+        CollectionTourId = tourId,
+        CollectionTourName = tourId
     };
 
     /// <summary>Die Klasse der Listenauswahl direkt: Suchfelder, kombinierte Filter, drei Sortierungen.</summary>
@@ -1289,7 +1476,7 @@ static class Rules
         int MinHeight(string selector) => Regex.Match(Body(rules, selector), @"min-height:\s*(\d+)px") is { Success: true } m ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
 
         checks.That("P1-K8", "Stylesheet: Ein blauer Fokusrahmen ist im ganzen Rahmen sichtbar", Regex.IsMatch(Body(rules, ".ctm-app :focus-visible"), @"outline:\s*3px solid var\(--ctm-focus\)") && Body(rules, ".ctm-app").Contains("--ctm-focus: #1d4ed8"), Body(rules, ".ctm-app :focus-visible"));
-        var targets = new[] { ".ctm-btn", ".ctm-btn.small", ".ctm-nav-link", ".ctm-field input, .ctm-field select, .ctm-field textarea", ".ctm-menu a, .ctm-menu button", ".ctm-more summary", ".ctm-task", ".ctm-brand" };
+        var targets = new[] { ".ctm-btn", ".ctm-btn.small", ".ctm-link-btn", ".ctm-nav-link", ".ctm-field input, .ctm-field select, .ctm-field textarea", ".ctm-menu a, .ctm-menu button", ".ctm-more summary", ".ctm-task", ".ctm-brand" };
         var low = targets.Where(t => MinHeight(t) < 44).Select(t => $"{t}: {MinHeight(t)}px").ToList();
         if (!Regex.IsMatch(Body(phoneRules, ".ctm-tabbar a"), @"min-height:\s*56px")) low.Add(".ctm-tabbar a");
         checks.That("P1-K8", "Stylesheet: Schaltflächen, Menüeinträge und Felder sind mindestens 44 Pixel hoch", low.Count == 0, string.Join(" | ", low));
@@ -1318,6 +1505,145 @@ static class Rules
             Body(phoneRules, ".ctm-row-actions"));
         checks.That("P1-K8", "Stylesheet: Systemschrift in 16 Pixel, gleich breite Ziffern in Zahlenspalten und Feldern",
             Body(rules, ".ctm-app").Contains("font-size: 16px") && Body(rules, ":root:has(.ctm-app)").Contains("--rz-text-font-family: system-ui") && Body(rules, ".ctm-table .num").Contains("tabular-nums"), Body(rules, ".ctm-table .num"));
+    }
+}
+
+/// <summary>Testkonfiguration nach G5: ein Test-Postfach statt echtem E-Mail-Versand.</summary>
+static class Mail
+{
+    private const string ProbeSubject = "CTM-Testnachricht";
+    private const string ProbeRecipient = "orga@beispiel.de";
+
+    /// <summary>Sendet eine Probenachricht mit den Einstellungen und dem Client, die auch die App verwendet (AccountController.SendEmailAsync).</summary>
+    public static async Task MailboxReceivesWhatTheAppSettingsSend(IServiceProvider services, Checks checks, TestMailbox mailbox)
+    {
+        var configuration = services.GetRequiredService<IConfiguration>();
+        var host = configuration.GetValue<string>("Smtp:Host");
+        var port = configuration.GetValue<int>("Smtp:Port");
+        var ssl = configuration.GetValue<bool>("Smtp:Ssl");
+        var user = configuration.GetValue<string>("Smtp:User");
+        checks.That("P1-K8", "Testkonfiguration: Die Mail-Einstellungen des Stores zeigen auf das Test-Postfach an der Loopback-Adresse, nicht auf einen Mailserver",
+            IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address) && port == mailbox.Port && !ssl && user == TestMailbox.Sender, $"Host={host}, Port={port}, Ssl={ssl}, User={user}");
+
+        using var message = new MailMessage { From = new MailAddress(user!), Subject = ProbeSubject, Body = "<p>Probe</p>", IsBodyHtml = true, BodyEncoding = Encoding.UTF8, SubjectEncoding = Encoding.UTF8 };
+        message.To.Add(ProbeRecipient);
+        using (var client = new SmtpClient(host) { UseDefaultCredentials = false, EnableSsl = ssl, Port = port, Credentials = new NetworkCredential(user, configuration.GetValue<string>("Smtp:Password")) })
+        {
+            await client.SendMailAsync(message);
+        }
+
+        var received = mailbox.Messages;
+        checks.That("P1-K8", "Testkonfiguration: Eine Nachricht mit den Mail-Einstellungen der App landet im Test-Postfach",
+            received.Count == 1 && received[0].From == TestMailbox.Sender && received[0].To.SequenceEqual([ProbeRecipient]) && received[0].Data.Contains($"Subject: {ProbeSubject}"),
+            $"Nachrichten={received.Count} {string.Join(" | ", received.Select(m => $"{m.From} -> {string.Join(", ", m.To)}"))}");
+    }
+
+    public static void NoFlowSentMail(Checks checks, TestMailbox mailbox)
+    {
+        var received = mailbox.Messages;
+        checks.That("P1-K8", "Testkonfiguration: Kein Ablauf des Laufs hat eine E-Mail ausgelöst; im Test-Postfach liegt nur die Probenachricht",
+            received.Count == 1 && received[0].Data.Contains($"Subject: {ProbeSubject}"), $"Nachrichten={received.Count}");
+    }
+}
+
+/// <summary>
+/// Das Test-Postfach: ein kleiner SMTP-Empfänger an der Loopback-Adresse mit freiem Port. Er nimmt jede Nachricht an,
+/// behält sie im Speicher und leitet nichts weiter.
+/// </summary>
+sealed class TestMailbox : IAsyncDisposable
+{
+    public const string Sender = "ctm-test@beispiel.de";
+
+    public sealed record Message(string From, IReadOnlyList<string> To, string Data);
+
+    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly CancellationTokenSource _stop = new();
+    private readonly List<Message> _messages = [];
+    private readonly Task _accepting;
+
+    public TestMailbox()
+    {
+        _listener.Start();
+        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+        _accepting = Accept();
+    }
+
+    public int Port { get; }
+
+    public List<Message> Messages
+    {
+        get { lock (_messages) return [.. _messages]; }
+    }
+
+    /// <summary>Die Einstellungen des Abschnitts „Smtp“, wie die App sie liest.</summary>
+    public Dictionary<string, string?> AppSettings() => new()
+    {
+        ["Smtp:Host"] = IPAddress.Loopback.ToString(),
+        ["Smtp:Port"] = Port.ToString(CultureInfo.InvariantCulture),
+        ["Smtp:Ssl"] = "false",
+        ["Smtp:User"] = Sender
+    };
+
+    private async Task Accept()
+    {
+        try
+        {
+            while (true) _ = Serve(await _listener.AcceptTcpClientAsync(_stop.Token));
+        }
+        catch (OperationCanceledException) { /* Ende des Laufs */ }
+    }
+
+    private async Task Serve(TcpClient client)
+    {
+        try
+        {
+            using (client)
+            {
+                var stream = client.GetStream();
+                using var reader = new StreamReader(stream, Encoding.Latin1);
+                await using var writer = new StreamWriter(stream, Encoding.Latin1) { NewLine = "\r\n", AutoFlush = true };
+                await writer.WriteLineAsync("220 ctm-test-postfach");
+                string from = string.Empty;
+                var to = new List<string>();
+                while (await reader.ReadLineAsync(_stop.Token) is { } line)
+                {
+                    var command = line.ToUpperInvariant();
+                    if (command.StartsWith("MAIL FROM:", StringComparison.Ordinal)) from = Address(line);
+                    else if (command.StartsWith("RCPT TO:", StringComparison.Ordinal)) to.Add(Address(line));
+                    else if (command.StartsWith("DATA", StringComparison.Ordinal))
+                    {
+                        await writer.WriteLineAsync("354 Ende mit einer Zeile, die nur einen Punkt enthaelt");
+                        var data = new StringBuilder();
+                        while (await reader.ReadLineAsync(_stop.Token) is { } content && content != ".") data.AppendLine(content.StartsWith("..", StringComparison.Ordinal) ? content[1..] : content);
+                        lock (_messages) _messages.Add(new Message(from, [.. to], data.ToString()));
+                        from = string.Empty;
+                        to.Clear();
+                    }
+                    else if (command.StartsWith("QUIT", StringComparison.Ordinal))
+                    {
+                        await writer.WriteLineAsync("221 Ende");
+                        return;
+                    }
+                    await writer.WriteLineAsync("250 OK");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException or SocketException) { /* Verbindung beendet */ }
+    }
+
+    private static string Address(string line)
+    {
+        var start = line.IndexOf('<');
+        var end = line.IndexOf('>');
+        return start >= 0 && end > start ? line[(start + 1)..end] : line[(line.IndexOf(':') + 1)..].Trim();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stop.CancelAsync();
+        _listener.Stop();
+        try { await _accepting; } catch (Exception ex) when (ex is SocketException or ObjectDisposedException) { /* beim Beenden */ }
+        _stop.Dispose();
     }
 }
 
@@ -1373,7 +1699,7 @@ sealed class UiSession : IAsyncDisposable
         Nav = scope.ServiceProvider.GetRequiredService<PilotNavigationManager>();
         Js = scope.ServiceProvider.GetRequiredService<PilotJsRuntime>();
         var dialogs = scope.ServiceProvider.GetRequiredService<DialogService>();
-        dialogs.OnOpen += (title, _, _, _) => OpenedDialogs.Add(title);
+        dialogs.OnOpen += (title, _, _, _) => OpenedDialogs.Add(title ?? string.Empty);
         dialogs.OnClose += result => ClosedResults.Add(result);
     }
 
@@ -1590,34 +1916,34 @@ sealed class PilotRenderer(IServiceProvider services) : Renderer(services, servi
             switch (frame.FrameType)
             {
                 case RenderTreeFrameType.Element:
-                {
-                    var node = new Node(frame.ElementName);
-                    var last = i + frame.ElementSubtreeLength;
-                    var j = i + 1;
-                    for (; j < last && frames[j].FrameType == RenderTreeFrameType.Attribute; j++)
                     {
-                        if (frames[j].AttributeEventHandlerId != 0) node.Events[frames[j].AttributeName] = frames[j].AttributeEventHandlerId;
-                        // Ein Attribut ohne Wert (hidden, value="") steht im Render-Baum als true und im Browser als leere Zeichenkette.
-                        else node.Attributes[frames[j].AttributeName] = frames[j].AttributeValue is true ? string.Empty : frames[j].AttributeValue?.ToString();
+                        var node = new Node(frame.ElementName);
+                        var last = i + frame.ElementSubtreeLength;
+                        var j = i + 1;
+                        for (; j < last && frames[j].FrameType == RenderTreeFrameType.Attribute; j++)
+                        {
+                            if (frames[j].AttributeEventHandlerId != 0) node.Events[frames[j].AttributeName] = frames[j].AttributeEventHandlerId;
+                            // Ein Attribut ohne Wert (hidden, value="") steht im Render-Baum als true und im Browser als leere Zeichenkette.
+                            else node.Attributes[frames[j].AttributeName] = frames[j].AttributeValue is true ? string.Empty : frames[j].AttributeValue?.ToString();
+                        }
+                        Walk(frames, j, last, node);
+                        parent.Children.Add(node);
+                        i = last - 1;
+                        break;
                     }
-                    Walk(frames, j, last, node);
-                    parent.Children.Add(node);
-                    i = last - 1;
-                    break;
-                }
                 case RenderTreeFrameType.Region:
                     Walk(frames, i + 1, i + frame.RegionSubtreeLength, parent);
                     i += frame.RegionSubtreeLength - 1;
                     break;
                 case RenderTreeFrameType.Component:
-                {
-                    var node = new Node("#component") { Component = GetComponentState(frame.ComponentId).Component };
-                    var childFrames = GetCurrentRenderTreeFrames(frame.ComponentId);
-                    Walk(childFrames.Array, 0, childFrames.Count, node);
-                    parent.Children.Add(node);
-                    i += frame.ComponentSubtreeLength - 1;
-                    break;
-                }
+                    {
+                        var node = new Node("#component") { Component = GetComponentState(frame.ComponentId).Component };
+                        var childFrames = GetCurrentRenderTreeFrames(frame.ComponentId);
+                        Walk(childFrames.Array, 0, childFrames.Count, node);
+                        parent.Children.Add(node);
+                        i += frame.ComponentSubtreeLength - 1;
+                        break;
+                    }
                 case RenderTreeFrameType.Text:
                     parent.Children.Add(new Node("#text") { Content = frame.TextContent });
                     break;

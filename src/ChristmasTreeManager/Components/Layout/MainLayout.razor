@@ -159,12 +159,16 @@
             _ => string.Empty
         };
 
+        // Jede Unterseite zeigt den Rückweg zu ihrer Übersicht, auch die heutigen Seiten zum Anlegen und Bearbeiten.
         back = segments.Length < 2 ? null : first switch
         {
             "registration" => new("registrations", "Alle Abholungen"),
-            "collection-tours" => new("collection-tours", "Alle Touren"),
-            "distribution-tours" => new("distribution-tours", "Alle Zetteltouren"),
+            "collection-tours" or "collection-tour" => new("collection-tours", "Alle Touren"),
+            "distribution-tours" or "distribution-tour" => new("distribution-tours", "Alle Zetteltouren"),
+            "street" => new("streets", "Alle Straßen"),
+            "registration-point" => new("registration-points", "Alle Annahmestellen"),
             "application-user" => new("application-users", "Alle Benutzer"),
+            "application-role" => new("application-roles", "Alle Rollen"),
             _ => null
         };
     }
