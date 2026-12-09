@@ -31,6 +31,7 @@ using Microsoft.JSInterop;
 using Radzen;
 using Radzen.Blazor;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Toolbelt.Blazor.Extensions.DependencyInjection;
 using Toolbelt.Blazor.HotKeys2;
 
