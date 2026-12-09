@@ -18,3 +18,24 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build src/ChristmasTreeManager.sln --configuration Release
+
+  evidence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run pickup criteria on the exact candidate
+        env:
+          CTM_EVIDENCE_DIRECTORY: ${{ runner.temp }}/factory-evidence
+        run: |
+          export CTM_EVIDENCE_HEAD="$(git rev-parse HEAD)"
+          dotnet build tests/ctm-pilot-build/CtmPilot.csproj --configuration Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factory-evidence
+          path: ${{ runner.temp }}/factory-evidence/
+          if-no-files-found: error
