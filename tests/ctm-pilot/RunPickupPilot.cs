@@ -595,7 +595,28 @@ sealed class Checks
         Console.WriteLine(failed == 0
             ? $"CTM-Pilot-Durchlauf grün: {_results.Count} Prüfungen (AC1, AC2, AC3)."
             : $"CTM-Pilot-Durchlauf rot: {failed} von {_results.Count} Prüfungen abweichend.");
-        return failed == 0 && _results.Count > 0 ? 0 : 1;
+        if (failed != 0 || _results.Count == 0) return 1;
+        if (Environment.GetEnvironmentVariable("CTM_EVIDENCE_DIRECTORY") is { Length: > 0 } directory)
+            WriteEvidence(directory);
+        return 0;
+    }
+
+    private void WriteEvidence(string directory)
+    {
+        var head = Environment.GetEnvironmentVariable("CTM_EVIDENCE_HEAD");
+        if (head is null || !Regex.IsMatch(head, "^[a-f0-9]{40}$"))
+            throw new InvalidOperationException("Evidence requires the tested commit.");
+
+        Directory.CreateDirectory(directory);
+        var items = _results.GroupBy(result => result.Id).Select(group =>
+        {
+            var id = group.Key.ToLowerInvariant();
+            var file = id + ".log";
+            File.WriteAllLines(Path.Combine(directory, file), group.Select(result => $"PASS [{result.Id}] {result.Check}"));
+            return new { id, criterion = group.Key, kind = "log", file };
+        }).ToArray();
+        File.WriteAllText(Path.Combine(directory, "evidence.json"),
+            System.Text.Json.JsonSerializer.Serialize(new { schema = 1, head, items }));
     }
 }
 
