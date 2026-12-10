@@ -3,6 +3,9 @@
 ## Record a pickup, find it again and see it on the collection tour
 The new workspace (menu on the left on a desktop, at the bottom on a phone), the page *Abholung erfassen* with its German field messages and status messages, the searchable list *Abholungen*, how to start the app locally with synthetic data, and the automated walkthrough test (`dotnet run --file tests/ctm-pilot/RunPickupPilot.cs`, also run by the Release build of the solution): see [docs/product/ctm-pilot.md](docs/product/ctm-pilot.md).
 
+## Sign in, register, reset and change the password
+The German pages *Anmelden*, *Konto registrieren*, *Passwort vergessen* and *Profil*, their addresses and messages, and what the automated test covers: see the section [Anmeldung und Profil](docs/product/ctm-pilot.md#anmeldung-und-profil) in the same document.
+
 ## Sammeltouren
 
 Auf **Start** zeigt jede Tourkarte Teamleitung, Fahrzeug und die Zahl der Straßen, Abholungen und Bäume. **Tour öffnen** führt zu den nach Straße gruppierten Abholungen in Fahrreihenfolge. Über **Korrigieren** lässt sich eine Abholung öffnen und speichern. Die Tour ergibt sich aus der Straße.
