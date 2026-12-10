@@ -440,6 +440,10 @@ static class Stock
     public const string Birkenallee = "ex-st-birkenallee";
     public const string Kastanienweg = "ex-st-kastanienweg";
     public const string Lindenstrasse = "ex-st-lindenstrasse";
+    public const string WestId = "ex-zettel-west";
+    public const string WestName = "Zettel West";
+    public const string OstId = "ex-zettel-ost";
+    public const string OstName = "Zettel Ost";
 
     public static Task SeedMasterData(IServiceProvider services) => Store.Query(services, async db =>
     {
@@ -470,7 +474,7 @@ static class Stock
     };
 
     /// <summary>Schreibt eine Abholung direkt in den Bestand und liefert ihre ID.</summary>
-    public static Task<string> AddPickup(IServiceProvider services, string customer, string streetId, uint housenumber, string postfix, int day, uint trees, double amount, string phone = "", string comment = "", string pointId = PointId) =>
+    public static Task<string> AddPickup(IServiceProvider services, string customer, string streetId, uint housenumber, string postfix, int day, uint trees, double amount, string phone = "", string comment = "", string pointId = PointId, string mail = "") =>
         Store.Query(services, async db =>
         {
             var id = Guid.NewGuid().ToString();
@@ -487,6 +491,7 @@ static class Stock
                 TreeCount = trees,
                 Donation = amount,
                 Phone = phone,
+                Mail = mail,
                 Comment = comment,
                 CreatedBy = "orga@beispiel.de",
                 CreatedAt = created,
@@ -503,6 +508,61 @@ static class Stock
         await AddPickup(services, "Erika Beispiel", Ahornweg, 7, "b", 12, 2, 20);
         await AddPickup(services, "Karl Test", Birkenallee, 21, "", 10, 3, 30, phone: "0151 0000 0021");
     }
+
+    /// <summary>
+    /// Der vollständige Testbestand des freigegebenen Entwurfs (docs/specs/14/mockup.html, Bestand „laufend“): die Stammdaten,
+    /// dazu die Teams der Touren, Zettel West und Zettel Ost mit ihren Straßen und die vier Abholungen mit 6 Bäumen und 58 Euro.
+    /// </summary>
+    public static async Task SeedApprovedStock(IServiceProvider services)
+    {
+        await SeedMasterData(services);
+        await Store.Query(services, async db =>
+        {
+            var nord = await db.CollectionTours.SingleAsync(t => t.Id == NordId);
+            (nord.Vehicle, nord.Driver, nord.TeamLeader, nord.Staff) = ("Transporter 1", "Paul Fahrer", "Anna Leitung", "Ben Helfer, Clara Helferin");
+            var sued = await db.CollectionTours.SingleAsync(t => t.Id == SuedId);
+            (sued.Vehicle, sued.Driver, sued.TeamLeader, sued.Staff) = ("Transporter 2", "Tom Fahrer", "Sara Leitung", "David Helfer, Eva Helferin");
+            db.DistributionTours.Add(new DistributionTourEntity { Id = WestId, Name = WestName, Staff = "Jugendgruppe A" });
+            db.DistributionTours.Add(new DistributionTourEntity { Id = OstId, Name = OstName, Staff = "Jugendgruppe B" });
+            foreach (var (streetId, tourId, forms) in new[] { (Ahornweg, WestId, 40u), (Eichenstrasse, WestId, 35u), (Birkenallee, WestId, 25u), (Kastanienweg, OstId, 30u) })
+            {
+                var street = await db.Streets.SingleAsync(s => s.Id == streetId);
+                (street.DistributionTourId, street.DistributionTourFormCount) = (tourId, forms);
+            }
+            return await db.SaveChangesAsync();
+        });
+        await AddPickup(services, "Lea Probe", Ahornweg, 3, "", 5, 1, 8, phone: "0151 0000 0003");
+        await AddPickup(services, "Jonas Muster", Eichenstrasse, 12, "", 8, 1, 10, comment: "Baum liegt vor dem Gartentor", mail: "jonas@beispiel.de");
+        await AddPickup(services, "Karl Test", Birkenallee, 21, "", 10, 3, 30, phone: "0151 0000 0021");
+        await AddPickup(services, "Mia Platzhalter", Kastanienweg, 5, "a", 11, 1, 10, comment: "Hinterhaus, bitte klingeln");
+    }
+
+    /// <summary>
+    /// Die Abholungen des Bestands „laufend“, gelesen aus dem freigegebenen Entwurf: eine Zeile je Abholung mit Datum, Annahmestelle, Name,
+    /// Straße, Hausnummer, Bäumen, Betrag, Telefon, E-Mail und Kommentar. So belegt der Vergleich mit der Datenbank den Entwurf selbst, nicht eine Abschrift.
+    /// </summary>
+    public static List<string> ApprovedPickupsOfDesign()
+    {
+        var design = File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "docs", "specs", "14", "mockup.html"));
+        var point = Regex.Match(design, @"\{ id: 'p1', name: '([^']*)'").Groups[1].Value;
+        var streets = Regex.Matches(design, @"\{ id: '(s\d+)', zip: '[^']*', city: '[^']*', district: '[^']*', name: '([^']*)'").ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
+        return Regex.Matches(design, @"\{ id: 'a\d+', date: '([^']*)', pointId: 'p1', name: '([^']*)', streetId: '(s\d+)', housenumber: (\d+), postfix: '([^']*)', trees: (\d+), amount: (\d+), phone: '([^']*)', mail: '([^']*)', comment: '([^']*)' \}")
+            .Select(m => PickupLine(m.Groups[1].Value, point, m.Groups[2].Value, streets[m.Groups[3].Value], m.Groups[4].Value + m.Groups[5].Value, m.Groups[6].Value, m.Groups[7].Value, m.Groups[8].Value, m.Groups[9].Value, m.Groups[10].Value))
+            .ToList();
+    }
+
+    /// <summary>Die Abholungen der Datenbank in derselben Schreibweise wie <see cref="ApprovedPickupsOfDesign"/>, in der Reihenfolge des Anmeldedatums.</summary>
+    public static async Task<List<string>> StoredPickups(IServiceProvider services)
+    {
+        var rows = await Store.Query(services, db => db.Registrations.AsNoTracking().Include(r => r.Street).Include(r => r.RegistrationPoint).OrderBy(r => r.RegistrationDate).ToListAsync());
+        return rows
+            .Select(r => PickupLine(r.RegistrationDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), r.RegistrationPoint.Name, r.Customer, r.Street.Name, r.DisplayHousenumber,
+                r.TreeCount.ToString(CultureInfo.InvariantCulture), r.Donation.ToString(CultureInfo.InvariantCulture), r.Phone, r.Mail, r.Comment))
+            .ToList();
+    }
+
+    private static string PickupLine(string date, string point, string name, string street, string housenumber, string trees, string amount, string phone, string mail, string comment) =>
+        $"{date} {point}: {name}, {street} {housenumber}, {trees} Bäume, {amount} Euro, Telefon „{phone}“, E-Mail „{mail}“, Kommentar „{comment}“";
 
     /// <summary>
     /// Sechs Abholungen an zwei Annahmestellen, damit jeder Filter allein etwas anderes zeigt als beide zusammen:
@@ -2780,6 +2840,9 @@ static class Accounts
     public const string Kiefer = "Kiefer-1999";
     public const string ZuEinfach = "tanne";
 
+    /// <summary>Die Namen der vier Abholungen des freigegebenen Testbestands.</summary>
+    private static readonly string[] StockNames = ["Lea Probe", "Jonas Muster", "Karl Test", "Mia Platzhalter"];
+
     /// <summary>Die vier Adressen der App ohne Anmeldung, sortiert.</summary>
     public static readonly string[] OpenAddresses = ["/application-user/register", "/forgot-password", "/login", "/unauthorized"];
 
@@ -2837,25 +2900,30 @@ static class Accounts
 
     // ---- Testbestand und Hilfen ----
 
-    /// <summary>Testbestand der Spezifikation: Stammdaten, drei Abholungen und die vier Konten, dazu ein Konto ohne E-Mail-Form.</summary>
+    /// <summary>
+    /// Der vollständige Testbestand des freigegebenen Entwurfs: Stammdaten mit Teams und Zetteltouren, die vier Abholungen
+    /// und die vier Konten mit den Rollen Orga und Annahme.
+    /// </summary>
     private static async Task Seed(AccountLab lab)
     {
-        await Stock.SeedMasterData(lab.Ui);
-        await Stock.SeedThreePickups(lab.Ui);
+        await Stock.SeedApprovedStock(lab.Ui);
         await lab.OnHost(async services =>
         {
-            static void Ensure(IdentityResult result)
-            {
-                if (!result.Succeeded) throw new InvalidOperationException(string.Join(", ", result.Errors.Select(e => e.Description)));
-            }
-
-            Ensure(await services.GetRequiredService<RoleManager<ApplicationRole>>().CreateAsync(new ApplicationRole { Name = "Orga" }));
+            var roles = services.GetRequiredService<RoleManager<ApplicationRole>>();
+            Ensure(await roles.CreateAsync(new ApplicationRole { Name = "Orga" }));
+            Ensure(await roles.CreateAsync(new ApplicationRole { Name = "Annahme" }));
             var users = services.GetRequiredService<UserManager<ApplicationUser>>();
-            foreach (var name in new[] { Orga, Annahme, "team-nord@beispiel.de", "team-sued@beispiel.de", Leitung })
+            foreach (var name in new[] { Orga, Annahme, "team-nord@beispiel.de", "team-sued@beispiel.de" })
                 Ensure(await users.CreateAsync(new ApplicationUser { UserName = name, Email = name, EmailConfirmed = true }, Tanne));
             Ensure(await users.AddToRoleAsync((await users.FindByNameAsync(Orga))!, "Orga"));
+            Ensure(await users.AddToRoleAsync((await users.FindByNameAsync(Annahme))!, "Annahme"));
             return 0;
         });
+    }
+
+    private static void Ensure(IdentityResult result)
+    {
+        if (!result.Succeeded) throw new InvalidOperationException(string.Join(", ", result.Errors.Select(e => e.Description)));
     }
 
     private static string PageText(UiSession page) => Regex.Replace(page.Tree().Text(), @"\s+", " ");
@@ -2899,11 +2967,40 @@ static class Accounts
     /// <summary>G5: frische SQLite-Datenbank mit dem Testbestand, Test-Postfach statt echtem Versand, Testhost nur an der Loopback-Adresse.</summary>
     private static async Task TestSetup(AccountLab lab, Checks checks)
     {
-        var accounts = await lab.OnHost(services => services.GetRequiredService<IdentityDbContext>().Users.AsNoTracking().OrderBy(u => u.UserName).Select(u => u.UserName!).ToListAsync());
-        var pickups = await Store.PickupCount(lab.Ui);
-        checks.That("P5-K5", "Testumgebung: frische SQLite-Datenbank mit dem Testbestand der Spezifikation samt den vier Konten",
-            lab.DatabaseWasNew && pickups == 3 && accounts.SequenceEqual(new[] { Annahme, Orga, "team-nord@beispiel.de", "team-sued@beispiel.de", Leitung }.Order(StringComparer.Ordinal)),
-            $"neu={lab.DatabaseWasNew}, Abholungen={pickups}, Konten={Show(accounts)}");
+        // Stammdaten wie im Entwurf: Testhof, Tour Nord und Süd mit Teams, Zettel West und Ost, fünf Straßen mit ihren Touren.
+        var points = await Store.Query(lab.Ui, db => db.RegistrationPoints.AsNoTracking().OrderBy(p => p.Name).Select(p => p.Name).ToListAsync());
+        var tours = (await Store.Query(lab.Ui, db => db.CollectionTours.AsNoTracking().OrderBy(t => t.Name).ToListAsync()))
+            .Select(t => $"{t.Name}: {t.Vehicle}, {t.Driver}, {t.TeamLeader}, {t.Staff}").ToList();
+        var leaflets = (await Store.Query(lab.Ui, db => db.DistributionTours.AsNoTracking().OrderByDescending(t => t.Name).ToListAsync())).Select(t => $"{t.Name}: {t.Staff}").ToList();
+        var streets = (await Store.Query(lab.Ui, db => db.Streets.AsNoTracking().Include(s => s.CollectionTour).Include(s => s.DistributionTour).OrderBy(s => s.Name).ToListAsync()))
+            .Select(s => $"{s.Name}: {s.CollectionTour?.Name ?? "ohne Tour"}, {s.DistributionTour?.Name ?? "ohne Zetteltour"}, {s.DistributionTourFormCount} Zettel").ToList();
+        checks.That("P5-K5", "Testumgebung: frische SQLite-Datenbank mit den Stammdaten des freigegebenen Testbestands: Testhof, Tour Nord und Süd mit Teams, Zettel West und Ost, fünf Straßen",
+            lab.DatabaseWasNew && points.SequenceEqual([Stock.PointName])
+            && tours.SequenceEqual(["Tour Nord: Transporter 1, Paul Fahrer, Anna Leitung, Ben Helfer, Clara Helferin", "Tour Süd: Transporter 2, Tom Fahrer, Sara Leitung, David Helfer, Eva Helferin"])
+            && leaflets.SequenceEqual(["Zettel West: Jugendgruppe A", "Zettel Ost: Jugendgruppe B"])
+            && streets.SequenceEqual(["Ahornweg: Tour Nord, Zettel West, 40 Zettel", "Birkenallee: Tour Süd, Zettel West, 25 Zettel", "Eichenstraße: Tour Nord, Zettel West, 35 Zettel", "Kastanienweg: Tour Süd, Zettel Ost, 30 Zettel", "Lindenstraße: ohne Tour, ohne Zetteltour, 0 Zettel"]),
+            $"neu={lab.DatabaseWasNew}, Annahmestellen={Show(points)}, Touren={Show(tours)}, Zetteltouren={Show(leaflets)}, Straßen={Show(streets)}");
+
+        // Die Abholungen stehen so in der Datenbank, wie sie der Entwurf als Bestand führt.
+        var approved = Stock.ApprovedPickupsOfDesign();
+        var stored = await Stock.StoredPickups(lab.Ui);
+        var sums = await Store.Query(lab.Ui, async db => (Trees: await db.Registrations.SumAsync(r => (long)r.TreeCount), Euro: await db.Registrations.SumAsync(r => r.Donation)));
+        checks.That("P5-K5", "Testumgebung: Die Datenbank enthält genau die vier Abholungen des freigegebenen Entwurfs (Lea Probe, Jonas Muster, Karl Test, Mia Platzhalter) mit 6 Bäumen und 58 Euro",
+            approved.Count == 4 && stored.SequenceEqual(approved) && sums.Trees == 6 && sums.Euro == 58.0
+            && approved.Select(a => a.Split(": ")[1].Split(", ")[0]).SequenceEqual(StockNames),
+            $"Bäume={sums.Trees}, Euro={sums.Euro.ToString(CultureInfo.InvariantCulture)}, Datenbank={Show(stored)}, Entwurf={Show(approved)}");
+
+        var accounts = await lab.OnHost(async services =>
+        {
+            var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+            var lines = new List<string>();
+            foreach (var user in await users.Users.AsNoTracking().OrderBy(u => u.UserName).ToListAsync())
+                lines.Add($"{user.UserName} ({(user.EmailConfirmed ? "bestätigt" : "nicht bestätigt")}; Rollen: {string.Join(", ", await users.GetRolesAsync(user))})");
+            return lines;
+        });
+        checks.That("P5-K5", "Testumgebung: genau die vier bestätigten Konten des Testbestands, orga@beispiel.de mit der Rolle Orga und annahme@beispiel.de mit der Rolle Annahme",
+            accounts.SequenceEqual([$"{Annahme} (bestätigt; Rollen: Annahme)", $"{Orga} (bestätigt; Rollen: Orga)", "team-nord@beispiel.de (bestätigt; Rollen: )", "team-sued@beispiel.de (bestätigt; Rollen: )"]),
+            Show(accounts));
         checks.That("P5-K5", "Testumgebung: Der Testhost lauscht nur an der Loopback-Adresse, seine Mail-Einstellungen zeigen auf das eigene Test-Postfach",
             IPAddress.IsLoopback(IPAddress.Parse(lab.BaseAddress.Host)) && lab.MailSettings["Smtp:Host"] == IPAddress.Loopback.ToString()
             && lab.MailSettings["Smtp:Port"] == lab.Mailbox.Port.ToString(CultureInfo.InvariantCulture) && lab.Mailbox.Port != Store.Mailbox!.Port && lab.Mailbox.Messages.Count == 0,
@@ -2939,8 +3036,8 @@ static class Accounts
 
         page = await browser.Follow();
         checks.That("E1", "Nach der Anmeldung erscheint die Seite der Abholungen",
-            page.PageShown<Registrations>() && !page.PageShown<Login>() && page.Headings().SequenceEqual(["Abholungen"]) && PageText(page).Contains("3 Abholungen") && PageText(page).Contains("Erika Beispiel"),
-            $"Überschriften={Show(page.Headings())}, Seitenaufrufe={Show(browser.History)}");
+            page.PageShown<Registrations>() && !page.PageShown<Login>() && page.Headings().SequenceEqual(["Abholungen"]) && PageText(page).Contains("4 Abholungen") && StockNames.All(PageText(page).Contains),
+            $"Überschriften={Show(page.Headings())}, Seitenaufrufe={Show(browser.History)}, gezeigte Namen des Testbestands={Show(StockNames.Where(PageText(page).Contains))}");
         checks.That("P5-K1", "E1: Die Sitzung gehört dem angemeldeten Konto; im Rahmen steht sein Konto-Menü",
             await browser.SignedInAs() == Orga && page.Tree().ById("account-toggle")?.Attr("aria-label") == $"Konto {Orga}", $"Konto={page.Tree().ById("account-toggle")?.Attr("aria-label")}");
         checks.That("P5-K1", "E1: Weder E-Mail noch Passwort stehen in einer Adresse",
@@ -3070,6 +3167,12 @@ static class Accounts
     private static async Task SignInRules(AccountLab lab, Checks checks)
     {
         // Ein Benutzername ohne E-Mail-Form meldet sich über denselben Weg an: Das Formular prüft nur „nicht leer“.
+        // Gegeben: Zum Testbestand kommt für diesen Fall ein bestätigtes Konto ohne „@“ hinzu.
+        await lab.OnHost(async services =>
+        {
+            Ensure(await services.GetRequiredService<UserManager<ApplicationUser>>().CreateAsync(new ApplicationUser { UserName = Leitung, Email = Leitung, EmailConfirmed = true }, Tanne));
+            return 0;
+        });
         await using (var browser = new Browser(lab))
         {
             var page = await browser.Load("login");
@@ -3121,7 +3224,7 @@ static class Accounts
     /// <summary>Die Rücksprungadresse mit Querystring bleibt über Fehlversuch und Seitenwechsel erhalten; fremde Ziele führen zum Start.</summary>
     private static async Task ReturnAddress(AccountLab lab, Checks checks)
     {
-        var pickupId = await Store.Query(lab.Ui, db => db.Registrations.Where(r => r.Customer == "Erika Beispiel").Select(r => r.Id).SingleAsync());
+        var pickupId = await Store.Query(lab.Ui, db => db.Registrations.Where(r => r.Customer == "Jonas Muster").Select(r => r.Id).SingleAsync());
         var target = $"registrations?saved={pickupId}";
         var escaped = Uri.EscapeDataString(target);
 
@@ -3150,7 +3253,7 @@ static class Accounts
             page = await browser.Follow();
             checks.That("P5-K1", "Nach der Anmeldung wird genau dieses Ziel angesteuert; die Liste liest ihren Querystring und meldet die Abholung",
                 navigations.SequenceEqual([(lab.Address(target), true)]) && page.PageShown<Registrations>()
-                && page.StatusLines().FirstOrDefault() == "Abholung gespeichert: Erika Beispiel, Ahornweg 7b. Sie steht auf Tour Nord.",
+                && page.StatusLines().FirstOrDefault() == "Abholung gespeichert: Jonas Muster, Eichenstraße 12. Sie steht auf Tour Nord.",
                 $"Navigationen={Show(navigations.Select(n => n.ToString()))}, Statusausgabe={Show(page.StatusLines())}");
         }
 
@@ -3391,7 +3494,7 @@ static class Accounts
         page = await browser.Load("registrations");
         checks.That("E9", "Es erscheint die Anmeldeseite statt der Abholungen",
             afterSignOut.Login && afterSignOut.Nobody && page.PageShown<Login>() && !page.PageShown<Registrations>() && page.Headings().SequenceEqual(["Anmelden"])
-            && browser.History.Skip(calls).SequenceEqual(["registrations", "Login?redirectUrl=registrations"]) && !PageText(page).Contains("Erika Beispiel"),
+            && browser.History.Skip(calls).SequenceEqual(["registrations", "Login?redirectUrl=registrations"]) && !StockNames.Any(PageText(page).Contains),
             $"nach dem Abmelden: Anmeldeseite={afterSignOut.Login}, niemand angemeldet={afterSignOut.Nobody}; Überschriften={Show(page.Headings())}, Seitenaufrufe={Show(browser.History.Skip(calls))}");
         checks.That("E9", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
     }
