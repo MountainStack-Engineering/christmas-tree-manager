@@ -2869,6 +2869,7 @@ static class Accounts
             await E6_PasswordRequestWithoutEmail(lab, checks);
             await SignInRules(lab, checks);
             await ReturnAddress(lab, checks);
+            await NativeSignInReturnAddress(lab, checks);
             await ConfirmationLinks(lab, checks);
             await RegistrationRejections(lab, checks);
             await PasswordRequestForUnknownAddress(lab, checks);
@@ -3268,12 +3269,48 @@ static class Accounts
                 $"Ziel im Formular=„{offered}“, Navigationen={Show(page.Nav.Navigations.Select(n => n.ToString()))}");
         }
 
-        var rejected = new[] { "https://fremd.example/start", "//fremd.example/start", "/\\fremd.example", "\\\\fremd.example", "javascript:alert(1)", "mailto:orga@beispiel.de", "/", "~/", "~/registrations", "", "  ", "registrations\r\nX: y" }
+        var rejected = new[] { "https://fremd.example/start", "//fremd.example/start", "/\\fremd.example", "\\\\fremd.example", "javascript:alert(1)", "mailto:orga@beispiel.de", "/", "~/", "~//fremd.example", "~/\\fremd.example", "~/https://fremd.example/start", "", "  ", "registrations\r\nX: y" }
             .Where(value => AccountFeedback.LocalTarget(value) is not null).ToList();
-        var accepted = new[] { ("registrations", "registrations"), ("/registrations", "registrations"), ("registrations?saved=a:b", "registrations?saved=a:b"), ("collection-tours/x1/registrations", "collection-tours/x1/registrations") }
+        var accepted = new[] { ("registrations", "registrations"), ("/registrations", "registrations"), ("~/registrations?saved=a:b", "registrations?saved=a:b"), ("collection-tours/x1/registrations", "collection-tours/x1/registrations") }
             .Where(pair => AccountFeedback.LocalTarget(pair.Item1) != pair.Item2).Select(pair => pair.Item1).ToList();
         checks.That("P5-K1", "Rücksprungadresse: Nur Ziele innerhalb der App gelten; absolute Adressen, Schemata, Rückstriche und Steuerzeichen ergeben kein Ziel",
             rejected.Count == 0 && accepted.Count == 0, $"fälschlich angenommen={Show(rejected)}, fälschlich abgelehnt={Show(accepted)}");
+    }
+
+    private static async Task NativeSignInReturnAddress(AccountLab lab, Checks checks)
+    {
+        foreach (var (target, heading) in new[] { ("registrations?filter=nord&saved=1", "Abholungen"), ("profile", "Profil"), ("more", "Mehr") })
+        {
+            await using var browser = new Browser(lab);
+            var page = await browser.Load(target);
+            var form = page.Tree().All(n => n.Name == "form").Single();
+            var action = form.Attr("action")!;
+
+            var fields = new Dictionary<string, string>
+            {
+                ["userName"] = Orga,
+                ["password"] = Kiefer,
+                ["redirectUrl"] = page.Value("redirectUrl")
+            };
+            checks.That("P5-K4", $"Ohne Anmeldung führt {target} zur Anmeldung mit dem Ziel im Formular",
+                page.PageShown<Login>() && fields["redirectUrl"] == target && await browser.SignedInAs() is null, Show(browser.History));
+
+            // Nativer POST: Der Browser lädt nach der Antwort ein neues Dokument, ohne Blazor-Interop.
+            var rejected = await browser.Request(HttpMethod.Post, action, fields);
+            page = await browser.Load(rejected.FinalAddress);
+            checks.That("P5-K1", $"Nach nativem Fehlversuch bleibt {target} im Anmeldeformular",
+                page.PageShown<Login>() && page.Alert() == "E-Mail oder Passwort stimmt nicht." && page.Value("redirectUrl") == target
+                && page.Value("password") == "" && await browser.SignedInAs() is null,
+                $"Ziel im Formular=„{page.Value("redirectUrl")}“, Meldung={page.Alert()}");
+
+            fields["password"] = Tanne;
+            fields["redirectUrl"] = page.Value("redirectUrl");
+            var signedIn = await browser.Request(HttpMethod.Post, action, fields);
+            page = await browser.Load(signedIn.FinalAddress);
+            checks.That("P5-K1", $"Nach richtigem Passwort öffnet der native Versand genau {target}",
+                signedIn.FinalAddress == target && await browser.SignedInAs() == Orga && page.Headings().SequenceEqual([heading]),
+                $"Ziel={signedIn.FinalAddress}, Überschriften={Show(page.Headings())}");
+        }
     }
 
     /// <summary>Die Bestätigungslinks der E-Mails führen wie bisher über den AccountController zur Anmeldeseite, jetzt mit deutscher Anzeige.</summary>

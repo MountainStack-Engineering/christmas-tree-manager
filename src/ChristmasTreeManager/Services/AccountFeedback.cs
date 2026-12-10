@@ -82,9 +82,11 @@ public static class AccountFeedback
     /// </summary>
     public static string? LocalTarget(string? redirectUrl)
     {
-        if (string.IsNullOrWhiteSpace(redirectUrl) || redirectUrl == "~/") return null;
+        if (string.IsNullOrWhiteSpace(redirectUrl)) return null;
         if (redirectUrl.Any(c => char.IsControl(c) || c == '\\')) return null;
 
+        // AccountController gibt das Ziel nach einem fehlgeschlagenen Formular-POST mit „~/“ zurück.
+        if (redirectUrl.StartsWith("~/", StringComparison.Ordinal)) redirectUrl = redirectUrl[1..];
         var target = redirectUrl.StartsWith('/') ? redirectUrl[1..] : redirectUrl;
         if (target.Length == 0 || target.StartsWith('/') || target.StartsWith('~')) return null;
 

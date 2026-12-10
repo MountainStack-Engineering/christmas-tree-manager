@@ -84,7 +84,7 @@ Ohne Anmeldung erreichbar ist außerdem wie bisher `/unauthorized`. Jede andere 
 
 **Anmelden.** Wer eine geschützte Seite aufruft, sieht zuerst die Anmeldeseite und landet nach der Anmeldung auf der gewünschten Seite, auch wenn die Adresse einen Zusatz wie `?saved=…` hat. Ohne gewünschte Seite führt die Anmeldung zum Start. Das Feld **E-Mail** nimmt auch Benutzernamen ohne „@“ an.
 
-- Nach einem Fehlversuch bleibt die E-Mail im Feld, das Passwort ist geleert, und über dem Formular steht die Meldung.
+- Nach einem Fehlversuch bleiben die gewünschte Seite und ihre Adressparameter erhalten. Die E-Mail bleibt im Feld, das Passwortfeld ist leer und die Meldung steht über dem Formular. Wurde das Formular vor Aufbau der Verbindung zur App abgeschickt, muss auch die E-Mail erneut eingegeben werden.
 - Unter dem Formular führen **Passwort vergessen?** und **Konto registrieren** zu den beiden anderen Seiten; **Zur Anmeldung** führt zurück. Die gewünschte Seite bleibt dabei erhalten.
 - Nach dem Abmelden erscheint die Anmeldeseite ohne eigene Meldung „Sie sind abgemeldet.“ Der Abmeldevorgang ist der bisherige.
 
@@ -231,6 +231,8 @@ Diese Suite arbeitet anders als die Prüfungen der Abholungen, weil Anmeldung, R
 | P5-K3 | E7, E8 und E9, dazu: Das Profil zeigt E-Mail und Rollen. Falsches bisheriges Passwort und zu einfaches neues Passwort stehen als deutsche Meldung am Feld, das Passwort bleibt unverändert. **Abmelden** unter „Mehr“ und im Profil nutzt denselben Abmeldevorgang wie das Konto-Menü; danach ist niemand angemeldet. |
 | P5-K4 | Ohne Anmeldung erreichbar sind genau vier Adressen: `/login`, `/application-user/register`, `/forgot-password` und `/unauthorized`. Alle anderen Adressen der App führen ohne Anmeldung über den Router zur Anmeldeseite; angemeldet öffnen sie sich wie bisher. Die Kontenschnittstelle und die Passwortänderung leiten ohne Anmeldung zur Anmeldeseite und tun nichts. Der `AccountController` hat dieselben Aktionen mit demselben Schutz. Die Passwortfelder sind beschriftet, tragen `current-password` beziehungsweise `new-password` und sperren weder Einfügen noch Passwortmanager. Jedes Formular trägt `method="post"`, die Anmeldung zusätzlich die Zieladresse `Account/Login`. Die Browserfunktion der Anmeldung sendet per POST an die eigene App und nutzt weder Browserspeicher noch Protokollausgaben. |
 | P5-K5 | Je Seite eine Überschrift erster Ebene, verknüpfte Beschriftungen und Feldmeldungen, Fehlerliste als Alarm, Statusausgabe mit Statusrolle vor dem Inhalt, Fokus im ersten betroffenen Feld, nur native Bedienelemente, kein Doppelklick. Die Karte der Anmeldung trägt die Klasse des Rahmens; Bild, Logo und „Willkommen!“ der alten Anmeldung sind entfallen. Schaltflächen und die Links „Passwort vergessen?“, „Konto registrieren“ und „Zur Anmeldung“ sind mindestens 44 Pixel hoch; die Karte passt sich schmalen Flächen an. Die Suite läuft auf einer frischen SQLite-Datenbank mit dem vollständigen Testbestand des Entwurfs (vier Abholungen, 6 Bäume, 58 Euro, vier Konten) und einem eigenen Test-Postfach. |
+
+Der Pilot prüft zu P5-K1 und P5-K4 auch den Formularversand vor Aufbau der interaktiven Verbindung. Er ruft Abholungen mit zwei Query-Parametern, Profil und „Mehr“ anonym auf, sendet das Anmeldeformular direkt per HTTP und prüft nach einem Fehlversuch, dass das Ziel erhalten bleibt und die richtige Anmeldung genau dorthin führt.
 
 Grenzen des Tests:
 
