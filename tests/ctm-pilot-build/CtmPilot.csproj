@@ -29,7 +29,7 @@
   </ItemGroup>
 
   <Target Name="RunCtmPilot" AfterTargets="Build" Condition="'$(RunCtmPilot)' == 'true'">
-    <Message Importance="high" Text="CTM-Durchlauftest (Abholpilot, Arbeitsoberfläche und Sammlung) ..." />
+    <Message Importance="high" Text="CTM-Durchlauftest (Abholpilot, Arbeitsoberfläche, Sammlung und Annahmestellen) ..." />
     <Exec Command="&quot;$(CtmPilotHost)&quot; &quot;$(TargetPath)&quot;" WorkingDirectory="$(MSBuildProjectDirectory)\..\.." IgnoreStandardErrorWarningFormat="true" />
   </Target>
 
