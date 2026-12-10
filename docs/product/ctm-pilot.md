@@ -1,6 +1,6 @@
 # Abholung erfassen, wiederfinden und auf der Sammlungstour sehen, dazu Anmeldung und Profil
 
-Diese Seite beschreibt den Hauptweg des Christbaum Managers nach der Umstellung auf die neue Arbeitsoberfläche (Issue #16, erstes Paket der Spezifikation in `docs/specs/14`). Sie ersetzt die Beschreibung des Pilots aus Issue #9; dessen Prüfungen laufen weiter und sind unten zugeordnet.
+Diese Seite beschreibt den Hauptweg von der Erfassung bis zur Sammeltour. Die Arbeitsoberfläche stammt aus Paket P1 (Issue #16), die neue Sammlung aus Paket P2 (Issue #17). Der Pilot aus Issue #9 läuft weiter.
 
 Das Orga-Team erfasst eine Abholung über **Abholung erfassen**, findet sie in der Liste **Abholungen** wieder und sieht sie über den Link in der Meldung auf der Sammeltour, die der Straße zugeordnet ist. Der Ablauf läuft lokal mit synthetischen Daten in einer frischen SQLite-Datenbank.
 
@@ -17,7 +17,7 @@ Außerhalb dieses Stands liegen die Produktivumstellung, echte Daten, der PayPal
 - **Rückweg auf Unterseiten.** Jede Unterseite zeigt oben den Rückweg zu ihrer Übersicht: „Alle Abholungen“, „Alle Touren“, „Alle Zetteltouren“, „Alle Straßen“, „Alle Annahmestellen“, „Alle Benutzer“ oder „Alle Rollen“. Das gilt auch für die heutigen Seiten zum Anlegen und Bearbeiten, wenn man sie direkt über ihre Adresse öffnet, zum Beispiel `/street/add`.
 - **Neue Namen:** „Abholungen“ statt „Anmeldungen“, „Zettelverteilung“ statt „Zettelaustragen“.
 - **Der Schalter für die dunkle Darstellung entfällt.** Die App ist immer hell, auch wenn der Browser die frühere Wahl noch gespeichert hat.
-- **Heutige Seiten bleiben erreichbar.** Start, Sammlung, Zettelverteilung, Straßen, Annahmestellen, Benutzer und Rollen sehen innen aus wie bisher und stehen im neuen Rahmen. Sie werden in späteren Paketen neu gestaltet.
+- **Start und Sammlung** stehen im neuen Rahmen. Von den Karten auf Start und aus der Tourliste führt **Tour öffnen** in dieselbe Ansicht. Straßen und ihre Tourzuordnung pflegt die Orga auf der bestehenden Straßenseite.
 
 ### Abholung erfassen
 
@@ -128,10 +128,18 @@ Scheitert etwas anderes, zum Beispiel der Versand der E-Mail, steht über dem Fo
 
 ### Was bis zu den Folgetickets wie heute arbeitet
 
-- **Bearbeiten** steht jetzt sichtbar in jeder Zeile, ein Doppelklick ist nicht mehr nötig. Es öffnet weiter den bisherigen Dialog, jetzt mit dem Titel „Abholung bearbeiten“. Nach dem Schließen steht der Fokus wieder auf „Bearbeiten“ der Zeile. Passt die Abholung nach der Korrektur nicht mehr zu Suche oder Filter, verschwindet sie aus den Treffern, und der Fokus steht auf der Überschrift „Abholungen“; Suche und Filter bleiben stehen. Die eigene Bearbeitungsseite und die Meldung beim Tourwechsel folgen.
+- **Bearbeiten** steht jetzt sichtbar in jeder Zeile, ein Doppelklick ist nicht mehr nötig. Es öffnet weiter den bisherigen Dialog, jetzt mit dem Titel „Abholung bearbeiten“. Nach dem Schließen steht der Fokus wieder auf „Bearbeiten“ der Zeile. Passt die Abholung nach der Korrektur nicht mehr zu Suche oder Filter, verschwindet sie aus den Treffern, und der Fokus steht auf der Überschrift „Abholungen“; Suche und Filter bleiben stehen. Vom Tourdetail aus öffnet **Korrigieren** das Formular als eigene Seite.
 - **Löschen** steht in jeder Zeile und fragt wie bisher nach. Die Rückfrage mit Name, Adresse und Tour folgt.
 - **Alle Abholungen exportieren** liefert als CSV und Excel wie bisher alle Abholungen. Suche und Filter werden noch nicht in die Datei übernommen; das steht an der Aktion.
-- **Start** zeigt die bisherige Übersicht im neuen Rahmen.
+
+## Sammeltouren planen und abfahren
+
+1. **Start** zeigt die Aufgaben **Abholung erfassen**, **Abholungen suchen** und **Sammeltouren öffnen**. Auf jeder Tourkarte stehen Name, Teamleitung, Fahrzeug und die Zahl der Straßen, Abholungen und Bäume. **Zu klären** führt zur Straßenseite. Die Übersicht enthält weiterhin Bäume, Einnahmen, Spenden und Annahmestellen.
+2. Unter **Sammlung** stehen alle Sammeltouren nach Namen. **Sammeltouren suchen** findet Touren nach Name, Team, Fahrzeug und Erstellungs- oder Änderungsangaben. Diese Angaben stehen in **Erstellt** und **Geändert**. Über **Touren pro Seite**, **Zurück** und **Weiter** lässt sich die Liste durchblättern. **Neue Sammeltour** öffnet das Formular mit Name, Teamleitung, Fahrer, Fahrzeug und Mitarbeitern. **Team bearbeiten** führt aus der Liste oder aus dem Detail zum gleichen Formular. **Speichern** öffnet das Detail und meldet, dass die Tour gespeichert wurde.
+3. Das Detail zeigt Team und Zähler und gruppiert die Abholungen nach Straße. Straßen stehen nach Tourposition und Name, Abholungen darin nach Hausnummer und Zusatz. Auf jeder Karte stehen Adresse, Baumzahl, Name und gegebenenfalls Telefon, E-Mail und Kommentar. **Abholungen dieser Tour suchen** findet Karten über diese Angaben, auch über die Baumzahl. Die Treffer bleiben nach Straßen in Fahrreihenfolge gruppiert. Ohne zugeordnete Straßen führt **Straßen zuordnen** zur Straßenseite. Bei zugeordneten Straßen ohne Abholungen führt **Abholung erfassen** zur Erfassung.
+4. Über **Korrigieren** auf einer Karte öffnet sich **Abholung bearbeiten** mit einem Link zur aktuellen Tour. Wird eine Straße einer anderen Tour gewählt, öffnet **Speichern** das neue Tourdetail und die Meldung nennt die alte und die neue Zuordnung.
+5. Unter **Team bearbeiten** öffnet **Löschen** eine Rückfrage. Sind Straßen zugeordnet, nennt der Dialog die zugeordneten Straßen. Ordnen Sie die Straßen zuerst einer anderen Tour oder keiner Tour zu. Eine freie Tour wird mit **Tour löschen** endgültig gelöscht.
+6. **Exportieren** in Liste und Detail öffnet die Formatwahl mit Umfang, Reihenfolge, Dateiname, Gesamtzeilenzahl und den ersten Zeilen. Downloads setzen eine Anmeldung voraus. Die Liste bietet CSV und Excel nach Tournamen und umfasst alle Seiten. Im Detail sind CSV, Excel und PDF in Fahrreihenfolge verfügbar. Suchtexte dienen zum Auffinden in der Ansicht. Vorschau und Datei zeigen weiterhin alle Touren beziehungsweise alle Abholungen der geöffneten Tour. Die Tabellenvorschau zeigt Zeilenumbrüche innerhalb eines Felds. Dateinamen schreiben Umlaute als ae, oe und ue und ß als ss, etwa `sammeltour-tour-sued.pdf`. CSV und Excel des Details enthalten Telefon und E-Mail. Der PDF-Ausdruck enthält den Tour- und Teamkopf, Adresse, Name, Baumzahl, Kommentar und die Baumsumme. Tabellen einer leeren Tour enthalten nur die Spaltenköpfe. Der leere Ausdruck zeigt Tourkopf, Team und Summe 0.
 
 ## Automatisierter Durchlauftest
 
@@ -154,12 +162,12 @@ Die Zeilen `PASS` und `FAIL` stehen dann im Build-Protokoll. Eine Abweichung ode
 Der Test arbeitet so:
 
 - Jeder Abschnitt läuft auf einer eigenen, neuen SQLite-Datenbank im temporären Verzeichnis des Systems, die er am Ende wieder löscht. Der Pilot-Durchlauf läuft zweimal. Die Daten sind synthetisch: der Pilotbestand aus der Tabelle unten und der Testbestand der Spezifikation mit Annahmestelle Testhof, Tour Nord und Tour Süd, Ahornweg (ab Hausnummer 3) und Eichenstraße auf Tour Nord, Birkenallee und Kastanienweg auf Tour Süd und der Lindenstraße ohne Tour.
-- Er rendert die echten Komponenten serverseitig: den gemeinsamen Rahmen mit den Seiten *Abholung erfassen*, *Abholungen* und *Mehr*, die Seite *Straßen* mit dem Dialog *Neue Straße* und die Touransicht der Sammlung. Gespeichert wird über die echte EF-Core-Speicherung. Ersetzt sind nur die Browserdienste, also JavaScript-Interop und Navigation.
-- Statt echtem E-Mail-Versand hat der Lauf ein Test-Postfach: einen kleinen Empfänger an der Loopback-Adresse, der Nachrichten nur sammelt. Die Mail-Einstellungen (`Smtp`) jedes Stores zeigen darauf. Zu Beginn sendet der Test eine Probenachricht mit denselben Einstellungen und demselben Client wie die App und findet sie im Test-Postfach. Am Ende prüft er, dass kein Ablauf der Abholungen eine E-Mail ausgelöst hat. Die Prüfungen zu Anmeldung und Profil haben je Abschnitt ein eigenes Test-Postfach, siehe unten.
+- Er rendert die echten Komponenten serverseitig: den gemeinsamen Rahmen mit den Seiten *Abholung erfassen*, *Abholungen* und *Mehr*, die Seite *Straßen* mit dem Dialog *Neue Straße* und die Touransicht der Sammlung. Gespeichert wird über die echte EF-Core-Speicherung. Ersetzt sind die Browserdienste, also JavaScript-Interop und Navigation. Die HTTP-Prüfung der Tourdownloads verwendet die echten Controller und die Cookie-Authentifizierung in der ASP.NET-Core-Anfragepipeline.
+- Statt echtem E-Mail-Versand hat der Lauf ein Test-Postfach: einen kleinen Empfänger an der Loopback-Adresse, der Nachrichten nur sammelt. Die Mail-Einstellungen (`Smtp`) jedes Stores zeigen darauf. Zu Beginn sendet der Test eine Probenachricht mit denselben Einstellungen und demselben Client wie die App und findet sie im Test-Postfach. Am Ende prüft er, dass kein Ablauf der Abholungen und der Sammlung eine E-Mail ausgelöst hat. Die Prüfungen zu Anmeldung und Profil haben je Abschnitt ein eigenes Test-Postfach, siehe unten.
 - Der Lauf stellt die Kultur des Rechners auf die invariante Kultur. Betrag, Datum und Sortierung müssen also aus der App selbst deutsch sein.
-- Jede Prüfung steht als `PASS` oder `FAIL` mit ihrer ID in der Ausgabe. Am Anfang steht die verwendete Version von Radzen.Blazor, am Ende die Zahl der Prüfungen je ID, getrennt nach den beiden Suiten „P1 und Pilot“ und „P5“. Exitcode `0` heißt alles grün, `1` heißt mindestens eine Abweichung, eine ID ohne Prüfung oder eine Prüfung mit unbekannter ID.
+- Jede Prüfung steht als `PASS` oder `FAIL` mit ihrer ID in der Ausgabe. Am Anfang steht die verwendete Version von Radzen.Blazor, am Ende die Zahl der Prüfungen je ID, getrennt nach den drei Suiten „P1 und Pilot“, „P2“ und „P5“. Exitcode `0` heißt alles grün, `1` heißt mindestens eine Abweichung, eine ID ohne Prüfung oder eine Prüfung mit unbekannter ID.
 
-**Zwei Suiten, getrennte IDs.** Die Spezifikation zählt die Beispiele je Paket von E1 an. Damit ein Beispiel aus P1 nie als Nachweis für P5 gilt, tragen die Beispiele aus P1 im Test den Paketvorsatz: `P1-E1` bis `P1-E7`. Die IDs `E1` bis `E9` und `P5-K1` bis `P5-K5` gehören allein den Prüfungen zu Anmeldung und Profil. Jede Suite hat ihre eigene Pflichtliste.
+**Drei Suiten, getrennte IDs.** Die Spezifikation zählt die Beispiele je Paket von E1 an. Damit ein Beispiel aus P1 oder P2 nie als Nachweis für P5 gilt, tragen die Beispiele dieser Pakete im Test den Paketvorsatz: `P1-E1` bis `P1-E7` und `P2-E1` bis `P2-E12`. Die IDs `E1` bis `E9` und `P5-K1` bis `P5-K5` gehören allein den Prüfungen zu Anmeldung und Profil. Jede Suite hat ihre eigene Pflichtliste.
 
 ### Beispiele der Spezifikation, Paket P1
 
@@ -199,8 +207,8 @@ Die Pilotfälle tragen Baumanzahl und Betrag ausdrücklich ein. Sie hängen dami
 | --- | --- |
 | AC3 (Einrichtung) | Beide Straßen, über **Straßen → Add** mit Sammlungstour angelegt: Der Dialog schließt, und die gespeicherte Straße ist über einen neuen Datenkontext der gewählten Tour zugeordnet. |
 | AC2 | Vier Fälle: fehlende Straße mit **Speichern**, fehlende Hausnummer mit **Speichern & neu**, fehlende Straße mit **Strg+Enter** und fehlende Hausnummer mit **Strg+Enter**. In jedem Fall: Die deutsche Meldung steht am leeren Feld, und dessen Beschriftung verweist auf dieses Feld. Annahmestelle, Name, Hausnummer oder Straße, Zusatz, Baumanzahl und Betrag bleiben erhalten. Die Seite bleibt stehen, es öffnet sich kein Dialog, und es erscheint kein Speicherfehler. Über einen neuen Datenkontext bleiben die Datenbank und beide Touren leer. |
-| AC1 | Eine gültige Abholung *Ahornweg 7b* mit zwei Bäumen, über **Speichern** erfasst: kein Fehlerhinweis, die Seite wechselt zur Liste, und die Statusausgabe meldet die Abholung mit ihrer Tour. Nach erneutem Laden gibt es genau eine Abholung. Die Pilot-Tour Nord zeigt genau eine Zeile mit der Adresse `Musterstadt \| Ahornweg 7b` und der Anzahl `2`. |
-| AC3 | Beide Touren werden getrennt über ihre IDs geöffnet. Die ID der gespeicherten Abholung steht genau einmal in der Pilot-Tour Nord und keinmal in der Pilot-Tour Süd, die auch keine Zeile mit der Adresse zeigt. Beide Durchläufe beginnen auf einem neuen, leeren Store und erzeugen je eine eigene Abholung. |
+| AC1 | Eine gültige Abholung *Ahornweg 7b* mit zwei Bäumen, über **Speichern** erfasst: kein Fehlerhinweis, die Seite wechselt zur Liste, und die Statusausgabe meldet die Abholung mit ihrer Tour. Nach erneutem Laden gibt es genau eine Abholung. Die Pilot-Tour Nord zeigt genau eine Karte in der Gruppe *Ahornweg* mit der Adresse `Musterstadt \| Ahornweg 7b` und der Anzahl `2`. |
+| AC3 | Beide Touren werden getrennt über ihre IDs geöffnet. Die ID der gespeicherten Abholung steht genau einmal auf einer Karte der Pilot-Tour Nord. In der Pilot-Tour Süd fehlt sowohl die Abhol-ID als auch die Adresse. Beide Durchläufe beginnen auf einem neuen, leeren Store und erzeugen je eine eigene Abholung. |
 
 ### Anmeldung und Profil, Paket P5
 
@@ -245,6 +253,10 @@ Grenzen des Tests:
 - Er läuft gegen SQLite. Der Betrieb mit Postgres ist damit nicht geprüft.
 - Die Radzen-Version ist im App-Projekt nicht festgelegt. Der Lauf nennt die verwendete Version in seiner ersten Zeile.
 
+### Automatisierte Beispiele für Sammlung
+
+Der Durchlauftest prüft P2-K1 bis P2-K5 und die Beispiele E1 bis E12 des Pakets P2. Er bedient die gerenderten Tour- und Exportaktionen, liest CSV und Excel aus den Download-Streams und prüft den Text des erzeugten PDF. Im Test und im Nachweis heißen diese Beispiele **P2-E1** bis **P2-E12**, die Beispiele aus Paket P1 **P1-E1** bis **P1-E7**. Die Einträge **E1** bis **E9** ohne Vorsatz gehören zu Paket P5.
+
 ## Bedienbarer Stand lokal
 
 Für die Abnahme startet man die App lokal mit einer eigenen, leeren SQLite-Datenbank. Die App lauscht dabei nur auf der Loopback-Adresse. Die Einstellungen `DatabaseProvider` und `ConnectionStrings:Application` gelten für beide Datenkontexte (Anwendung und Identität), deshalb setzt man sie vor dem Start explizit:
@@ -262,12 +274,12 @@ Beim Start legt die App die Tabellen über die Migrationen an. Danach `http://12
 
 ### Stammdaten anlegen
 
-Dieselben synthetischen Daten wie im Test über die Oberfläche anlegen. Auf diesen Seiten heißt die Schaltfläche für einen neuen Eintrag noch **Add**.
+Dieselben synthetischen Daten wie im Test über die Oberfläche anlegen. In **Sammlung** öffnet **Neue Sammeltour** das Formular. Auf **Annahmestellen** und **Straßen** heißt die Aktion **Add**.
 
-| Menü → Add | Eingaben |
+| Menü | Eingaben |
 | --- | --- |
 | Annahmestellen | Name `Pilot-Annahmestelle Testhof`, Addresse `Testweg 1` |
-| Sammlung | Name `Pilot-Tour Nord` |
+| Sammlung | Name `Pilot-Tour Nord`, Teamleitung `Iris Leitung`, Fahrer `Uwe Fahrer`, Fahrzeug `Transporter 3`, Mitarbeiter `Jan Helfer` |
 | Sammlung | Name `Pilot-Tour Süd` |
 | Straßen | Postleitzahl `99999`, Stadt `Musterstadt`, Ortsteil `Pilot`, Name `Ahornweg`, Sammlungstour `Pilot-Tour Nord` |
 | Straßen | Postleitzahl `99999`, Stadt `Musterstadt`, Ortsteil `Pilot`, Name `Birkenallee`, Sammlungstour `Pilot-Tour Süd` |
@@ -278,7 +290,7 @@ Dieselben synthetischen Daten wie im Test über die Oberfläche anlegen. Auf die
 1. **Abholung erfassen** im Menü links wählen. Der Fokus steht im Namen, die Annahmestelle ist vorgewählt, in *Anzahl Bäume* steht `1` und in *Betrag in Euro* steht `3`.
 2. Namen `Erika Pilot` eingeben, die Straße leer lassen, Hausnummer `7`, Zusatz `b`, Anzahl Bäume von `1` auf `2` und Betrag von `3` auf `20` ändern. Dann **Speichern** und anschließend **Strg+Enter** im Namensfeld. Unter *Straße* steht „Bitte Straße auswählen.“, oben steht der Hinweis, alle Eingaben bleiben stehen.
 3. Straße `Ahornweg | Musterstadt` wählen. Darunter steht „Kommt auf Pilot-Tour Nord“. **Speichern.** Die Liste öffnet sich, die neue Zeile ist markiert, und oben steht „Abholung gespeichert: Erika Pilot, Ahornweg 7b. Sie steht auf Pilot-Tour Nord.“
-4. **Pilot-Tour Nord öffnen** in der Meldung wählen. Die Touransicht zeigt genau eine Zeile mit der Adresse `Musterstadt | Ahornweg 7b` und der Anzahl `2`. Über „Alle Touren“ zurück und `Pilot-Tour Süd` öffnen: Diese Abholung erscheint dort nicht.
+4. **Pilot-Tour Nord öffnen** in der Meldung wählen. Unter *Ahornweg* steht die Karte mit der Adresse `Musterstadt | Ahornweg 7b` und **2 Bäume**. **Korrigieren** öffnet die Abholung für Erika Pilot. **Pilot-Tour Nord öffnen** führt zurück. Über **Start** die Karte für Pilot-Tour Süd öffnen. Sie hat einen Leerzustand, solange noch keine Abholung zugeordnet ist.
 5. Wieder **Abholung erfassen**: `Otto Ohnetour`, `Lindenstraße`, Hausnummer `4`, die vorbelegte Anzahl `1` stehen lassen, Betrag `10`, dann **Speichern & neu**. Die Meldung warnt, dass die Lindenstraße noch zu keiner Sammeltour gehört, mit dem Link „Straße einer Tour zuordnen“. Das Formular behält Datum und Annahmestelle, Anzahl Bäume steht wieder auf `1` und Betrag wieder auf `3`, die übrigen Felder sind leer. Rechts steht die Abholung unter „In dieser Sitzung erfasst“ mit „keine Tour“.
 6. Im offenen Formular `Vera Vorgabe`, `Birkenallee`, Hausnummer `5` eingeben, Anzahl und Betrag nicht anfassen, dann **Strg+Enter**. Die Liste öffnet sich, die neue Zeile ist markiert, zeigt 1 Baum und 3,00 € und steht auf Pilot-Tour Süd. Es öffnet sich kein weiteres Formular.
 7. In der Liste nach `Ahornweg 7` suchen: eine Zeile, darüber „1 von 3 Abholungen“. Nach `Zypressenhain` suchen: „Keine Abholung gefunden“ mit **Suche zurücksetzen**. Den Tourfilter auf **Ohne Tour** stellen: nur Otto Ohnetour.
@@ -289,8 +301,10 @@ Dieselben synthetischen Daten wie im Test über die Oberfläche anlegen. Auf die
 Diese Punkte kann der Test nicht zeigen. Sie gehören zur Abnahme am Bürorechner und am Smartphone oder in der Smartphone-Ansicht des Browsers.
 
 - **Bürorechner:** Menü links, Konto oben rechts, Formular mit Seitenspalte, Tabelle mit sichtbarem „Bearbeiten“ und „Löschen“.
-- **Smartphone:** Menü unten, „Abholung erfassen“ oben als Plus, „Mehr“ mit allen Einträgen. Die Liste zeigt Karten, „Bearbeiten“ und „Löschen“ stehen getrennt untereinander. Im Formular klebt die Leiste mit „Speichern“ über dem Menü, und der letzte Inhalt jeder Seite wird vom Menü nicht verdeckt.
-- **Dialoge am Smartphone:** „Bearbeiten“ und die Rückfrage beim Löschen liegen über dem Menü unten.
+- **Smartphone:** Menü unten, „Abholung erfassen“ oben als Plus, „Mehr“ mit allen Einträgen. Die Liste zeigt Karten, „Bearbeiten“ und „Löschen“ stehen getrennt untereinander. In der Erfassung, den Tourformularen und der Korrekturseite bleibt die Leiste mit „Speichern“ über dem Menü erreichbar, und der letzte Inhalt jeder Seite wird vom Menü nicht verdeckt.
+- **Dialoge am Smartphone:** „Bearbeiten“, Exportvorschau und die Rückfrage beim Löschen liegen über dem Menü unten.
+- **Tourkarten am Smartphone:** Adresse oben links und Baumzahl oben rechts müssen gut lesbar sein. Name, Telefon, E-Mail und Kommentar bleiben auf der Karte sichtbar. **Korrigieren** lässt sich mit Touch sicher antippen.
+- **Tastatur in Sammlung:** Der Fokusrahmen ist auf **Korrigieren**, **Exportieren** und den Dialogaktionen sichtbar. Export- und Löschdialog mit Esc schließen und prüfen, dass der Fokus tatsächlich auf den auslösenden Knopf zurückgeht.
 - **Tastatur:** Mit Tab durch Menü, Formular und Liste gehen. Die Reihenfolge folgt der Seite, und ein blauer Rahmen zeigt immer, wo der Fokus steht. Das Konto-Menü schließt mit Esc.
 - **Vorbelegte Felder:** Beim Öffnen von **Abholung erfassen** und nach **Speichern & neu** stehen `1` in *Anzahl Bäume* und `3` in *Betrag in Euro*, am Bürorechner und am Smartphone gut lesbar. Beide Werte lassen sich mit Tastatur und Touch markieren, überschreiben und leeren.
 - **Strg+Enter ohne Feldwechsel:** Im Formular als Letztes den Betrag tippen und sofort Strg+Enter drücken. Die Abholung wird mit diesem Betrag gespeichert.
@@ -299,7 +313,7 @@ Diese Punkte kann der Test nicht zeigen. Sie gehören zur Abnahme am Bürorechne
 - **Kleine Schaltflächen am Smartphone:** Im Formular ohne Angaben speichern und einen Eintrag der Fehlerliste antippen; in der Liste nach `Ahornweg` suchen und **Suche zurücksetzen** neben der Trefferzahl antippen. Beide lassen sich gut treffen.
 - **Fokus nach der Korrektur:** In der Liste nach einem Namen suchen, die Zeile über **Bearbeiten** öffnen, den Namen ändern und speichern. Die Zeile verschwindet aus den Treffern, und der nächste Tab-Schritt beginnt oben in der Liste.
 - **Helle Darstellung:** Wer früher die dunkle Darstellung gewählt hatte, sieht die App jetzt hell.
-- **Heutige Seiten im neuen Rahmen:** Start, Sammlung und Straßen ansehen, auch am Smartphone. Sie müssen lesbar und bedienbar sein.
+- **Bereiche im neuen Rahmen:** Start, Sammlung und Straßen bei der Abnahme auch am Smartphone auf Lesbarkeit und Bedienung prüfen.
 
 Zu Anmeldung und Profil (Issue #20) kommen diese Punkte dazu:
 

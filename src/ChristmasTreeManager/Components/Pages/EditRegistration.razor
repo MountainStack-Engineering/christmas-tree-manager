@@ -1,8 +1,158 @@
-@page "/registration/edit"@attribute [Authorize]@inject IJSRuntime JSRuntime@inject NavigationManager NavigationManager@inject DialogService DialogService@inject ContextMenuService ContextMenuService@inject TooltipService TooltipService@inject NotificationService NotificationService@inject ApplicationDbService ApplicationDbService<RadzenRow>    <RadzenColumn SizeMD="9">        <RadzenLabel style="font-weight: bold" Text="Item no longer available." Visible="@(!canEdit)" />    </RadzenColumn>    <RadzenColumn SizeMD="3">        <RadzenButton ButtonStyle="ButtonStyle.Secondary" style="margin-bottom: 20px" Text="Close" Visible="@(!canEdit)" Click="@CancelButtonClick" />    </RadzenColumn></RadzenRow><RadzenRow>    <RadzenColumn SizeMD="9">        <RadzenLabel style="font-weight: bold" Text="Another user has made conflicting changes to one or more of the fields you have modified. Please reload." Visible="@hasChanges" />    </RadzenColumn>    <RadzenColumn SizeMD="3">        <RadzenButton ButtonStyle="ButtonStyle.Secondary" Icon="autorenew" style="margin-bottom: 20px" Text="Reload" Visible="@hasChanges" Click="@ReloadButtonClick" />    </RadzenColumn></RadzenRow><RadzenColumn SizeMD=12>    <RadzenAlert Shade="Shade.Lighter" Variant="Variant.Flat" Size="AlertSize.Small" AlertStyle="AlertStyle.Danger" Visible="@errorVisible">Cannot save Registration</RadzenAlert>    <RadzenTemplateForm TItem="Registration" Data="@registration" Visible="@(registration != null && canEdit)" Submit="@FormSubmit">        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Anmeldedatum" Component="RegistrationDate" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenDatePicker Style="display: block; width: 100%" @bind-Value="@registration!.RegistrationDate" Name="RegistrationDate" DateFormat="dd.MM.yyyy" />                <RadzenRequiredValidator Component="RegistrationDate" Text="RegistrationDate is required" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Anmeldestelle" Component="RegistrationPoint" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenDropDown Name="RegistrationPointId" Data="@registrationPointsForRegistrationPointId" @bind-Value="@registration!.RegistrationPointId" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" FilterOperator="StringFilterOperator.StartsWith" AllowFiltering="true" TextProperty="Name" ValueProperty="Id" AllowClear="true" Placeholder="Annahmestelle ausw&auml;hlen..." Style="display: block; width: 100%" />                <RadzenRequiredValidator Component="RegistrationPointId" Text="RegistrationPoint is required" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Name" Component="Customer" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@registration!.Customer" Name="Customer" />                <RadzenRequiredValidator Component="Customer" Text="Name is required" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Stra&szlig;e" Component="Street" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenDropDown Name="StreetId" Data="@streetsForStreetId" @bind-Value="@registration!.StreetId" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" FilterOperator="StringFilterOperator.StartsWith" AllowFiltering="true" TextProperty="DisplayName" ValueProperty="Id" AllowClear="true" Placeholder="Stra&szlig;e ausw&auml;hlen..." Style="display: block; width: 100%" />                <RadzenRequiredValidator Component="StreetId" Text="Street is required" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Hausnummer" Component="Housenumber" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="7">                <RadzenNumeric style="display: block; width: 100%" @bind-Value="@registration!.Housenumber" Name="Housenumber" />                <RadzenRequiredValidator Component="Housenumber" Text="Housenumber is required" />            </RadzenColumn>            <RadzenColumn SizeMD="2">                <RadzenTextBox style="width: 100%" @bind-Value="@registration!.HousenumberPostfix" Name="HousenumberPostfix" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Anzahl B&auml;ume" Component="TreeCount" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenNumeric style="display: block; width: 100%" @bind-Value="@registration!.TreeCount" Name="TreeCount" />                <RadzenRequiredValidator Component="TreeCount" Text="TreeCount is required" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Betrag" Component="Donation" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenNumeric style="display: block; width: 100%" @bind-Value="@registration!.Donation" Format="c" Name="Donation" />                <RadzenRequiredValidator Component="Donation" Text="Donation is required" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Telefon" Component="Phone" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@registration!.Phone" Name="Phone" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="E-Mail" Component="Mail" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@registration!.Mail" Name="Mail" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Kommentar" Component="Comment" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@registration!.Comment" Name="Comment" />            </RadzenColumn>        </RadzenRow>        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">            <RadzenButton ButtonStyle="ButtonStyle.Primary" ButtonType="ButtonType.Submit" Icon="save" Text="Speichern" Variant="Variant.Flat" />            <RadzenButton ButtonStyle="ButtonStyle.Light" Text="Abbruch" Variant="Variant.Flat" Click="@CancelButtonClick" />        </RadzenStack>    </RadzenTemplateForm></RadzenColumn>@code {    [Inject]
+@page "/registration/edit"
+@page "/registration/edit/{Id}"
+
+@attribute [Authorize]
+
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject DialogService DialogService
+@inject ContextMenuService ContextMenuService
+@inject TooltipService TooltipService
+@inject NotificationService NotificationService
+@inject ApplicationDbService ApplicationDbService
+@inject WorkspaceSession Session
+
+@if (IsPage)
+{
+    <h1>Abholung bearbeiten</h1>
+    @if (originalPickup?.CollectionTourId is { } tourId)
+    {
+        <a class="ctm-btn" href="collection-tours/@Uri.EscapeDataString(tourId)/registrations">@originalPickup.CollectionTourName öffnen</a>
+    }
+}
+
+<div class="@(IsPage ? "ctm-tour-correction" : null)">
+<RadzenRow>
+    <RadzenColumn SizeMD="9">
+        <RadzenLabel style="font-weight: bold" Text="Diese Abholung ist nicht mehr verfügbar." Visible="@(!canEdit)" />
+    </RadzenColumn>
+    <RadzenColumn SizeMD="3">
+        <RadzenButton ButtonStyle="ButtonStyle.Secondary" style="margin-bottom: 20px" Text="Schließen" Visible="@(!canEdit)" Click="@CancelButtonClick" />
+    </RadzenColumn>
+</RadzenRow>
+<RadzenRow>
+    <RadzenColumn SizeMD="9">
+        <RadzenLabel style="font-weight: bold" Text="Die Abholung wurde inzwischen geändert. Bitte laden Sie die Daten neu." Visible="@hasChanges" />
+    </RadzenColumn>
+    <RadzenColumn SizeMD="3">
+        <RadzenButton ButtonStyle="ButtonStyle.Secondary" Icon="autorenew" style="margin-bottom: 20px" Text="Neu laden" Visible="@hasChanges" Click="@ReloadButtonClick" />
+    </RadzenColumn>
+</RadzenRow>
+
+<RadzenColumn SizeMD=12>
+    @if (errorVisible)
+    {
+        <p class="ctm-err" role="alert">Die Abholung konnte nicht gespeichert werden.</p>
+    }
+    <RadzenTemplateForm TItem="Registration" Data="@registration" Visible="@(registration != null && canEdit)" Submit="@FormSubmit">
+        <RadzenRow style="margin-bottom: 1rem">
+            <RadzenColumn SizeMD="3">
+                <RadzenLabel Text="Anmeldedatum" Component="RegistrationDate" style="width: 100%" />
+            </RadzenColumn>
+            <RadzenColumn SizeMD="9">
+                <RadzenDatePicker Style="display: block; width: 100%" @bind-Value="@registration!.RegistrationDate" Name="RegistrationDate" DateFormat="dd.MM.yyyy" />
+                <RadzenRequiredValidator Component="RegistrationDate" Text="Bitte Anmeldedatum angeben." />
+            </RadzenColumn>
+        </RadzenRow>
+        <RadzenRow style="margin-bottom: 1rem">
+            <RadzenColumn SizeMD="3">
+                <RadzenLabel Text="Anmeldestelle" Component="RegistrationPointId" style="width: 100%" />
+            </RadzenColumn>
+            <RadzenColumn SizeMD="9">
+                <RadzenDropDown Name="RegistrationPointId" Data="@registrationPointsForRegistrationPointId" @bind-Value="@registration!.RegistrationPointId" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" FilterOperator="StringFilterOperator.StartsWith" AllowFiltering="true" TextProperty="Name" ValueProperty="Id" AllowClear="true" Placeholder="Annahmestelle ausw&auml;hlen..." Style="display: block; width: 100%" />
+                <RadzenRequiredValidator Component="RegistrationPointId" Text="Bitte Annahmestelle auswählen." />
+            </RadzenColumn>
+        </RadzenRow>
+        <RadzenRow style="margin-bottom: 1rem">
+            <RadzenColumn SizeMD="3">
+                <RadzenLabel Text="Name" Component="Customer" style="width: 100%" />
+            </RadzenColumn>
+            <RadzenColumn SizeMD="9">
+                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@registration!.Customer" Name="Customer" />
+                <RadzenRequiredValidator Component="Customer" Text="Bitte Name angeben." />
+            </RadzenColumn>
+        </RadzenRow>
+        <RadzenRow style="margin-bottom: 1rem">
+            <RadzenColumn SizeMD="3">
+                <RadzenLabel Text="Stra&szlig;e" Component="StreetId" style="width: 100%" />
+            </RadzenColumn>
+            <RadzenColumn SizeMD="9">
+                <RadzenDropDown Name="StreetId" Data="@streetsForStreetId" @bind-Value="@registration!.StreetId" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" FilterOperator="StringFilterOperator.StartsWith" AllowFiltering="true" TextProperty="DisplayName" ValueProperty="Id" AllowClear="true" Placeholder="Stra&szlig;e ausw&auml;hlen..." Style="display: block; width: 100%" />
+                <RadzenRequiredValidator Component="StreetId" Text="Bitte Straße auswählen." />
+            </RadzenColumn>
+        </RadzenRow>
+        <RadzenRow style="margin-bottom: 1rem">
+            <RadzenColumn SizeMD="3">
+                <RadzenLabel Text="Hausnummer" Component="Housenumber" style="width: 100%" />
+            </RadzenColumn>
+            <RadzenColumn SizeMD="7">
+                <RadzenNumeric style="display: block; width: 100%" @bind-Value="@registration!.Housenumber" Name="Housenumber" />
+                <RadzenRequiredValidator Component="Housenumber" Text="Bitte Hausnummer angeben." />
+            </RadzenColumn>
+            <RadzenColumn SizeMD="2">
+                <RadzenTextBox style="width: 100%" @bind-Value="@registration!.HousenumberPostfix" Name="HousenumberPostfix" aria-label="Hausnummernzusatz" />
+            </RadzenColumn>
+        </RadzenRow>
+        <RadzenRow style="margin-bottom: 1rem">
+            <RadzenColumn SizeMD="3">
+                <RadzenLabel Text="Anzahl B&auml;ume" Component="TreeCount" style="width: 100%" />
+            </RadzenColumn>
+            <RadzenColumn SizeMD="9">
+                <RadzenNumeric style="display: block; width: 100%" @bind-Value="@registration!.TreeCount" Name="TreeCount" />
+                <RadzenRequiredValidator Component="TreeCount" Text="Bitte Anzahl der Bäume angeben." />
+            </RadzenColumn>
+        </RadzenRow>
+        <RadzenRow style="margin-bottom: 1rem">
+            <RadzenColumn SizeMD="3">
+                <RadzenLabel Text="Betrag" Component="Donation" style="width: 100%" />
+            </RadzenColumn>
+            <RadzenColumn SizeMD="9">
+                <RadzenNumeric style="display: block; width: 100%" @bind-Value="@registration!.Donation" Format="c" Name="Donation" />
+                <RadzenRequiredValidator Component="Donation" Text="Bitte Betrag angeben." />
+            </RadzenColumn>
+        </RadzenRow>
+        <RadzenRow style="margin-bottom: 1rem">
+            <RadzenColumn SizeMD="3">
+                <RadzenLabel Text="Telefon" Component="Phone" style="width: 100%" />
+            </RadzenColumn>
+            <RadzenColumn SizeMD="9">
+                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@registration!.Phone" Name="Phone" />
+            </RadzenColumn>
+        </RadzenRow>
+        <RadzenRow style="margin-bottom: 1rem">
+            <RadzenColumn SizeMD="3">
+                <RadzenLabel Text="E-Mail" Component="Mail" style="width: 100%" />
+            </RadzenColumn>
+            <RadzenColumn SizeMD="9">
+                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@registration!.Mail" Name="Mail" />
+            </RadzenColumn>
+        </RadzenRow>
+        <RadzenRow style="margin-bottom: 1rem">
+            <RadzenColumn SizeMD="3">
+                <RadzenLabel Text="Kommentar" Component="Comment" style="width: 100%" />
+            </RadzenColumn>
+            <RadzenColumn SizeMD="9">
+                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@registration!.Comment" Name="Comment" />
+            </RadzenColumn>
+        </RadzenRow>
+        <RadzenStack class="@(IsPage ? "ctm-form-actions sticky" : null)" Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">
+            <RadzenButton ButtonStyle="ButtonStyle.Primary" ButtonType="ButtonType.Submit" Icon="save" Text="Speichern" Variant="Variant.Flat" />
+            <RadzenButton ButtonStyle="ButtonStyle.Light" Text="@(IsPage ? "Abbrechen" : "Abbruch")" Variant="Variant.Flat" Click="@CancelButtonClick" />
+        </RadzenStack>
+    </RadzenTemplateForm>
+</RadzenColumn>
+</div>
+
+@code {
+    [Inject]
     protected SecurityService Security { get; set; } = null!;
 
     [Parameter]
-    public required string Id { get; set; }
+    public string? Id { get; set; }
+
+    private bool IsPage => NavigationManager.ToBaseRelativePath(NavigationManager.Uri).StartsWith("registration/edit", StringComparison.OrdinalIgnoreCase);
+    private PickupRow? originalPickup;
+    private bool saving;
 
     protected bool hasChanges = false;
     protected bool canEdit = true;
@@ -11,37 +161,87 @@
     protected IEnumerable<RegistrationPoint> registrationPointsForRegistrationPointId = null!;
     protected IEnumerable<Street> streetsForStreetId = null!;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
-        registration = await ApplicationDbService.GetRegistrationById(Id) ?? throw new InvalidOperationException("Failed to query Entity!");
-        registrationPointsForRegistrationPointId = await ApplicationDbService.GetRegistrationPoints();
-        streetsForStreetId = await ApplicationDbService.GetStreets();
+        originalPickup = null;
+        hasChanges = false;
+        errorVisible = false;
+        canEdit = false;
+        var id = Id;
+        if (id is null) return;
+
+        var loaded = await ApplicationDbService.GetRegistrationById(id);
+        if (loaded is null || Id != id) return;
+
+        var pickup = await ApplicationDbService.GetPickupRowById(id);
+        var points = await ApplicationDbService.GetRegistrationPoints();
+        var streets = await ApplicationDbService.GetStreets();
+        if (Id != id) return;
+
+        registration = loaded;
+        originalPickup = pickup;
+        registrationPointsForRegistrationPointId = points;
+        streetsForStreetId = streets;
+        canEdit = true;
     }
 
     protected async Task FormSubmit()
     {
+        if (saving || Id is null) return;
+        saving = true;
+        errorVisible = false;
         try
         {
             await ApplicationDbService.UpdateRegistration(Security.UserName, Id, registration);
-            DialogService.Close(registration);
+            var saved = await ApplicationDbService.GetPickupRowById(Id);
+            if (!IsPage)
+            {
+                DialogService.Close(registration);
+                return;
+            }
+
+            var target = saved?.CollectionTourId is { } tourId
+                ? $"collection-tours/{Uri.EscapeDataString(tourId)}/registrations"
+                : "registrations";
+            if (saved is not null)
+            {
+                var note = originalPickup?.CollectionTourId != saved.CollectionTourId
+                    ? $"Tour geändert: {originalPickup?.CollectionTourName ?? "Ohne Tour"} → {saved.CollectionTourName ?? "Ohne Tour"}."
+                    : null;
+                Session.ShowStatus(StatusMessage.ForSavedPickup(saved, note), NavigationManager.ToAbsoluteUri(target).AbsoluteUri);
+            }
+            NavigationManager.NavigateTo(target);
         }
         catch (Exception ex)
         {
             hasChanges = ex is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException;
-            canEdit = !(ex is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException);
+            canEdit = !hasChanges;
             errorVisible = true;
+        }
+        finally
+        {
+            saving = false;
         }
     }
 
-    protected async Task CancelButtonClick(MouseEventArgs args)
+    protected void CancelButtonClick()
     {
-        DialogService.Close(null);
+        if (!IsPage)
+        {
+            DialogService.Close(null);
+            return;
+        }
+
+        NavigationManager.NavigateTo(originalPickup?.CollectionTourId is { } tourId
+            ? $"collection-tours/{Uri.EscapeDataString(tourId)}/registrations"
+            : "registrations");
     }
 
-    protected async Task ReloadButtonClick(MouseEventArgs args)
+    protected async Task ReloadButtonClick()
     {
         ApplicationDbService.Reset();
         hasChanges = false;
-        canEdit = true;
-        registration = await ApplicationDbService.GetRegistrationById(Id) ?? throw new InvalidOperationException("Failed to query Entity!");
-    }}
+        errorVisible = false;
+        await OnParametersSetAsync();
+    }
+}

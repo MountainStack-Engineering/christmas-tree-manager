@@ -6,6 +6,12 @@ The new workspace (menu on the left on a desktop, at the bottom on a phone), the
 ## Sign in, register, reset and change the password
 The German pages *Anmelden*, *Konto registrieren*, *Passwort vergessen* and *Profil*, their addresses and messages, and what the automated test covers: see the section [Anmeldung und Profil](docs/product/ctm-pilot.md#anmeldung-und-profil) in the same document.
 
+## Sammeltouren
+
+Auf **Start** zeigt jede Tourkarte Teamleitung, Fahrzeug und die Zahl der Straßen, Abholungen und Bäume. **Tour öffnen** führt zu den nach Straße gruppierten Abholungen in Fahrreihenfolge. Über **Korrigieren** lässt sich eine Abholung öffnen und speichern. Die Tour ergibt sich aus der Straße.
+
+Unter **Sammlung** lassen sich Touren suchen, anlegen und bearbeiten. Freie Touren lassen sich löschen. Im Tourdetail lassen sich die Karten samt Kontaktdaten durchsuchen. **Exportieren** zeigt eine Vorschau und bietet nach Anmeldung CSV und Excel für Liste und Detail sowie PDF für das Tourdetail. Einzelheiten und der Ablauf für die Abnahme stehen in der [Pilotanleitung](docs/product/ctm-pilot.md).
+
 ## Hosting app with docker
 1. enable ssh root login
     Access the sshd_config file using a text editor like nano: `sudo nano /etc/ssh/sshd_config`; change `PermitRootLogin` to `yes`.

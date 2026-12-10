@@ -1,0 +1,94 @@
+@inject DialogService Dialogs
+
+@{
+    var filename = Detail is null ? CollectionTourFiles.ListName : CollectionTourFiles.DetailName(Detail.Tour.Name);
+    var isPdf = format == "pdf";
+    var extension = format == "excel" ? "xlsx" : format;
+    var pickups = Detail?.Pickups.ToList() ?? [];
+    var count = Detail is null ? Tours.Count : pickups.Count;
+    var path = Detail is null
+        ? $"export/collectiontours/{format}"
+        : $"export/collectiontours/{Uri.EscapeDataString(Detail.Tour.Id!)}/registrations/{format}";
+}
+<div class="ctm-tour-export">
+    <div class="ctm-field">
+        <label for="tour-export-format">Format</label>
+        <select id="tour-export-format" name="TourExportFormat" @bind="format">
+            <option value="csv">CSV</option>
+            <option value="excel">Excel</option>
+            @if (Detail is not null)
+            {
+                <option value="pdf">PDF</option>
+            }
+        </select>
+    </div>
+
+    <dl class="ctm-tour-team">
+        <div><dt>Umfang</dt><dd>@(Detail is null ? "Alle Sammeltouren" : Detail.Tour.Name)</dd></div>
+        <div><dt>Reihenfolge</dt><dd>@(Detail is null ? "Nach Namen" : "In Tourreihenfolge")</dd></div>
+        <div><dt>Dateiname</dt><dd id="tour-export-filename">@filename.@extension</dd></div>
+        <div><dt>Zeilen</dt><dd id="tour-export-count">@count</dd></div>
+    </dl>
+
+    @if (isPdf && Detail is not null)
+    {
+        var tour = Detail.Tour;
+        var treeCount = pickups.Sum(pickup => (long)pickup.TreeCount);
+        <section id="tour-export-preview" aria-label="Vorschau">
+            <h2>Sammeltour: @tour.Name</h2>
+            <p>Fahrzeug: @tour.Vehicle</p>
+            <p>Fahrer: @tour.Driver</p>
+            <p>Teamleiter: @tour.TeamLeader</p>
+            <p>Team: @tour.Staff</p>
+            <p>Anzahl: @treeCount</p>
+            @foreach (var pickup in pickups.Take(3))
+            {
+                <p class="ctm-tour-export-row">@pickup.Address, @pickup.Customer, @pickup.TreeCount@(string.IsNullOrWhiteSpace(pickup.Comment) ? "" : $", {pickup.Comment}")</p>
+            }
+            <p>Summe Bäume: @treeCount</p>
+        </section>
+    }
+    else
+    {
+        var columns = ExportService.GetProperties(Detail is null ? typeof(CollectionTour) : typeof(RegistrationExport)).ToList();
+        var rows = Detail is null ? Tours.Take(3).Cast<object>() : pickups.Take(3).Cast<object>();
+        @if (count == 0)
+        {
+            <p>Keine Zeilen. Die Datei enthält nur die Spaltenköpfe.</p>
+        }
+        <div class="ctm-tour-export-preview" id="tour-export-preview">
+            <table aria-label="Vorschau">
+                <thead>
+                    <tr>@foreach (var column in columns) { <th scope="col">@column.Key</th> }</tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in rows)
+                    {
+                        <tr class="ctm-tour-export-row">
+                            @foreach (var column in columns)
+                            {
+                                <td>@ExportService.FormatCell(ExportService.GetValue(row, column.Key))</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="ctm-actions">
+        <a class="ctm-btn primary" href="@path" download>Datei herunterladen</a>
+        <button type="button" class="ctm-btn" @onclick="@(() => Dialogs.Close())">Schließen</button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<CollectionTour> Tours { get; set; } = [];
+    [Parameter] public CollectionTourDetail? Detail { get; set; }
+
+    private string format = "csv";
+
+    protected override void OnInitialized()
+    {
+        if (Detail is not null) format = "pdf";
+    }
+}

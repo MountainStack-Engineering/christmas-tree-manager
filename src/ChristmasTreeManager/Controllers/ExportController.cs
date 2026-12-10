@@ -1,4 +1,5 @@
 using ChristmasTreeManager.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ChristmasTreeManager.Controllers;
@@ -14,39 +15,51 @@ public partial class ExportController : Controller
         _exportService = exportService;
     }
 
+    [Authorize]
     [HttpGet("/export/collectiontours/csv")]
     [HttpGet("/export/collectiontours/csv(fileName='{fileName}')")]
     public async Task<FileStreamResult> ExportCollectionToursToCSV(string? fileName = null)
     {
-        return _exportService.ToCSV(await _applicationDbService.GetCollectionTours(_exportService.ExtractQuery(Request.Query)), fileName);
+        var query = _exportService.ExtractQuery(Request.Query);
+        if (string.IsNullOrEmpty(query.OrderBy)) query.OrderBy = "Name, Id";
+        return _exportService.ToCSV(await _applicationDbService.GetCollectionTours(query), fileName ?? CollectionTourFiles.ListName);
     }
 
+    [Authorize]
     [HttpGet("export/collectiontours/{collectionTourId}/registrations/csv")]
     [HttpGet("export/collectiontours/{collectionTourId}/registrations/csv(fileName='{fileName}')")]
     public async Task<FileStreamResult> ExportCollectionToursToCSV(string collectionTourId, string? fileName = null)
     {
-        return _exportService.ToCSV(await _applicationDbService.GetRegistrationsForCollectionTour(collectionTourId), fileName);
+        var tour = await _applicationDbService.GetCollectionTourExport(collectionTourId);
+        return _exportService.ToCSV((tour?.Registrations ?? []).AsQueryable(), fileName ?? CollectionTourFiles.DetailName(tour?.Name));
     }
 
+    [Authorize]
     [HttpGet("export/collectiontours/{collectionTourId}/registrations/pdf")]
     [HttpGet("export/collectiontours/{collectionTourId}/registrations/pdf(fileName='{fileName}')")]
     public async Task<FileStreamResult> ExportCollectionToursToPDF(string collectionTourId, string? fileName = null)
     {
-        return _exportService.CollectionToursToPDF(await _applicationDbService.GetCollectionTourExport(collectionTourId), fileName);
+        var tour = await _applicationDbService.GetCollectionTourExport(collectionTourId);
+        return _exportService.CollectionToursToPDF(tour, fileName ?? CollectionTourFiles.DetailName(tour?.Name));
     }
 
+    [Authorize]
     [HttpGet("/export/collectiontours/excel")]
     [HttpGet("/export/collectiontours/excel(fileName='{fileName}')")]
     public async Task<FileStreamResult> ExportCollectionToursToExcel(string? fileName = null)
     {
-        return _exportService.ToExcel(await _applicationDbService.GetCollectionTours(_exportService.ExtractQuery(Request.Query)), fileName);
+        var query = _exportService.ExtractQuery(Request.Query);
+        if (string.IsNullOrEmpty(query.OrderBy)) query.OrderBy = "Name, Id";
+        return _exportService.ToExcel(await _applicationDbService.GetCollectionTours(query), fileName ?? CollectionTourFiles.ListName);
     }
 
+    [Authorize]
     [HttpGet("export/collectiontours/{collectionTourId}/registrations/excel")]
     [HttpGet("export/collectiontours/{collectionTourId}/registrations/excel(fileName='{fileName}')")]
     public async Task<FileStreamResult> ExportCollectionToursToExcel(string collectionTourId, string? fileName = null)
     {
-        return _exportService.ToExcel(await _applicationDbService.GetRegistrationsForCollectionTour(collectionTourId), fileName);
+        var tour = await _applicationDbService.GetCollectionTourExport(collectionTourId);
+        return _exportService.ToExcel((tour?.Registrations ?? []).AsQueryable(), fileName ?? CollectionTourFiles.DetailName(tour?.Name));
     }
 
     [HttpGet("/export/distributiontours/csv")]

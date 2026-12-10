@@ -1,82 +1,117 @@
-@page "/"@page "/~"@attribute [Authorize]@inject IJSRuntime JSRuntime@inject NavigationManager NavigationManager@inject DialogService DialogService@inject ContextMenuService ContextMenuService@inject TooltipService TooltipService@inject NotificationService NotificationService@inject ApplicationDbService ApplicationDbService@attribute [Authorize]<RadzenText TextStyle="TextStyle.H2" TagName="TagName.H1" Class="rz-pt-8">    Willkommen beim Christbaum Manager!</RadzenText><RadzenStack Gap="1rem" Style="position: relative">    <RadzenCard Visible=@fetchingData Style="z-index: 3; text-align: center; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, .5)">        <RadzenCard Visible=@(error == null) Class="rz-my-12 rz-mx-auto rz-p-12" Style="width: 80%">            <RadzenText TextStyle="TextStyle.H6" Class="rz-my-12">Fetching data from GitHub...</RadzenText>            <RadzenCard Visible=@(error != null) Class="rz-my-12 rz-mx-auto rz-p-12" Style="width: 80%">                <RadzenText TextStyle="TextStyle.H6" Class="rz-my-8">An error has occurred: @error. Try reloading your browser.</RadzenText>            </RadzenCard>        </RadzenCard>    </RadzenCard>    <RadzenRow JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Class="rz-mb-4">        <RadzenText TextStyle="TextStyle.Subtitle1" Class="rz-m-0">            Your Success Is Our Biggest Priority <a href="https://www.feuerwehr-traunstein.de" target="_blank">Freiwillige Feuerwehr Stadt Traunstein e.V.</a>        </RadzenText>    </RadzenRow>    <RadzenRow>        <RadzenColumn Size="12" SizeMD="8" SizeLG="4">            <RadzenCard Style="position: relative;">                <RadzenText TextStyle="TextStyle.H5">B&auml;ume</RadzenText>                <RadzenText TextStyle="TextStyle.H3" Class="rz-color-success" Style="position: absolute; right: 1.5rem; top: 1rem;">@registrations?.Sum(x => x.TreeCount) St&uuml;ck</RadzenText>                <RadzenChart Style="width: 100%; height: 240px; margin-bottom: -30px;">                    <RadzenColumnSeries Data=@registrationsByDate ValueProperty="TreeSum" CategoryProperty="Day" Title="B&auml;ume" Fill="var(--rz-success)"  />                    <RadzenValueAxis Visible="false" />                    <RadzenCategoryAxis Visible="false" />                    <RadzenColumnOptions Margin="10" />                    <RadzenLegend Visible="false" />                </RadzenChart>            </RadzenCard>        </RadzenColumn>        <RadzenColumn Size="12" SizeMD="8" SizeLG="4">            <RadzenCard Style="position: relative;">                <RadzenText TextStyle="TextStyle.H5">Einnahmen</RadzenText>                <RadzenText TextStyle="TextStyle.H3" Class="rz-color-danger" Style="position: absolute; right: 1.5rem; top: 1rem;">@registrations?.Sum(x => x.Donation) &euro;</RadzenText>                <RadzenText TextStyle="TextStyle.H5">Spenden</RadzenText>                <RadzenText TextStyle="TextStyle.H3" Class="rz-color-success" Style="position: absolute; right: 1.5rem; top: 3rem;">@profit &euro;</RadzenText>                <RadzenChart Style="width: 100%; height: 205px; margin-bottom: -30px;">                    <RadzenColumnSeries Data=@donationByDate ValueProperty="DonationSum" CategoryProperty="Day" Title="Einnahmen" Fill="var(--rz-danger)" />                    <RadzenValueAxis Visible="false" />                    <RadzenCategoryAxis Visible="false" />                    <RadzenColumnOptions Margin="10" />                    <RadzenLegend Visible="false" />                </RadzenChart>            </RadzenCard>        </RadzenColumn>        <RadzenColumn Size="12" SizeMD="8" SizeLG="4">            <RadzenCard Style="position: relative;">                <RadzenText TextStyle="TextStyle.H5">Annahmestellen</RadzenText>                <RadzenChart Style="width: 100%; height: 240px; margin-bottom: -30px;">                    <RadzenPieSeries Data="@registrationsByPoint" Title="Annahmestellen" CategoryProperty="Name" ValueProperty="TreeSum">                        <RadzenSeriesDataLabels Visible="false" />                        <RadzenLegend Visible="false" />                    </RadzenPieSeries>                </RadzenChart>            </RadzenCard>        </RadzenColumn>    </RadzenRow>    <RadzenRow>        <RadzenColumn Size="12" SizeMD="8" SizeLG="4">            <RadzenCard Style="position: relative; width: 100%; height: 130px;">                <RadzenRow>                    <RadzenText TextStyle="TextStyle.H5">Stra&szlig;en ohne Sammeltour</RadzenText>                    <RadzenText TextStyle="TextStyle.H3" Class="rz-color-danger" Style="position: absolute; right: 1.5rem; top: 1rem;">@streetsWithoutCollectionTour</RadzenText>                </RadzenRow>            </RadzenCard>            <RadzenCard Style="position: relative; width: 100%; height: 130px; margin-top: 10px;">                <RadzenRow>                        <RadzenText TextStyle="TextStyle.H5">Stra&szlig;en ohne Zetteltour</RadzenText>                        <RadzenText TextStyle="TextStyle.H3" Class="rz-color-danger" Style="position: absolute; right: 1.5rem; top: 1rem;">@streetsWithoutDistributionTour</RadzenText>                </RadzenRow>            </RadzenCard>        </RadzenColumn>        <RadzenColumn Size="12" SizeMD="12" SizeLG="8">            <RadzenCard Style="position: relative;">                <RadzenText TextStyle="TextStyle.H5">Touren</RadzenText>                <RadzenText TextStyle="TextStyle.H3" Class="rz-color-primary" Style="position: absolute; right: 1.5rem; top: 1rem;">@registrationsByTour?.Count()</RadzenText>                    <RadzenChart Style="width: 100%; height: 240px; margin-bottom: -30px;">                        <RadzenColumnSeries Data=@registrationsByTour ValueProperty="RegistrationCount" CategoryProperty="Name" Title="B&auml;ume" Fill="var(--rz-primary)" />                        <RadzenValueAxis Visible="false" />                        <RadzenCategoryAxis Visible="false" />                        <RadzenColumnOptions Margin="10" />                        <RadzenLegend Visible="false" />                    </RadzenChart>                </RadzenCard>            </RadzenColumn>    </RadzenRow></RadzenStack>@code {
-    class RegistrationDateGroup
+@page "/"
+@page "/~"
+@attribute [Authorize]
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbService ApplicationDbService
+
+<h1>Start</h1>
+<div class="ctm-actions">
+    <a class="ctm-btn primary" href="registration/add">Abholung erfassen</a>
+    <a class="ctm-btn" href="registrations">Abholungen suchen</a>
+    <a class="ctm-btn" href="collection-tours">Sammeltouren öffnen</a>
+</div>
+
+@if (loading)
+{
+    <p role="status">Übersicht wird geladen …</p>
+}
+else
+{
+    <h2>Sammeltouren</h2>
+    @if (tours.Count == 0)
     {
-        public DateTime Day { get; set; }
-        public double TreeSum { get; set; }
+        <p>Es gibt noch keine Sammeltouren.</p>
     }
-
-    class RegistrationPointGroup
-    {
-        public string Name { get; set; } = string.Empty;
-        public double TreeSum { get; set; }        public string Color { get; set; } = string.Empty;
-    }
-
-    class DonationGroup
-    {
-        public DateTime Day { get; set; }
-        public double DonationSum { get; set; }
-    }
-
-    class CollectionTourGroup
-    {
-        public string Name { get; set; } = string.Empty;
-        public double RegistrationCount { get; set; }
-    }
-
-    IEnumerable<ChristmasTreeManager.Data.Application.RegistrationEntity> registrations = [];
-    IEnumerable<RegistrationDateGroup> registrationsByDate = [];
-    IEnumerable<RegistrationPointGroup> registrationsByPoint = [];
-    IEnumerable<DonationGroup> donationByDate = [];
-    double serviceCharge = 0;
-    double profit = 0;
-
-    int streetsWithoutCollectionTour = 0;
-    int streetsWithoutDistributionTour = 0;
-    List<CollectionTourGroup> registrationsByTour = [];
-
-    bool fetchingData = false;
-    string error = string.Empty;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
+    <div class="ctm-tour-grid">
+        @foreach (var summary in tours)
         {
-            fetchingData = true;
-
-            registrations = ApplicationDbService.GetRegistrationEntities();
-
-            registrationsByDate = registrations
-                .GroupBy(x => x.RegistrationDate.Date)
-                .Select(group => new RegistrationDateGroup                    {                        Day = group.Key,                        TreeSum = group.Sum(x => x.TreeCount)                    });
-            registrationsByPoint = registrations                .GroupBy(x => x.RegistrationPoint.Name)
-                .Select(group => new RegistrationPointGroup                    {
-                        Name = group.Key,
-                        TreeSum = group.Sum(x => x.TreeCount)                        
-                    });
-            donationByDate = registrations
-                .GroupBy(x => x.RegistrationDate.Date)
-                .Select(group => new DonationGroup                    {                        Day = group.Key,                        DonationSum = group.Sum(x => x.Donation)                    });
-            serviceCharge = registrations.Sum(x => x.TreeCount) * 3;
-            profit = registrations.Sum(x => x.Donation) - serviceCharge;
-
-
-            ApplicationDbService.GetCollectionTourEntities().ToList()
-                .ForEach(async collectionTour =>
-                {
-                    var registrations = await ApplicationDbService.GetRegistrationsForCollectionTour(collectionTour.Id);
-                    registrationsByTour.Add(new CollectionTourGroup()
-                        {
-                            Name = collectionTour.Name,
-                            RegistrationCount = registrations.Count()
-                        });
-                });
-            streetsWithoutCollectionTour = ApplicationDbService.GetStreetEntities()
-                .Where(x => string.IsNullOrEmpty(x.CollectionTourId))
-                .Count();
-            streetsWithoutDistributionTour = ApplicationDbService.GetStreetEntities()
-                .Where(x => string.IsNullOrEmpty(x.DistributionTourId))
-                .Count();                
-            fetchingData = false;
-            StateHasChanged();
+            <article class="ctm-tour-card" data-tour-id="@summary.Tour.Id">
+                <h3>@summary.Tour.Name</h3>
+                <p>Teamleitung: @summary.Tour.TeamLeader</p>
+                <p>Fahrzeug: @summary.Tour.Vehicle</p>
+                <CollectionTourCounts StreetCount="summary.StreetCount" PickupCount="summary.PickupCount" TreeCount="summary.TreeCount" />
+                <a class="ctm-btn" href="collection-tours/@Uri.EscapeDataString(summary.Tour.Id!)/registrations">Tour öffnen</a>
+            </article>
         }
-    }}
+    </div>
+
+    <h2>Zu klären</h2>
+    <p>@streetsWithoutCollectionTour Straßen ohne Sammeltour <a class="ctm-btn small" href="streets">Straßen zuordnen</a></p>
+    <p>@streetsWithoutDistributionTour Straßen ohne Zetteltour <a class="ctm-btn small" href="streets">Straßen zuordnen</a></p>
+
+    <h2>Übersicht</h2>
+    <RadzenRow>
+        <RadzenColumn Size="12" SizeMD="8" SizeLG="4">
+            <RadzenCard Style="position: relative;">
+                <RadzenText TextStyle="TextStyle.H5">B&auml;ume</RadzenText>
+                <RadzenText TextStyle="TextStyle.H3" Class="rz-color-success" Style="position: absolute; right: 1.5rem; top: 1rem;">@registrations?.Sum(x => x.TreeCount) St&uuml;ck</RadzenText>
+                <RadzenChart Style="width: 100%; height: 240px; margin-bottom: -30px;">
+                    <RadzenColumnSeries Data=@registrationsByDate ValueProperty="TreeSum" CategoryProperty="Day" Title="B&auml;ume" Fill="var(--rz-success)"  />
+                    <RadzenValueAxis Visible="false" />
+                    <RadzenCategoryAxis Visible="false" />
+                    <RadzenColumnOptions Margin="10" />
+                    <RadzenLegend Visible="false" />
+                </RadzenChart>
+            </RadzenCard>
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeMD="8" SizeLG="4">
+            <RadzenCard Style="position: relative;">
+                <RadzenText TextStyle="TextStyle.H5">Einnahmen</RadzenText>
+                <RadzenText TextStyle="TextStyle.H3" Class="rz-color-danger" Style="position: absolute; right: 1.5rem; top: 1rem;">@registrations?.Sum(x => x.Donation) &euro;</RadzenText>
+                <RadzenText TextStyle="TextStyle.H5">Spenden</RadzenText>
+                <RadzenText TextStyle="TextStyle.H3" Class="rz-color-success" Style="position: absolute; right: 1.5rem; top: 3rem;">@profit &euro;</RadzenText>
+                <RadzenChart Style="width: 100%; height: 205px; margin-bottom: -30px;">
+                    <RadzenColumnSeries Data=@donationByDate ValueProperty="DonationSum" CategoryProperty="Day" Title="Einnahmen" Fill="var(--rz-danger)" />
+                    <RadzenValueAxis Visible="false" />
+                    <RadzenCategoryAxis Visible="false" />
+                    <RadzenColumnOptions Margin="10" />
+                    <RadzenLegend Visible="false" />
+                </RadzenChart>
+            </RadzenCard>
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeMD="8" SizeLG="4">
+            <RadzenCard Style="position: relative;">
+                <RadzenText TextStyle="TextStyle.H5">Annahmestellen</RadzenText>
+                <RadzenChart Style="width: 100%; height: 240px; margin-bottom: -30px;">
+                    <RadzenPieSeries Data="@registrationsByPoint" Title="Annahmestellen" CategoryProperty="Name" ValueProperty="TreeSum">
+                        <RadzenSeriesDataLabels Visible="false" />
+                        <RadzenLegend Visible="false" />
+                    </RadzenPieSeries>
+                </RadzenChart>
+            </RadzenCard>
+        </RadzenColumn>
+    </RadzenRow>
+}
+
+@code {
+    private sealed record RegistrationDateGroup(DateTime Day, double TreeSum);
+    private sealed record RegistrationPointGroup(string Name, double TreeSum);
+    private sealed record DonationGroup(DateTime Day, double DonationSum);
+
+    private List<ChristmasTreeManager.Data.Application.RegistrationEntity> registrations = [];
+    private List<RegistrationDateGroup> registrationsByDate = [];
+    private List<RegistrationPointGroup> registrationsByPoint = [];
+    private List<DonationGroup> donationByDate = [];
+    private List<CollectionTourSummary> tours = [];
+    private double profit;
+    private int streetsWithoutCollectionTour;
+    private int streetsWithoutDistributionTour;
+    private bool loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        tours = await ApplicationDbService.GetCollectionTourSummaries();
+        registrations = await ApplicationDbService.GetRegistrationEntities().AsNoTracking()
+            .Include(item => item.RegistrationPoint).ToListAsync();
+        registrationsByDate = registrations.GroupBy(item => item.RegistrationDate.Date)
+            .Select(group => new RegistrationDateGroup(group.Key, group.Sum(item => item.TreeCount))).ToList();
+        registrationsByPoint = registrations.GroupBy(item => item.RegistrationPoint.Name)
+            .Select(group => new RegistrationPointGroup(group.Key, group.Sum(item => item.TreeCount))).ToList();
+        donationByDate = registrations.GroupBy(item => item.RegistrationDate.Date)
+            .Select(group => new DonationGroup(group.Key, group.Sum(item => item.Donation))).ToList();
+        profit = registrations.Sum(item => item.Donation) - registrations.Sum(item => item.TreeCount) * 3;
+        streetsWithoutCollectionTour = await ApplicationDbService.GetStreetEntities().CountAsync(item => string.IsNullOrEmpty(item.CollectionTourId));
+        streetsWithoutDistributionTour = await ApplicationDbService.GetStreetEntities().CountAsync(item => string.IsNullOrEmpty(item.DistributionTourId));
+        loading = false;
+    }
+}

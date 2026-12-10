@@ -1,64 +1,121 @@
-@page "/collection-tours"@attribute [Authorize]@inject IJSRuntime JSRuntime@inject NavigationManager NavigationManager@inject DialogService DialogService@inject ContextMenuService ContextMenuService@inject TooltipService TooltipService@inject NotificationService NotificationService@inject ApplicationDbService ApplicationDbService<RadzenStack>    <RadzenRow AlignItems="AlignItems.Center">        <RadzenColumn Size="12" SizeMD="6">            <RadzenText Text="Sammeltouren" TextStyle="TextStyle.H3" TagName="TagName.H1" style="margin: 0" />        </RadzenColumn>        <RadzenColumn Size="12" SizeMD="6">            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">                <RadzenSplitButton Icon="get_app" Text="Export" Click="@ExportClick" Variant="Variant.Flat" Shade="Shade.Lighter">                    <RadzenSplitButtonItem Text="Excel" Value="xlsx" />                    <RadzenSplitButtonItem Text="CSV" Value="csv" />                </RadzenSplitButton>                <RadzenButton Icon="add_circle_outline" Text="Add" Click="@AddButtonClick" Variant="Variant.Flat" />            </RadzenStack>        </RadzenColumn>    </RadzenRow>    <RadzenRow>        <RadzenColumn SizeMD=12>            <RadzenDataGrid @ref="dataGrid" ColumnWidth="200px" AllowFiltering="true" FilterMode="FilterMode.Advanced" AllowPaging="true" AllowSorting="true" ShowPagingSummary="true" PPageSizeOptions=@(new int[]{10, 50, 100, 500}) PageSize=10 Data="@data" TItem="CollectionTour" RowDoubleClick="@EditRow">                <Columns>                    <RadzenDataGridColumn TItem="CollectionTour" Filterable="false" Sortable="false" Width="70px" TextAlign="TextAlign.Center">                        <Template Context="collectionTour">                            <RadzenButton ButtonStyle="ButtonStyle.Success" Icon="assignment" Size="ButtonSize.Medium" Shade="Shade.Lighter" Variant="Variant.Flat" Click=@(args => GridRegistrationsButtonClick(args, collectionTour)) />                        </Template>                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="CollectionTour" Property="Name" Title="Name">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="CollectionTour" Property="Vehicle" Title="Fahrzeug">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="CollectionTour" Property="Driver" Title="Fahrer">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="CollectionTour" Property="TeamLeader" Title="Schriftf&uuml;hrer">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="CollectionTour" Property="Staff" Title="Mitarbeiter">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="CollectionTour" Property="CreatedAt" Title="Erstelldatum">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="CollectionTour" Property="CreatedBy" Title="Ersteller">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="CollectionTour" Property="UpdatedAt" Title="&Auml;nderungsdatum">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="CollectionTour" Property="UpdatedBy" Title="Bearbeiter">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="CollectionTour" Filterable="false" Sortable="false" Width="70px" TextAlign="TextAlign.Center">                        <Template Context="collectionTour">                            <RadzenButton ButtonStyle="ButtonStyle.Danger" Icon="delete" Size="ButtonSize.Medium" Shade="Shade.Lighter" Variant="Variant.Flat" Click=@(args => GridDeleteButtonClick(args, collectionTour)) @onclick:stopPropagation="true" />                        </Template>                    </RadzenDataGridColumn>                </Columns>            </RadzenDataGrid>        </RadzenColumn>    </RadzenRow></RadzenStack>@code {
-    [Inject]
-    protected SecurityService Security { get; set; } = null!;
+@page "/collection-tours"
+@attribute [Authorize]
+@inject ApplicationDbService ApplicationDbService
 
-    protected IEnumerable<CollectionTour> data = null!;
-    protected RadzenDataGrid<CollectionTour> dataGrid = null!;
-
-    protected override async Task OnInitializedAsync()
-    {
-        await base.OnInitializedAsync();
-        data = await ApplicationDbService.GetCollectionTours(new Query { Expand = "Streets" });
-    }
-
-    protected async Task AddButtonClick(MouseEventArgs args)
-    {
-        await DialogService.OpenAsync<AddCollectionTour>("Neue Sammlungstour", null);
-        await dataGrid.Reload();
-    }
-
-    protected async Task EditRow(DataGridRowMouseEventArgs<CollectionTour> args)
-    {
-        await DialogService.OpenAsync<EditCollectionTour>("Sammlungstour bearbeiten", new Dictionary<string, object> { { "Id", args.Data.Id! } });
-        await dataGrid.Reload();
-    }
-
-    protected async Task GridRegistrationsButtonClick(MouseEventArgs args, CollectionTour collectionTour)
-    {
-        NavigationManager.NavigateTo($"/collection-tours/{collectionTour.Id}/registrations");
-    }
-
-    protected async Task GridDeleteButtonClick(MouseEventArgs args, CollectionTour collectionTour)
-    {
-        try
-        {
-            if (await DialogService.Confirm("Sind Sie sicher, dass Sie diese Sammlungstour l&ouml;schen wollen?", "Best&auml;tigung") == true)
+<section class="ctm-page">
+    <header class="ctm-page-head">
+        <h1 id="page-title">Sammeltouren</h1>
+        <div class="ctm-actions">
+            <a class="ctm-btn primary" href="collection-tour/add">Neue Sammeltour</a>
+            @if (tours is not null)
             {
-                var deleteResult = await ApplicationDbService.DeleteCollectionTour(collectionTour.Id!);
-                if (deleteResult != null)
-                {
-                    await dataGrid.Reload();
-                }
+                <CollectionTourExportAction Tours="@tours.Select(summary => summary.Tour).ToList()" />
             }
-        }
-        catch (Exception ex)
+        </div>
+    </header>
+
+    @if (tours is null)
+    {
+        <p role="status">Sammeltouren werden geladen …</p>
+    }
+    else if (tours.Count == 0)
+    {
+        <p class="ctm-empty">Es gibt noch keine Sammeltouren.</p>
+    }
+    else
+    {
+        var query = search.Trim();
+        var matches = tours.Where(summary => Matches(summary.Tour, query)).ToList();
+        var pageCount = Math.Max(1, (matches.Count + pageSize - 1) / pageSize);
+        <div class="ctm-searchbar">
+            <div class="ctm-field">
+                <label for="tour-search">Sammeltouren suchen</label>
+                <input type="search" id="tour-search" name="TourSearch" @bind:get="search" @bind:set="SetSearch" @bind:event="oninput" />
+            </div>
+            <div class="ctm-field">
+                <label for="tour-page-size">Touren pro Seite</label>
+                <select id="tour-page-size" @bind:get="pageSize" @bind:set="SetPageSize">
+                    <option value="10">10</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                    <option value="500">500</option>
+                </select>
+            </div>
+        </div>
+        @if (matches.Count == 0)
         {
-            NotificationService.Notify(new NotificationMessage                {                    Severity = NotificationSeverity.Error,                    Summary = $"Error",                    Detail = $"Sammlungstour kann nicht gel&ouml;scht werden"                });
+            <p role="status">Keine Sammeltour gefunden</p>
+        }
+        else
+        {
+            <div class="ctm-table-wrap">
+                <table class="ctm-table ctm-tour-table" aria-label="Sammeltouren">
+                    <thead>
+                        <tr>
+                            <th scope="col">Name</th>
+                            <th scope="col">Team</th>
+                            <th scope="col">Umfang</th>
+                            <th scope="col">Erstellt</th>
+                            <th scope="col">Geändert</th>
+                            <th scope="col">Aktionen</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var summary in matches.Skip(page * pageSize).Take(pageSize))
+                        {
+                            var tour = summary.Tour;
+                            var id = Uri.EscapeDataString(tour.Id!);
+                            <tr data-tour-id="@tour.Id">
+                                <td class="title-cell"><strong>@tour.Name</strong></td>
+                                <td data-label="Team"><CollectionTourTeam Tour="tour" /></td>
+                                <td data-label="Umfang"><CollectionTourCounts StreetCount="summary.StreetCount" PickupCount="summary.PickupCount" TreeCount="summary.TreeCount" /></td>
+                                <td data-label="Erstellt"><span>@tour.CreatedBy<br />@tour.CreatedAt</span></td>
+                                <td data-label="Geändert"><span>@tour.UpdatedBy<br />@tour.UpdatedAt</span></td>
+                                <td class="action-cell">
+                                    <div class="ctm-row-actions">
+                                        <a class="ctm-btn small" href="collection-tours/@id/registrations">Tour öffnen</a>
+                                        <a class="ctm-btn small" href="collection-tour/edit/@id">Team bearbeiten</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        @if (pageCount > 1)
+        {
+            <nav class="ctm-actions" aria-label="Seiten der Sammeltouren">
+                <button type="button" class="ctm-btn small" @onclick="() => page--" disabled="@(page == 0)">Zurück</button>
+                <span role="status">Seite @(page + 1) von @pageCount</span>
+                <button type="button" class="ctm-btn small" @onclick="() => page++" disabled="@(page + 1 == pageCount)">Weiter</button>
+            </nav>
         }
     }
+</section>
 
-    protected async Task ExportClick(RadzenSplitButtonItem args)
-    {        var query = new Query        {            Filter = $@"{(string.IsNullOrEmpty(dataGrid.Query.Filter) ? "true" : dataGrid.Query.Filter)}",            OrderBy = $"{dataGrid.Query.OrderBy}",            Expand = "",            Select = string.Join(",", dataGrid.ColumnsCollection.Where(c => c.GetVisible() && !string.IsNullOrEmpty(c.Property)).Select(c => c.Property.Contains(".") ? c.Property + " as " + c.Property.Replace(".", "") : c.Property))        };
+@code {
+    private List<CollectionTourSummary>? tours;
+    private string search = "";
+    private int pageSize = 10;
+    private int page;
 
-        if (args?.Value == "csv")
-        {
+    private void SetSearch(string? value)
+    {
+        search = value ?? "";
+        page = 0;
+    }
 
-            var uri = query.ToUrl($"export/collectiontours/csv(fileName='{UrlEncoder.Default.Encode("CollectionTours")}')");
-            NavigationManager.NavigateTo(uri, true);
-        }
-        if (args == null || args.Value == "xlsx")
-        {
-            var uri = query.ToUrl($"export/collectiontours/excel(fileName='{UrlEncoder.Default.Encode("CollectionTours")}')");
-            NavigationManager.NavigateTo(uri, true);
-        }
-    }}
+    private void SetPageSize(int value)
+    {
+        pageSize = value;
+        page = 0;
+    }
+
+    private static bool Matches(CollectionTour tour, string query) =>
+        query.Length == 0 || new[] { tour.Name, tour.Vehicle, tour.Driver, tour.TeamLeader, tour.Staff,
+            tour.CreatedBy, tour.CreatedAt, tour.UpdatedBy, tour.UpdatedAt }
+            .Any(value => value?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true);
+
+    protected override async Task OnInitializedAsync() => tours = await ApplicationDbService.GetCollectionTourSummaries();
+}
