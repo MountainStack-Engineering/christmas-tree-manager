@@ -3805,17 +3805,18 @@ sealed class Checks
             items.Where(item => item.Criterion == criterion).ToList() is [var entry] && entry.Lines.Count > 0 && entry.Lines.SequenceEqual(Lines(runId, criterion))
             && entry.Id == criterion.ToLowerInvariant() && entry.File == criterion.ToLowerInvariant() + ".log";
 
+        // Die Prüfungen der Zuordnung laufen unter P3-K6, damit unter „E6“ nur die Zeilen des Beispiels selbst stehen.
         var e6 = Holds("P3-E6", "E6");
         var packages = Holds("E6", "P1-E6") && Holds("P2-E6", "P2-E6");
         var bare = items.Where(item => Regex.IsMatch(item.Criterion, @"^E\d+$")).Select(item => item.Criterion).ToList();
         var unique = items.Select(item => item.Id).Distinct().Count() == items.Count
             && items.Select(item => item.File).Distinct(StringComparer.OrdinalIgnoreCase).Count() == items.Count
             && items.Select(item => item.Criterion).Distinct().Count() == items.Count;
-        That("P3-E6", "Nachweis: Das Kriterium „E6“ enthält ausschließlich die Zeilen des P3-Tests, in der Datei e6.log", e6,
+        That("P3-K6", "Nachweis: Das Kriterium „E6“ enthält ausschließlich die Zeilen des P3-Tests, in der Datei e6.log", e6,
             string.Join(" | ", items.Where(item => item.Criterion == "E6").SelectMany(item => item.Lines)));
-        That("P3-E6", "Nachweis: Die gleichnamigen Beispiele aus P1 und P2 stehen mit ihren eigenen Zeilen unter „P1-E6“ und „P2-E6“; kein anderes Paket belegt eine Kennung ohne Paket",
+        That("P3-K6", "Nachweis: Die gleichnamigen Beispiele aus P1 und P2 stehen mit ihren eigenen Zeilen unter „P1-E6“ und „P2-E6“; kein anderes Paket belegt eine Kennung ohne Paket",
             packages && bare.SequenceEqual(["E6"]), string.Join(", ", bare));
-        That("P3-E6", "Nachweis: Kennung, Kriterium und Dateiname sind je Eintrag eindeutig", unique, string.Join(", ", items.Select(item => $"{item.Id}={item.File}")));
+        That("P3-K6", "Nachweis: Kennung, Kriterium und Dateiname sind je Eintrag eindeutig", unique, string.Join(", ", items.Select(item => $"{item.Id}={item.File}")));
     }
 }
 
