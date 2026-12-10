@@ -1,8 +1,10 @@
-# Abholung erfassen, wiederfinden und auf der Sammlungstour sehen
+# Abholung erfassen, wiederfinden und auf der Sammlungstour sehen, dazu Anmeldung und Profil
 
 Diese Seite beschreibt den Hauptweg des Christbaum Managers nach der Umstellung auf die neue Arbeitsoberfläche (Issue #16, erstes Paket der Spezifikation in `docs/specs/14`). Sie ersetzt die Beschreibung des Pilots aus Issue #9; dessen Prüfungen laufen weiter und sind unten zugeordnet.
 
 Das Orga-Team erfasst eine Abholung über **Abholung erfassen**, findet sie in der Liste **Abholungen** wieder und sieht sie über den Link in der Meldung auf der Sammeltour, die der Straße zugeordnet ist. Der Ablauf läuft lokal mit synthetischen Daten in einer frischen SQLite-Datenbank.
+
+Seit Issue #20 (Paket P5 der Spezifikation) gehören auch **Anmeldung, Registrierung, „Passwort vergessen“ und das Profil** zur neuen Oberfläche; siehe [Anmeldung und Profil](#anmeldung-und-profil).
 
 Außerhalb dieses Stands liegen die Produktivumstellung, echte Daten, der PayPal-Import und die Datenmigration.
 
@@ -15,7 +17,7 @@ Außerhalb dieses Stands liegen die Produktivumstellung, echte Daten, der PayPal
 - **Rückweg auf Unterseiten.** Jede Unterseite zeigt oben den Rückweg zu ihrer Übersicht: „Alle Abholungen“, „Alle Touren“, „Alle Zetteltouren“, „Alle Straßen“, „Alle Annahmestellen“, „Alle Benutzer“ oder „Alle Rollen“. Das gilt auch für die heutigen Seiten zum Anlegen und Bearbeiten, wenn man sie direkt über ihre Adresse öffnet, zum Beispiel `/street/add`.
 - **Neue Namen:** „Abholungen“ statt „Anmeldungen“, „Zettelverteilung“ statt „Zettelaustragen“.
 - **Der Schalter für die dunkle Darstellung entfällt.** Die App ist immer hell, auch wenn der Browser die frühere Wahl noch gespeichert hat.
-- **Heutige Seiten bleiben erreichbar.** Start, Sammlung, Zettelverteilung, Straßen, Annahmestellen, Profil, Benutzer und Rollen sehen innen aus wie bisher und stehen im neuen Rahmen. Sie werden in späteren Paketen neu gestaltet.
+- **Heutige Seiten bleiben erreichbar.** Start, Sammlung, Zettelverteilung, Straßen, Annahmestellen, Benutzer und Rollen sehen innen aus wie bisher und stehen im neuen Rahmen. Sie werden in späteren Paketen neu gestaltet.
 
 ### Abholung erfassen
 
@@ -67,6 +69,61 @@ Die Liste *Abholungen* zeigt Name, Adresse, Bäume, Betrag, Tour und Annahmestel
 - **Trefferzahl** über der Liste: „3 Abholungen“ ohne Suche und Filter, sonst „1 von 3 Abholungen“. Bei Suche oder Filter steht daneben **Suche zurücksetzen**.
 - **Leere Liste:** Zum Saisonstart steht „Noch keine Abholungen erfasst“ mit **Abholung erfassen**. Ohne Treffer steht „Keine Abholung gefunden“ mit **Suche zurücksetzen**; das leert Suchtext und beide Filter.
 
+### Anmeldung und Profil
+
+Anmeldung, Registrierung und „Passwort vergessen“ sind drei eigene Seiten in einer Karte, ohne Menü. Alle Texte sind deutsch. Die E-Mails, die die App verschickt, und ihre Bestätigungslinks sind unverändert, also weiter englisch. Wer sich anmelden darf und was ein Konto sehen darf, hat sich nicht geändert.
+
+| Seite | Adresse | Ohne Anmeldung erreichbar |
+| --- | --- | --- |
+| Anmelden | `/login` | ja |
+| Konto registrieren | `/application-user/register` | ja |
+| Passwort vergessen | `/forgot-password` | ja |
+| Profil | `/profile` | nein |
+
+Ohne Anmeldung erreichbar ist außerdem wie bisher `/unauthorized`. Jede andere Seite führt ohne Anmeldung zur Anmeldeseite.
+
+**Anmelden.** Wer eine geschützte Seite aufruft, sieht zuerst die Anmeldeseite und landet nach der Anmeldung auf der gewünschten Seite, auch wenn die Adresse einen Zusatz wie `?saved=…` hat. Ohne gewünschte Seite führt die Anmeldung zum Start. Das Feld **E-Mail** nimmt auch Benutzernamen ohne „@“ an.
+
+- Nach einem Fehlversuch bleibt die E-Mail im Feld, das Passwort ist geleert, und über dem Formular steht die Meldung.
+- Unter dem Formular führen **Passwort vergessen?** und **Konto registrieren** zu den beiden anderen Seiten; **Zur Anmeldung** führt zurück. Die gewünschte Seite bleibt dabei erhalten.
+- Nach dem Abmelden erscheint die Anmeldeseite ohne eigene Meldung „Sie sind abgemeldet.“ Der Abmeldevorgang ist der bisherige.
+
+| Anlass | Anzeige auf der Anmeldeseite |
+| --- | --- |
+| E-Mail oder Passwort falsch | E-Mail oder Passwort stimmt nicht. |
+| Konto noch nicht bestätigt | Ihr Konto ist noch nicht bestätigt. Bitte öffnen Sie zuerst den Link in der E-Mail. |
+| Feld leer | Bitte E-Mail angeben. / Bitte Passwort angeben. (am Feld) |
+| Bestätigungslink ungültig | Der Bestätigungslink ist ungültig oder wurde schon verwendet. |
+| Anmeldung aus anderem Grund gescheitert | Die Anmeldung hat nicht geklappt. Bitte versuchen Sie es noch einmal. |
+| Konto über den Link bestätigt | Ihr Konto ist bestätigt. Sie können sich jetzt anmelden. |
+| Passwort über den Link zurückgesetzt | Ihr Passwort wurde zurückgesetzt. Sie bekommen gleich eine E-Mail mit dem neuen Passwort. |
+
+**Konto registrieren.** E-Mail, Passwort und Wiederholung eingeben, dann **Registrieren**. Danach zeigt die Anmeldeseite „Konto angelegt. Bitte bestätigen Sie es über den Link in der E-Mail, dann können Sie sich anmelden.“ Die App schickt wie bisher die E-Mail „Confirm your registration“. Erst nach dem Klick auf deren Link kann man sich anmelden.
+
+**Passwort vergessen.** E-Mail eingeben, dann **Neues Passwort anfordern**. Die Anmeldeseite zeigt immer denselben Hinweis: „Wenn es zu dieser E-Mail ein Konto gibt, kommt gleich eine E-Mail mit einem Bestätigungslink. Nach der Bestätigung bekommen Sie ein neues Passwort per E-Mail.“ Ob es das Konto gibt, verrät die Seite nicht. Gibt es das Konto, kommt wie bisher die E-Mail „Confirm your password reset“. Nach dem Klick auf deren Link kommt die E-Mail „New password“ mit dem neuen Passwort; bis dahin gilt das bisherige.
+
+**Profil.** Die Seite zeigt E-Mail und Rollen des Kontos. Darunter ändert man das Passwort: bisheriges Passwort, neues Passwort und Wiederholung, dann **Passwort ändern**. Oben auf der Seite steht danach „Passwort geändert.“ **Abmelden** steht im Profil, im Konto-Menü oben rechts und unter **Mehr**.
+
+**Passwortregel.** Sie ist unverändert und steht jetzt unter dem Feld: „Das Passwort braucht mindestens 6 Zeichen, je einen Groß- und Kleinbuchstaben, eine Ziffer und ein Sonderzeichen.“
+
+**Meldungen am Feld.** Fehlt eine Angabe oder lehnt die App sie ab, bleibt die Seite stehen. Die Meldung steht am Feld, oben fasst ein Hinweis zusammen, was zu prüfen ist, und der Fokus springt ins erste betroffene Feld. Die E-Mail bleibt stehen, die Passwortfelder sind danach leer.
+
+| Seite | Feld | Meldung |
+| --- | --- | --- |
+| Registrieren, Passwort vergessen | E-Mail | Bitte E-Mail angeben. |
+| Registrieren | E-Mail | Bitte eine gültige E-Mail angeben. |
+| Registrieren | E-Mail | Diese E-Mail hat schon ein Konto. |
+| Registrieren | Passwort | Bitte Passwort angeben. |
+| Registrieren | Passwort wiederholen | Bitte Passwort wiederholen. |
+| Registrieren, Profil | Wiederholung | Die Passwörter stimmen nicht überein. |
+| Registrieren, Profil | Passwort, Neues Passwort | die Passwortregel von oben, wenn das Passwort zu einfach ist |
+| Profil | Bisheriges Passwort | Bitte bisheriges Passwort angeben. |
+| Profil | Bisheriges Passwort | Das bisherige Passwort stimmt nicht. |
+| Profil | Neues Passwort | Bitte neues Passwort angeben. |
+| Profil | Neues Passwort wiederholen | Bitte neues Passwort wiederholen. |
+
+Scheitert etwas anderes, zum Beispiel der Versand der E-Mail, steht über dem Formular: „Das hat nicht geklappt. Bitte versuchen Sie es später noch einmal oder wenden Sie sich an die Orga.“ Bei der Registrierung kann das Konto dann schon angelegt sein; ein zweiter Versuch meldet in dem Fall „Diese E-Mail hat schon ein Konto.“ Die Orga kann das Konto unter **Benutzer** prüfen.
+
 ### Was bis zu den Folgetickets wie heute arbeitet
 
 - **Bearbeiten** steht jetzt sichtbar in jeder Zeile, ein Doppelklick ist nicht mehr nötig. Es öffnet weiter den bisherigen Dialog, jetzt mit dem Titel „Abholung bearbeiten“. Nach dem Schließen steht der Fokus wieder auf „Bearbeiten“ der Zeile. Passt die Abholung nach der Korrektur nicht mehr zu Suche oder Filter, verschwindet sie aus den Treffern, und der Fokus steht auf der Überschrift „Abholungen“; Suche und Filter bleiben stehen. Die eigene Bearbeitungsseite und die Meldung beim Tourwechsel folgen.
@@ -96,27 +153,29 @@ Der Test arbeitet so:
 
 - Jeder Abschnitt läuft auf einer eigenen, neuen SQLite-Datenbank im temporären Verzeichnis des Systems, die er am Ende wieder löscht. Der Pilot-Durchlauf läuft zweimal. Die Daten sind synthetisch: der Pilotbestand aus der Tabelle unten und der Testbestand der Spezifikation mit Annahmestelle Testhof, Tour Nord und Tour Süd, Ahornweg (ab Hausnummer 3) und Eichenstraße auf Tour Nord, Birkenallee und Kastanienweg auf Tour Süd und der Lindenstraße ohne Tour.
 - Er rendert die echten Komponenten serverseitig: den gemeinsamen Rahmen mit den Seiten *Abholung erfassen*, *Abholungen* und *Mehr*, die Seite *Straßen* mit dem Dialog *Neue Straße* und die Touransicht der Sammlung. Gespeichert wird über die echte EF-Core-Speicherung. Ersetzt sind nur die Browserdienste, also JavaScript-Interop und Navigation.
-- Statt echtem E-Mail-Versand hat der Lauf ein Test-Postfach: einen kleinen Empfänger an der Loopback-Adresse, der Nachrichten nur sammelt. Die Mail-Einstellungen (`Smtp`) jedes Stores zeigen darauf. Zu Beginn sendet der Test eine Probenachricht mit denselben Einstellungen und demselben Client wie die App und findet sie im Test-Postfach. Am Ende prüft er, dass kein Ablauf eine E-Mail ausgelöst hat.
+- Statt echtem E-Mail-Versand hat der Lauf ein Test-Postfach: einen kleinen Empfänger an der Loopback-Adresse, der Nachrichten nur sammelt. Die Mail-Einstellungen (`Smtp`) jedes Stores zeigen darauf. Zu Beginn sendet der Test eine Probenachricht mit denselben Einstellungen und demselben Client wie die App und findet sie im Test-Postfach. Am Ende prüft er, dass kein Ablauf der Abholungen eine E-Mail ausgelöst hat. Die Prüfungen zu Anmeldung und Profil haben je Abschnitt ein eigenes Test-Postfach, siehe unten.
 - Der Lauf stellt die Kultur des Rechners auf die invariante Kultur. Betrag, Datum und Sortierung müssen also aus der App selbst deutsch sein.
-- Jede Prüfung steht als `PASS` oder `FAIL` mit ihrer ID in der Ausgabe. Am Anfang steht die verwendete Version von Radzen.Blazor, am Ende die Zahl der Prüfungen je ID. Exitcode `0` heißt alles grün, `1` heißt mindestens eine Abweichung oder eine ID ohne Prüfung.
+- Jede Prüfung steht als `PASS` oder `FAIL` mit ihrer ID in der Ausgabe. Am Anfang steht die verwendete Version von Radzen.Blazor, am Ende die Zahl der Prüfungen je ID, getrennt nach den beiden Suiten „P1 und Pilot“ und „P5“. Exitcode `0` heißt alles grün, `1` heißt mindestens eine Abweichung, eine ID ohne Prüfung oder eine Prüfung mit unbekannter ID.
 
-### Beispiele der Spezifikation
+**Zwei Suiten, getrennte IDs.** Die Spezifikation zählt die Beispiele je Paket von E1 an. Damit ein Beispiel aus P1 nie als Nachweis für P5 gilt, tragen die Beispiele aus P1 im Test den Paketvorsatz: `P1-E1` bis `P1-E7`. Die IDs `E1` bis `E9` und `P5-K1` bis `P5-K5` gehören allein den Prüfungen zu Anmeldung und Profil. Jede Suite hat ihre eigene Pflichtliste.
+
+### Beispiele der Spezifikation, Paket P1
 
 | ID | Was der Test prüft |
 | --- | --- |
-| E1 | Erika Beispiel, Ahornweg 7b, 12.12.2026, Testhof, 2 Bäume, Betrag 20 über **Speichern**: Die Statusausgabe auf der Liste zeigt „Abholung gespeichert: Erika Beispiel, Ahornweg 7b. Sie steht auf Tour Nord.“ mit dem Link „Tour Nord öffnen“ zur Touransicht, die Zeile ist markiert, und die Datenbank enthält genau diese eine Abholung. |
-| E2 | Dieselben Angaben ohne Straße über **Speichern**: Unter „Straße“ steht „Bitte Straße auswählen.“, das Feld ist als ungültig markiert und mit der Meldung verknüpft, alle anderen Eingaben stehen noch da, es gibt keine neue Abholung. |
-| E3 | Straße Ahornweg, leere Hausnummer, **Strg+Enter**: Unter „Hausnummer“ steht „Bitte Hausnummer angeben.“, die Eingaben bleiben, es gibt keine neue Abholung. |
-| E4 | Jonas Muster, Eichenstraße 12 mit den eingegebenen Werten 2 Bäume und Betrag 10 über **Speichern & neu**: Die Abholung ist mit diesen Werten gespeichert, das Formular bleibt offen mit Anmeldedatum 12.12.2026 und Annahmestelle Testhof, Name, Straße und Hausnummer sind leer, Anzahl Bäume steht auf 1 und Betrag auf 3, die Statusausgabe nennt die gespeicherte Abholung. |
-| E5 | Otto Ohnetour, Lindenstraße 4, 1 Baum, 10 Euro: Die Abholung ist gespeichert, die Statusausgabe warnt „… Achtung: Lindenstraße gehört noch zu keiner Sammeltour.“ mit dem Link „Straße einer Tour zuordnen“ nach `/streets`, und weder Tour Nord noch Tour Süd zeigt die Abholung. |
-| E6 | Im Bestand mit Lea Probe (Ahornweg 3), Erika Beispiel (Ahornweg 7b) und Karl Test (Birkenallee 21) zeigt die Suche nach „Ahornweg 7“ genau eine Zeile „Erika Beispiel“ mit „Bearbeiten“, darüber steht „1 von 3 Abholungen“. |
-| E7 | Im selben Bestand zeigt die Suche nach „Zypressenhain“ statt der Tabelle „Keine Abholung gefunden“ mit der Schaltfläche „Suche zurücksetzen“; danach stehen wieder alle drei Abholungen da. |
+| P1-E1 | Erika Beispiel, Ahornweg 7b, 12.12.2026, Testhof, 2 Bäume, Betrag 20 über **Speichern**: Die Statusausgabe auf der Liste zeigt „Abholung gespeichert: Erika Beispiel, Ahornweg 7b. Sie steht auf Tour Nord.“ mit dem Link „Tour Nord öffnen“ zur Touransicht, die Zeile ist markiert, und die Datenbank enthält genau diese eine Abholung. |
+| P1-E2 | Dieselben Angaben ohne Straße über **Speichern**: Unter „Straße“ steht „Bitte Straße auswählen.“, das Feld ist als ungültig markiert und mit der Meldung verknüpft, alle anderen Eingaben stehen noch da, es gibt keine neue Abholung. |
+| P1-E3 | Straße Ahornweg, leere Hausnummer, **Strg+Enter**: Unter „Hausnummer“ steht „Bitte Hausnummer angeben.“, die Eingaben bleiben, es gibt keine neue Abholung. |
+| P1-E4 | Jonas Muster, Eichenstraße 12 mit den eingegebenen Werten 2 Bäume und Betrag 10 über **Speichern & neu**: Die Abholung ist mit diesen Werten gespeichert, das Formular bleibt offen mit Anmeldedatum 12.12.2026 und Annahmestelle Testhof, Name, Straße und Hausnummer sind leer, Anzahl Bäume steht auf 1 und Betrag auf 3, die Statusausgabe nennt die gespeicherte Abholung. |
+| P1-E5 | Otto Ohnetour, Lindenstraße 4, 1 Baum, 10 Euro: Die Abholung ist gespeichert, die Statusausgabe warnt „… Achtung: Lindenstraße gehört noch zu keiner Sammeltour.“ mit dem Link „Straße einer Tour zuordnen“ nach `/streets`, und weder Tour Nord noch Tour Süd zeigt die Abholung. |
+| P1-E6 | Im Bestand mit Lea Probe (Ahornweg 3), Erika Beispiel (Ahornweg 7b) und Karl Test (Birkenallee 21) zeigt die Suche nach „Ahornweg 7“ genau eine Zeile „Erika Beispiel“ mit „Bearbeiten“, darüber steht „1 von 3 Abholungen“. |
+| P1-E7 | Im selben Bestand zeigt die Suche nach „Zypressenhain“ statt der Tabelle „Keine Abholung gefunden“ mit der Schaltfläche „Suche zurücksetzen“; danach stehen wieder alle drei Abholungen da. |
 
 ### Kriterien des Pakets
 
 | ID | Was der Test prüft |
 | --- | --- |
-| P1-K1 | Menü links mit beiden Gruppen und Menü unten mit Start, Abholungen, Touren und Mehr; alle Einträge führen auf die heutigen Seiten. „Abholung erfassen“ steht im Rahmen jeder Seite. Der aktive Eintrag ist gekennzeichnet, auch auf Unterseiten. Jede Unterseite der App zeigt den Rückweg zu ihrer Übersicht, auch die Seiten zum Anlegen und Bearbeiten. Das Konto-Menü erscheint nur angemeldet; „Mehr“ enthält alle sechs Ziele und Abmelden. Jede Seite außer `/login` und `/unauthorized` verlangt die Anmeldung. Der Themenschalter und das Themen-Cookie sind entfallen. |
+| P1-K1 | Menü links mit beiden Gruppen und Menü unten mit Start, Abholungen, Touren und Mehr; alle Einträge führen auf die heutigen Seiten. „Abholung erfassen“ steht im Rahmen jeder Seite. Der aktive Eintrag ist gekennzeichnet, auch auf Unterseiten. Jede Unterseite der App zeigt den Rückweg zu ihrer Übersicht, auch die Seiten zum Anlegen und Bearbeiten. Das Konto-Menü erscheint nur angemeldet; „Mehr“ enthält alle sechs Ziele und Abmelden. Jede Seite außer Anmeldung, Registrierung, „Passwort vergessen“ und `/unauthorized` verlangt die Anmeldung. Der Themenschalter und das Themen-Cookie sind entfallen. |
 | P1-K2 | Alle sieben Pflichtfeldmeldungen an einem Formular, in dem auch die vorbelegten Felder ausdrücklich geleert sind, die Meldungen für Eingaben, die keine Zahl sind, Betrag `12,50` als 12,5, Tab-Reihenfolge ohne feste Positionen, Strg+Enter ohne Ausnahme für bestimmte Felder, Fokus im ersten fehlerhaften Feld. Zweimal „Speichern“ ergibt einen Datensatz. Lehnt die Datenbank ab, bleiben Seite und Eingaben stehen. **Vorbelegung** (`Capture.PrefillOnOpen`): Beim Öffnen stehen Anzahl Bäume auf 1 und Betrag auf 3; Name, Straße, Hausnummer, Zusatz, Telefon, E-Mail und Kommentar sind leer. Sind beide vorbelegten Felder geleert, stehen über **Speichern**, **Speichern & neu** und **Strg+Enter** jeweils „Bitte Anzahl der Bäume angeben.“ und „Bitte Betrag angeben.“ am Feld, die übrigen Eingaben bleiben, und es entsteht keine Abholung. **Unberührter Betrag und Strg+Enter im Erfolgsfall** (`Capture.CtrlEnterSavesWithUntouchedAmount`): In einer gültigen Erfassung wird nur die Anzahl auf 4 geändert, der Betrag bleibt auf 3 stehen. Strg+Enter ist die erste Speicheraktion: Die Datenbank enthält genau eine neue Abholung mit 4 Bäumen und Betrag 3, die Seite wechselt zur Liste mit Meldung und markierter Zeile, und es öffnet sich kein Folgeformular. Das Formularmodell liefert für das neue Formular und für das Folgeformular dieselben Startwerte 1 und 3. |
 | P1-K3 | Tour unter der Straße, Meldung mit Tour oder Warnung, Wechsel zur Liste nur mit der ID in der Adresse, „In dieser Sitzung erfasst“ mit höchstens fünf Einträgen. Wird die Straße bei offenem Formular an anderer Stelle einer Tour zugeordnet, nennt die Meldung die Tour. |
 | P1-K4 | Suche über alle vier Felder, kombinierte Filter, „Ohne Tour“, die drei Sortierungen samt Gleichstand, Trefferzahl und beide Leerzustände, einmal an der Auswahlregel direkt und einmal an der gerenderten Liste. Dort zeigt ein Bestand mit zwei Annahmestellen, dass die Suche über den Kommentar trifft, dass Suche, Tour und Annahmestelle zusammen weniger zeigen als jeder Filter allein und dass die Hausnummern 3, 7b und 12 einer Straße in dieser Reihenfolge stehen. Suchtext mit Anführungszeichen, Klammern und „or“ ergibt den Leerzustand. „Bearbeiten“ und „Löschen“ mit eindeutigem Namen je Zeile; nach dem Dialog bleiben Suche und Sortierung, auch wenn die korrigierte Abholung aus den Treffern fällt. Löschen direkt aus der frisch geöffneten Liste, ohne vorherigen Dialog, entfernt die Abholung und zeigt danach keine Fehlermeldung. Die Exportaktion nennt ihren Umfang und ruft die bisherigen Adressen ohne Suchparameter auf. |
@@ -141,11 +200,44 @@ Die Pilotfälle tragen Baumanzahl und Betrag ausdrücklich ein. Sie hängen dami
 | AC1 | Eine gültige Abholung *Ahornweg 7b* mit zwei Bäumen, über **Speichern** erfasst: kein Fehlerhinweis, die Seite wechselt zur Liste, und die Statusausgabe meldet die Abholung mit ihrer Tour. Nach erneutem Laden gibt es genau eine Abholung. Die Pilot-Tour Nord zeigt genau eine Zeile mit der Adresse `Musterstadt \| Ahornweg 7b` und der Anzahl `2`. |
 | AC3 | Beide Touren werden getrennt über ihre IDs geöffnet. Die ID der gespeicherten Abholung steht genau einmal in der Pilot-Tour Nord und keinmal in der Pilot-Tour Süd, die auch keine Zeile mit der Adresse zeigt. Beide Durchläufe beginnen auf einem neuen, leeren Store und erzeugen je eine eigene Abholung. |
 
+### Anmeldung und Profil, Paket P5
+
+Diese Suite arbeitet anders als die Prüfungen der Abholungen, weil Anmeldung, Registrierung und Passwortänderung über HTTP laufen:
+
+- **Testhost.** Je Abschnitt startet der Test einen kleinen Webserver an der Loopback-Adresse mit freiem Port. Er baut den Kontoteil von `Program.cs` nach: die Controller der App samt `AccountController`, ASP.NET Core Identity mit Cookie-Sitzungen und die Kontenschnittstelle, auf einer frischen SQLite-Datei für App und Identity. Seiten liefert er nicht aus.
+- **Seiten über den Router.** Jeder Seitenaufruf rendert die App über `Routes.razor`, also mit der echten Anmeldeprüfung und dem Layout der Seite. Der Anmeldezustand kommt wie in der App aus `Account/CurrentUser`, mit den Cookies des Seitenaufrufs.
+- **Browser.** Ein Test-Browser hält die Cookies, ruft Adressen des Servers wie `Account/Logout` und die Links aus den E-Mails wirklich ab und folgt den Weiterleitungen. Ein vollständiger Seitenwechsel ist im Test eine neue Sitzung.
+- **Test-Postfach.** Jeder Abschnitt hat ein eigenes. Der Abschnitt zum Versandfehler zeigt mit seinen Mail-Einstellungen auf einen Port, an dem niemand annimmt.
+- **Testbestand.** Stammdaten und drei Abholungen wie oben, dazu die Konten `orga@beispiel.de` (Rolle Orga), `annahme@beispiel.de`, `team-nord@beispiel.de` und `team-sued@beispiel.de` und ein Konto `testleitung` ohne „@“. Die Kennwörter sind synthetisch und erfüllen die Passwortregel.
+
+| ID | Was der Test prüft |
+| --- | --- |
+| E1 | Niemand ist angemeldet, `orga@beispiel.de` ist bestätigt. Der Aufruf der Abholungen zeigt zuerst die Anmeldeseite. Nach der Anmeldung mit dem richtigen Passwort folgt ein vollständiger Seitenwechsel zur Seite der Abholungen, die dann erscheint. |
+| E2 | Auf der Anmeldeseite `orga@beispiel.de` mit falschem Passwort und **Anmelden**: Die Seite zeigt „E-Mail oder Passwort stimmt nicht.“, und die E-Mail steht noch im Feld. |
+| E3 | Auf „Konto registrieren“ wird `neu@beispiel.de` mit zweimal demselben Passwort registriert: Die Anmeldeseite zeigt „Konto angelegt. Bitte bestätigen Sie es über den Link in der E-Mail, dann können Sie sich anmelden.“, das Test-Postfach enthält genau eine E-Mail an `neu@beispiel.de` mit dem Betreff „Confirm your registration“, und das Konto ist noch nicht bestätigt. |
+| E4 | Direkt danach die Anmeldung mit `neu@beispiel.de` und dem gewählten Passwort: Die Anmeldeseite zeigt „Ihr Konto ist noch nicht bestätigt. Bitte öffnen Sie zuerst den Link in der E-Mail.“, die E-Mail steht noch im Feld, und niemand ist angemeldet. |
+| E5 | Auf „Passwort vergessen“ `orga@beispiel.de` und **Neues Passwort anfordern**: Die Anmeldeseite zeigt den neutralen Hinweis, das Test-Postfach enthält genau eine E-Mail an `orga@beispiel.de` mit dem Betreff „Confirm your password reset“, und die Anmeldung mit dem bisherigen Passwort gelingt weiter. |
+| E6 | **Neues Passwort anfordern** ohne E-Mail: Am Feld steht „Bitte E-Mail angeben.“, und es wird keine E-Mail verschickt. |
+| E7 | Im Profil von `orga@beispiel.de` ein neues Passwort mit abweichender Wiederholung und **Passwort ändern**: An „Neues Passwort wiederholen“ steht „Die Passwörter stimmen nicht überein.“, und die Anmeldung gelingt weiter nur mit dem bisherigen Passwort. |
+| E8 | Im Profil das richtige bisherige Passwort und zweimal dasselbe neue: Die Statusausgabe zeigt „Passwort geändert.“, und in frischen Sitzungen gelingt die Anmeldung nur mit dem neuen Passwort. |
+| E9 | `orga@beispiel.de` ist angemeldet und wählt im Konto-Menü **Abmelden**: Der Aufruf der Abholungen zeigt danach die Anmeldeseite statt der Abholungen. |
+
+| ID | Was der Test prüft |
+| --- | --- |
+| P5-K1 | E1, E2 und E4, dazu: Das Formular trägt `novalidate` und prüft nur „nicht leer“; ein Konto mit einem Benutzernamen ohne „@“ meldet sich an. Die Rücksprungadresse mit Querystring bleibt nach einem Fehlversuch und nach dem Wechsel zu Registrierung und Passwortanfrage und zurück erhalten und wird nach der Anmeldung genau angesteuert; ein fremdes oder absolutes Ziel wird nicht angesteuert und führt zum Start. Die Rückmeldungen des Controllers und der Bestätigungslinks werden zu den deutschen Anzeigen der Tabelle oben. Ein unbekannter Fehlerwert zeigt die allgemeine Meldung, ein unbekannter Hinweiswert nichts, und ein frei gewählter Text aus der Adresse erscheint nicht auf der Seite. Weder E-Mail noch Passwort stehen in einer Adresse. |
+| P5-K2 | E3, E5 und E6, dazu: Die E-Mails der Registrierung und der Passwortanfrage haben den bisherigen Text und Link. Der Link der Registrierung bestätigt das Konto. Der Link der Passwortanfrage löst die E-Mail „New password“ aus; danach gilt das Passwort aus der E-Mail. Eine unbekannte Adresse bekommt denselben neutralen Hinweis, und das Postfach bleibt leer. Vorhandenes Konto, zu einfaches Passwort, E-Mail ohne „@“, abweichende Wiederholung und Versandfehler ergeben die deutsche Meldung; kein Antworttext des Servers steht auf der Seite, die E-Mail bleibt, die Passwortfelder sind leer. Die Passwortregel der Anzeige entspricht den Regeln, die Identity anwendet. |
+| P5-K3 | E7, E8 und E9, dazu: Das Profil zeigt E-Mail und Rollen. Falsches bisheriges Passwort und zu einfaches neues Passwort stehen als deutsche Meldung am Feld, das Passwort bleibt unverändert. **Abmelden** unter „Mehr“ und im Profil nutzt denselben Abmeldevorgang wie das Konto-Menü; danach ist niemand angemeldet. |
+| P5-K4 | Ohne Anmeldung erreichbar sind genau vier Adressen: `/login`, `/application-user/register`, `/forgot-password` und `/unauthorized`. Alle anderen Adressen der App führen ohne Anmeldung über den Router zur Anmeldeseite; angemeldet öffnen sie sich wie bisher. Die Kontenschnittstelle und die Passwortänderung leiten ohne Anmeldung zur Anmeldeseite und tun nichts. Der `AccountController` hat dieselben Aktionen mit demselben Schutz. Die Passwortfelder sind beschriftet, tragen `current-password` beziehungsweise `new-password` und sperren weder Einfügen noch Passwortmanager. Jedes Formular trägt `method="post"`, die Anmeldung zusätzlich die Zieladresse `Account/Login`. Die Browserfunktion der Anmeldung sendet per POST an die eigene App und nutzt weder Browserspeicher noch Protokollausgaben. |
+| P5-K5 | Je Seite eine Überschrift erster Ebene, verknüpfte Beschriftungen und Feldmeldungen, Fehlerliste als Alarm, Statusausgabe mit Statusrolle vor dem Inhalt, Fokus im ersten betroffenen Feld, nur native Bedienelemente, kein Doppelklick. Die Karte der Anmeldung trägt die Klasse des Rahmens; Bild, Logo und „Willkommen!“ der alten Anmeldung sind entfallen. Schaltflächen und die Links „Passwort vergessen?“, „Konto registrieren“ und „Zur Anmeldung“ sind mindestens 44 Pixel hoch; die Karte passt sich schmalen Flächen an. Die Suite läuft auf einer frischen SQLite-Datenbank mit dem Testbestand und einem eigenen Test-Postfach. |
+
 Grenzen des Tests:
 
 - Er hat keinen Browser. Wie die Seiten am Bürorechner und am Smartphone aussehen und wie sie sich mit Tastatur und Touch bedienen lassen, prüft der Owner bei der Abnahme (siehe unten). Der Test prüft dafür Markup, Stylesheet und Handler.
 - Strg+Enter löst der Test so aus, wie das Browser-Skript die .NET-Seite aufruft. Wohin der Fokus geht, liest er an den Aufrufen des Fokushelfers ab.
-- Die Anmeldegrenze `[Authorize]` prüft der Router der App. Der Test rendert die Komponenten direkt; er prüft, dass jede Seite das Attribut trägt, meldet sich aber nicht an.
+- Die Prüfungen der Abholungen (P1 und Pilot) rendern die Komponenten direkt und melden sich nicht an. Die Anmeldegrenze prüft die P5-Suite: Sie ruft jede geschützte Adresse über den Router der App auf.
+- **Nachgebauter Testhost.** Die P5-Suite startet nicht `Program.cs`, sondern einen Testhost mit denselben Diensten für Konten. Weicht `Program.cs` später davon ab, etwa bei den Passwortregeln oder der Reihenfolge der Pipeline, merkt der Test das nur, wo er es ausdrücklich prüft. HTTPS, der Proxy davor und die Auslieferung der Seiten durch den Server sind nicht Teil des Tests.
+- **Ersetzte Browserfunktion.** Die Anmeldeseite sendet das Formular im Browser über die Funktion `ctmAccount.signIn` aus `wwwroot/js/account-form.js`. Der Test ersetzt sie durch eine echte HTTP-Anfrage an den Testhost mit denselben Feldern und liefert wie sie Status und Endadresse zurück. Die Datei selbst läuft in keinem automatischen Test; der Test liest nur ihren Quelltext. Sie enthält deshalb keine Entscheidung: Was die Antwort bedeutet, wohin es danach geht und dass das Passwort geleert wird, entscheidet die Anmeldeseite, und das prüft der Test.
+- Passwortmanager und das automatische Ausfüllen des Browsers kann der Test nicht zeigen.
 - Er läuft gegen SQLite. Der Betrieb mit Postgres ist damit nicht geprüft.
 - Die Radzen-Version ist im App-Projekt nicht festgelegt. Der Lauf nennt die verwendete Version in seiner ersten Zeile.
 
@@ -162,7 +254,7 @@ dotnet run --project src/ChristmasTreeManager --urls http://127.0.0.1:5000
 
 Beim Start legt die App die Tabellen über die Migrationen an. Danach `http://127.0.0.1:5000` im Browser öffnen.
 
-**Anmeldung.** Nur in der Umgebung `Development` nimmt die Anmeldeseite den lokalen Entwicklungszugang an: Benutzername `admin`, Kennwort `admin`. In jeder anderen Umgebung ist er abgeschaltet. Die App selbst prüft die Loopback-Adresse nicht. Dass nur der eigene Rechner zugreift, sorgt allein der Start mit `--urls http://127.0.0.1:5000`. Alle Seiten außer der Anmeldung bleiben ohne Anmeldung gesperrt.
+**Anmeldung.** Nur in der Umgebung `Development` nimmt die Anmeldeseite den lokalen Entwicklungszugang an: Benutzername `admin`, Kennwort `admin`. In jeder anderen Umgebung ist er abgeschaltet. Die App selbst prüft die Loopback-Adresse nicht. Dass nur der eigene Rechner zugreift, sorgt allein der Start mit `--urls http://127.0.0.1:5000`. Alle Seiten außer Anmeldung, Registrierung und „Passwort vergessen“ bleiben ohne Anmeldung gesperrt. Registrierung und „Passwort vergessen“ verschicken E-Mails. Ohne eingerichteten Versand (`Smtp`) enden lokal die Registrierung und die Passwortanfrage für ein vorhandenes Konto mit der Meldung „Das hat nicht geklappt. …“.
 
 ### Stammdaten anlegen
 
@@ -203,4 +295,14 @@ Diese Punkte kann der Test nicht zeigen. Sie gehören zur Abnahme am Bürorechne
 - **Kleine Schaltflächen am Smartphone:** Im Formular ohne Angaben speichern und einen Eintrag der Fehlerliste antippen; in der Liste nach `Ahornweg` suchen und **Suche zurücksetzen** neben der Trefferzahl antippen. Beide lassen sich gut treffen.
 - **Fokus nach der Korrektur:** In der Liste nach einem Namen suchen, die Zeile über **Bearbeiten** öffnen, den Namen ändern und speichern. Die Zeile verschwindet aus den Treffern, und der nächste Tab-Schritt beginnt oben in der Liste.
 - **Helle Darstellung:** Wer früher die dunkle Darstellung gewählt hatte, sieht die App jetzt hell.
-- **Heutige Seiten im neuen Rahmen:** Anmeldung, Start, Sammlung und Straßen ansehen, auch am Smartphone. Sie müssen lesbar und bedienbar sein.
+- **Heutige Seiten im neuen Rahmen:** Start, Sammlung und Straßen ansehen, auch am Smartphone. Sie müssen lesbar und bedienbar sein.
+
+Zu Anmeldung und Profil (Issue #20) kommen diese Punkte dazu:
+
+- **Anmeldung im Browser:** Einmal mit falschem und einmal mit richtigem Passwort anmelden. Nach dem Fehlversuch steht die Meldung über dem Formular, die E-Mail steht noch im Feld, das Passwort ist leer, und in der Adresszeile stehen weder E-Mail noch Passwort. Nach der richtigen Anmeldung öffnet sich die gewünschte Seite. Diesen Weg durch den Browser zeigt kein automatischer Test.
+- **Gewünschte Seite:** Abgemeldet `http://127.0.0.1:5000/registrations` aufrufen, anmelden: Es öffnet sich die Liste der Abholungen, nicht der Start.
+- **Breiten:** Anmeldung, „Konto registrieren“, „Passwort vergessen“ und Profil am Bürorechner und am Smartphone ansehen. Die Karte steht mittig und füllt am Smartphone die Breite; im Profil stehen E-Mail und Rollen am Smartphone untereinander.
+- **Passwortmanager:** Der Browser oder Passwortmanager bietet auf der Anmeldeseite das gespeicherte Konto an und füllt beide Felder; die Anmeldung gelingt danach ohne weiteres Tippen. Bei Registrierung und Passwortänderung bietet er an, das neue Passwort zu speichern. Einfügen aus der Zwischenablage geht in jedem Passwortfeld.
+- **Abmelden ohne Meldung:** Nach **Abmelden** erscheint die Anmeldeseite. Die Meldung „Sie sind abgemeldet.“ aus dem Entwurf gibt es nicht, weil der bisherige Abmeldevorgang unverändert bleibt.
+- **E-Mails:** Registrierung und „Passwort vergessen“ mit dem echten Versand der Zielumgebung einmal durchspielen; die E-Mails und ihre Links sind die bisherigen.
+- **Tastatur:** Auf allen vier Seiten mit Tab durch Felder, Schaltfläche und Links gehen und mit Enter absenden; der blaue Rahmen zeigt den Fokus.
