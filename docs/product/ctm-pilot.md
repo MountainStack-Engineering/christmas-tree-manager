@@ -1,6 +1,6 @@
 # Abholung erfassen, wiederfinden und auf der Sammlungstour sehen
 
-Diese Seite beschreibt den Hauptweg von der Erfassung bis zur Sammeltour. Die Arbeitsoberfläche stammt aus Paket P1 (Issue #16), die neue Sammlung aus Paket P2 (Issue #17). Der Pilot aus Issue #9 läuft weiter.
+Diese Seite beschreibt den Hauptweg von der Erfassung bis zur Sammeltour. Die Arbeitsoberfläche stammt aus Paket P1 (Issue #16), die neue Sammlung aus Paket P2 (Issue #17), die neuen Seiten der Annahmestellen aus dem ersten Teil von Paket P3 (Issue #18). Der Pilot aus Issue #9 läuft weiter.
 
 Das Orga-Team erfasst eine Abholung über **Abholung erfassen**, findet sie in der Liste **Abholungen** wieder und sieht sie über den Link in der Meldung auf der Sammeltour, die der Straße zugeordnet ist. Der Ablauf läuft lokal mit synthetischen Daten in einer frischen SQLite-Datenbank.
 
@@ -67,6 +67,22 @@ Die Liste *Abholungen* zeigt Name, Adresse, Bäume, Betrag, Tour und Annahmestel
 - **Trefferzahl** über der Liste: „3 Abholungen“ ohne Suche und Filter, sonst „1 von 3 Abholungen“. Bei Suche oder Filter steht daneben **Suche zurücksetzen**.
 - **Leere Liste:** Zum Saisonstart steht „Noch keine Abholungen erfasst“ mit **Abholung erfassen**. Ohne Treffer steht „Keine Abholung gefunden“ mit **Suche zurücksetzen**; das leert Suchtext und beide Filter.
 
+### Annahmestellen pflegen
+
+**Annahmestellen** im Menü links, am Smartphone unter **Mehr**, zeigt alle Annahmestellen nach Namen mit Adresse und der Zahl ihrer Abholungen. Die Reihenfolge folgt den deutschen Namensregeln; „Ärztehaus“ steht bei A. Am Smartphone wird jede Zeile zu einer Karte.
+
+- **Neue Annahmestelle** öffnet eine eigene Seite statt eines Dialogs. Die Adresse ist `/registration-point/add`. Pflichtfelder sind **Name** und **Adresse**.
+- **Bearbeiten** steht sichtbar in jeder Zeile, ein Doppelklick ist nicht mehr nötig. Es öffnet die Seite „*Name* bearbeiten“ unter `/registration-point/edit/` mit der ID der Stelle. Die ID wird nicht mehr angezeigt.
+- **Speichern** wechselt zur Liste. Oben steht „Annahmestelle gespeichert: Annahme Bahnhof. Sie steht jetzt in der Erfassung zur Auswahl.“ Die Stelle ist sofort in **Abholung erfassen** unter **Annahmestelle** wählbar. **Abbrechen** führt ohne Speichern zur Liste.
+- **Fehlt eine Angabe,** bleibt die Seite stehen. Unter dem Feld steht „Bitte Namen angeben.“ oder „Bitte Adresse angeben.“, oben fasst ein Hinweis zusammen, was fehlt, und der Fokus springt ins erste fehlerhafte Feld. Eingaben nur aus Leerzeichen gelten als fehlend. Alle Eingaben bleiben, es entsteht keine Annahmestelle. Die Adresse ist jetzt auch beim Bearbeiten Pflicht.
+- **Lehnt die Datenbank das Speichern ab,** etwa weil die Stelle inzwischen gelöscht wurde, steht oben „Die Annahmestelle konnte nicht gespeichert werden.“; die Eingaben bleiben stehen.
+- **Ohne Annahmestellen** steht „Noch keine Annahmestelle“ mit **Neue Annahmestelle**. Eine Adresse mit unbekannter ID zeigt „Annahmestelle nicht gefunden“ mit dem Rückweg **Alle Annahmestellen**.
+
+Bis zu den Folgetickets arbeiten zwei Aktionen wie bisher:
+
+- **Löschen** steht auf der Bearbeiten-Seite rechts in der Leiste neben **Speichern** und **Abbrechen**, nicht mehr als Symbol in der Liste. Die einfache Rückfrage „Sind Sie sicher, dass Sie diese Annahmestelle löschen wollen?“ schließt mit **Abbrechen** oder Esc. **Löschen** löscht die Stelle endgültig und wie bisher alle ihre Abholungen mit; danach steht auf der Liste „Annahmestelle gelöscht: …“. Die Rückfrage, die diese Abholungen vorher nennt, folgt.
+- **Exportieren** im Kopf der Liste bietet **CSV** und **Excel** über die bisherigen Adressen. Die Datei `RegistrationPoints.csv` oder `RegistrationPoints.xlsx` enthält alle Annahmestellen mit den sieben Spalten `Id`, `Name`, `Address`, `CreatedBy`, `UpdatedBy`, `UpdatedAt`, `CreatedAt`, nach Namen in der Sortierung der Datenbank, bei gleichem Namen nach ID. Umlaute am Wortanfang können dort anders einsortiert sein als in der Liste. Exportdialog mit Vorschau und neue Dateinamen folgen.
+
 ### Was bis zu den Folgetickets wie heute arbeitet
 
 - **Bearbeiten** steht jetzt sichtbar in jeder Zeile, ein Doppelklick ist nicht mehr nötig. Es öffnet weiter den bisherigen Dialog, jetzt mit dem Titel „Abholung bearbeiten“. Nach dem Schließen steht der Fokus wieder auf „Bearbeiten“ der Zeile. Passt die Abholung nach der Korrektur nicht mehr zu Suche oder Filter, verschwindet sie aus den Treffern, und der Fokus steht auf der Überschrift „Abholungen“; Suche und Filter bleiben stehen. Vom Tourdetail aus öffnet **Korrigieren** das Formular als eigene Seite.
@@ -103,7 +119,7 @@ Die Zeilen `PASS` und `FAIL` stehen dann im Build-Protokoll. Eine Abweichung ode
 Der Test arbeitet so:
 
 - Jeder Abschnitt läuft auf einer eigenen, neuen SQLite-Datenbank im temporären Verzeichnis des Systems, die er am Ende wieder löscht. Der Pilot-Durchlauf läuft zweimal. Die Daten sind synthetisch: der Pilotbestand aus der Tabelle unten und der Testbestand der Spezifikation mit Annahmestelle Testhof, Tour Nord und Tour Süd, Ahornweg (ab Hausnummer 3) und Eichenstraße auf Tour Nord, Birkenallee und Kastanienweg auf Tour Süd und der Lindenstraße ohne Tour.
-- Er rendert die echten Komponenten serverseitig: den gemeinsamen Rahmen mit den Seiten *Abholung erfassen*, *Abholungen* und *Mehr*, die Seite *Straßen* mit dem Dialog *Neue Straße* und die Touransicht der Sammlung. Gespeichert wird über die echte EF-Core-Speicherung. Ersetzt sind die Browserdienste, also JavaScript-Interop und Navigation. Die HTTP-Prüfung der Tourdownloads verwendet die echten Controller und die Cookie-Authentifizierung in der ASP.NET-Core-Anfragepipeline.
+- Er rendert die echten Komponenten serverseitig: den gemeinsamen Rahmen mit den Seiten *Abholung erfassen*, *Abholungen* und *Mehr*, die Seite *Straßen* mit dem Dialog *Neue Straße*, die Touransicht der Sammlung und die Seiten der Annahmestellen: Liste, *Neue Annahmestelle* und Bearbeiten. Gespeichert wird über die echte EF-Core-Speicherung. Ersetzt sind die Browserdienste, also JavaScript-Interop und Navigation. Die HTTP-Prüfung der Tourdownloads verwendet die echten Controller und die Cookie-Authentifizierung in der ASP.NET-Core-Anfragepipeline.
 - Statt echtem E-Mail-Versand hat der Lauf ein Test-Postfach: einen kleinen Empfänger an der Loopback-Adresse, der Nachrichten nur sammelt. Die Mail-Einstellungen (`Smtp`) jedes Stores zeigen darauf. Zu Beginn sendet der Test eine Probenachricht mit denselben Einstellungen und demselben Client wie die App und findet sie im Test-Postfach. Am Ende prüft er, dass kein Ablauf eine E-Mail ausgelöst hat.
 - Der Lauf stellt die Kultur des Rechners auf die invariante Kultur. Betrag, Datum und Sortierung müssen also aus der App selbst deutsch sein.
 - Jede Prüfung steht als `PASS` oder `FAIL` mit ihrer ID in der Ausgabe. Am Anfang steht die verwendete Version von Radzen.Blazor, am Ende die Zahl der Prüfungen je ID. Exitcode `0` heißt alles grün, `1` heißt mindestens eine Abweichung oder eine ID ohne Prüfung.
@@ -159,7 +175,21 @@ Grenzen des Tests:
 
 ### Automatisierte Beispiele für Sammlung
 
-Der Durchlauftest prüft P2-K1 bis P2-K5 und E1 bis E12. Er bedient die gerenderten Tour- und Exportaktionen, liest CSV und Excel aus den Download-Streams und prüft den Text des erzeugten PDF. Er ordnet die Beispiele aus Paket P1 im Nachweis **P1-E1** bis **P1-E7** zu. Die Einträge **E1** bis **E12** gehören zu Paket P2.
+Der Durchlauftest prüft P2-K1 bis P2-K5 und die Beispiele E1 bis E12 des Pakets P2. Er bedient die gerenderten Tour- und Exportaktionen, liest CSV und Excel aus den Download-Streams und prüft den Text des erzeugten PDF.
+
+### Automatisierte Prüfungen für Annahmestellen
+
+Der Abschnitt für Issue #18 prüft P3-K3, P3-K6 und das Beispiel E6 des Pakets P3. Jede Prüfung läuft auf einer eigenen frischen SQLite-Datenbank mit dem Testbestand. Der Test folgt den gerenderten Links, speichert über die Formulare und liest danach über einen neuen Datenkontext.
+
+| ID | Was der Test prüft |
+| --- | --- |
+| E6 | Im Bestand nur mit „Annahmestelle Testhof“ folgt der Test auf der Liste dem Link **Neue Annahmestelle**, trägt „Annahme Bahnhof“ mit „Bahnhofstraße 2, 99999 Musterstadt“ ein und speichert. Die Statusausgabe der Liste zeigt „Annahmestelle gespeichert: Annahme Bahnhof. Sie steht jetzt in der Erfassung zur Auswahl.“, die Liste zeigt „Annahme Bahnhof“ vor „Annahmestelle Testhof“. Danach bietet die Auswahl **Annahmestelle** in **Abholung erfassen** „Annahme Bahnhof“ unter der gespeicherten ID vor „Annahmestelle Testhof“ an, über die Aktion im Rahmen und in einer neu geöffneten Erfassung. |
+| P3-K3 | Liste nach deutschen Namensregeln mit der ID als letztem Schlüssel, mit Adresse, Abholungszahl und dem Link „Bearbeiten“ mit dem Namen „*Name* bearbeiten“. Anlegen und Ändern über die Links und Formulare: Name und Adresse stehen ohne Leerraum in der Datenbank, mit dem bisherigen Audit-Benutzer; die Statusausgabe und die Reihenfolge der Liste stimmen, und die Erfassung bietet die geänderte Stelle an. Feldmeldungen „Bitte Namen angeben.“ und „Bitte Adresse angeben.“, auch für Eingaben nur aus Leerzeichen: Das Feld ist als ungültig markiert und mit der Meldung verknüpft, die Meldung ist ein Alarm, der Fokus geht ins erste fehlerhafte Feld, die Eingaben bleiben, es entsteht keine Stelle. Zweimaliges Absenden ergibt eine Stelle. Wurde die Stelle inzwischen gelöscht, steht ein deutscher Hinweis da, und die Eingaben bleiben. Leerzustand „Noch keine Annahmestelle“, „Annahmestelle nicht gefunden“ mit Rückweg bei unbekannter oder fehlender ID. Die englischen Resttexte der früheren Seiten kommen nicht mehr vor. |
+| P3-K6 | Am Markup von sieben Ansichten (Liste mit Zeilen und leer, *Neue Annahmestelle* und Bearbeiten, beide auch im Fehlerzustand, Seite ohne Treffer): Jede Schaltfläche und jeder Link in Knopfform nutzt eine Klasse des Rahmens mit mindestens 44 Pixeln. Die Tabelle trägt die Klassen und Beschriftungen für die Kartenansicht, die Aktionsleiste klebt am Smartphone über dem Menü, jedes Feld hat eine verknüpfte Beschriftung, es gibt kein positives `tabindex`, der Fokusrahmen gilt im ganzen Rahmen. Statusausgabe, aktiver Menüeintrag, Rückweg, die bisherigen Adressen und die Anmeldepflicht bleiben. **Exportieren** führt mit „CSV“ und „Excel“ auf die bisherigen Adressen; die Dateien dahinter enthalten alle Annahmestellen mit den sieben Spalten nach Namen. **Löschen** steht beschriftet in der Aktionsleiste der Bearbeiten-Seite: Abbrechen und Esc lassen den Bestand unverändert und geben den Fokus zurück, Bestätigen löscht über den bisherigen Dienst samt den Abholungen der Stelle und führt zur Liste, ein Fehler erscheint als deutscher Hinweis. Kein Ablauf löst eine E-Mail aus. |
+
+### Zuordnung der Beispiele im Nachweis
+
+Die Beispiele heißen in jedem Paket E1, E2 und so weiter. Im Nachweis der CI steht unter **E6** allein der Test des Pakets P3 aus Issue #18. Die Beispiele aus Paket P1 stehen unter **P1-E1** bis **P1-E7**, die aus Paket P2 unter **P2-E1** bis **P2-E12**. In der Ausgabe des Laufs trägt das Beispiel des Pakets P3 die Kennung `P3-E6`. Der Lauf prüft diese Zuordnung selbst: Unter „E6“ stehen nur Zeilen des P3-Tests, und Kennung und Dateiname jedes Eintrags sind eindeutig.
 
 ## Bedienbarer Stand lokal
 
@@ -178,11 +208,11 @@ Beim Start legt die App die Tabellen über die Migrationen an. Danach `http://12
 
 ### Stammdaten anlegen
 
-Dieselben synthetischen Daten wie im Test über die Oberfläche anlegen. In **Sammlung** öffnet **Neue Sammeltour** das Formular. Auf **Annahmestellen** und **Straßen** heißt die Aktion **Add**.
+Dieselben synthetischen Daten wie im Test über die Oberfläche anlegen. In **Sammlung** öffnet **Neue Sammeltour** das Formular. Auf **Annahmestellen** öffnet **Neue Annahmestelle** eine eigene Seite mit den Feldern **Name** und **Adresse**; **Speichern** führt zurück zur Liste. Auf **Straßen** heißt die Aktion **Add** und öffnet einen Dialog.
 
 | Menü | Eingaben |
 | --- | --- |
-| Annahmestellen | Name `Pilot-Annahmestelle Testhof`, Addresse `Testweg 1` |
+| Annahmestellen | Name `Pilot-Annahmestelle Testhof`, Adresse `Testweg 1` |
 | Sammlung | Name `Pilot-Tour Nord`, Teamleitung `Iris Leitung`, Fahrer `Uwe Fahrer`, Fahrzeug `Transporter 3`, Mitarbeiter `Jan Helfer` |
 | Sammlung | Name `Pilot-Tour Süd` |
 | Straßen | Postleitzahl `99999`, Stadt `Musterstadt`, Ortsteil `Pilot`, Name `Ahornweg`, Sammlungstour `Pilot-Tour Nord` |
@@ -218,3 +248,4 @@ Diese Punkte kann der Test nicht zeigen. Sie gehören zur Abnahme am Bürorechne
 - **Fokus nach der Korrektur:** In der Liste nach einem Namen suchen, die Zeile über **Bearbeiten** öffnen, den Namen ändern und speichern. Die Zeile verschwindet aus den Treffern, und der nächste Tab-Schritt beginnt oben in der Liste.
 - **Helle Darstellung:** Wer früher die dunkle Darstellung gewählt hatte, sieht die App jetzt hell.
 - **Bereiche im neuen Rahmen:** Anmeldung, Start, Sammlung und Straßen bei der Abnahme auch am Smartphone auf Lesbarkeit und Bedienung prüfen.
+- **Annahmestellen:** Am Smartphone zeigt die Liste Karten mit **Bearbeiten** je Karte. Auf *Neue Annahmestelle* und der Bearbeiten-Seite bleibt die Leiste mit **Speichern** über dem Menü unten erreichbar. Mit Tab durch Liste und Formular gehen: Der blaue Rahmen zeigt immer, wo der Fokus steht. Ohne Angaben speichern: Die Meldungen stehen am Feld. Nach dem Speichern steht die Meldung oben auf der Liste. Die Rückfrage beim Löschen mit Esc schließen und prüfen, dass der Fokus wieder auf **Löschen** steht.
