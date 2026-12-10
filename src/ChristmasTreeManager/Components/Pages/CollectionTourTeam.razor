@@ -1,0 +1,12 @@
+<dl class="ctm-tour-team">
+    <div><dt>Teamleitung</dt><dd>@Display(Tour.TeamLeader)</dd></div>
+    <div><dt>Fahrer</dt><dd>@Display(Tour.Driver)</dd></div>
+    <div><dt>Fahrzeug</dt><dd>@Display(Tour.Vehicle)</dd></div>
+    <div><dt>Mitarbeiter</dt><dd>@Display(Tour.Staff)</dd></div>
+</dl>
+
+@code {
+    [Parameter, EditorRequired] public required CollectionTour Tour { get; set; }
+
+    private static string Display(string? value) => string.IsNullOrWhiteSpace(value) ? "–" : value;
+}

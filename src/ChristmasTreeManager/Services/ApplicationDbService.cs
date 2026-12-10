@@ -81,19 +81,26 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<IQueryable<RegistrationExport>> GetRegistrationsForCollectionTour(string collectionTourId)
     {
-        var items = GetRegistrationEntities()
-            .Join(GetStreetEntities(),
-                registration => registration.StreetId, street => street.Id,
-                (registration, street) => new { Registration = registration, Street = street })
-            .Where(joinResult => joinResult.Street.CollectionTourId == collectionTourId)
-            .Select(joinResult => joinResult.Registration)
-            .Include(x => x.Street)
-            .Include(x => x.RegistrationPoint)
-            .OrderBy(x => x.Street.CollectionTourOrderNumber)
-            .ThenBy(x => x.Street.Name)
-            .ThenBy(x => x.Housenumber);
+        return (await GetCollectionStreetGroups(collectionTourId)).SelectMany(street => street.Pickups).AsQueryable();
+    }
 
-        return await Task.FromResult(items.Select(RegistrationExport.FromEntity).AsQueryable());
+    private async Task<List<CollectionStreetGroup>> GetCollectionStreetGroups(string collectionTourId)
+    {
+        var registrations = await _context.Registrations.AsNoTracking()
+            .Where(item => item.Street.CollectionTourId == collectionTourId)
+            .Include(item => item.Street)
+            .OrderBy(item => item.Street.CollectionTourOrderNumber)
+            .ThenBy(item => item.Street.Name)
+            .ThenBy(item => item.StreetId)
+            .ThenBy(item => item.Housenumber)
+            .ThenBy(item => item.HousenumberPostfix)
+            .ThenBy(item => item.Id)
+            .ToListAsync();
+
+        return registrations.GroupBy(item => new { item.StreetId, item.Street.CollectionTourOrderNumber, item.Street.Name })
+            .Select(group => new CollectionStreetGroup(group.Key.StreetId, group.Key.CollectionTourOrderNumber, group.Key.Name,
+                group.Select(RegistrationExport.FromEntity).ToList()))
+            .ToList();
     }
 
     public async Task<Registration?> GetRegistrationById(string id)
@@ -108,6 +115,31 @@ public class ApplicationDbService(ApplicationDbContext context)
         if (itemToReturn is null) return null;
 
         return await Task.FromResult(Registration.FromEntity(itemToReturn));
+    }
+
+    /// <summary>
+    /// Alle Abholungen für die Liste. Straße, deren Sammeltour und Annahmestelle werden ausdrücklich geladen,
+    /// ohne Änderungsverfolgung, damit die Tour dem Stand der Datenbank entspricht.
+    /// </summary>
+    public async Task<List<PickupRow>> GetPickupRows(CancellationToken cancellationToken = default)
+    {
+        var entities = await PickupQuery().ToListAsync(cancellationToken);
+        return entities.Select(PickupRow.FromEntity).ToList();
+    }
+
+    /// <summary>Eine Abholung mit ihrer Tour, frisch gelesen; <c>null</c>, wenn es die ID nicht gibt.</summary>
+    public async Task<PickupRow?> GetPickupRowById(string id, CancellationToken cancellationToken = default)
+    {
+        var entity = await PickupQuery().FirstOrDefaultAsync(i => i.Id == id, cancellationToken);
+        return entity is null ? null : PickupRow.FromEntity(entity);
+    }
+
+    private IQueryable<RegistrationEntity> PickupQuery()
+    {
+        return _context.Registrations
+            .AsNoTracking()
+            .Include(i => i.Street).ThenInclude(s => s.CollectionTour)
+            .Include(i => i.RegistrationPoint);
     }
 
     public async Task<Registration> CreateRegistration(string user, Registration registration)
@@ -168,7 +200,10 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<Registration> DeleteRegistration(string id)
     {
+        // FromEntity reads the street and registration point; load them with the registration, because this context may not track them.
         var itemToDelete = _context.Registrations
+            .Include(i => i.Street)
+            .Include(i => i.RegistrationPoint)
             .FirstOrDefault(i => i.Id == id);
 
         if (itemToDelete is null)
@@ -216,43 +251,46 @@ public class ApplicationDbService(ApplicationDbContext context)
         return await Task.FromResult(items.Select(CollectionTour.FromEntity).AsQueryable());
     }
 
-    public async Task<CollectionTourExport?> GetCollectionTourExport(string collectionTourId)
+    public async Task<List<CollectionTourSummary>> GetCollectionTourSummaries()
     {
-        var collectionTourEntity = await GetCollectionTourById(collectionTourId);
-        if (collectionTourEntity is null) return null;
-
-        var registrations = await GetRegistrationEntities()
-            .Join(GetStreetEntities(),
-                registration => registration.StreetId, street => street.Id,
-                (registration, street) => new { Registration = registration, Street = street })
-            .Where(joinResult => joinResult.Street.CollectionTourId == collectionTourId)
-            .Select(joinResult => joinResult.Registration)
-            .Include(x => x.Street)
-            .Include(x => x.RegistrationPoint)
-            .OrderBy(x => x.Street.CollectionTourOrderNumber)
-            .ThenBy(x => x.Street.Name)
-            .ThenBy(x => x.Housenumber)
+        var tours = await _context.CollectionTours.AsNoTracking().OrderBy(tour => tour.Name).ThenBy(tour => tour.Id)
+            .Select(tour => new
+            {
+                Tour = tour,
+                StreetCount = tour.Streets.Count,
+                PickupCount = tour.Streets.SelectMany(street => street.Registrations).Count(),
+                TreeCount = tour.Streets.SelectMany(street => street.Registrations).Sum(item => (long)item.TreeCount)
+            })
             .ToListAsync();
 
-        return CollectionTourExport.Create(
-            collectionTourEntity,
-            registrations.Select(RegistrationExport.FromEntity).ToList());
+        return tours.Select(item => new CollectionTourSummary(CollectionTour.FromEntity(item.Tour),
+            item.StreetCount, item.PickupCount, item.TreeCount)).ToList();
+    }
+
+    public async Task<CollectionTourDetail?> GetCollectionTourDetail(string id)
+    {
+        var tour = await GetCollectionTourById(id);
+        if (tour is null) return null;
+
+        var streetCount = await _context.Streets.CountAsync(street => street.CollectionTourId == id);
+        return new(tour, streetCount, await GetCollectionStreetGroups(id));
+    }
+
+    public async Task<CollectionTourExport?> GetCollectionTourExport(string collectionTourId)
+    {
+        var tour = await GetCollectionTourById(collectionTourId);
+        return tour is null ? null : CollectionTourExport.Create(tour, (await GetRegistrationsForCollectionTour(collectionTourId)).ToList());
     }
 
     public async Task<CollectionTour?> GetCollectionTourById(string id)
     {
-        var items = _context.CollectionTours
-            .Where(i => i.Id == id)
-            .AsNoTracking();
-
-        var itemToReturn = items.FirstOrDefault();
-        if (itemToReturn is null) return null;
-
-        return await Task.FromResult(CollectionTour.FromEntity(itemToReturn));
+        var tour = await _context.CollectionTours.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id);
+        return tour is null ? null : CollectionTour.FromEntity(tour);
     }
 
     public async Task<CollectionTour> CreateCollectionTour(string user, CollectionTour collectionTour)
     {
+        ValidateTourName(collectionTour);
         var entity = collectionTour.ToEntity();
         entity.CreatedBy = user;
         entity.CreatedAt = DateTime.UtcNow;
@@ -262,7 +300,7 @@ public class ApplicationDbService(ApplicationDbContext context)
         try
         {
             _context.CollectionTours.Add(entity);
-            _context.SaveChanges();
+            await _context.SaveChangesAsync();
         }
         catch
         {
@@ -275,46 +313,64 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<CollectionTour> UpdateCollectionTour(string user, string id, CollectionTour collectionTour)
     {
-        var itemToUpdate = _context.CollectionTours.FirstOrDefault(i => i.Id == id);
-        if (itemToUpdate is null)
-        {
-            throw new Exception("Item no longer available");
-        }
+        ValidateTourName(collectionTour);
+        var item = await _context.CollectionTours.FirstOrDefaultAsync(tour => tour.Id == id)
+            ?? throw new DbUpdateConcurrencyException("Diese Tour ist nicht mehr verfügbar.");
 
-        var entryToUpdate = _context.Entry(itemToUpdate);
-        entryToUpdate.Entity.Name = collectionTour.Name!;
-        entryToUpdate.Entity.Vehicle = collectionTour.Vehicle;
-        entryToUpdate.Entity.Driver = collectionTour.Driver;
-        entryToUpdate.Entity.TeamLeader = collectionTour.TeamLeader;
-        entryToUpdate.Entity.Staff = collectionTour.Staff;
-        entryToUpdate.Entity.UpdatedBy = user;
-        entryToUpdate.Entity.UpdatedAt = DateTime.UtcNow;
-        entryToUpdate.State = EntityState.Modified;
-        _context.SaveChanges();
-
-        return CollectionTour.FromEntity(entryToUpdate.Entity);
-    }
-
-    public async Task<CollectionTour> DeleteCollectionTour(string id)
-    {
-        var itemToDelete = _context.CollectionTours.FirstOrDefault(i => i.Id == id);
-        if (itemToDelete is null)
-        {
-            throw new Exception("Item no longer available");
-        }
-
-        _context.CollectionTours.Remove(itemToDelete);
+        item.Name = collectionTour.Name!;
+        item.Vehicle = collectionTour.Vehicle;
+        item.Driver = collectionTour.Driver;
+        item.TeamLeader = collectionTour.TeamLeader;
+        item.Staff = collectionTour.Staff;
+        item.UpdatedBy = user;
+        item.UpdatedAt = DateTime.UtcNow;
         try
         {
-            _context.SaveChanges();
+            await _context.SaveChangesAsync();
         }
         catch
         {
-            _context.Entry(itemToDelete).State = EntityState.Unchanged;
+            _context.Entry(item).State = EntityState.Detached;
             throw;
         }
 
-        return CollectionTour.FromEntity(itemToDelete);
+        return CollectionTour.FromEntity(item);
+    }
+
+    private static void ValidateTourName(CollectionTour tour)
+    {
+        if (string.IsNullOrWhiteSpace(tour.Name))
+            throw new ArgumentException("Geben Sie einen Namen ein.", nameof(tour));
+        tour.Name = tour.Name.Trim();
+    }
+
+    public Task<List<string>> GetCollectionTourStreetNames(string tourId) =>
+        _context.Streets.Where(street => street.CollectionTourId == tourId)
+            .OrderBy(street => street.Name).ThenBy(street => street.Id)
+            .Select(street => street.Name).ToListAsync();
+
+    public async Task<CollectionTour> DeleteCollectionTour(string id)
+    {
+        var tour = await GetCollectionTourById(id)
+            ?? throw new DbUpdateConcurrencyException("Diese Tour ist nicht mehr verfügbar.");
+        var streets = await GetCollectionTourStreetNames(id);
+        if (streets.Count > 0) throw new CollectionTourHasStreetsException(streets);
+
+        try
+        {
+            // Der Fremdschlüssel schützt auch gegen neue Zuordnungen nach der Abfrage.
+            // Die direkte Anweisung löst keine Änderungen an verfolgten Straßen aus.
+            var deleted = await _context.CollectionTours.Where(item => item.Id == id).ExecuteDeleteAsync();
+            if (deleted == 0) throw new DbUpdateConcurrencyException("Diese Tour ist nicht mehr verfügbar.");
+        }
+        catch (System.Data.Common.DbException)
+        {
+            streets = await GetCollectionTourStreetNames(id);
+            if (streets.Count > 0) throw new CollectionTourHasStreetsException(streets);
+            throw;
+        }
+
+        return tour;
     }
 
     public IQueryable<DistributionTourEntity> GetDistributionTourEntities()

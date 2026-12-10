@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Nimmt den Durchlauftest tests/ctm-pilot/RunPickupPilot.cs in die Projektmappe auf. Der Release-Build der
+    Projektmappe (die Prüfung „verify“ der CI) übersetzt ihn und führt ihn danach aus; jede Abweichung lässt
+    den Build scheitern. Der direkte Aufruf der Datei über „dotnet run“ bleibt, wie er ist.
+    Die Eigenschaften entsprechen den „#:property“-Zeilen der Datei und den Vorgaben für dateibasierte Programme.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);BL0006;CS1998</NoWarn>
+    <!-- Die „#:“-Zeilen am Dateianfang gelten nur für den direkten Aufruf; hier werden sie überlesen. -->
+    <Features>$(Features);FileBasedProgram</Features>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <!-- Abschalten für einen Build ohne Testlauf: -p:RunCtmPilot=false -->
+    <RunCtmPilot Condition="'$(RunCtmPilot)' == '' and '$(Configuration)' == 'Release'">true</RunCtmPilot>
+    <CtmPilotHost Condition="'$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</CtmPilotHost>
+    <CtmPilotHost Condition="'$(CtmPilotHost)' == ''">dotnet</CtmPilotHost>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\ctm-pilot\RunPickupPilot.cs" Link="RunPickupPilot.cs" />
+    <ProjectReference Include="..\..\src\ChristmasTreeManager\ChristmasTreeManager.csproj" />
+  </ItemGroup>
+
+  <Target Name="RunCtmPilot" AfterTargets="Build" Condition="'$(RunCtmPilot)' == 'true'">
+    <Message Importance="high" Text="CTM-Durchlauftest (Abholpilot, Arbeitsoberfläche und Sammlung) ..." />
+    <Exec Command="&quot;$(CtmPilotHost)&quot; &quot;$(TargetPath)&quot;" WorkingDirectory="$(MSBuildProjectDirectory)\..\.." IgnoreStandardErrorWarningFormat="true" />
+  </Target>
+
+</Project>

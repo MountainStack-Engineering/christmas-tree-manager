@@ -33,11 +33,7 @@ builder.Services
 builder.Services.AddControllers();
 builder.Services.AddRadzenComponents();
 builder.Services.AddHotKeys2();
-builder.Services.AddRadzenCookieThemeService(options =>
-{
-    options.Name = "ChristmasTreeManagerTheme";
-    options.Duration = TimeSpan.FromDays(365);
-});
+builder.Services.AddScoped<WorkspaceSession>();
 
 builder.Services
     .AddDbContext<ApplicationDbContext>(options =>

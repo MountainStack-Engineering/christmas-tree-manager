@@ -1,76 +1,285 @@
-@page "/registrations"@attribute [Authorize]@inject IJSRuntime JSRuntime@inject NavigationManager NavigationManager@inject DialogService DialogService@inject ContextMenuService ContextMenuService@inject TooltipService TooltipService@inject NotificationService NotificationService@inject ApplicationDbService ApplicationDbService<RadzenStack>    <RadzenRow AlignItems="AlignItems.Center">        <RadzenColumn Size="12" SizeMD="6">            <RadzenText Text="Anmeldungen" TextStyle="TextStyle.H3" TagName="TagName.H1" style="margin: 0" />        </RadzenColumn>        <RadzenColumn Size="12" SizeMD="6">            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">                <RadzenSplitButton Icon="get_app" Text="Export" Click="@ExportClick" Variant="Variant.Flat" Shade="Shade.Lighter">                    <RadzenSplitButtonItem Text="Excel" Value="xlsx" />                    <RadzenSplitButtonItem Text="CSV" Value="csv" />                </RadzenSplitButton>                <RadzenButton Icon="add_circle_outline" Text="Neu" Click="@AddButtonClick" Variant="Variant.Flat" />            </RadzenStack>        </RadzenColumn>    </RadzenRow>    <RadzenRow>        <RadzenColumn SizeMD=12>            <RadzenDataGrid @ref="dataGrid" ColumnWidth="200px" AllowFiltering="true" FilterMode="FilterMode.Advanced" AllowPaging="true" AllowSorting="true" ShowPagingSummary="true" PageSizeOptions=@(new int[]{10, 50, 100, 500}) PageSize=10 Data="@data" TItem="Registration" RowDoubleClick="@EditRow">                <Columns>                    <RadzenDataGridColumn TItem="Registration" Property="RegistrationDate" Title="Anmeldung" FormatString="{0:d}" Width="125px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Registration" Property="RegistrationPointName" Title="Annahmestelle" Width="225px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Registration" Property="Customer" Title="Name" Width="225px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Registration" Property="Street" Title="Stra&szlig;e" Width="300px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Registration" Property="DisplayHousenumber" Title="Hausnummer" Width="100px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Registration" Property="TreeCount" Title="Anzahl" Width="100px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Registration" Property="Donation" Title="Betrag" Width="100px">                        <Template Context="data">                            <RadzenBadge BadgeStyle="BadgeStyle.Success" Shade="Shade.Dark" Variant="Variant.Outlined" class="price-badge rz-p-1" Text=@($"{String.Format(new System.Globalization.CultureInfo("de-DE"), "{0:C}", data.Donation)}") />                        </Template>                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Registration" Property="Phone" Title="Telefon" Width="150px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Registration" Property="Mail" Title="E-Mail" Width="150px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Registration" Property="Comment" Title="Kommentar" Width="300px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Registration" Property="CreatedAt" Title="Erstelldatum" Width="150px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Registration" Property="CreatedBy" Title="Ersteller" Width="150px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Registration" Property="UpdatedAt" Title="&Auml;nderungsdatum" Width="150px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Registration" Property="UpdatedBy" Title="Bearbeiter" Width="150px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Registration" Filterable="false" Sortable="false" Width="70px" TextAlign="TextAlign.Center">                        <Template Context="registration">                            <RadzenButton ButtonStyle="ButtonStyle.Danger" Icon="delete" Size="ButtonSize.Medium" Shade="Shade.Lighter" Variant="Variant.Flat" Click=@(args => GridDeleteButtonClick(args, registration)) @onclick:stopPropagation="true" />                        </Template>                    </RadzenDataGridColumn>                </Columns>            </RadzenDataGrid>        </RadzenColumn>    </RadzenRow></RadzenStack>@code {
-    [Inject]
-    protected SecurityService Security { get; set; } = null!;
+@page "/registrations"
 
-    protected IEnumerable<Registration> data = null!;
-    protected RadzenDataGrid<Registration> dataGrid = null!;
+@attribute [Authorize]
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject DialogService DialogService
+@inject ApplicationDbService ApplicationDbService
+@inject WorkspaceSession Session
+@inject ILogger<Registrations> Logger
 
+<PageTitle>Abholungen – Christbaum Manager</PageTitle>
+<div class="ctm-page">
+    <div class="ctm-page-head">
+        <div>
+            <h1 id="page-title" tabindex="-1">Abholungen</h1>
+        </div>
+        <div class="ctm-actions">
+            @* Vorläufig bis zum Export-Paket: Die Dateien enthalten immer alle Abholungen. *@
+            <div class="ctm-export" role="group" aria-labelledby="export-label" aria-describedby="export-hint">
+                <span id="export-label">Alle Abholungen exportieren</span>
+                <button type="button" class="ctm-btn small" aria-label="Alle Abholungen exportieren als CSV" @onclick="@(() => Export("csv"))"><CtmIcon Name="download" />CSV</button>
+                <button type="button" class="ctm-btn small" aria-label="Alle Abholungen exportieren als Excel" @onclick="@(() => Export("excel"))"><CtmIcon Name="download" />Excel</button>
+                <span class="ctm-hint" id="export-hint">Suche und Filter werden noch nicht in die Datei übernommen.</span>
+            </div>
+            <a class="ctm-btn primary" href="registration/add"><CtmIcon Name="plus" />Abholung erfassen</a>
+        </div>
+    </div>
+
+    <form class="ctm-searchbar" role="search" aria-label="Abholungen suchen" novalidate @onsubmit="ApplySearch">
+        <div class="ctm-field">
+            <label for="f-q">Suchen</label>
+            <input id="f-q" name="q" type="search" autocomplete="off" aria-describedby="f-q-hint" placeholder="z. B. Erika oder Ahornweg 7" @bind="searchText" @bind:event="oninput" />
+            <p class="ctm-hint" id="f-q-hint">Name, Straße mit Hausnummer, Telefon oder Kommentar</p>
+        </div>
+        <div class="ctm-field">
+            <label for="f-stelle">Annahmestelle</label>
+            <select id="f-stelle" name="stelle" @bind="pointFilter" @bind:after="ApplySearch">
+                <option value="">Alle</option>
+                @foreach (var point in points)
+                {
+                    <option value="@point.Id">@point.Name</option>
+                }
+            </select>
+        </div>
+        <div class="ctm-field">
+            <label for="f-tour">Tour</label>
+            <select id="f-tour" name="tour" @bind="tourFilter" @bind:after="ApplySearch">
+                <option value="">Alle</option>
+                @foreach (var tour in tours)
+                {
+                    <option value="@(TourPrefix + tour.Id)">@tour.Name</option>
+                }
+                <option value="@WithoutTourValue">Ohne Tour</option>
+            </select>
+        </div>
+        <div class="ctm-field">
+            <label for="f-sort">Sortieren</label>
+            <select id="f-sort" name="sort" @bind="sort" @bind:after="ApplySearch">
+                <option value="@PickupSort.NewestFirst">Neueste zuerst</option>
+                <option value="@PickupSort.NameAscending">Name A–Z</option>
+                <option value="@PickupSort.StreetAndHousenumber">Straße und Hausnummer</option>
+            </select>
+        </div>
+        @* Solange die Seite nur vorgerendert ist, ist die Schaltfläche gesperrt: Ein Absenden ohne Verbindung trüge den Suchtext in die Adresse. *@
+        <button type="submit" class="ctm-btn primary" disabled="@(!RendererInfo.IsInteractive)"><CtmIcon Name="search" />Suchen</button>
+    </form>
+
+    @if (rows is not null)
+    {
+        @if (rows.Count > 0)
+        {
+            <div class="ctm-result-line">
+                <p id="result-count">@CountText</p>
+                @if (applied.IsFiltered && view.Count > 0)
+                {
+                    <button type="button" class="ctm-link-btn" @onclick="ResetSearch">Suche zurücksetzen</button>
+                }
+            </div>
+        }
+
+        @if (rows.Count == 0)
+        {
+            <div class="ctm-empty">
+                <h2>Noch keine Abholungen erfasst</h2>
+                <p>Sobald jemand eine Abholung erfasst, steht sie hier. Suchen und Exportieren geht dann auch.</p>
+                <a class="ctm-btn primary" href="registration/add"><CtmIcon Name="plus" />Abholung erfassen</a>
+            </div>
+        }
+        else if (view.Count == 0)
+        {
+            <div class="ctm-empty">
+                <h2>Keine Abholung gefunden</h2>
+                <p>Zu „@(string.IsNullOrWhiteSpace(applied.SearchText) ? "dieser Auswahl" : applied.SearchText.Trim())“ passt keine Abholung. Prüfen Sie die Schreibweise oder suchen Sie nur nach der Straße.</p>
+                <button type="button" class="ctm-btn" @onclick="ResetSearch">Suche zurücksetzen</button>
+            </div>
+        }
+        else
+        {
+            <div class="ctm-table-wrap">
+                <table class="ctm-table">
+                    <caption class="ctm-sr-only">Abholungen</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Name</th>
+                            <th scope="col">Adresse</th>
+                            <th scope="col" class="num">Bäume</th>
+                            <th scope="col" class="num">Betrag</th>
+                            <th scope="col">Tour</th>
+                            <th scope="col">Annahme</th>
+                            <th scope="col"><span class="ctm-sr-only">Aktionen</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in view)
+                        {
+                            <tr @key="row.Id" class="@(row.Id == highlightId ? "hl" : null)">
+                                <td class="title-cell">
+                                    <span class="ctm-row-title">@row.Customer</span>
+                                    @if (!string.IsNullOrWhiteSpace(row.Comment))
+                                    {
+                                        <span class="ctm-cell-sub">@row.Comment</span>
+                                    }
+                                </td>
+                                <td data-label="Adresse">@row.Address<span class="ctm-cell-sub">@(string.IsNullOrEmpty(row.District) ? row.City : $"{row.City}-{row.District}")</span></td>
+                                <td class="num" data-label="Bäume">@row.TreeCount</td>
+                                <td class="num" data-label="Betrag">@row.Donation.ToString("C", German)</td>
+                                <td data-label="Tour">
+                                    @if (row.CollectionTourId is not null)
+                                    {
+                                        <a href="@($"collection-tours/{Uri.EscapeDataString(row.CollectionTourId)}/registrations")">@row.CollectionTourName</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="ctm-badge warn">keine Tour</span>
+                                    }
+                                </td>
+                                <td data-label="Annahme">@row.RegistrationPointName<span class="ctm-cell-sub">@row.RegistrationDate.ToString("dd.MM.yyyy", German)</span></td>
+                                <td class="action-cell">
+                                    <div class="ctm-row-actions">
+                                        <button type="button" class="ctm-btn small" id="@($"edit-{row.Id}")" aria-label="@($"{row.Customer} bearbeiten")" @onclick="@(() => EditAsync(row))"><CtmIcon Name="edit" />Bearbeiten</button>
+                                        <button type="button" class="ctm-btn small danger" id="@($"delete-{row.Id}")" aria-label="@($"{row.Customer} löschen")" @onclick="@(() => DeleteAsync(row))">Löschen</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private const string TourPrefix = "tour:";
+    private const string WithoutTourValue = "none";
+
+    // Betrag und Datum folgen ausdrücklich der deutschen Schreibweise, nicht der Kultur des Servers.
+    private static readonly System.Globalization.CultureInfo German = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+
+    private List<PickupRow>? rows;
+    private List<PickupRow> view = [];
+    private List<RegistrationPoint> points = [];
+    private List<CollectionTour> tours = [];
+    private string searchText = string.Empty;
+    private string pointFilter = string.Empty;
+    private string tourFilter = string.Empty;
+    private PickupSort sort = PickupSort.NewestFirst;
+    private PickupListCriteria applied = new();
+    private string? highlightId;
+    // Eine Zeilenaktion zur Zeit: Dialog und Neuladen teilen sich den Datenkontext der Sitzung.
+    private bool busy;
+
+    private string CountText => applied.IsFiltered
+        ? $"{view.Count} von {rows!.Count} Abholungen"
+        : rows!.Count == 1 ? "1 Abholung" : $"{rows.Count} Abholungen";
 
     protected override async Task OnInitializedAsync()
     {
-        await base.OnInitializedAsync();
-        data = await ApplicationDbService.GetRegistrations(new Query { Expand = "RegistrationPoint,Street" });
-    }
+        points = (await ApplicationDbService.GetRegistrationPoints()).ToList();
+        points.Sort((a, b) => German.CompareInfo.Compare(a.Name, b.Name, System.Globalization.CompareOptions.IgnoreCase));
+        tours = (await ApplicationDbService.GetCollectionTours()).ToList();
+        tours.Sort((a, b) => German.CompareInfo.Compare(a.Name, b.Name, System.Globalization.CompareOptions.IgnoreCase));
+        await ReloadAsync();
 
-    protected async Task AddButtonClick(MouseEventArgs args)
-    {
-        Registration? newRegistration = null;
-
-        do
+        // Auch die ID in der Adresse ist Eingabe: Die Meldung entsteht aus der gelesenen Abholung, nie aus der Adresse.
+        // Eine unbekannte ID ergibt keine Meldung.
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(NavigationManager.ToAbsoluteUri(NavigationManager.Uri).Query);
+        if (query.TryGetValue("saved", out var savedId) && rows!.FirstOrDefault(r => r.Id == savedId.ToString()) is { } saved)
         {
-            newRegistration = await DialogService.OpenAsync<AddRegistration>(
-                "Neue Anmeldung",
-                new Dictionary<string, object?>() { { "PreviousRegistration", newRegistration } },
-                new(){ AutoFocusFirstElement = false }) as Registration;
-
-            if (newRegistration is null) return;
+            highlightId = saved.Id;
+            Session.ShowStatus(StatusMessage.ForSavedPickup(saved), NavigationManager.Uri);
         }
-        while (newRegistration is not null && newRegistration.ContinueToNew);
-
-        await dataGrid.Reload();
     }
 
-    protected async Task EditRow(DataGridRowMouseEventArgs<Registration> args)
+    private async Task ReloadAsync()
     {
-        await DialogService.OpenAsync<EditRegistration>("Anmeldung bearbeiten", new Dictionary<string, object> { { "Id", args.Data.Id! } });
-        await dataGrid.Reload();
+        rows = await ApplicationDbService.GetPickupRows();
+        view = PickupListSelection.Apply(rows, applied);
     }
 
-    protected async Task GridDeleteButtonClick(MouseEventArgs args, Registration registration)
+    /// <summary>Übernimmt Suchtext, Filter und Sortierung als typisierte Kriterien. Nichts davon gelangt in die Adresse.</summary>
+    private void ApplySearch()
     {
+        Session.ClearStatus();
+        highlightId = null;
+        applied = new PickupListCriteria
+        {
+            SearchText = searchText,
+            RegistrationPointId = pointFilter.Length == 0 ? null : pointFilter,
+            WithoutTour = tourFilter == WithoutTourValue,
+            CollectionTourId = tourFilter.StartsWith(TourPrefix, StringComparison.Ordinal) ? tourFilter[TourPrefix.Length..] : null,
+            Sort = sort
+        };
+        view = PickupListSelection.Apply(rows ?? [], applied);
+    }
+
+    private void ResetSearch()
+    {
+        searchText = string.Empty;
+        pointFilter = string.Empty;
+        tourFilter = string.Empty;
+        ApplySearch();
+    }
+
+    // Vorläufig bis zum Paket für Korrektur und Löschen: der bestehende Dialog, erreichbar über eine sichtbare Schaltfläche.
+    private async Task EditAsync(PickupRow row)
+    {
+        if (busy) return;
+        busy = true;
         try
         {
-            if (await DialogService.Confirm("Sind Sie sicher, dass Sie diese Anmeldung l&ouml;schen wollen?", "Best&auml;tigung") == true)
-            {
-                var deleteResult = await ApplicationDbService.DeleteRegistration(registration.Id!);
-                if (deleteResult != null)
-                {
-                    await dataGrid.Reload();
-                }
-            }
+            Session.ClearStatus();
+            await DialogService.OpenAsync<EditRegistration>("Abholung bearbeiten", new Dictionary<string, object> { { "Id", row.Id } });
+            await ReloadAsync();
+            // Fällt die geänderte Abholung aus Suche oder Filter, gibt es ihre Schaltfläche nicht mehr: Der Fokus geht dann auf die Überschrift der Liste.
+            await FocusAsync(view.Any(r => r.Id == row.Id) ? $"edit-{row.Id}" : "page-title");
         }
-        catch (Exception ex)
+        finally
         {
-            NotificationService.Notify(new NotificationMessage                {                    Severity = NotificationSeverity.Error,                    Summary = $"Error",                    Detail = $"Anmeldung kann nicht gel&ouml;scht werden"                });
+            busy = false;
         }
     }
 
-    protected async Task ExportClick(RadzenSplitButtonItem args)
+    private async Task DeleteAsync(PickupRow row)
     {
-        if (args?.Value == "csv")
+        if (busy) return;
+        busy = true;
+        try
         {
-            var query = new Query            {                Filter = $@"{(string.IsNullOrEmpty(dataGrid.Query.Filter) ? "true" : dataGrid.Query.Filter)}",                OrderBy = $"{dataGrid.Query.OrderBy}",                Expand = "RegistrationPoint,Street",                Select = string.Join(",", dataGrid.ColumnsCollection.Where(c => c.GetVisible() && !string.IsNullOrEmpty(c.Property)).Select(c => c.Property.Contains(".") ? c.Property + " as " + c.Property.Replace(".", "") : c.Property))
-            };
+            Session.ClearStatus();
+            var confirmed = await DialogService.Confirm("Sind Sie sicher, dass Sie diese Abholung löschen wollen?", "Abholung löschen",
+                new ConfirmOptions { OkButtonText = "Löschen", CancelButtonText = "Abbrechen" });
+            if (confirmed != true)
+            {
+                await FocusAsync($"delete-{row.Id}");
+                return;
+            }
 
-            var uri = query.ToUrl($"export/registrations/csv(fileName='{UrlEncoder.Default.Encode("Registrations")}')");
-            NavigationManager.NavigateTo(uri, true);
+            try
+            {
+                await ApplicationDbService.DeleteRegistration(row.Id);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Abholung konnte nicht gelöscht werden.");
+                Session.ShowStatus(new StatusMessage(StatusKind.Error, "Die Abholung konnte nicht gelöscht werden. Bitte laden Sie die Seite neu."), NavigationManager.Uri);
+            }
+
+            await ReloadAsync();
+            await FocusAsync("page-title");
         }
-
-        if (args == null || args.Value == "xlsx")
+        finally
         {
-            var query = new Query            {                Filter = $@"{(string.IsNullOrEmpty(dataGrid.Query.Filter) ? "true" : dataGrid.Query.Filter)}",                OrderBy = $"{dataGrid.Query.OrderBy}",                Expand = "RegistrationPoint,Street",                Select = string.Join(",", dataGrid.ColumnsCollection.Where(c => c.GetVisible() && !string.IsNullOrEmpty(c.Property)).Select(c => c.Property.Contains(".") ? c.Property + " as " + c.Property.Replace(".", "") : c.Property))            };
-
-            var uri = query.ToUrl($"export/registrations/excel(fileName='{UrlEncoder.Default.Encode("Registrations")}')");
-            NavigationManager.NavigateTo(uri, true);
+            busy = false;
         }
-    }}
+    }
+
+    private void Export(string format)
+    {
+        // Die bestehende Exportadresse, ohne aus der Suche abgeleitete Parameter.
+        NavigationManager.NavigateTo($"export/registrations/{format}(fileName='Registrations')?$expand=RegistrationPoint,Street", forceLoad: true);
+    }
+
+    private async Task FocusAsync(string elementId) => await JSRuntime.InvokeVoidAsync("ctmForm.focus", elementId);
+}

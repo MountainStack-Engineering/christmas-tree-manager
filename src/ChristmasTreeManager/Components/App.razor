@@ -1,5 +1,3 @@
-@inject NavigationManager NavigationManager
-
 <!DOCTYPE html>
 <html lang="de">
 
@@ -7,7 +5,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
-    <RadzenTheme @rendermode="@InteractiveServer" Theme="standard-dark" />
+    @* Helles Grundthema für alle Seiten; ein Themenwechsel ist nicht mehr vorgesehen. *@
+    <RadzenTheme @rendermode="@InteractiveServer" Theme="standard" />
     <link rel="stylesheet" href="css/site.css" />
     <link rel="icon" href="favicon.ico" />
     <HeadOutlet @rendermode="@InteractiveServer" />
@@ -17,25 +16,7 @@
     <Routes @rendermode="@InteractiveServer" />
     <script src="_framework/blazor.web.js"></script>
     <script src="_content/Radzen.Blazor/Radzen.Blazor.js?v=@(typeof(Radzen.Colors).Assembly.GetName().Version)"></script>
+    <script src="js/registration-form.js"></script>
 </body>
 
 </html>
-
-@code {
-    [CascadingParameter]
-    private HttpContext? HttpContext { get; set; }
-
-    [Inject]
-    private ThemeService? ThemeService { get; set; }
-
-    protected override void OnInitialized()
-    {
-        base.OnInitialized();
-
-        if (HttpContext is not null)
-        {
-            var theme = HttpContext.Request.Cookies["ChristmasTreeManagerTheme"];            
-            ThemeService?.SetTheme(theme, false);
-        }
-    }
-}
