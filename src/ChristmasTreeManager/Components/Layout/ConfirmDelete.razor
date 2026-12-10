@@ -1,0 +1,29 @@
+@* Inhalt der Löschrückfrage im Dialog des Rahmens. Namen von Konten und Rollen stehen als Text da, nie als Markup. *@
+@inject DialogService DialogService
+
+<div class="ctm-confirm">
+    <p id="confirm-text">@Text</p>
+    <div class="ctm-form-actions">
+        <button type="button" class="ctm-btn" id="confirm-cancel" @onclick="() => DialogService.Close(false)">Abbrechen</button>
+        <button type="button" class="ctm-btn danger" id="confirm-ok" @onclick="() => DialogService.Close(true)">@ConfirmLabel</button>
+    </div>
+</div>
+
+@code {
+    /// <summary>Was gelöscht wird und welche Folgen das hat.</summary>
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>Beschriftung der bestätigenden Schaltfläche, zum Beispiel „Rolle löschen“.</summary>
+    [Parameter, EditorRequired]
+    public string ConfirmLabel { get; set; } = string.Empty;
+
+    /// <summary>Öffnet die Rückfrage. Nur die bestätigende Schaltfläche ergibt <c>true</c>; Esc und „Abbrechen“ nicht.</summary>
+    public static async Task<bool> AskAsync(DialogService dialogs, string title, string text, string confirmLabel)
+    {
+        var answer = await dialogs.OpenAsync<ConfirmDelete>(title,
+            new Dictionary<string, object?> { [nameof(Text)] = text, [nameof(ConfirmLabel)] = confirmLabel },
+            new DialogOptions { CloseDialogOnEsc = true, ShowClose = false });
+        return answer is true;
+    }
+}

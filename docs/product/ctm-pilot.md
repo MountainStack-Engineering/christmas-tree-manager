@@ -1,6 +1,6 @@
 # Abholung erfassen, wiederfinden und auf der Sammlungstour sehen
 
-Diese Seite beschreibt den Hauptweg von der Erfassung bis zur Sammeltour. Die Arbeitsoberfläche stammt aus Paket P1 (Issue #16), die neue Sammlung aus Paket P2 (Issue #17), die neuen Seiten der Annahmestellen aus dem ersten Teil von Paket P3 (Issue #18). Der Pilot aus Issue #9 läuft weiter.
+Diese Seite beschreibt den Hauptweg von der Erfassung bis zur Sammeltour. Die Arbeitsoberfläche stammt aus Paket P1 (Issue #16), die neue Sammlung aus Paket P2 (Issue #17), die neuen Seiten der Annahmestellen aus dem ersten Teil von Paket P3 (Issue #18). Der Pilot aus Issue #9 läuft weiter. Dazu kommt die Verwaltung von [Benutzern und Rollen](#benutzer-und-rollen) (Issue #21, Paket P6).
 
 Das Orga-Team erfasst eine Abholung über **Abholung erfassen**, findet sie in der Liste **Abholungen** wieder und sieht sie über den Link in der Meldung auf der Sammeltour, die der Straße zugeordnet ist. Der Ablauf läuft lokal mit synthetischen Daten in einer frischen SQLite-Datenbank.
 
@@ -16,6 +16,8 @@ Außerhalb dieses Stands liegen die Produktivumstellung, echte Daten, der PayPal
 - **Neue Namen:** „Abholungen“ statt „Anmeldungen“, „Zettelverteilung“ statt „Zettelaustragen“.
 - **Der Schalter für die dunkle Darstellung entfällt.** Die App ist immer hell, auch wenn der Browser die frühere Wahl noch gespeichert hat.
 - **Start und Sammlung** stehen im neuen Rahmen. Von den Karten auf Start und aus der Tourliste führt **Tour öffnen** in dieselbe Ansicht. Straßen und ihre Tourzuordnung pflegt die Orga auf der bestehenden Straßenseite.
+- **Benutzer und Rollen** sind neu gestaltet, siehe [Benutzer und Rollen](#benutzer-und-rollen).
+- **Heutige Seiten bleiben erreichbar.** Zettelverteilung, Straßen und Profil sehen innen aus wie bisher und stehen im neuen Rahmen. Sie werden in späteren Paketen neu gestaltet. Die Annahmestellen sind schon neu gestaltet, siehe [Annahmestellen pflegen](#annahmestellen-pflegen).
 
 ### Abholung erfassen
 
@@ -109,6 +111,60 @@ Bis zu den Folgetickets arbeiten zwei Aktionen wie bisher:
 5. Unter **Team bearbeiten** öffnet **Löschen** eine Rückfrage. Sind Straßen zugeordnet, nennt der Dialog die zugeordneten Straßen. Ordnen Sie die Straßen zuerst einer anderen Tour oder keiner Tour zu. Eine freie Tour wird mit **Tour löschen** endgültig gelöscht.
 6. **Exportieren** in Liste und Detail öffnet die Formatwahl mit Umfang, Reihenfolge, Dateiname, Gesamtzeilenzahl und den ersten Zeilen. Downloads setzen eine Anmeldung voraus. Die Liste bietet CSV und Excel nach Tournamen und umfasst alle Seiten. Im Detail sind CSV, Excel und PDF in Fahrreihenfolge verfügbar. Suchtexte dienen zum Auffinden in der Ansicht. Vorschau und Datei zeigen weiterhin alle Touren beziehungsweise alle Abholungen der geöffneten Tour. Die Tabellenvorschau zeigt Zeilenumbrüche innerhalb eines Felds. Dateinamen schreiben Umlaute als ae, oe und ue und ß als ss, etwa `sammeltour-tour-sued.pdf`. CSV und Excel des Details enthalten Telefon und E-Mail. Der PDF-Ausdruck enthält den Tour- und Teamkopf, Adresse, Name, Baumzahl, Kommentar und die Baumsumme. Tabellen einer leeren Tour enthalten nur die Spaltenköpfe. Der leere Ausdruck zeigt Tourkopf, Team und Summe 0.
 
+## Benutzer und Rollen
+
+Die Orga verwaltet Konten und Rollen über **Benutzer** und **Rollen** im Konto-Menü oben rechts, am Smartphone unter **Mehr**. Beide Seiten haben die neue Gestaltung: Tabellen mit sichtbaren Aktionen, am Smartphone Karten, eigene Formularseiten statt Dialogen. Ein Doppelklick ist nirgends nötig.
+
+**Rollen steuern heute keine Rechte.** Jedes angemeldete Konto sieht und bearbeitet alles, mit und ohne Rolle. Rollen ordnen die Konten nur. Das steht auch als Hinweis auf der Rollenseite.
+
+### Benutzer
+
+Die Liste *Benutzer* zeigt alle Konten nach E-Mail von A bis Z, je Konto seine Rollen oder „keine“. **Neuer Benutzer** und **Bearbeiten** in jeder Zeile öffnen das Formular als eigene Seite. Die Adressen bleiben `/application-users`, `/application-user/add` und `/application-user/{Id}/edit`.
+
+Das Formular hat drei Gruppen:
+
+- **Konto** mit der E-Mail. Die E-Mail ist zugleich der Anmeldename. **Neu:** Wer die E-Mail eines Kontos ändert, ändert damit seinen Anmeldenamen. Das Konto meldet sich danach mit der neuen Adresse und dem bisherigen Passwort an, mit der alten Adresse nicht mehr. Bisher blieb eine geänderte E-Mail ohne Wirkung.
+- **Rollen** als Checkboxen, nach Namen von A bis Z. Haken setzen weist die Rolle zu, Haken entfernen entzieht sie. Ohne Rollen steht dort „Noch keine Rollen angelegt.“
+- **Passwort** mit „Passwort“ und „Passwort wiederholen“. Beim Anlegen sind beide Pflicht. Beim Bearbeiten heißt die Gruppe „Neues Passwort setzen (freiwillig)“: Bleiben die Felder leer, bleibt das Passwort, wie es ist. Unter dem Feld steht die Regel: mindestens 6 Zeichen, mit Groß- und Kleinbuchstaben, Ziffer und Sonderzeichen.
+
+**Speichern** wechselt zur Liste. Dort steht die Meldung, zum Beispiel „Benutzer gespeichert: team-west@beispiel.de (Orga).“ oder „Benutzer gespeichert: team-ost@beispiel.de, ohne Rolle.“ **Abbrechen** führt ohne Speichern zur Liste. Konto, Rollen und Passwort werden zusammen gespeichert oder gar nicht.
+
+| Eingabe | Meldung am Feld |
+| --- | --- |
+| E-Mail leer | Bitte E-Mail angeben. |
+| E-Mail ohne @ | Bitte eine gültige E-Mail angeben. |
+| E-Mail gehört schon einem Konto | Diese E-Mail hat schon ein Konto. |
+| Passwort beim Anlegen leer | Bitte Passwort angeben. |
+| Passwort und Wiederholung verschieden | Die Passwörter stimmen nicht überein. |
+| Passwort erfüllt die Regel nicht | Das Passwort ist zu schwach. Mindestens 6 Zeichen, mit Groß- und Kleinbuchstaben, Ziffer und Sonderzeichen. |
+
+Bei einer Meldung bleibt die Seite stehen, oben fasst ein Hinweis zusammen, was fehlt, und der Fokus springt ins erste betroffene Feld. E-Mail und Rollenhaken bleiben, es wird nichts gespeichert.
+
+**Löschen** steht im Formular eines bestehenden Kontos neben „Abbrechen“. Die Rückfrage „Benutzer löschen?“ nennt das Konto: „Das Konto „team-sued@beispiel.de“ wird gelöscht. Es kann sich danach nicht mehr anmelden. Das lässt sich nicht rückgängig machen.“ Nach **Benutzer löschen** steht die Liste da mit „Benutzer gelöscht: team-sued@beispiel.de.“ **Abbrechen** und Esc schließen die Rückfrage ohne Änderung. In der Liste selbst gibt es kein „Löschen“ mehr.
+
+Eine Bearbeitungsadresse mit unbekannter Id zeigt „Benutzer nicht gefunden“ mit dem Link **Alle Benutzer**. Das Konto „SuperUser“, das die App beim ersten Start anlegt, steht mit in der Liste. Seine Kennung ist keine E-Mail-Adresse; sie bleibt, wie sie ist, solange man sie nicht ändert, und Rollen und Passwort lassen sich trotzdem speichern.
+
+### Rollen
+
+Die Seite *Rollen* zeigt die Rollen nach Namen von A bis Z und zählt je Rolle die Konten, die sie tatsächlich haben. Darunter steht das Formular **Neue Rolle** mit dem Feld „Name der Rolle“ und **Rolle anlegen**. Danach bleibt man auf der Seite, das Feld ist leer, die neue Zeile steht in der Liste, und die Meldung lautet zum Beispiel „Rolle angelegt: Fahrer.“ Dasselbe Formular gibt es weiter als eigene Seite unter `/application-role/add`; von dort führt das Anlegen zur Rollenliste mit derselben Meldung.
+
+| Eingabe | Meldung am Feld |
+| --- | --- |
+| Name leer | Bitte Namen der Rolle angeben. |
+| Name gibt es schon, auch in anderer Groß- und Kleinschreibung oder mit Leerzeichen davor und dahinter | Diese Rolle gibt es schon. |
+
+**Löschen** in der Zeile fragt mit „Rolle löschen?“ nach und nennt die Konten, die die Rolle verlieren:
+
+| Konten mit der Rolle | Rückfrage |
+| --- | --- |
+| keins | Die Rolle „Fahrer“ wird gelöscht. Kein Konto hat sie. Das lässt sich nicht rückgängig machen. |
+| eins | Die Rolle „Annahme“ wird gelöscht und 1 Konto entzogen: annahme@beispiel.de. Die Konten bleiben bestehen und können sich weiter anmelden. Das lässt sich nicht rückgängig machen. |
+| mehrere | Die Rolle „Orga“ wird gelöscht und 2 Konten entzogen: orga@beispiel.de, team-west@beispiel.de. Die Konten bleiben bestehen und können sich weiter anmelden. Das lässt sich nicht rückgängig machen. |
+
+Nach **Rolle löschen** meldet die Seite „Rolle gelöscht: Annahme.“ Die Konten bleiben bestehen und verlieren nur die Rolle.
+
+Gibt es ein Konto oder eine Rolle beim Bestätigen nicht mehr, etwa weil jemand anderes schneller war, steht in der Meldung „Dieses Konto gibt es nicht mehr.“ beziehungsweise „Diese Rolle gibt es nicht mehr.“
+
 ## Automatisierter Durchlauftest
 
 Aufruf aus dem Wurzelverzeichnis des Repositorys:
@@ -130,22 +186,25 @@ Die Zeilen `PASS` und `FAIL` stehen dann im Build-Protokoll. Eine Abweichung ode
 Der Test arbeitet so:
 
 - Jeder Abschnitt läuft auf einer eigenen, neuen SQLite-Datenbank im temporären Verzeichnis des Systems, die er am Ende wieder löscht. Der Pilot-Durchlauf läuft zweimal. Die Daten sind synthetisch: der Pilotbestand aus der Tabelle unten und der Testbestand der Spezifikation mit Annahmestelle Testhof, Tour Nord und Tour Süd, Ahornweg (ab Hausnummer 3) und Eichenstraße auf Tour Nord, Birkenallee und Kastanienweg auf Tour Süd und der Lindenstraße ohne Tour.
-- Er rendert die echten Komponenten serverseitig: den gemeinsamen Rahmen mit den Seiten *Abholung erfassen*, *Abholungen* und *Mehr*, die Seite *Straßen* mit dem Dialog *Neue Straße*, die Touransicht der Sammlung und die Seiten der Annahmestellen: Liste, *Neue Annahmestelle* und Bearbeiten. Gespeichert wird über die echte EF-Core-Speicherung. Ersetzt sind die Browserdienste, also JavaScript-Interop und Navigation. Die HTTP-Prüfung der Tourdownloads verwendet die echten Controller und die Cookie-Authentifizierung in der ASP.NET-Core-Anfragepipeline.
+- Er rendert die echten Komponenten serverseitig: den gemeinsamen Rahmen mit den Seiten *Abholung erfassen*, *Abholungen* und *Mehr*, die Seite *Straßen* mit dem Dialog *Neue Straße*, die Touransicht der Sammlung, die Seiten der Annahmestellen (Liste, *Neue Annahmestelle* und Bearbeiten) und die Seiten für Benutzer und Rollen. Gespeichert wird über die echte EF-Core-Speicherung. Ersetzt sind die Browserdienste, also JavaScript-Interop und Navigation. Die HTTP-Prüfung der Tourdownloads verwendet die echten Controller und die Cookie-Authentifizierung in der ASP.NET-Core-Anfragepipeline.
+- Für Benutzer und Rollen startet der Lauf zusätzlich die App selbst im selben Prozess, an der Loopback-Adresse mit freiem Port und auf der SQLite-Datei des Abschnitts. Die Seiten sprechen wie im Betrieb über den `SecurityService` mit den Identity-Endpunkten der App. Der Testbestand hat die Konten orga@beispiel.de (Rolle Orga), annahme@beispiel.de (Rolle Annahme), team-nord@beispiel.de und team-sued@beispiel.de; ihre Passwörter erzeugt jeder Lauf neu. An- und Abmelden prüft der Test über den Anmeldeweg der App (`Account/Login`).
 - Statt echtem E-Mail-Versand hat der Lauf ein Test-Postfach: einen kleinen Empfänger an der Loopback-Adresse, der Nachrichten nur sammelt. Die Mail-Einstellungen (`Smtp`) jedes Stores zeigen darauf. Zu Beginn sendet der Test eine Probenachricht mit denselben Einstellungen und demselben Client wie die App und findet sie im Test-Postfach. Am Ende prüft er, dass kein Ablauf eine E-Mail ausgelöst hat.
 - Der Lauf stellt die Kultur des Rechners auf die invariante Kultur. Betrag, Datum und Sortierung müssen also aus der App selbst deutsch sein.
 - Jede Prüfung steht als `PASS` oder `FAIL` mit ihrer ID in der Ausgabe. Am Anfang steht die verwendete Version von Radzen.Blazor, am Ende die Zahl der Prüfungen je ID. Exitcode `0` heißt alles grün, `1` heißt mindestens eine Abweichung oder eine ID ohne Prüfung.
 
-### Beispiele der Spezifikation
+### Beispiele des Pakets P1
+
+Die Beispiele des Pakets P1 tragen im Lauf das Kennzeichen `P1-`. Bis Issue #21 liefen sie als E1 bis E7; die bloßen IDs E1 bis E6 gehören jetzt dem Paket P6 (siehe [Benutzer und Rollen im Test](#benutzer-und-rollen-im-test)).
 
 | ID | Was der Test prüft |
 | --- | --- |
-| E1 | Erika Beispiel, Ahornweg 7b, 12.12.2026, Testhof, 2 Bäume, Betrag 20 über **Speichern**: Die Statusausgabe auf der Liste zeigt „Abholung gespeichert: Erika Beispiel, Ahornweg 7b. Sie steht auf Tour Nord.“ mit dem Link „Tour Nord öffnen“ zur Touransicht, die Zeile ist markiert, und die Datenbank enthält genau diese eine Abholung. |
-| E2 | Dieselben Angaben ohne Straße über **Speichern**: Unter „Straße“ steht „Bitte Straße auswählen.“, das Feld ist als ungültig markiert und mit der Meldung verknüpft, alle anderen Eingaben stehen noch da, es gibt keine neue Abholung. |
-| E3 | Straße Ahornweg, leere Hausnummer, **Strg+Enter**: Unter „Hausnummer“ steht „Bitte Hausnummer angeben.“, die Eingaben bleiben, es gibt keine neue Abholung. |
-| E4 | Jonas Muster, Eichenstraße 12 mit den eingegebenen Werten 2 Bäume und Betrag 10 über **Speichern & neu**: Die Abholung ist mit diesen Werten gespeichert, das Formular bleibt offen mit Anmeldedatum 12.12.2026 und Annahmestelle Testhof, Name, Straße und Hausnummer sind leer, Anzahl Bäume steht auf 1 und Betrag auf 3, die Statusausgabe nennt die gespeicherte Abholung. |
-| E5 | Otto Ohnetour, Lindenstraße 4, 1 Baum, 10 Euro: Die Abholung ist gespeichert, die Statusausgabe warnt „… Achtung: Lindenstraße gehört noch zu keiner Sammeltour.“ mit dem Link „Straße einer Tour zuordnen“ nach `/streets`, und weder Tour Nord noch Tour Süd zeigt die Abholung. |
-| E6 | Im Bestand mit Lea Probe (Ahornweg 3), Erika Beispiel (Ahornweg 7b) und Karl Test (Birkenallee 21) zeigt die Suche nach „Ahornweg 7“ genau eine Zeile „Erika Beispiel“ mit „Bearbeiten“, darüber steht „1 von 3 Abholungen“. |
-| E7 | Im selben Bestand zeigt die Suche nach „Zypressenhain“ statt der Tabelle „Keine Abholung gefunden“ mit der Schaltfläche „Suche zurücksetzen“; danach stehen wieder alle drei Abholungen da. |
+| P1-E1 | Erika Beispiel, Ahornweg 7b, 12.12.2026, Testhof, 2 Bäume, Betrag 20 über **Speichern**: Die Statusausgabe auf der Liste zeigt „Abholung gespeichert: Erika Beispiel, Ahornweg 7b. Sie steht auf Tour Nord.“ mit dem Link „Tour Nord öffnen“ zur Touransicht, die Zeile ist markiert, und die Datenbank enthält genau diese eine Abholung. |
+| P1-E2 | Dieselben Angaben ohne Straße über **Speichern**: Unter „Straße“ steht „Bitte Straße auswählen.“, das Feld ist als ungültig markiert und mit der Meldung verknüpft, alle anderen Eingaben stehen noch da, es gibt keine neue Abholung. |
+| P1-E3 | Straße Ahornweg, leere Hausnummer, **Strg+Enter**: Unter „Hausnummer“ steht „Bitte Hausnummer angeben.“, die Eingaben bleiben, es gibt keine neue Abholung. |
+| P1-E4 | Jonas Muster, Eichenstraße 12 mit den eingegebenen Werten 2 Bäume und Betrag 10 über **Speichern & neu**: Die Abholung ist mit diesen Werten gespeichert, das Formular bleibt offen mit Anmeldedatum 12.12.2026 und Annahmestelle Testhof, Name, Straße und Hausnummer sind leer, Anzahl Bäume steht auf 1 und Betrag auf 3, die Statusausgabe nennt die gespeicherte Abholung. |
+| P1-E5 | Otto Ohnetour, Lindenstraße 4, 1 Baum, 10 Euro: Die Abholung ist gespeichert, die Statusausgabe warnt „… Achtung: Lindenstraße gehört noch zu keiner Sammeltour.“ mit dem Link „Straße einer Tour zuordnen“ nach `/streets`, und weder Tour Nord noch Tour Süd zeigt die Abholung. |
+| P1-E6 | Im Bestand mit Lea Probe (Ahornweg 3), Erika Beispiel (Ahornweg 7b) und Karl Test (Birkenallee 21) zeigt die Suche nach „Ahornweg 7“ genau eine Zeile „Erika Beispiel“ mit „Bearbeiten“, darüber steht „1 von 3 Abholungen“. |
+| P1-E7 | Im selben Bestand zeigt die Suche nach „Zypressenhain“ statt der Tabelle „Keine Abholung gefunden“ mit der Schaltfläche „Suche zurücksetzen“; danach stehen wieder alle drei Abholungen da. |
 
 ### Kriterien des Pakets
 
@@ -156,6 +215,23 @@ Der Test arbeitet so:
 | P1-K3 | Tour unter der Straße, Meldung mit Tour oder Warnung, Wechsel zur Liste nur mit der ID in der Adresse, „In dieser Sitzung erfasst“ mit höchstens fünf Einträgen. Wird die Straße bei offenem Formular an anderer Stelle einer Tour zugeordnet, nennt die Meldung die Tour. |
 | P1-K4 | Suche über alle vier Felder, kombinierte Filter, „Ohne Tour“, die drei Sortierungen samt Gleichstand, Trefferzahl und beide Leerzustände, einmal an der Auswahlregel direkt und einmal an der gerenderten Liste. Dort zeigt ein Bestand mit zwei Annahmestellen, dass die Suche über den Kommentar trifft, dass Suche, Tour und Annahmestelle zusammen weniger zeigen als jeder Filter allein und dass die Hausnummern 3, 7b und 12 einer Straße in dieser Reihenfolge stehen. Suchtext mit Anführungszeichen, Klammern und „or“ ergibt den Leerzustand. „Bearbeiten“ und „Löschen“ mit eindeutigem Namen je Zeile; nach dem Dialog bleiben Suche und Sortierung, auch wenn die korrigierte Abholung aus den Treffern fällt. Löschen direkt aus der frisch geöffneten Liste, ohne vorherigen Dialog, entfernt die Abholung und zeigt danach keine Fehlermeldung. Die Exportaktion nennt ihren Umfang und ruft die bisherigen Adressen ohne Suchparameter auf. |
 | P1-K8 | Jedes Eingabefeld hat eine verknüpfte Beschriftung, die Fehlerliste meldet sich als Alarm, die Statusausgabe als Status. Das Stylesheet enthält den Fokusrahmen, mindestens 44 Pixel für alle verwendeten Schaltflächen samt den Textschaltflächen der Fehlerliste und „Suche zurücksetzen“, die Kartenansicht, die Speicherleiste über der unteren Navigation und den Abstand für die Navigation am Smartphone. Nach „Bearbeiten“ geht der Fokus zurück auf die Zeile oder, wenn sie aus den Treffern gefallen ist, auf die Überschrift der Liste. Die 20 Spalten des Exports der Abholungen sind unverändert. Die Testkonfiguration hat ein Test-Postfach statt echtem E-Mail-Versand. |
+
+### Benutzer und Rollen im Test
+
+Jeder Abschnitt hat einen frischen Bestand mit den vier Konten und den Rollen Orga und Annahme. Listen und Zähler liest der Test nach dem Speichern aus einer neu geöffneten Seite, nicht aus dem Formular. Der Lauf prüft am Ende, dass unter E1 bis E6 und P6-K1 bis P6-K4 nur Fälle dieses Pakets laufen.
+
+| ID | Was der Test prüft |
+| --- | --- |
+| E1 | Mit den Rollen Orga und Annahme legt die Orga team-west@beispiel.de mit Rolle „Orga“ und Passwort an: Die Statusausgabe zeigt „Benutzer gespeichert: team-west@beispiel.de (Orga).“, und die Benutzerliste zeigt das Konto mit der Rolle „Orga“. |
+| E2 | annahme@beispiel.de über **Bearbeiten** öffnen, Haken bei „Annahme“ weg, bei „Orga“ setzen, speichern: Die Statusausgabe zeigt „Benutzer gespeichert: annahme@beispiel.de (Orga).“, die Benutzerliste zeigt bei ihm nur „Orga“, die Rollenliste zählt bei „Annahme“ 0 Benutzer. |
+| E3 | Bei team-sued@beispiel.de **Löschen** und bestätigen: Die Rückfrage nennt das Konto, danach fehlt es in der Liste, und die Anmeldung damit scheitert. |
+| E4 | Unter „Neue Rolle“ den Namen „Fahrer“ eingeben und **Rolle anlegen**: Die Statusausgabe zeigt „Rolle angelegt: Fahrer.“, die Rollenliste zeigt Orga, Annahme und Fahrer, „Fahrer“ genau einmal und mit 0 Benutzern, und im Benutzerformular ist „Fahrer“ wählbar. |
+| E5 | Noch einmal „Fahrer“: Am Feld steht „Diese Rolle gibt es schon.“, der Name bleibt im Feld, die Rollenliste zeigt „Fahrer“ weiter genau einmal. Dasselbe gilt für „fahrer“, „ Fahrer “ und „FAHRER“. |
+| E6 | Bei der Rolle „Annahme“, die nur annahme@beispiel.de hat, **Löschen** und bestätigen: Die Rückfrage lautet wörtlich wie in der Tabelle oben, danach zeigt die Rollenliste nur „Orga“, die Benutzerliste bei annahme@beispiel.de „keine“, und das Konto meldet sich weiter an. |
+| P6-K1 | Aufbau von Liste und Formular nach dem Entwurf. Jede Meldung des Formulars einmal, darunter ein zu schwaches Passwort und eine schon vergebene E-Mail, die der Server ablehnt: Meldung am Feld, Fehlerliste, Fokus, E-Mail und Rollenhaken bleiben, nichts gespeichert. E-Mail ändern: Der Anmeldename folgt, das Konto bleibt bestätigt, die Anmeldung gelingt mit der neuen Adresse und scheitert mit der alten. Das Konto „SuperUser“ bleibt mit unveränderter Kennung speicherbar. Ein beim Bearbeiten gesetztes Passwort gilt, ein leeres Feld lässt das Passwort. Rückfrage: Abbrechen und Esc ohne Änderung mit Fokus zurück auf „Löschen“; danach zeigt die neu geöffnete Benutzerliste das Konto weiter mit seiner Rolle und alle Konten wie vorher, und die Anmeldung mit dem bisherigen Passwort gelingt. Ein inzwischen gelöschtes Konto ergibt eine Fehlermeldung. Unbekannte Id, Meldung „ohne Rolle“, Leerzustand der Rollen. |
+| P6-K2 | Hinweis, dass Rollen keine Rechte steuern, mit seinem Text. Leerer Name. Anlegen über die eigene Seite. Rollenliste nach Namen mit den tatsächlichen Zuordnungen. Rückfrage ohne Konto, mit einem und mit zwei Konten, Abbrechen und Esc, eine inzwischen gelöschte Rolle. Rollen mit den Namen `<b>Fahrer</b>` und „Müller & Söhne“ erscheinen in Liste, Statusausgabe, Checkbox und Rückfrage wörtlich als Text. Leerzustand „Noch keine Rollen“. |
+| P6-K3 | Ohne Anmeldung weist jeder Identity-Endpunkt für Benutzer und Rollen ab, lesend wie schreibend, und der Bestand bleibt. Ein angemeldetes Konto ohne Rolle und eines mit Rolle sind an den Endpunkten gleich zugelassen: Benutzer und Rollen lesen, Rolle anlegen und löschen, Konto anlegen, ändern und löschen. **Seitenaufrufe über den Router der App** (`Access.Pages`): Als Gast leitet jede der fünf Verwaltungsadressen zur Anmeldeseite und liefert weder Seite noch Konto noch Rolle. Ein angemeldetes Konto ohne Rolle und eines mit Rolle bekommen dieselben fünf Seiten mit denselben Inhalten: Benutzerliste mit allen Konten, beide Benutzerformulare mit den Rollenhaken, Rollenliste und „Neue Rolle“. **Kontoänderungen mit beiden Konten** (`Access.Changes`): Jedes der beiden legt über die Seiten der Verwaltung eine Rolle und einen Benutzer mit Rolle an, ändert dessen Rollen und Passwort und löscht beide wieder, mit denselben Meldungen und demselben Ergebnis im Bestand und bei der Anmeldung. Seiten und Endpunkte behalten Adressen und Schutzattribut, ohne Rollenprüfung. Die Seiten arbeiten über den `SecurityService`. Keine neue Migration. Lehnt der Identity-Speicher einen Schritt ab, bleibt nichts halb gespeichert: weder Rollen noch Passwort beim Bearbeiten, kein Konto beim Anlegen. |
+| P6-K4 | Die vier Seiten in der Prüfung der Schaltflächen-Klassen (mindestens 44 Pixel) und des tabindex. Jedes Feld und jede Checkbox hat eine verknüpfte Beschriftung, die Checkboxen stehen in der Gruppe „Rollen“, ihre Zeile ist mindestens 44 Pixel hoch. Beide Listen sind Tabellen mit Überschriftzeile, unsichtbarer Beschriftung und `data-label`; die Zahl der Benutzer steht in einer Zahlenspalte. Die Formulare nutzen die klebende Speicherleiste. Kein Datengitter, kein Zeilenklick, kein Doppelklick. Kein Ablauf löst eine E-Mail aus. |
 
 ### Prüfungen des Pilots aus Issue #9
 
@@ -180,27 +256,27 @@ Grenzen des Tests:
 
 - Er hat keinen Browser. Wie die Seiten am Bürorechner und am Smartphone aussehen und wie sie sich mit Tastatur und Touch bedienen lassen, prüft der Owner bei der Abnahme (siehe unten). Der Test prüft dafür Markup, Stylesheet und Handler.
 - Strg+Enter löst der Test so aus, wie das Browser-Skript die .NET-Seite aufruft. Wohin der Fokus geht, liest er an den Aufrufen des Fokushelfers ab.
-- Die Anmeldegrenze `[Authorize]` prüft der Router der App. Der Test rendert die Komponenten direkt; er prüft, dass jede Seite das Attribut trägt, meldet sich aber nicht an.
+- Die Anmeldegrenze `[Authorize]` der Seiten prüft der Router der App. Für die Bedienung rendert der Test die Komponenten direkt und prüft, dass jede Seite das Attribut trägt. Für Benutzer und Rollen läuft die App mit: Dort meldet sich der Test über den Anmeldeweg an und ruft als Gast, als Konto ohne Rolle und als Konto mit Rolle die Identity-Endpunkte und die fünf Verwaltungsseiten auf. Die Seiten kommen dabei über den Router der App, so fertig aufgebaut, wie die App sie beim Aufruf der Adresse ausliefert. Die Kontoänderungen beider angemeldeten Konten laufen über die direkt gerenderten Seiten mit dem Anmelde-Cookie des jeweiligen Kontos; die Endpunkte der App entscheiden über den Zugriff. Für die übrigen Seiten der App bleibt es bei der Prüfung des Attributs. Die laufende Browser-Sitzung nach dem Seitenaufruf (die Verbindung für die Bedienung) gehört zur Abnahme.
 - Er läuft gegen SQLite. Der Betrieb mit Postgres ist damit nicht geprüft.
 - Die Radzen-Version ist im App-Projekt nicht festgelegt. Der Lauf nennt die verwendete Version in seiner ersten Zeile.
 
 ### Automatisierte Beispiele für Sammlung
 
-Der Durchlauftest prüft P2-K1 bis P2-K5 und die Beispiele E1 bis E12 des Pakets P2. Er bedient die gerenderten Tour- und Exportaktionen, liest CSV und Excel aus den Download-Streams und prüft den Text des erzeugten PDF.
+Der Durchlauftest prüft P2-K1 bis P2-K5 und die zwölf Beispiele des Pakets P2 als **P2-E1** bis **P2-E12**. Er bedient die gerenderten Tour- und Exportaktionen, liest CSV und Excel aus den Download-Streams und prüft den Text des erzeugten PDF.
 
 ### Automatisierte Prüfungen für Annahmestellen
 
-Der Abschnitt für Issue #18 prüft P3-K3, P3-K6 und das Beispiel E6 des Pakets P3. Jede Prüfung läuft auf einer eigenen frischen SQLite-Datenbank mit dem Testbestand. Der Test folgt den gerenderten Links, speichert über die Formulare und liest danach über einen neuen Datenkontext.
+Der Abschnitt für Issue #18 prüft P3-K3, P3-K6 und das Beispiel E6 des Pakets P3, im Lauf und im Nachweis als **P3-E6**. Jede Prüfung läuft auf einer eigenen frischen SQLite-Datenbank mit dem Testbestand. Der Test folgt den gerenderten Links, speichert über die Formulare und liest danach über einen neuen Datenkontext.
 
 | ID | Was der Test prüft |
 | --- | --- |
-| E6 | Im Bestand nur mit „Annahmestelle Testhof“ folgt der Test auf der Liste dem Link **Neue Annahmestelle**, trägt „Annahme Bahnhof“ mit „Bahnhofstraße 2, 99999 Musterstadt“ ein und speichert. Die Statusausgabe der Liste zeigt „Annahmestelle gespeichert: Annahme Bahnhof. Sie steht jetzt in der Erfassung zur Auswahl.“, die Liste zeigt „Annahme Bahnhof“ vor „Annahmestelle Testhof“. Danach bietet die Auswahl **Annahmestelle** in **Abholung erfassen** „Annahme Bahnhof“ unter der gespeicherten ID vor „Annahmestelle Testhof“ an, über die Aktion im Rahmen und in einer neu geöffneten Erfassung. |
+| P3-E6 | Im Bestand nur mit „Annahmestelle Testhof“ folgt der Test auf der Liste dem Link **Neue Annahmestelle**, trägt „Annahme Bahnhof“ mit „Bahnhofstraße 2, 99999 Musterstadt“ ein und speichert. Die Statusausgabe der Liste zeigt „Annahmestelle gespeichert: Annahme Bahnhof. Sie steht jetzt in der Erfassung zur Auswahl.“, die Liste zeigt „Annahme Bahnhof“ vor „Annahmestelle Testhof“. Danach bietet die Auswahl **Annahmestelle** in **Abholung erfassen** „Annahme Bahnhof“ unter der gespeicherten ID vor „Annahmestelle Testhof“ an, über die Aktion im Rahmen und in einer neu geöffneten Erfassung. |
 | P3-K3 | Liste nach deutschen Namensregeln mit der ID als letztem Schlüssel, mit Adresse, Abholungszahl und dem Link „Bearbeiten“ mit dem Namen „*Name* bearbeiten“. Anlegen und Ändern über die Links und Formulare: Name und Adresse stehen ohne Leerraum in der Datenbank, mit dem bisherigen Audit-Benutzer; die Statusausgabe und die Reihenfolge der Liste stimmen, und die Erfassung bietet die geänderte Stelle an. Feldmeldungen „Bitte Namen angeben.“ und „Bitte Adresse angeben.“, auch für Eingaben nur aus Leerzeichen: Das Feld ist als ungültig markiert und mit der Meldung verknüpft, die Meldung ist ein Alarm, der Fokus geht ins erste fehlerhafte Feld, die Eingaben bleiben, es entsteht keine Stelle. Zweimaliges Absenden ergibt eine Stelle. Wurde die Stelle inzwischen gelöscht, steht ein deutscher Hinweis da, und die Eingaben bleiben. Leerzustand „Noch keine Annahmestelle“, „Annahmestelle nicht gefunden“ mit Rückweg bei unbekannter oder fehlender ID. Die englischen Resttexte der früheren Seiten kommen nicht mehr vor. |
 | P3-K6 | Am Markup von sieben Ansichten (Liste mit Zeilen und leer, *Neue Annahmestelle* und Bearbeiten, beide auch im Fehlerzustand, Seite ohne Treffer): Jede Schaltfläche und jeder Link in Knopfform nutzt eine Klasse des Rahmens mit mindestens 44 Pixeln. Die Tabelle trägt die Klassen und Beschriftungen für die Kartenansicht, die Aktionsleiste klebt am Smartphone über dem Menü, jedes Feld hat eine verknüpfte Beschriftung, es gibt kein positives `tabindex`, der Fokusrahmen gilt im ganzen Rahmen. Statusausgabe, aktiver Menüeintrag, Rückweg, die bisherigen Adressen und die Anmeldepflicht bleiben. **Exportieren** führt mit „CSV“ und „Excel“ auf die bisherigen Adressen; die Dateien dahinter enthalten ohne Auswahl alle Annahmestellen mit den sieben Spalten nach Namen. **Auswahl exportieren** gibt Text und Sortierung an dieselben Adressen weiter: Der Test liest CSV und Excel über den echten Controller und prüft die Auswahl über Name, Adresse, Ersteller und Bearbeiter, Sonderzeichen im Text, jede der sechs Spalten auf- und absteigend, die Zahl im Hinweis und dass die Liste selbst unverändert bleibt. **Löschen** steht beschriftet in der Aktionsleiste der Bearbeiten-Seite: Abbrechen und Esc lassen den Bestand unverändert und geben den Fokus zurück, Bestätigen löscht über den bisherigen Dienst samt den Abholungen der Stelle und führt zur Liste, ein Fehler erscheint als deutscher Hinweis. Kein Ablauf löst eine E-Mail aus. |
 
 ### Zuordnung der Beispiele im Nachweis
 
-Die Beispiele heißen in jedem Paket E1, E2 und so weiter. Im Nachweis der CI steht unter **E6** allein der Test des Pakets P3 aus Issue #18. Die Beispiele aus Paket P1 stehen unter **P1-E1** bis **P1-E7**, die aus Paket P2 unter **P2-E1** bis **P2-E12**. In der Ausgabe des Laufs trägt das Beispiel des Pakets P3 die Kennung `P3-E6`. Der Lauf prüft diese Zuordnung selbst: Unter „E6“ stehen nur Zeilen des P3-Tests, und Kennung und Dateiname jedes Eintrags sind eindeutig.
+Die Beispiele heißen in jedem Paket E1, E2 und so weiter. Im Lauf und im Nachweis der CI tragen die Beispiele der Pakete P1, P2 und P3 deshalb ihr Paketkennzeichen: **P1-E1** bis **P1-E7**, **P2-E1** bis **P2-E12** und **P3-E6**. Die bloßen Einträge **E1** bis **E6** gehören zu Paket P6 aus Issue #21 (siehe [Benutzer und Rollen im Test](#benutzer-und-rollen-im-test)). Der Lauf prüft diese Zuordnung selbst: Unter „E6“ stehen nur Zeilen des P6-Tests, die gleichnamigen Beispiele stehen unter „P1-E6“, „P2-E6“ und „P3-E6“, und Kennung und Dateiname jedes Eintrags sind eindeutig.
 
 ## Bedienbarer Stand lokal
 
@@ -260,3 +336,9 @@ Diese Punkte kann der Test nicht zeigen. Sie gehören zur Abnahme am Bürorechne
 - **Helle Darstellung:** Wer früher die dunkle Darstellung gewählt hatte, sieht die App jetzt hell.
 - **Bereiche im neuen Rahmen:** Anmeldung, Start, Sammlung und Straßen bei der Abnahme auch am Smartphone auf Lesbarkeit und Bedienung prüfen.
 - **Annahmestellen:** Am Smartphone zeigt die Liste Karten mit **Bearbeiten** je Karte. Auf *Neue Annahmestelle* und der Bearbeiten-Seite bleibt die Leiste mit **Speichern** über dem Menü unten erreichbar. Mit Tab durch Liste und Formular gehen: Der blaue Rahmen zeigt immer, wo der Fokus steht. Ohne Angaben speichern: Die Meldungen stehen am Feld. Nach dem Speichern steht die Meldung oben auf der Liste. Die Rückfrage beim Löschen mit Esc schließen und prüfen, dass der Fokus wieder auf **Löschen** steht. **Auswahl exportieren** aufklappen, einen Text eingeben und **CSV** laden: Der Hinweis unter den Knöpfen und die Datei passen zusammen, auch am Smartphone.
+
+Für **Benutzer und Rollen** kommen diese Punkte dazu. Mit dem lokalen Entwicklungszugang lassen sich Rollen und Konten anlegen, zum Beispiel die Rollen `Orga` und `Annahme` und das Konto `team-west@beispiel.de`.
+
+- **Smartphone:** Benutzer- und Rollenliste erscheinen als Karten. Die Rollen-Checkboxen im Benutzerformular lassen sich gut treffen. „Speichern“ klebt über dem Menü unten. Beide Rückfragen („Benutzer löschen?“, „Rolle löschen?“) liegen über dem Menü.
+- **Tastatur:** Mit Tab durch Liste und Formular gehen; die Reihenfolge folgt der Seite. An den Checkboxen ist der blaue Fokusrahmen sichtbar. Beide Rückfragen schließen mit Esc, danach steht der Fokus wieder auf „Löschen“.
+- **Browser mit Passwortmanager:** Das Formular „Neuer Benutzer“ wird nicht mit den eigenen Zugangsdaten gefüllt.

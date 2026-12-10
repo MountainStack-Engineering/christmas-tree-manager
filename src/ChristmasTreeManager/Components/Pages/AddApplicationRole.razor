@@ -1,64 +1,27 @@
 @page "/application-role/add"
 
-@inject IJSRuntime JSRuntime
-@inject NavigationManager NavigationManager
-@inject DialogService DialogService
-@inject ContextMenuService ContextMenuService
-@inject TooltipService TooltipService
-@inject NotificationService NotificationService
-
 @attribute [Authorize]
+@inject NavigationManager NavigationManager
+@inject WorkspaceSession Session
 
-<RadzenRow>
-    <RadzenColumn SizeMD="12">
-        <RadzenTemplateForm TItem="ApplicationRole" Data="@role" Visible="@(role != null)" Submit="@FormSubmit">
-            <RadzenAlert Title="Rolle konnte nicht erstellt werden" Shade="Shade.Lighter" Variant="Variant.Flat" Size="AlertSize.Small" AlertStyle="AlertStyle.Danger" Visible="@errorVisible">@error</RadzenAlert>
-            <RadzenRow style="margin-bottom: 1rem">
-                <RadzenColumn SizeMD="3">
-                    <RadzenLabel Component="Name" style="width: 100%" Text="Name" />
-                </RadzenColumn>
-                <RadzenColumn SizeMD="9">
-                    <RadzenTextBox style="display: block; width: 100%" @bind-Value="@(role!.Name)" Name="Name" />
-                    <RadzenRequiredValidator Component="Name" Text="Name is required" />
-                </RadzenColumn>
-            </RadzenRow>
-            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">
-                    <RadzenButton ButtonType="ButtonType.Submit" Icon="save" Text="Speichern" Variant="Variant.Flat" />
-                    <RadzenButton ButtonStyle="ButtonStyle.Light" Text="Abbruch" Click="@CancelClick" Variant="Variant.Flat" />
-            </RadzenStack>
-        </RadzenTemplateForm>
-    </RadzenColumn>
-</RadzenRow>
+<PageTitle>Neue Rolle – Christbaum Manager</PageTitle>
+<div class="ctm-page">
+    <div class="ctm-page-head">
+        <div>
+            <h1 id="page-title" tabindex="-1">Neue Rolle</h1>
+            <p class="ctm-lead">@ApplicationRoles.PermissionNote</p>
+        </div>
+    </div>
+    <div class="ctm-form-layout single">
+        <NewRoleForm Created="ShowInList" CancelHref="application-roles" />
+    </div>
+</div>
 
- @code {
-    [Inject]
-    protected SecurityService Security { get; set; } = null!;
-
-    protected string error = string.Empty;
-    protected bool errorVisible;
-    protected ApplicationRole role = null!;
-
-    protected override async Task OnInitializedAsync()
+@code {
+    /// <summary>Nach dem Anlegen zur Rollenliste; dieselbe Meldung wie beim Anlegen in der Liste steht dort in der Statusausgabe.</summary>
+    private void ShowInList(string roleName)
     {
-        role = new ApplicationRole();
-    }
-
-    protected async Task FormSubmit(ApplicationRole role)
-    {
-        try
-        {
-            await Security.CreateRole(role);
-            DialogService.Close(null);
-        }
-        catch (Exception ex)
-        {
-            errorVisible = true;
-            error = ex.Message;
-        }
-    }
-
-    protected async Task CancelClick()
-    {
-        DialogService.Close(null);
+        Session.ShowStatus(ApplicationRoles.Created(roleName), NavigationManager.ToAbsoluteUri("application-roles").ToString());
+        NavigationManager.NavigateTo("application-roles");
     }
 }
