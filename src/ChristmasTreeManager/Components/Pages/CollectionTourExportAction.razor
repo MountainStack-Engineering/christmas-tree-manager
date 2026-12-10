@@ -1,0 +1,19 @@
+@inject DialogService Dialogs
+@inject IJSRuntime JS
+
+<button id="tour-export" type="button" class="ctm-btn" @onclick="Open">Exportieren</button>
+
+@code {
+    [Parameter] public IReadOnlyList<CollectionTour>? Tours { get; set; }
+    [Parameter] public CollectionTourDetail? Detail { get; set; }
+
+    private async Task Open()
+    {
+        await Dialogs.OpenAsync<CollectionTourExportDialog>("Exportieren", new Dictionary<string, object?>
+        {
+            [nameof(CollectionTourExportDialog.Tours)] = Tours ?? [],
+            [nameof(CollectionTourExportDialog.Detail)] = Detail
+        }, new DialogOptions { ShowClose = false, CloseDialogOnEsc = true, Width = "min(48rem, 95vw)" });
+        await JS.InvokeVoidAsync("ctmForm.focus", "tour-export");
+    }
+}

@@ -60,7 +60,8 @@ public class ExportService
 
     public FileStreamResult CollectionToursToPDF(CollectionTourExport? data, string? fileName = null)
     {
-        // code in your main method
+        using var background = typeof(ExportService).Assembly.GetManifestResourceStream("CollectionTourPdfBackground")
+            ?? throw new InvalidOperationException("PDF-Hintergrund fehlt.");
         var document = QuestPDF.Fluent.Document.Create(container =>
         {
             container.Page(page =>
@@ -73,7 +74,7 @@ public class ExportService
                 page.Background()
                     .AlignTop()
                     .ExtendHorizontal()
-                    .Image(Path.Combine(Environment.CurrentDirectory, "wwwroot", "images", "pdf-background.png"));
+                    .Image(background);
 
                 if (data is not null)
                 {
@@ -118,7 +119,7 @@ public class ExportService
                                 text.DefaultTextStyle(x => x.FontSize(12));
 
                                 text.Span("Anzahl: ").Bold();
-                                text.Span(data.Registrations.Sum(x => x.TreeCount).ToString());
+                                text.Span(data.Registrations.Sum(x => (long)x.TreeCount).ToString());
                             });
 
                             column.Item().PaddingTop(0.5f, Unit.Centimetre).Table(table =>
@@ -131,7 +132,7 @@ public class ExportService
                                     columns.RelativeColumn(3);
                                 });
 
-                                uint treeSum = 0;
+                                long treeSum = 0;
                                 foreach (var item in data.Registrations)
                                 {
                                     table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.Address}".Trim()).FontSize(10);
@@ -141,7 +142,7 @@ public class ExportService
                                     treeSum += item.TreeCount;
                                 }
 
-                                table.Cell().ColumnSpan(2).AlignMiddle().AlignRight().Padding(2).Text("Summe Bäume:").FontSize(14).FontColor("#C30707");
+                                table.Cell().ColumnSpan(2).AlignMiddle().AlignRight().Padding(2).Text("Summe BÃ¤ume:").FontSize(14).FontColor("#C30707");
                                 table.Cell().ColumnSpan(2).AlignMiddle().AlignLeft().PaddingLeft(3).Text(treeSum.ToString()).FontSize(14).FontColor("#C30707");
                             });
                         });
@@ -152,7 +153,7 @@ public class ExportService
         // use the following invocation
         //document.ShowInCompanion();
 
-        var result = new FileStreamResult(new MemoryStream(document.GeneratePdf()), "text/pdf");
+        var result = new FileStreamResult(new MemoryStream(document.GeneratePdf()), "application/pdf");
         result.FileDownloadName = (!string.IsNullOrEmpty(fileName) ? fileName : "Export") + ".pdf";
         return result;
     }
@@ -251,7 +252,8 @@ public class ExportService
 
             foreach (var column in columns)
             {
-                row.Add($"{GetValue(item, column.Key)}".Trim());
+                var value = FormatCell(GetValue(item, column.Key));
+                row.Add(value.IndexOfAny([',', '"', '\r', '\n']) < 0 ? value : "\"" + value.Replace("\"", "\"\"") + "\"");
             }
 
             sb.AppendLine(string.Join(",", row.ToArray()));
@@ -308,7 +310,7 @@ public class ExportService
                 foreach (var column in columns)
                 {
                     var value = GetValue(item, column.Key);
-                    var stringValue = $"{value}".Trim();
+                    var stringValue = FormatCell(value);
 
                     var cell = new DocumentFormat.OpenXml.Spreadsheet.Cell();
 
@@ -357,16 +359,15 @@ public class ExportService
             workbookPart.Workbook.Save();
         }
 
-        if (stream?.Length > 0)
-        {
-            stream.Seek(0, SeekOrigin.Begin);
-        }
+        stream.Position = 0;
 
         var result = new FileStreamResult(stream, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         result.FileDownloadName = (!string.IsNullOrEmpty(fileName) ? fileName : "Export") + ".xlsx";
 
         return result;
     }
+
+    public static string FormatCell(object? value) => $"{value}".Trim();
 
     public static object GetValue(object target, string name)
     {

@@ -1,43 +1,115 @@
-@page "/collection-tours/{collectionTourId}/registrations"@attribute [Authorize]@inject IJSRuntime JSRuntime@inject NavigationManager NavigationManager@inject DialogService DialogService@inject ContextMenuService ContextMenuService@inject TooltipService TooltipService@inject NotificationService NotificationService@inject ApplicationDbService ApplicationDbService<RadzenStack>    <RadzenRow AlignItems="AlignItems.Center">        <RadzenColumn Size="12" SizeMD="6">            <RadzenText Text="@title" TextStyle="TextStyle.H3" TagName="TagName.H1" style="margin: 0" />        </RadzenColumn>        <RadzenColumn Size="12" SizeMD="6">            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">                <RadzenSplitButton Icon="get_app" Text="Export" Click="@ExportClick" Variant="Variant.Flat" Shade="Shade.Lighter">                    <RadzenSplitButtonItem Text="Excel" Value="xlsx" />                    <RadzenSplitButtonItem Text="CSV" Value="csv" />                    <RadzenSplitButtonItem Text="PDF" Value="pdf" />                </RadzenSplitButton>            </RadzenStack>        </RadzenColumn>    </RadzenRow>    <RadzenRow>        <RadzenColumn SizeMD=12>            <RadzenDataGrid @ref="dataGrid" ColumnWidth="200px" AllowFiltering="true" FilterMode="FilterMode.Advanced" AllowPaging="true" AllowSorting="true" ShowPagingSummary="true" PageSizeOptions=@(new int[]{10, 50, 100, 500}) PageSize=500 Data="@data" TItem="RegistrationExport" RowDoubleClick="@EditRow">                <Columns>                    <RadzenDataGridColumn TItem="RegistrationExport" Property="Address" Title="Adresse" Width="350px" OrderIndex="0">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="RegistrationExport" Property="Customer" Title="Name" Width="225px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="RegistrationExport" Property="TreeCount" Title="Anzahl" Width="100px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="RegistrationExport" Property="Comment" Title="Kommentar" Width="300px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="RegistrationExport" Property="Phone" Title="Telefon" Width="150px">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="RegistrationExport" Property="Mail" Title="E-Mail" Width="150px">                    </RadzenDataGridColumn>                </Columns>            </RadzenDataGrid>        </RadzenColumn>    </RadzenRow></RadzenStack>@code {
-    [Inject]    protected SecurityService Security { get; set; } = null!;    [Parameter]    public required string collectionTourId { get; set; }
-    protected CollectionTour collectionTour = null!;
+@page "/collection-tours/{collectionTourId}/registrations"
+@attribute [Authorize]
+@inject ApplicationDbService ApplicationDbService
+@using System.Globalization
 
-    protected string title = null!;
-    protected IEnumerable<RegistrationExport> data = null!;
-    protected RadzenDataGrid<RegistrationExport> dataGrid = null!;
+@if (loading)
+{
+    <p role="status">Tour wird geladen …</p>
+}
+else if (detail is null)
+{
+    <h1>Tour wurde nicht gefunden</h1>
+    <a class="ctm-btn" href="collection-tours">Alle Touren</a>
+}
+else
+{
+    var tour = detail.Tour;
+    var pickups = detail.Pickups.ToList();
+    <section class="ctm-page">
+        <header class="ctm-page-head">
+            <h1 id="page-title">@tour.Name</h1>
+            <div class="ctm-actions">
+                <a class="ctm-btn" href="collection-tour/edit/@Uri.EscapeDataString(collectionTourId)">Team bearbeiten</a>
+                <CollectionTourExportAction Detail="detail" />
+            </div>
+        </header>
+        <CollectionTourTeam Tour="tour" />
+        <CollectionTourCounts StreetCount="detail.StreetCount" PickupCount="pickups.Count" TreeCount="pickups.Sum(item => (long)item.TreeCount)" />
 
+        @if (detail.StreetCount == 0)
+        {
+            <div class="ctm-empty">
+                <p>Dieser Tour ist noch keine Straße zugeordnet</p>
+                <a class="ctm-btn" href="streets">Straßen zuordnen</a>
+            </div>
+        }
+        else if (pickups.Count == 0)
+        {
+            <div class="ctm-empty">
+                <p>Auf dieser Tour gibt es noch keine Abholungen</p>
+                <a class="ctm-btn primary" href="registration/add">Abholung erfassen</a>
+            </div>
+        }
+        else
+        {
+            var query = search?.Trim() ?? "";
+            var shown = query.Length == 0 ? detail.Streets : detail.Streets
+                .Select(street => street with { Pickups = street.Pickups.Where(pickup => Matches(pickup, query)).ToList() })
+                .Where(street => street.Pickups.Count > 0).ToList();
+            <div class="ctm-searchbar">
+                <div class="ctm-field">
+                    <label for="tour-pickup-search">Abholungen dieser Tour suchen</label>
+                    <input type="search" id="tour-pickup-search" name="TourPickupSearch" @bind="search" @bind:event="oninput" />
+                </div>
+            </div>
+            @if (query.Length > 0)
+            {
+                <p role="status">@(shown.Count == 0 ? "Keine Abholung gefunden" : $"{shown.Sum(group => group.Pickups.Count)} von {pickups.Count} Abholungen")</p>
+            }
+            @foreach (var street in shown)
+            {
+                <section class="ctm-tour-street" aria-labelledby="@($"street-{street.Id}")">
+                    <h2 id="@($"street-{street.Id}")">@street.Name</h2>
+                    @foreach (var pickup in street.Pickups)
+                    {
+                        <article class="ctm-tour-pickup" data-pickup-id="@pickup.Id">
+                            <h3 class="ctm-tour-address">@pickup.Address</h3>
+                            <span class="ctm-tour-trees">@pickup.TreeCount <span>@(pickup.TreeCount == 1 ? "Baum" : "Bäume")</span></span>
+                            <div class="ctm-tour-pickup-info">
+                                <p>@pickup.Customer</p>
+                                @if (!string.IsNullOrWhiteSpace(pickup.Phone))
+                                {
+                                    <p>Telefon: @pickup.Phone</p>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(pickup.Mail))
+                                {
+                                    <p>E-Mail: @pickup.Mail</p>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(pickup.Comment))
+                                {
+                                    <p>@pickup.Comment</p>
+                                }
+                            </div>
+                            <a class="ctm-btn small ctm-tour-correct" href="registration/edit/@Uri.EscapeDataString(pickup.Id)">Korrigieren</a>
+                        </article>
+                    }
+                </section>
+            }
+        }
+    </section>
+}
 
-    protected override async Task OnInitializedAsync()
+@code {
+    [Parameter] public required string collectionTourId { get; set; }
+
+    private CollectionTourDetail? detail;
+    private bool loading = true;
+    private string search = "";
+
+    private static bool Matches(RegistrationExport pickup, string query) =>
+        new[] { pickup.Address, pickup.Customer, pickup.Phone, pickup.Mail, pickup.Comment,
+            pickup.TreeCount.ToString(CultureInfo.CurrentCulture) }
+            .Any(value => value?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true);
+
+    protected override async Task OnParametersSetAsync()
     {
-        await base.OnInitializedAsync();
-        data = await ApplicationDbService.GetRegistrationsForCollectionTour(collectionTourId);
-
-        collectionTour = await ApplicationDbService.GetCollectionTourById(collectionTourId) ?? throw new InvalidOperationException("Failed to query Entity!");
-        title = $"Sammeltour: {collectionTour.Name}";
+        loading = true;
+        search = "";
+        var id = collectionTourId;
+        var loaded = await ApplicationDbService.GetCollectionTourDetail(id);
+        if (id != collectionTourId) return;
+        detail = loaded;
+        loading = false;
     }
-
-    protected async Task EditRow(DataGridRowMouseEventArgs<RegistrationExport> args)
-    {
-        await DialogService.OpenAsync<EditRegistration>("Anmeldung bearbeiten", new Dictionary<string, object> { { "Id", args.Data.Id! } });
-        await dataGrid.Reload();
-    }
-
-    protected async Task ExportClick(RadzenSplitButtonItem args)
-    {        var filename = $"Registrations_{collectionTour.Name}";
-
-        if (args?.Value == "csv")
-        {
-            var uri = $"export/collectiontours/{collectionTourId}/registrations/csv(fileName='{UrlEncoder.Default.Encode(filename)}')";
-            NavigationManager.NavigateTo(uri, true);
-        }
-        if (args?.Value == "xlsx")
-        {
-            var uri = $"export/collectiontours/{collectionTourId}/registrations/excel(fileName='{UrlEncoder.Default.Encode(filename)}')";
-            NavigationManager.NavigateTo(uri, true);
-        }
-        if (args == null || args.Value == "pdf")
-        {
-            var uri = $"export/collectiontours/{collectionTourId}/registrations/pdf(fileName='{UrlEncoder.Default.Encode(filename)}')";
-            NavigationManager.NavigateTo(uri, true);
-        }
-    }}
+}
