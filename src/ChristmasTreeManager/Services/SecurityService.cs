@@ -137,8 +137,8 @@ public class SecurityService
     {
         var uri = new Uri(_baseIdentityUri, $"ApplicationUsers");
 
-
-        uri = uri.GetODataUri();
+        // Mit den Rollen je Konto: Benutzerliste, Rollenzähler und Löschrückfrage lesen die tatsächlichen Zuordnungen.
+        uri = uri.GetODataUri(expand: "Roles");
 
         var response = await _httpClient.GetAsync(uri);
 

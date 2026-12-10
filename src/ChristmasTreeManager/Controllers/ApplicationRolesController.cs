@@ -1,4 +1,5 @@
 using ChristmasTreeManager.Infrastructure.Identity;
+using ChristmasTreeManager.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -40,13 +41,16 @@ public partial class ApplicationRolesController : ODataController
             return BadRequest();
         }
 
+        role.Name = role.Name?.Trim();
+
         OnRoleCreated(role);
 
         var result = await _roleManager.CreateAsync(role);
 
         if (!result.Succeeded)
         {
-            var message = string.Join(", ", result.Errors.Select(error => error.Description));
+            // Deutsche Meldung für das Formular statt des englischen Identity-Texts, etwa bei einem doppelten Namen.
+            var message = AccountTexts.ForRejection(result);
 
             return BadRequest(new { error = new { message } });
         }
