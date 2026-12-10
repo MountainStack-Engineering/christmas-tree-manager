@@ -138,10 +138,10 @@ Die Dateiadressen verlangen ab der neuen Version immer eine Anmeldung, auch vor 
 
 #### Scenario: Unvollständige Einrichtung bricht ab
 
-- **GIVEN** eine bestehende Datenbank ohne Rollenrechte mit den Rollen Orga (orga@beispiel.de) und Annahme (annahme@beispiel.de); orga@beispiel.de ist gesperrt; eingetragen sind Verwaltungskonto orga@beispiel.de und die Rollen Orga und Tourteam, für Annahme nichts
-- **WHEN** die App startet, die Sperre von orga@beispiel.de abläuft und die App erneut startet
-- **THEN** der erste Start meldet „Rollenrechte sind nicht eingeschaltet: Das Verwaltungskonto orga@beispiel.de ist gesperrt. Für die Vorlage Annahme ist keine Rolle eingetragen.“, der zweite nur den Grund zur Vorlage Annahme
-- **AND** keine Rolle hat ein Recht, Tourteam gibt es nicht, Konten und Zuordnungen sind unverändert
+- **GIVEN** eine bestehende Datenbank ohne Rollenrechte mit den Rollen Orga (orga@beispiel.de, nutzbar) und Annahme (annahme@beispiel.de); eingetragen sind Verwaltungskonto orga@beispiel.de und die Rollen Orga und Tourteam, für Annahme nichts
+- **WHEN** die App startet; danach wird Annahme für die Vorlage Annahme eingetragen, orga@beispiel.de gesperrt und die App erneut gestartet
+- **THEN** Start 1 meldet „Rollenrechte sind nicht eingeschaltet: Für die Vorlage Annahme ist keine Rolle eingetragen.“, Start 2 nur „Rollenrechte sind nicht eingeschaltet: Das Verwaltungskonto orga@beispiel.de ist gesperrt.“
+- **AND** keine Rolle hat ein Recht, Tourteam fehlt, sonst ist bis auf die Sperre nichts geändert
 - **AND** annahme@beispiel.de lädt die Abholungsliste als CSV und bekommt für POST /upload/image 403; ohne Anmeldung liefert /export/registrations/csv 401
 
 #### Scenario: Zweiter Start ändert nichts

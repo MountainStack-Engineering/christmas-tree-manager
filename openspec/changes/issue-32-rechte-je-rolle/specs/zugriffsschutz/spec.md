@@ -73,10 +73,10 @@ Der Kopf besteht aus Sammeltour, Fahrzeug, Fahrer, Teamleiter und Team. Den Betr
 #### Scenario: Tourteam öffnet und druckt die eigene Tour
 
 - **GIVEN** team-nord@beispiel.de hat die Rolle Tourteam und ist Tour Nord zugeordnet; Tour Nord hat Fahrzeug „Pritsche 1“ und die Abholungen Anna Ahorn, Ahornweg 3, 2 Bäume, Telefon 0151 0000001, E-Mail anna@beispiel.de, 20 Euro, Kommentar „Baum liegt am Tor“, und Erik Eiche, Eichenstraße 12, 1 Baum, 10 Euro
-- **WHEN** team-nord@beispiel.de öffnet Tour Nord und dort die Ausgabe und danach den Link von Tour Süd
-- **THEN** das Tourdetail zeigt „Pritsche 1“ im Kopf, je Abholung Adresse, Name, Bäume, Kommentar, Telefon, ohne E-Mail, Betrag, „Team bearbeiten“
-- **AND** nur PDF ist wählbar, CSV, Excel geben 403; Vorschau und PDF zeigen Kopf, Adresse, Name, Bäume, Kommentar, „Summe Bäume: 3“; Filter auf Mail, Phone oder Donation: 400
-- **AND** Tour Süd zeigt „Kein Zugriff. Diese Tour ist Ihrem Konto nicht zugeordnet. Bitte wenden Sie sich an die Orga.“ ohne Abholung; ihr PDF gibt 403
+- **WHEN** team-nord@beispiel.de öffnet Tour Nord und dort die Ausgabe, danach den Link von Tour Süd und /export/registrations/csv
+- **THEN** Tour Nord zeigt „Pritsche 1“ und Adresse, Name, Bäume, Kommentar, Telefon, ohne E-Mail, Betrag, „Team bearbeiten“
+- **AND** nur PDF ist wählbar, CSV, Excel: 403; Vorschau und PDF: Kopf, Adresse, Name, Bäume, Kommentar, „Summe Bäume: 3“; Filter auf Mail, Phone oder Donation: 400
+- **AND** Tour Süd zeigt „Kein Zugriff. Diese Tour ist Ihrem Konto nicht zugeordnet. Bitte wenden Sie sich an die Orga.“ ohne Abholung; ihr PDF, /export/registrations/csv: 403 ohne Datei
 
 ### Requirement: Löschen mit Folgen
 

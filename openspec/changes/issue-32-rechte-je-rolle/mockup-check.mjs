@@ -713,18 +713,21 @@ const missingIncomplete = { ...M.DEFAULT_CONFIG, rollen: { Orga: 'Orga', Tourtea
   const e6 = sc('rollenrechte', 'Startbelegung', 'Einschalten schreibt die Startbelegung');
   check('AC8', 'E6: Meldung des Übergangs, SuperUser in Orga ohne Fachrecht',
     e6.includes(`„${M.activate(M.legacyStore(), M.DEFAULT_CONFIG).message}“`) && e6.includes('Orga (orga@beispiel.de und SuperUser)') && e6.includes('hat aber kein Fachrecht'));
-  // E7: erster Start mit gesperrtem Verwaltungskonto und fehlender Vorlage, zweiter Start nach Ablauf der Sperre.
+  // E7: erster Start mit nutzbarem Konto und fehlender Vorlage, zweiter Start mit allen drei Vorlagen und gesperrtem Konto.
   const e7 = sc('rollenrechte', 'Übergang für bestehende Installationen', 'Unvollständige Einrichtung bricht ab');
-  const ls = M.legacyStore(); M.account(ls, 'a1').locked = true;
+  const ls = M.legacyStore();
   const lsBefore = JSON.stringify(ls);
   const first = M.activate(ls, missingIncomplete);
-  M.account(first.store, 'a1').locked = false;
-  const second = M.activate(first.store, missingIncomplete);
-  const unlocked = JSON.parse(lsBefore); unlocked.accounts[0].locked = false;
-  check('AC8', 'E7: beide Starts brechen mit den Gründen des Entwurfs ab und schreiben nichts; Datei, Upload und Anmeldung wie beschrieben',
-    first.status === 'abgebrochen' && e7.includes(`„${first.message}“`) && first.message.includes('ist gesperrt.') && first.message.includes('Für die Vorlage Annahme ist keine Rolle eingetragen.') &&
-    second.status === 'abgebrochen' && second.message === 'Rollenrechte sind nicht eingeschaltet: Für die Vorlage Annahme ist keine Rolle eingetragen.' && e7.includes('der zweite nur den Grund zur Vorlage Annahme') &&
-    JSON.stringify(second.store) === JSON.stringify(unlocked) && second.store.roles.every(r => Object.keys(r.grants).length === 0) && !M.roleByName(second.store, 'Tourteam') &&
+  const firstUnchanged = JSON.stringify(first.store) === lsBefore;
+  M.account(first.store, 'a1').locked = true;
+  const lockedBefore = JSON.stringify(first.store);
+  const second = M.activate(first.store, M.DEFAULT_CONFIG);
+  check('AC8', 'E7: fehlende Vorlage allein und gesperrtes Konto allein brechen je ab und schreiben nichts; Datei, Upload und Anmeldung wie beschrieben',
+    first.status === 'abgebrochen' && first.message === 'Rollenrechte sind nicht eingeschaltet: Für die Vorlage Annahme ist keine Rolle eingetragen.' &&
+    e7.includes(`„${first.message}“`) && firstUnchanged &&
+    second.status === 'abgebrochen' && second.message === 'Rollenrechte sind nicht eingeschaltet: Das Verwaltungskonto orga@beispiel.de ist gesperrt.' &&
+    e7.includes(`Start 2 nur „${second.message}“`) &&
+    JSON.stringify(second.store) === lockedBefore && second.store.roles.every(r => Object.keys(r.grants).length === 0) && !M.roleByName(second.store, 'Tourteam') && !second.store.active &&
     M.request(second.store, 'a2', 'GET', '/export/registrations/csv').status === 200 && M.request(second.store, 'a2', 'POST', '/upload/image').status === 403 &&
     M.request(second.store, null, 'GET', '/export/registrations/csv').status === 401 &&
     e7.includes('bekommt für POST /upload/image 403') && e7.includes('liefert /export/registrations/csv 401'), first.message + ' | ' + second.message);
@@ -753,13 +756,15 @@ const missingIncomplete = { ...M.DEFAULT_CONFIG, rollen: { Orga: 'Orga', Tourtea
   const e11 = sc('zugriffsschutz', 'Serverprüfung bei jedem Zugriff', 'Tourteam öffnet und druckt die eigene Tour');
   const south = M.tourDetail(fresh(), 'a3', 'c2', '');
   check('AC8', 'E11: Kopf, Summe, Formate, fremde Tour und Statuscodes wie im Entwurf',
-    e11.includes('„Pritsche 1“') && e11.includes(`„${M.tourOutput(fresh(), 'a3', 'c1', 'pdf').total}“`) && e11.includes('nur PDF ist wählbar, CSV, Excel geben 403') &&
+    e11.includes('„Pritsche 1“') && e11.includes(`„${M.tourOutput(fresh(), 'a3', 'c1', 'pdf').total}“`) && e11.includes('nur PDF ist wählbar, CSV, Excel: 403') &&
     same(M.exportFormats(fresh(), 'a3', 'c1'), ['pdf']) &&
     ['csv', 'excel'].every(f => M.request(fresh(), 'a3', 'GET', `/export/collectiontours/c1/registrations/${f}`).status === 403) &&
     e11.includes('Filter auf Mail, Phone oder Donation: 400') &&
     ['Mail', 'Phone', 'Donation'].every(f => M.request(fresh(), 'a3', 'GET', `/export/collectiontours/c1/registrations/pdf?$filter=${f} ne null`).status === 400) &&
     !south.ok && south.rows.length === 0 && e11.includes(`Tour Süd zeigt „${south.message}“ ohne Abholung`) && spec.includes(`„${south.message}“ und keine Abholung`) &&
-    M.request(fresh(), 'a3', 'GET', '/export/collectiontours/c2/registrations/pdf').status === 403 && e11.includes('ihr PDF gibt 403'));
+    M.request(fresh(), 'a3', 'GET', '/export/collectiontours/c2/registrations/pdf').status === 403 &&
+    M.request(fresh(), 'a3', 'GET', '/export/registrations/csv').status === 403 && M.request(fresh(), 'a3', 'GET', '/export/collectiontours/c1/registrations/pdf').status === 200 &&
+    e11.includes('ihr PDF, /export/registrations/csv: 403 ohne Datei') && e11.includes('Vorschau und PDF: Kopf'));
   const e12 = sc('zugriffsschutz', 'Löschen mit Folgen', 'Abgewiesenes Löschen ändert nichts');
   check('AC8', 'E12: Meldung und Bestand wie im Entwurf',
     e12.includes(`„${M.deleteStreet(stammState(), 'a12', 's1').message}“`) && e12.includes('vier Abholungen mit 6 Bäumen und 58 Euro'));
