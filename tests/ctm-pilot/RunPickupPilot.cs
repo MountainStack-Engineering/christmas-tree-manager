@@ -2068,7 +2068,8 @@ static class CollectionExamples
         await using var session = await List(services);
         var export = await Export(services, session, "Excel");
         var rows = ReadExcel(export.File);
-        checks.That("P2-E8", nameof(E8_ListExcel), string.Join(",", rows[0].Select(cell => cell.Value)) == ListHeader && rows.Count == 3
+        checks.That("P2-E8", nameof(E8_ListExcel), rows.Count == 3
+            && rows[0].Select(cell => cell.Value).SequenceEqual(ListHeader.Split(','))
             && rows.Skip(1).All(row => row.Length == 10)
             && (rows[1][1].Value, rows[1][2].Value) == ("Tour Nord", "Transporter 1")
             && (rows[2][1].Value, rows[2][2].Value) == ("Tour Süd", "Transporter 2"));
@@ -2139,7 +2140,7 @@ static class CollectionExamples
         var (raw, rows) = await ReadCsv(export.File);
         checks.That("P2-E12", nameof(E12_EmptyCsv), session.DialogNode<CollectionTourExportDialog>().Text()
             .Contains("Keine Zeilen. Die Datei enthält nur die Spaltenköpfe.") && export.Count == 0
-            && rows.Count == 1 && raw.TrimEnd('\r', '\n') == DetailHeader);
+            && rows.Count == 1 && (raw == DetailHeader || raw == DetailHeader + Environment.NewLine));
         await session.Choose("TourExportFormat", "PDF");
         var previewName = session.DialogNode<CollectionTourExportDialog>().ById("tour-export-filename")!.Text().Trim();
         var emptyPdf = await Download(services, session);
