@@ -91,8 +91,9 @@
             {
                 response = await JSRuntime.InvokeAsync<SignInResponse?>("ctmAccount.signIn", fields);
             }
-            catch (JSException)
+            catch (Exception ex) when (ex is JSException or OperationCanceledException)
             {
+                // Die Anfrage kam nicht zustande oder blieb ohne Antwort: Die Auswertung zeigt die allgemeine Meldung.
                 response = null;
             }
 
