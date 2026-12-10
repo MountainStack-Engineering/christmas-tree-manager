@@ -3,6 +3,12 @@
 ## Record a pickup, find it again and see it on the collection tour
 The new workspace (menu on the left on a desktop, at the bottom on a phone), the page *Abholung erfassen* with its German field messages and status messages, the searchable list *Abholungen*, how to start the app locally with synthetic data, and the automated walkthrough test (`dotnet run --file tests/ctm-pilot/RunPickupPilot.cs`, also run by the Release build of the solution): see [docs/product/ctm-pilot.md](docs/product/ctm-pilot.md).
 
+## Sammeltouren
+
+Auf **Start** zeigt jede Tourkarte Teamleitung, Fahrzeug und die Zahl der Straßen, Abholungen und Bäume. **Tour öffnen** führt zu den nach Straße gruppierten Abholungen in Fahrreihenfolge. Über **Korrigieren** lässt sich eine Abholung öffnen und speichern. Die Tour ergibt sich aus der Straße.
+
+Unter **Sammlung** lassen sich Touren suchen, anlegen und bearbeiten. Freie Touren lassen sich löschen. Im Tourdetail lassen sich die Karten samt Kontaktdaten durchsuchen. **Exportieren** zeigt eine Vorschau und bietet nach Anmeldung CSV und Excel für Liste und Detail sowie PDF für das Tourdetail. Einzelheiten und der Ablauf für die Abnahme stehen in der [Pilotanleitung](docs/product/ctm-pilot.md).
+
 ## Hosting app with docker
 1. enable ssh root login
     Access the sshd_config file using a text editor like nano: `sudo nano /etc/ssh/sshd_config`; change `PermitRootLogin` to `yes`.

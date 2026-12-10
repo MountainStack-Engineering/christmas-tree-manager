@@ -1,0 +1,11 @@
+<p class="ctm-tour-counts">
+    <span>@StreetCount @(StreetCount == 1 ? "Straße" : "Straßen")</span>
+    <span>@PickupCount @(PickupCount == 1 ? "Abholung" : "Abholungen")</span>
+    <span>@TreeCount @(TreeCount == 1 ? "Baum" : "Bäume")</span>
+</p>
+
+@code {
+    [Parameter] public int StreetCount { get; set; }
+    [Parameter] public int PickupCount { get; set; }
+    [Parameter] public long TreeCount { get; set; }
+}
