@@ -11,7 +11,9 @@ Unter **Sammlung** lassen sich Touren suchen, anlegen und bearbeiten. Freie Tour
 
 ## Annahmestellen
 
-Unter **Annahmestellen** stehen alle Stellen nach Namen mit Adresse und der Zahl ihrer Abholungen. **Neue Annahmestelle** und **Bearbeiten** öffnen eine eigene Seite mit den Pflichtfeldern Name und Adresse. Nach dem Speichern steht die Stelle sofort in **Abholung erfassen** zur Auswahl. **Löschen** steht auf der Bearbeiten-Seite, **Exportieren** mit CSV und Excel im Kopf der Liste. Einzelheiten stehen in der [Pilotanleitung](docs/product/ctm-pilot.md).
+Unter **Annahmestellen** stehen alle Stellen nach Namen mit Adresse und der Zahl ihrer Abholungen. **Neue Annahmestelle** und **Bearbeiten** öffnen eine eigene Seite mit den Pflichtfeldern Name und Adresse. Nach dem Speichern steht die Stelle sofort in **Abholung erfassen** zur Auswahl. **Löschen** steht auf der Bearbeiten-Seite, **Exportieren** mit CSV und Excel im Kopf der Liste.
+
+Die Liste hat keine Spaltenfilter, keine Spaltensortierung und keine Seitenauswahl mehr und zeigt Erstelldatum, Ersteller, Änderungsdatum und Bearbeiter nicht mehr an. Diese vier Angaben stehen weiter in jeder CSV- und Excel-Datei. Wer nur einen Teil der Annahmestellen oder eine andere Reihenfolge in der Datei braucht, stellt das unter **Auswahl exportieren** ein. Einzelheiten stehen in der [Pilotanleitung](docs/product/ctm-pilot.md#annahmestellen-pflegen).
 
 ## Hosting app with docker
 1. enable ssh root login

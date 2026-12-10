@@ -2583,7 +2583,7 @@ static class RegistrationPointExamples
             (CreateAndEditThroughLinks, "Anlegen und Bearbeiten, P3-K3"), (FieldMessages, "Feldmeldungen, P3-K3"),
             (SaveGuards, "doppeltes Absenden und Speicherfehler, P3-K3"), (EmptyListAndUnknownId, "Leerzustand und unbekannte ID, P3-K3"),
             (SharedRulesOnEveryView, "gemeinsame Regeln, P3-K6"), (ExportLinksKeepTheirAddresses, "Exportlinks, P3-K6"),
-            (DeleteStaysReachable, "Löschen, P3-K6")
+            (ExportKeepsSelectionAndOrder, "Exportauswahl, P3-K6"), (DeleteStaysReachable, "Löschen, P3-K6")
         })
         {
             await Store.Run(checks, $"Annahmestellen: {name}", async (services, databaseWasNew) =>
@@ -3013,7 +3013,7 @@ static class RegistrationPointExamples
         checks.That("P3-K6", "Gemeinsame Regeln: Keine Renderfehler auf den sieben Ansichten", errors.Count == 0 && views.Length == 7, Shown(errors));
     }
 
-    /// <summary>Übergang bis zum Export-Paket: beschriftete Links auf die bisherigen Adressen, für alle Annahmestellen.</summary>
+    /// <summary>Übergang bis zum Export-Paket: beschriftete Links auf die bisherigen Adressen, ohne Auswahl für alle Annahmestellen.</summary>
     private static async Task ExportLinksKeepTheirAddresses(IServiceProvider services, Checks checks)
     {
         // „Annahme Bahnhof“ steht in der Datenbank hinter dem Testhof und in der Datei davor.
@@ -3044,6 +3044,164 @@ static class RegistrationPointExamples
             && excelRows.Skip(1).Select(row => (row[0], row[1], row[2])).SequenceEqual([(BahnhofId, Bahnhof, BahnhofAddress), (Stock.PointId, Stock.PointName, TesthofAddress)]),
             Shown(excelRows.Select(row => string.Join(";", row))));
         checks.That("P3-K6", "Exportlinks: Keine Navigation durch die Seite selbst, keine Renderfehler", session.Nav.Navigations.Count == 0 && session.Errors.Count == 0, session.ErrorText);
+    }
+
+    /// <summary>
+    /// Übergang bis zum Export-Paket: Wie bisher lässt sich eine Auswahl in eigener Reihenfolge exportieren. Die Liste selbst
+    /// hat keine Suche; „Auswahl exportieren“ gibt Filter und Sortierung an die bisherigen Adressen weiter.
+    /// </summary>
+    private static async Task ExportKeepsSelectionAndOrder(IServiceProvider services, Checks checks)
+    {
+        const string lindeId = "p3-rp-linde";
+        const string linde = "Hof \"Zur Linde\" \\ O'Neil & Söhne +1 #2 100%";
+        const string orga = "orga@beispiel.de";
+        const string annahme = "annahme@beispiel.de";
+        await AddPoint(services, BahnhofId, Bahnhof, BahnhofAddress);
+        await AddPoint(services, lindeId, linde, "Lindenweg 5, 99999 Musterstadt");
+        await Store.Query(services, async db =>
+        {
+            foreach (var point in await db.RegistrationPoints.ToListAsync())
+            {
+                (point.CreatedBy, point.UpdatedBy, var created, var updated) = point.Id switch
+                {
+                    BahnhofId => (annahme, orga, 2, 5),
+                    lindeId => (annahme, string.Empty, 3, 3),
+                    _ => (orga, string.Empty, 1, 1)
+                };
+                point.CreatedAt = new DateTime(2026, 1, created, 8, 0, 0, DateTimeKind.Utc);
+                point.UpdatedAt = new DateTime(2026, 1, updated, 8, 0, 0, DateTimeKind.Utc);
+            }
+            return await db.SaveChangesAsync();
+        });
+        var stored = await Stored(services);
+        string[] allByName = [BahnhofId, Stock.PointId, lindeId];
+
+        await using var session = await List(services);
+        Node Page() => session.PageNode<RegistrationPoints>();
+        Node Group() => Page().All(node => node.HasClass("ctm-export")).Single();
+        // Der Pfad lesbar, die Abfrage so kodiert, wie der Browser sie sendet.
+        List<string> Targets() => Group().All(node => node.Name == "a").Select(link => session.PathOf(link)!.Split('?', 2)).Select(parts => $"{Uri.UnescapeDataString(parts[0])}?{parts[1]}").ToList();
+        string? Hint() => session.Tree().ById("export-hint")?.Text().Trim();
+        bool HintDescribesGroup() => Group().Attr("aria-describedby") == "export-hint" && Group().All(node => node.Attr("id") == "export-hint" && node.HasClass("ctm-hint")).Count() == 1;
+        async Task<List<string>> CsvIds()
+        {
+            var file = await Download(services, Targets()[0]);
+            var (_, rows) = await CollectionExamples.ReadCsv(file);
+            return file.FileDownloadName == "RegistrationPoints.csv" && string.Join(",", rows[0]) == ExportHeader ? rows.Skip(1).Select(row => row[0]).ToList() : ["unerwartete Datei"];
+        }
+        async Task<List<string>> ExcelIds()
+        {
+            var file = await Download(services, Targets()[1]);
+            var rows = CollectionExamples.ReadExcel(file).Select(row => row.Select(cell => cell.Value).ToArray()).ToList();
+            return file.FileDownloadName == "RegistrationPoints.xlsx" && string.Join(",", rows[0]) == ExportHeader ? rows.Skip(1).Select(row => row[0]).ToList() : ["unerwartete Datei"];
+        }
+        async Task Choose(string text, string sort, string direction)
+        {
+            await session.Type("ExportText", text);
+            await session.Choose("ExportSort", sort);
+            await session.Choose("ExportDirection", direction);
+        }
+        const string defaultQuery = "?$orderby=Name,Id";
+        string[] defaultTargets = [$"/export/registrationpoints/csv(fileName='RegistrationPoints'){defaultQuery}", $"/export/registrationpoints/excel(fileName='RegistrationPoints'){defaultQuery}"];
+        var listNames = Names(session);
+
+        // Aufbau: aufklappbar unter dem Kopf, beschriftete Felder; ohne Auswahl bleibt alles wie im Entwurf.
+        var choice = Page().All(node => node.Name == "details").Single();
+        var fields = choice.All(node => node.Name is "input" or "select").ToList();
+        string[] sorts = ["Name", "Adresse", "Erstelldatum", "Ersteller", "Änderungsdatum", "Bearbeiter"];
+        checks.That("P3-K6", "Unter dem Kopf der Liste steht aufklappbar „Auswahl exportieren“ mit den beschrifteten Feldern „Enthält“, „Sortieren nach“ und „Reihenfolge“",
+            choice.HasClass("ctm-more") && choice.Attr("open") is null && choice.All(node => node.Name == "summary").Single().Text().Trim() == "Auswahl exportieren"
+            && Markup.FieldsWithoutLabel(Page()).Count == 0 && fields.Select(field => session.LabelOf(field.Attr("id")!)).SequenceEqual(["Enthält", "Sortieren nach", "Reihenfolge"])
+            && choice.All(node => node.HasClass("ctm-field")).Select(wrap => wrap.All(node => node.Name is "input" or "select").Count()).SequenceEqual([1, 1, 1]) && fields.All(field => !field.Attributes.ContainsKey("disabled")) && Regex.IsMatch(Rules.StyleBody(".ctm-more summary"), @"min-height:\s*44px")
+            && session.Tree().ById(session.Field("ExportText").Attr("aria-describedby") ?? string.Empty)?.Text().Trim() == "Name, Adresse, Ersteller oder Bearbeiter. Groß- und Kleinschreibung zählt."
+            && session.Field("ExportSort").All(node => node.Name == "option").Select(option => option.Text().Trim()).SequenceEqual(sorts)
+            && session.Field("ExportDirection").All(node => node.Name == "option").Select(option => option.Text().Trim()).SequenceEqual(["Aufsteigend", "Absteigend"]),
+            $"{choice.Text().Trim()} | ohne Beschriftung: {Shown(Markup.FieldsWithoutLabel(Page()))}");
+        checks.That("P3-K6", "Ohne Auswahl bleiben die Links bei allen Annahmestellen nach Namen, und im Kopf steht kein Hinweis",
+            Targets().SequenceEqual(defaultTargets) && Hint() is null && Group().Attr("aria-describedby") is null && session.ChosenText("ExportSort") == "Name" && session.ChosenText("ExportDirection") == "Aufsteigend"
+            && (await CsvIds()).SequenceEqual(allByName), $"{Shown(Targets())} | {Hint()}");
+
+        // Auswahl über den Text: nur die passende Annahmestelle steht in beiden Dateien.
+        await session.Type("ExportText", "Bahnhof");
+        const string bahnhofFilter = "x => x.Name.Contains(\"Bahnhof\") || x.Address.Contains(\"Bahnhof\") || x.CreatedBy.Contains(\"Bahnhof\") || x.UpdatedBy.Contains(\"Bahnhof\")";
+        checks.That("P3-K6", "„Enthält: Bahnhof“ gibt Filter und Sortierung an die bisherigen Adressen weiter; der Hinweis im Kopf nennt „1 von 3 Annahmestellen“",
+            Targets().Select(target => Uri.UnescapeDataString(target)).SequenceEqual(defaultTargets.Select(target => target.Replace(defaultQuery, $"?$filter={bahnhofFilter}&$orderby=Name,Id")))
+            && Hint() == "Die Dateien enthalten 1 von 3 Annahmestellen, sortiert nach Name aufsteigend." && HintDescribesGroup(), $"{Shown(Targets())} | {Hint()}");
+        var bahnhofCsv = await CsvIds();
+        var bahnhofExcel = await ExcelIds();
+        checks.That("P3-K6", "Die CSV- und die Excel-Datei hinter den Links enthalten dann nur „Annahme Bahnhof“, mit den sieben bisherigen Spalten",
+            bahnhofCsv.SequenceEqual([BahnhofId]) && bahnhofExcel.SequenceEqual([BahnhofId]), $"CSV={Shown(bahnhofCsv)} Excel={Shown(bahnhofExcel)}");
+
+        // Der Text wird in Name, Adresse, Ersteller und Bearbeiter gesucht; Groß- und Kleinschreibung zählt.
+        var found = new List<string>();
+        foreach (var (text, expected, count) in new (string Text, string[] Expected, int Count)[]
+        {
+            ("Testhof", [Stock.PointId], 1), ("Lindenweg", [lindeId], 1), (orga, [BahnhofId, Stock.PointId], 2), ("annahme@", [BahnhofId, lindeId], 2),
+            ("  Bahnhof  ", [BahnhofId], 1), ("bahnhof", [], 0), ("Musterstadt", allByName, 3)
+        })
+        {
+            await session.Type("ExportText", text);
+            var ids = await CsvIds();
+            if (!ids.SequenceEqual(expected) || !(await ExcelIds()).SequenceEqual(expected) || Hint() != $"Die Dateien enthalten {count} von 3 Annahmestellen, sortiert nach Name aufsteigend.")
+                found.Add($"{text}: {Shown(ids)} | {Hint()}");
+        }
+        checks.That("P3-K6", "Der Text wird in Name, Adresse, Ersteller und Bearbeiter gesucht, ohne Leerraum am Rand; Groß- und Kleinschreibung zählt; die Zahl im Hinweis stimmt mit der Datei überein",
+            found.Count == 0, Shown(found));
+
+        // Sonderzeichen bleiben Suchtext: Sie verändern weder die Adresse noch den Filter.
+        await session.Type("ExportText", linde);
+        var lindeIds = await CsvIds();
+        var lindeHint = Hint();
+        await session.Type("ExportText", "\") || true || x.Name.Contains(\"");
+        var breakOut = await CsvIds();
+        checks.That("P3-K6", "Anführungszeichen, Rückstrich, &, +, # und % im Text bleiben Suchtext: Die Datei enthält genau die passende Stelle, ein Ausbruch aus dem Filter findet nichts",
+            lindeIds.SequenceEqual([lindeId]) && lindeHint == "Die Dateien enthalten 1 von 3 Annahmestellen, sortiert nach Name aufsteigend."
+            && breakOut.Count == 0 && Hint() == "Die Dateien enthalten 0 von 3 Annahmestellen, sortiert nach Name aufsteigend.", $"{Shown(lindeIds)} | {lindeHint} | {Shown(breakOut)} | {Hint()}");
+
+        // Eigene Reihenfolge: jede Spalte der bisherigen Liste, auf- und absteigend, bei Gleichstand nach ID.
+        await Choose(string.Empty, "Änderungsdatum", "Absteigend");
+        var newestCsv = await CsvIds();
+        var newestExcel = await ExcelIds();
+        checks.That("P3-K6", "„Sortieren nach Änderungsdatum, absteigend“ ohne Text liefert alle Annahmestellen in dieser Reihenfolge, in CSV und Excel",
+            Targets().Select(target => Uri.UnescapeDataString(target)).SequenceEqual(defaultTargets.Select(target => target.Replace(defaultQuery, "?$orderby=UpdatedAt desc,Id")))
+            && Hint() == "Die Dateien enthalten alle Annahmestellen, sortiert nach Änderungsdatum absteigend." && HintDescribesGroup()
+            && newestCsv.SequenceEqual([BahnhofId, lindeId, Stock.PointId]) && newestExcel.SequenceEqual(newestCsv), $"{Shown(Targets())} | {Hint()} | {Shown(newestCsv)}");
+        var keys = new Func<RegistrationPointEntity, string>[]
+        {
+            point => point.Name, point => point.Address, point => point.CreatedAt.ToString("O", CultureInfo.InvariantCulture), point => point.CreatedBy,
+            point => point.UpdatedAt.ToString("O", CultureInfo.InvariantCulture), point => point.UpdatedBy
+        };
+        var wrongOrder = new List<string>();
+        for (var index = 0; index < sorts.Length; index++)
+        {
+            foreach (var descending in new[] { false, true })
+            {
+                await Choose(string.Empty, sorts[index], descending ? "Absteigend" : "Aufsteigend");
+                var expected = (descending ? stored.OrderByDescending(keys[index], StringComparer.Ordinal) : stored.OrderBy(keys[index], StringComparer.Ordinal))
+                    .ThenBy(point => point.Id, StringComparer.Ordinal).Select(point => point.Id).ToList();
+                var ids = await CsvIds();
+                if (!ids.SequenceEqual(expected)) wrongOrder.Add($"{sorts[index]} {(descending ? "absteigend" : "aufsteigend")}: {Shown(ids)} statt {Shown(expected)}");
+            }
+        }
+        checks.That("P3-K6", "Jede der sechs Spalten sortiert die Datei auf- und absteigend, bei Gleichstand nach ID", wrongOrder.Count == 0 && stored.Count == 3, Shown(wrongOrder));
+
+        // Auswahl und Reihenfolge zusammen.
+        await Choose("annahme@", "Name", "Absteigend");
+        var combinedCsv = await CsvIds();
+        var combinedExcel = await ExcelIds();
+        checks.That("P3-K6", "Auswahl und Reihenfolge wirken zusammen: „annahme@“ nach Name absteigend liefert die Linde vor dem Bahnhof",
+            combinedCsv.SequenceEqual([lindeId, BahnhofId]) && combinedExcel.SequenceEqual(combinedCsv)
+            && Hint() == "Die Dateien enthalten 2 von 3 Annahmestellen, sortiert nach Name absteigend.", $"{Shown(combinedCsv)} | {Hint()}");
+
+        // Die Liste selbst bleibt ohne Suche, und das Zurücksetzen führt zum Gesamtexport.
+        var namesWithSelection = Names(session);
+        await Choose(" ", "Name", "Aufsteigend");
+        checks.That("P3-K6", "Die Auswahl gilt nur für die Dateien: Die Liste zeigt weiter alle Annahmestellen nach Namen und hat keine Suche; ohne Auswahl gelten wieder die Links für alle",
+            listNames.SequenceEqual([Bahnhof, Stock.PointName, linde]) && namesWithSelection.SequenceEqual(listNames) && Names(session).SequenceEqual(listNames)
+            && !Page().All(node => node.Name == "form" || node.Attr("role") == "search").Any() && Targets().SequenceEqual(defaultTargets) && Hint() is null,
+            $"{Shown(namesWithSelection)} | {Shown(Targets())} | {Hint()}");
+        checks.That("P3-K6", "Exportauswahl: Keine Navigation durch die Seite selbst, kein Dialog, keine Renderfehler",
+            session.Nav.Navigations.Count == 0 && session.OpenedDialogs.Count == 0 && session.Errors.Count == 0, session.ErrorText);
     }
 
     /// <summary>Ruft die Aktion des echten Controllers auf, zu deren Route die Adresse des Links gehört, samt Dateiname und Abfrage.</summary>

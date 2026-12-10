@@ -12,11 +12,15 @@
             <p class="ctm-lead">Orte, an denen Abholungen angenommen werden.</p>
         </div>
         <div class="ctm-actions">
-            @* Vorläufig bis zum Export-Paket: die bisherigen Adressen, immer mit allen Annahmestellen nach Namen. *@
-            <div class="ctm-export" role="group" aria-labelledby="export-label">
+            @* Vorläufig bis zum Export-Paket: die bisherigen Adressen; ohne Auswahl alle Annahmestellen nach Namen. *@
+            <div class="ctm-export" role="group" aria-labelledby="export-label" aria-describedby="@(ExportChosen ? "export-hint" : null)">
                 <span id="export-label">Exportieren</span>
                 <a class="ctm-btn small" href="@ExportHref("csv")" download aria-label="Annahmestellen exportieren als CSV"><CtmIcon Name="download" />CSV</a>
                 <a class="ctm-btn small" href="@ExportHref("excel")" download aria-label="Annahmestellen exportieren als Excel"><CtmIcon Name="download" />Excel</a>
+                @if (ExportChosen)
+                {
+                    <span class="ctm-hint" id="export-hint">@ExportHint</span>
+                }
             </div>
             <a class="ctm-btn primary" href="registration-point/add"><CtmIcon Name="plus" />Neue Annahmestelle</a>
         </div>
@@ -36,6 +40,33 @@
     }
     else
     {
+        @* Vorläufig bis zum Export-Paket: Wie bisher lässt sich eine Auswahl in eigener Reihenfolge exportieren. Die Liste selbst bleibt ohne Suche. *@
+        <details class="ctm-more ctm-export-choice">
+            <summary>Auswahl exportieren</summary>
+            <div class="ctm-fields">
+                <div class="ctm-field span-6">
+                    <label for="f-ExportText">Enthält</label>
+                    <input id="f-ExportText" name="ExportText" type="search" autocomplete="off" aria-describedby="f-ExportText-hint" disabled="@(!RendererInfo.IsInteractive)" @bind="exportText" @bind:event="oninput" />
+                    <p class="ctm-hint" id="f-ExportText-hint">Name, Adresse, Ersteller oder Bearbeiter. Groß- und Kleinschreibung zählt.</p>
+                </div>
+                <div class="ctm-field span-3">
+                    <label for="f-ExportSort">Sortieren nach</label>
+                    <select id="f-ExportSort" name="ExportSort" disabled="@(!RendererInfo.IsInteractive)" @bind="exportSort">
+                        @foreach (var sort in ExportSorts)
+                        {
+                            <option value="@sort.Property">@sort.Label</option>
+                        }
+                    </select>
+                </div>
+                <div class="ctm-field span-3">
+                    <label for="f-ExportDirection">Reihenfolge</label>
+                    <select id="f-ExportDirection" name="ExportDirection" disabled="@(!RendererInfo.IsInteractive)" @bind="exportDirection">
+                        <option value="@Ascending">Aufsteigend</option>
+                        <option value="@Descending">Absteigend</option>
+                    </select>
+                </div>
+            </div>
+        </details>
         <div class="ctm-table-wrap">
             <table class="ctm-table">
                 <caption class="ctm-sr-only">Annahmestellen</caption>
@@ -68,18 +99,52 @@
 </div>
 
 @code {
-    private sealed record PointRow(string Id, string Name, string Address, int PickupCount);
+    private sealed record PointRow(string Id, string Name, string Address, int PickupCount, string CreatedBy, string UpdatedBy);
+
+    private const string Ascending = "asc";
+    private const string Descending = "desc";
 
     // Die Reihenfolge folgt ausdrücklich den deutschen Namensregeln, nicht der Kultur des Servers.
     private static readonly System.Globalization.CompareInfo German = System.Globalization.CultureInfo.GetCultureInfo("de-DE").CompareInfo;
 
+    // Die Spalten der bisherigen Liste, nach denen sich die Datei sortieren lässt.
+    private static readonly (string Property, string Label)[] ExportSorts =
+    [
+        ("Name", "Name"), ("Address", "Adresse"), ("CreatedAt", "Erstelldatum"), ("CreatedBy", "Ersteller"), ("UpdatedAt", "Änderungsdatum"), ("UpdatedBy", "Bearbeiter")
+    ];
+
     private List<PointRow>? points;
+    private string exportText = string.Empty;
+    private string exportSort = ExportSorts[0].Property;
+    private string exportDirection = Ascending;
+
+    private string ExportText => exportText.Trim();
+
+    // Nur die angebotenen Spalten gelangen in die Adresse; alles andere gilt als „Name“.
+    private (string Property, string Label) ExportSort => ExportSorts.FirstOrDefault(sort => sort.Property == exportSort, ExportSorts[0]);
+
+    private bool ExportDescending => exportDirection == Descending;
+
+    private bool ExportChosen => ExportText.Length > 0 || ExportSort != ExportSorts[0] || ExportDescending;
+
+    private string ExportHint
+    {
+        get
+        {
+            var text = ExportText;
+            var all = points?.Count ?? 0;
+            // Dieselbe Regel wie in der Datenbank: Der Text muss genau so in einer der vier Angaben stehen.
+            var matches = points?.Count(point => new[] { point.Name, point.Address, point.CreatedBy, point.UpdatedBy }.Any(value => value.Contains(text, StringComparison.Ordinal))) ?? 0;
+            var scope = text.Length == 0 ? "alle Annahmestellen" : $"{matches} von {(all == 1 ? "1 Annahmestelle" : $"{all} Annahmestellen")}";
+            return $"Die Dateien enthalten {scope}, sortiert nach {ExportSort.Label} {(ExportDescending ? "absteigend" : "aufsteigend")}.";
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
         // Frisch gelesen, ohne Änderungsverfolgung; die Zahl der Abholungen zählt die Datenbank.
         var rows = await ApplicationDbService.GetRegistrationPointEntities().AsNoTracking()
-            .Select(point => new PointRow(point.Id, point.Name, point.Address, point.Registrations.Count))
+            .Select(point => new PointRow(point.Id, point.Name, point.Address, point.Registrations.Count, point.CreatedBy, point.UpdatedBy))
             .ToListAsync();
         rows.Sort((a, b) =>
         {
@@ -89,5 +154,21 @@
         points = rows;
     }
 
-    private static string ExportHref(string format) => $"export/registrationpoints/{format}(fileName='RegistrationPoints')?$orderby=Name,Id";
+    /// <summary>
+    /// Die bisherige Exportadresse mit Filter und Sortierung, wie sie Controller und Dienst schon bisher auswerten.
+    /// Ohne Auswahl enthält die Datei alle Annahmestellen nach Namen.
+    /// </summary>
+    private string ExportHref(string format)
+    {
+        var text = ExportText;
+        var filter = string.Empty;
+        if (text.Length > 0)
+        {
+            // Der Suchtext steht als Zeichenkette im Filterausdruck; Rückstrich und Anführungszeichen sind maskiert.
+            var literal = $"\"{text.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"";
+            var columns = new[] { "Name", "Address", "CreatedBy", "UpdatedBy" }.Select(column => $"x.{column}.Contains({literal})");
+            filter = $"$filter={Uri.EscapeDataString($"x => {string.Join(" || ", columns)}")}&";
+        }
+        return $"export/registrationpoints/{format}(fileName='RegistrationPoints')?{filter}$orderby={ExportSort.Property}{(ExportDescending ? "%20desc" : string.Empty)},Id";
+    }
 }
