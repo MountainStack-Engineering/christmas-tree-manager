@@ -1,0 +1,40 @@
+[
+  {
+    "id": "P1",
+    "title": "Rollenrechte vergeben und durchsetzen",
+    "description": "Die Orga legt je Rolle fest, was deren Konten sehen und tun dürfen; Annahmestellen und Sammelteams sehen danach nur, was ihre Aufgabe braucht. Umfang: Rechtekatalog mit 17 Rechten und drei Profilaktionen, Rechteseite „Rechte der Rolle …“ an der Rollenliste, Gruppe „Sammeltouren“ im Benutzerformular, ein gemeinsamer serverseitiger Entscheider auf dem vorhandenen ASP.NET Core Identity mit Rechten als Rollen-Claims und Tourzuordnungen als Konto-Claims, Prüfung in Fachdienst, Seiten, Exportadressen samt Vorschau und Identity-Adressen, die Verwaltungsregeln 1 bis 5 und der Wegfall der Adressen /__ssrsreport, /ssrsproxy und /upload. Das Paket bleibt nach dem Merge ruhend: Solange kein Rollenrecht gespeichert ist, gilt die Gleichbehandlung von heute ohne Editor; eingeschaltet wird erst mit P2. Stufe L, weil eine nur teilweise Durchsetzung Schutz vortäuschen würde: Vergabe und Prüfung aller Bereiche gehören in einen Pull Request. Reihenfolge im Paket: erst Entscheider, Editor und Verwaltungsregeln am Identity-Bestand prüfen, dann Fachdienst, Seiten und Exporte umstellen und die ganze Startbelegung mit gesetzten Rechten prüfen. Voraussetzungen: Die Benutzer- und Rollenverwaltung aus Issue 21 (Pull Request 27) ist gemergt, und der Owner hat Entwurf, Rechtekatalog und Startbelegung dieser Spezifikation an der geprüften Revision ausdrücklich freigegeben. Das Paket übernimmt ausschließlich die freigegebene Belegung. Tests erweitern die vorhandene CTM-Durchlaufsuite ohne Browser in tests/ctm-pilot mit synthetischem Bestand, direkten HTTP-Aufrufen und gerenderten Komponenten. Nicht im Umfang: Einschalten am Bestand, Profilseite und Anleitung (P2), Rechte je Annahmestelle oder Straße, Zuordnung zu Zetteltouren, Änderungsprotokoll, neue Anmeldeverfahren oder Dienste.",
+    "criteria": "AC1 Rechteseite je Rolle mit sieben Gruppen, Bezeichnung, Wirkung und Kennung wie im Katalog; Haken vergeben und entziehen; Speichern, Abbrechen und erneutes Öffnen zeigen den gespeicherten Stand; neue Rollen ohne Recht. AC2 Summe der Rechte aller Rollen, größerer Tourumfang gewinnt; Rechte frisch bei jeder Fachaktion; nach gespeichertem Entzug wird jede danach ankommende Fachaktion abgewiesen, auch mit gültigem Cookie, im offenen Blazor-Circuit und bei direktem HTTP-Aufruf. AC3 Durchsetzung nach der Zuordnungstabelle und dem Inventar im Entwurf für jede Seite, Fachdienstmethode und Adresse samt Dateinamen- und Parametervarianten; ohne Recht „Kein Zugriff“ oder 403 ohne Daten; abgewiesene Schreibvorgänge lassen den Datenbankstand unverändert; nicht erlaubte Felder fehlen in Suche, Trefferzahl, Summen, Vorschau und Datei; Löschen mit Abholungen braucht „Abholungen löschen“; die technischen Adressen antworten 404. AC4 Verwaltungsregeln 1 bis 5 in einer Transaktion ohne Teilzustand, mit den Meldungen der Spezifikation. AC5 Katalog mit 17 Rechten und Profilaktionen genau wie spezifiziert. AC6 Jede Zelle der Startbelegung für Orga, Annahme, Tourteam und Konten ohne Rolle, je Konto des Testbestands geprüft. Keine Schemaänderung; wird sie doch nötig, bekommen die Migrationspfade für SQLite und PostgreSQL in Program.cs je eine Migration.",
+    "tier": "L",
+    "dependsOn": [],
+    "examples": [],
+    "scenarios": [
+      { "id": "E1", "spec": "rollenrechte", "requirement": "Rechtekatalog", "scenario": "Rechteseite zeigt den Katalog" },
+      { "id": "E2", "spec": "rollenrechte", "requirement": "Rechte einer Rolle bearbeiten", "scenario": "Recht vergeben, speichern und erneut öffnen" },
+      { "id": "E3", "spec": "rollenrechte", "requirement": "Rechte einer Rolle bearbeiten", "scenario": "Abbrechen verwirft die Auswahl" },
+      { "id": "E4", "spec": "rollenrechte", "requirement": "Verwaltung ohne Selbstvergabe", "scenario": "Vergabe über die eigenen Rechte hinaus" },
+      { "id": "E5", "spec": "rollenrechte", "requirement": "Verwaltung ohne Selbstvergabe", "scenario": "Eigenes Konto über die Identity-Adresse" },
+      { "id": "E6", "spec": "rollenrechte", "requirement": "Verwaltung ohne Selbstvergabe", "scenario": "Letztes Verwaltungsrecht bleibt" },
+      { "id": "E7", "spec": "zugriffsschutz", "requirement": "Rechte aus allen Rollen", "scenario": "Mehrfachrolle mit zugeordneter Tour" },
+      { "id": "E8", "spec": "zugriffsschutz", "requirement": "Entzug wirkt ab der nächsten Fachaktion", "scenario": "Entzug einer von zwei Rollen" },
+      { "id": "E9", "spec": "zugriffsschutz", "requirement": "Entzug wirkt ab der nächsten Fachaktion", "scenario": "Entzug eines Rechts bei offener Seite" },
+      { "id": "E10", "spec": "zugriffsschutz", "requirement": "Serverprüfung bei jedem Zugriff", "scenario": "Direkte Dateiadressen für das Tourteam" },
+      { "id": "E11", "spec": "zugriffsschutz", "requirement": "Serverprüfung bei jedem Zugriff", "scenario": "Abgewiesenes Löschen ändert nichts" },
+      { "id": "E12", "spec": "zugriffsschutz", "requirement": "Löschen mit Folgen", "scenario": "Straße mit Abholung ohne Löschrecht für Abholungen" }
+    ]
+  },
+  {
+    "id": "P2",
+    "title": "Rollenrechte einschalten",
+    "description": "Die laufende Installation wechselt sicher von der Gleichbehandlung zu den Rollenrechten, ohne dass die Orga sich aussperrt. Umfang: Übergang beim Start mit eingetragenem Verwaltungskonto und Rollennamen in der Konfiguration des Containers, Startbelegung für Orga, Annahme und Tourteam in einer Transaktion, Abbruch ohne Teilzustand mit Grund im Log und auf der Rollenseite, Profil mit eigenen Rollen, Rechten und Touren, Hinweis auf Start für Konten ohne Fachrecht, neuer Hinweis der Rollenseite statt der Gleichbehandlung, Umstellung des Gleichbehandlungstests auf die Startbelegung, README und Pilotanleitung zu Rechten, Editor, Tourzuordnung und Übergang. Voraussetzungen wie bei P1: Issue 21 (Pull Request 27) ist gemergt und die geprüfte Fassung dieser Spezifikation ist freigegeben. Das reale Verwaltungskonto wählt der Owner erst bei der Freigabe der Umschaltung. Nicht im Umfang: Abschalten der Selbstregistrierung, Entfernen des Kontos „SuperUser“.",
+    "criteria": "AC4 Einschalten am Bestand mit Konten und Rollen; zweiter Start ändert nichts; fehlendes, unbestätigtes, gesperrtes oder passwortloses Verwaltungskonto, „SuperUser“, fehlende Orga-Rolle des Kontos und eine Rolle für mehrere Vorlagen brechen ab, schreiben nichts und lassen die Gleichbehandlung von heute. AC5 Jedes angemeldete Konto liest das eigene Profil, ändert das eigene Passwort und meldet sich ab; fremde Konten nur mit Verwaltungsrecht. AC6 Nach dem Einschalten hat jede Rolle genau die freigegebene Startbelegung; bestehende Konten behalten Rollen und Passwort. Dokumentation: README und Pilotanleitung beschreiben die sichtbaren Änderungen.",
+    "tier": "M",
+    "dependsOn": ["P1"],
+    "examples": [],
+    "scenarios": [
+      { "id": "E1", "spec": "rollenrechte", "requirement": "Startbelegung", "scenario": "Einschalten schreibt die Startbelegung" },
+      { "id": "E2", "spec": "rollenrechte", "requirement": "Übergang für bestehende Installationen", "scenario": "Zweiter Start ändert nichts" },
+      { "id": "E3", "spec": "rollenrechte", "requirement": "Übergang für bestehende Installationen", "scenario": "Ohne gültiges Verwaltungskonto bleibt alles wie heute" },
+      { "id": "E4", "spec": "rollenrechte", "requirement": "Eigenes Profil ohne Fachrolle", "scenario": "Konto ohne Rolle sieht nur das eigene Profil" }
+    ]
+  }
+]
