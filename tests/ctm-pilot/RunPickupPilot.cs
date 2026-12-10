@@ -14,6 +14,7 @@
 //
 // Für Benutzer und Rollen läuft zusätzlich die echte App im selben Prozess an der Loopback-Adresse: Die Seiten
 // sprechen über den SecurityService mit ihren Identity-Endpunkten, angemeldet wird über den Anmeldeweg der App.
+// Die Zugriffstests rufen die Verwaltungsseiten dort außerdem über den Router der App auf, als Gast und angemeldet.
 //
 // Kennzeichen: Die Beispiele des Pakets P1 heißen P1-E1 bis P1-E7. Die bloßen IDs E1 bis E6 gehören dem Paket P6.
 //
@@ -180,6 +181,8 @@ await Store.RunWithApp(checks, "Benutzer: E1 bis E3, P6-K1, P6-K3, P6-K4", async
     await Users.DeleteQuestion(services, app, checks);
     await Users.UnknownAccount(services, checks);
     await Access.Endpoints(app, checks);
+    await Access.Pages(app, checks);
+    await Access.Changes(services, app, checks);
     await Operability.Pages(services, app, checks);
 });
 
@@ -301,7 +304,8 @@ static class Store
         services.AddRadzenComponents();
         services.AddHotKeys2();
         // Der Client des SecurityService wie in Program.cs. Läuft im Abschnitt die App, zeigt er auf sie und trägt das
-        // Anmelde-Cookie der Orga, das im Betrieb die Weitergabe des Cookie-Headers liefert.
+        // Anmelde-Cookie des für die Oberfläche angemeldeten Kontos (in der Regel der Orga), das im Betrieb die
+        // Weitergabe des Cookie-Headers liefert.
         services.AddHttpClient("ChristmasTreeManager", client =>
             {
                 if (Backend is not { } backend) return;
@@ -1586,6 +1590,9 @@ sealed class AppBackend : IAsyncDisposable
     /// <summary>Anmelde-Cookie, mit dem die Sitzungen der Oberfläche die Endpunkte der App aufrufen.</summary>
     public string? UiCookie { get; private set; }
 
+    /// <summary>Das Konto, dem dieses Cookie gehört.</summary>
+    public string? UiUser { get; private set; }
+
     public static async Task<AppBackend> Start(string workDir, string connectionString, TestMailbox mailbox)
     {
         if (!_outputFiltered)
@@ -1654,12 +1661,13 @@ sealed class AppBackend : IAsyncDisposable
     /// <summary>Das Ziel einer Weiterleitung, so wie die App es sendet.</summary>
     public static string LocationOf(HttpResponseMessage response) => response.Headers.TryGetValues("Location", out var values) ? values.FirstOrDefault() ?? string.Empty : string.Empty;
 
-    /// <summary>Meldet die Orga an; ihre Sitzungen der Oberfläche tragen danach dieses Cookie.</summary>
+    /// <summary>Meldet das Konto an, in der Regel die Orga; die Sitzungen der Oberfläche tragen danach sein Cookie.</summary>
     public async Task SignInUi(string userName, string entry)
     {
         var (ok, cookie, target) = await SignIn(userName, entry);
         if (!ok) throw new InvalidOperationException($"Die Anmeldung für die Oberfläche ist gescheitert: {target}");
         UiCookie = cookie;
+        UiUser = userName;
     }
 
     public async ValueTask DisposeAsync()
@@ -1745,6 +1753,9 @@ static class Accounts
 
     /// <summary>Synthetische Zugangsdaten, je Aufruf neu erzeugt; sie erfüllen die Passwortregel der App.</summary>
     public static string NewEntry() => $"Ctm-{Guid.NewGuid():N}-7!";
+
+    /// <summary>Synthetische Zugangsdaten für ein Konto, das ein Fall über das Formular anlegt; spätere Fälle melden es damit an.</summary>
+    public static string NewEntryFor(string email) => Entries[email] = NewEntry();
 
     /// <summary>Die Zugangsdaten, mit denen das Konto in den Testbestand kam.</summary>
     public static string EntryOf(string email) => Entries[email];
@@ -1832,7 +1843,7 @@ static class Users
         return session;
     }
 
-    private static bool WentToList(UiSession session) => session.Nav.Navigations.SequenceEqual([("http://localhost/application-users", false)]);
+    public static bool WentToList(UiSession session) => session.Nav.Navigations.SequenceEqual([("http://localhost/application-users", false)]);
 
     private static string Shown(UiSession session) => $"Statusausgabe: [{string.Join(" | ", session.StatusLines())}] ({session.StatusKindShown()}), Navigationen: [{string.Join(", ", session.Nav.Navigations)}] {session.ErrorText}";
 
@@ -1845,7 +1856,7 @@ static class Users
         var given = await RoleList.FreshRows(services);
         checks.That("E1", "Gegeben: Die Rollenliste zeigt die Rollen „Orga“ und „Annahme“", given.Select(r => r.Name).Order().SequenceEqual(["Annahme", "Orga"]), string.Join(", ", given));
 
-        var entry = Accounts.NewEntry();
+        var entry = Accounts.NewEntryFor("team-west@beispiel.de");
         await using var session = await OpenAdd(services);
         checks.That("P6-K1", "E1: „Neuer Benutzer“ in der Benutzerliste führt auf die eigene Formularseite", session.Nav.Uri == "http://localhost/application-user/add" && session.PageShown<AddApplicationUser>()
             && session.Tree().ById("page-title")?.Text().Trim() == "Neuer Benutzer", session.Nav.Uri);
@@ -2156,14 +2167,30 @@ static class Users
     /// <summary>Die Rückfrage vor dem Löschen: Abbrechen, Esc und ein Konto, das es beim Bestätigen nicht mehr gibt.</summary>
     public static async Task DeleteQuestion(IServiceProvider services, AppBackend app, Checks checks)
     {
+        // Das Konto aus E1: Es hat die Rolle „Orga“ und meldet sich mit dem Passwort an, das E1 eingegeben hat.
         const string account = "team-west@beispiel.de";
+        var entry = Accounts.EntryOf(account);
         var before = await Accounts.Count(app);
+        var listedBefore = await FreshRows(services);
+        var given = listedBefore.Contains((account, "Orga")) && await Accounts.CanSignIn(app, account, entry);
+
+        // Was nach dem Schließen der Rückfrage gilt: die neu geöffnete Benutzerliste, die Anmeldung über den Anmeldeweg der App und der Bestand.
+        async Task<string> Kept()
+        {
+            var listed = await FreshRows(services);
+            var signIn = await app.SignIn(account, entry);
+            return $"Liste unverändert={listed.SequenceEqual(listedBefore)}, {account} in der Liste mit „{string.Join(" | ", listed.Where(row => row.Email == account).Select(row => row.Roles))}“, "
+                + $"Anmeldung={(signIn.Ok ? "gelingt" : $"scheitert ({signIn.Target})")}, Rollen im Bestand=[{string.Join(", ", await Accounts.RolesOf(app, account))}]";
+        }
+        const string kept = $"Liste unverändert=True, {account} in der Liste mit „Orga“, Anmeldung=gelingt, Rollen im Bestand=[Orga]";
+
         await using (var session = await OpenEdit(services, account))
         {
             await session.AskDelete(session.Tree().ById("delete-user")!);
             var esc = session.LastDialogOptions?.CloseDialogOnEsc == true;
             await session.Answer("confirm-cancel", () => session.Js.LastFocus == "delete-user");
             var afterCancel = session.Js.LastFocus == "delete-user" && session.Nav.Navigations.Count == 0 && session.StatusLines().Count == 0 && session.PageShown<EditApplicationUser>();
+            var keptAfterCancel = await Kept();
 
             await session.AskDelete(session.Tree().ById("delete-user")!);
             session.Js.Calls.Clear();
@@ -2171,6 +2198,9 @@ static class Users
             checks.That("P6-K1", "Benutzer löschen, „Abbrechen“ und Esc: Die Rückfrage schließt, nichts ändert sich, und der Fokus steht wieder auf „Löschen“",
                 esc && afterCancel && session.Js.LastFocus == "delete-user" && session.Nav.Navigations.Count == 0 && session.OpenedDialogs.Count == 2 && await Accounts.Count(app) == before
                 && await Accounts.Find(app, account) is not null && session.Errors.Count == 0, $"Esc={esc}, Abbrechen={afterCancel}, Fokus={session.Js.LastFocus}, Konten={await Accounts.Count(app)} {session.ErrorText}");
+            var keptAfterEsc = await Kept();
+            checks.That("P6-K1", "Benutzer löschen, „Abbrechen“: Die neu geöffnete Benutzerliste zeigt team-west@beispiel.de weiter mit der Rolle „Orga“ und alle Konten wie vorher, und die Anmeldung mit dem bisherigen Passwort gelingt über den Anmeldeweg der App; nach Esc ebenso",
+                given && keptAfterCancel == kept && keptAfterEsc == kept, $"vorher: Rolle „Orga“ und Anmeldung={given}; nach Abbrechen: {keptAfterCancel}; nach Esc: {keptAfterEsc}");
 
             // Das Konto verschwindet in einem zweiten Datenkontext, während die Rückfrage offen ist.
             await session.AskDelete(session.Tree().ById("delete-user")!);
@@ -2226,10 +2256,10 @@ static class RoleList
         return Rows(session);
     }
 
-    private static Node DeleteButton(UiSession session, string roleName) => session.Tree().All(n => n.Name == "button" && n.Attr("aria-label") == $"Rolle {roleName} löschen").Single();
+    public static Node DeleteButton(UiSession session, string roleName) => session.Tree().All(n => n.Name == "button" && n.Attr("aria-label") == $"Rolle {roleName} löschen").Single();
 
     /// <summary>Trägt den Namen unter „Neue Rolle“ ein und klickt „Rolle anlegen“ (das Absenden des Formulars).</summary>
-    private static async Task Create(UiSession session, string name)
+    public static async Task Create(UiSession session, string name)
     {
         await session.Type("RoleName", name);
         var form = session.Tree().All(n => n.Name == "form" && n.HasClass("ctm-form")).Single();
@@ -2454,7 +2484,7 @@ static class RoleList
     }
 }
 
-/// <summary>P6-K3: Die Berechtigungen bleiben, wie sie sind. Die Endpunkte der App verlangen die Anmeldung und sonst nichts.</summary>
+/// <summary>P6-K3: Die Berechtigungen bleiben, wie sie sind. Die Endpunkte und die Seiten der App verlangen die Anmeldung und sonst nichts.</summary>
 static class Access
 {
     private const string UsersPath = "odata/Identity/ApplicationUsers";
@@ -2510,11 +2540,23 @@ static class Access
             var createdId = await Accounts.Identity(app, async (_, manager) => (await manager.FindByNameAsync(name))?.Id);
             using var remove = await client.DeleteAsync($"{RolesPath}('{createdId}')");
             var usersBody = await users.Content.ReadAsStringAsync();
-            results.Add($"Rollen={roles.Count == expectedRoles}, angemeldet={signIn.Ok}, Benutzer={(int)users.StatusCode}/{usersBody.Contains(Accounts.Annahme)}, Rollenliste={(int)roleList.StatusCode}, anlegen={(int)create.StatusCode}, löschen={(int)remove.StatusCode}");
+
+            // Kontoänderungen: Konto anlegen, sein Passwort ändern, Konto löschen.
+            var account = $"zugriff-{expectedRoles}@beispiel.de";
+            var changedEntry = Accounts.NewEntry();
+            using var createAccount = await client.PostAsync(UsersPath, Json(new { Email = account, Password = Accounts.NewEntry() }));
+            var accountId = (await Accounts.Find(app, account))?.Id;
+            using var changeAccount = await client.PatchAsync($"{UsersPath}('{accountId}')", Json(new { Password = changedEntry }));
+            var changed = await Accounts.CanSignIn(app, account, changedEntry);
+            using var removeAccount = await client.DeleteAsync($"{UsersPath}('{accountId}')");
+            var gone = accountId is not null && await Accounts.Find(app, account) is null;
+
+            results.Add($"Rollen={roles.Count == expectedRoles}, angemeldet={signIn.Ok}, Benutzer={(int)users.StatusCode}/{usersBody.Contains(Accounts.Annahme)}, Rollenliste={(int)roleList.StatusCode}, anlegen={(int)create.StatusCode}, löschen={(int)remove.StatusCode}, "
+                + $"Konto anlegen={(int)createAccount.StatusCode}, Konto ändern={(int)changeAccount.StatusCode}/{changed}, Konto löschen={(int)removeAccount.StatusCode}/{gone}");
         }
-        checks.That("P6-K3", "Ein angemeldetes Konto ohne Rolle und eines mit Rolle sind an den Identity-Endpunkten gleich zugelassen: Benutzer und Rollen lesen, Rolle anlegen und löschen",
-            results.Count == 2 && results.All(r => r == "Rollen=True, angemeldet=True, Benutzer=200/True, Rollenliste=200, anlegen=201, löschen=204") && (await Accounts.RoleNames(app)).SequenceEqual(rolesBefore),
-            string.Join(" | ", results));
+        checks.That("P6-K3", "Ein angemeldetes Konto ohne Rolle und eines mit Rolle sind an den Identity-Endpunkten gleich zugelassen: Benutzer und Rollen lesen, Rolle anlegen und löschen, Konto anlegen, ändern und löschen",
+            results.Count == 2 && results.All(r => r == "Rollen=True, angemeldet=True, Benutzer=200/True, Rollenliste=200, anlegen=201, löschen=204, Konto anlegen=201, Konto ändern=204/True, Konto löschen=204/True")
+            && (await Accounts.RoleNames(app)).SequenceEqual(rolesBefore) && await Accounts.Count(app) == accountsBefore, string.Join(" | ", results));
 
         // G5: Die App des Abschnitts arbeitet auf der frischen SQLite-Datei und kennt als Mailserver nur das Test-Postfach.
         var settings = app.Services.GetRequiredService<IConfiguration>();
@@ -2532,6 +2574,213 @@ static class Access
         var pending = identity.Database.HasPendingModelChanges();
         checks.That("P6-K3", "Das Datenmodell bleibt: Der Identity-Speicher hat weiter genau seine eine bestehende Migration, sie ist angewendet, und das Modell verlangt keine neue",
             defined.SequenceEqual(["20240104124532_Initial"]) && defined.All(applied.Contains) && !pending, $"Migrationen=[{string.Join(", ", defined)}], Modell weicht ab={pending}");
+    }
+
+    /// <summary>
+    /// Ein Seitenaufruf wie vom Browser, über den Router der App (App.razor, Routes.razor mit AuthorizeRouteView).
+    /// Außerhalb der Entwicklung baut die App die Adresse ihres eigenen Clients aus X-Forwarded-Proto und nimmt sonst
+    /// https an. Der Lauf hat kein TLS; die Anfrage nennt „http“ deshalb so, wie es hinter zwei Proxys ankommt: Den
+    /// letzten Eintrag verbraucht die App für das Schema der Anfrage, der verbleibende gilt für ihren Client.
+    /// </summary>
+    private static HttpClient Browser(AppBackend app, string? cookie = null)
+    {
+        var client = app.Client(cookie);
+        client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "http, http");
+        return client;
+    }
+
+    private static string Plain(string markup) => WebUtility.HtmlDecode(Regex.Replace(markup, "<[^>]+>", string.Empty)).Trim();
+
+    /// <summary>Was die ausgelieferte Seite zeigt: Überschrift, Zeilen der Liste, Felder für E-Mail und Rollenname, Rollenhaken.</summary>
+    private static string Seen(string html)
+    {
+        var title = Regex.Match(html, "<h1 id=\"page-title\"[^>]*>(.*?)</h1>", RegexOptions.Singleline) is { Success: true } h1 ? Plain(h1.Groups[1].Value) : "keine Seite";
+        var rows = Regex.Matches(html, "<span class=\"ctm-row-title\">(.*?)</span>", RegexOptions.Singleline).Select(m => Plain(m.Groups[1].Value)).Order(StringComparer.Ordinal);
+        var fields = Regex.Matches(html, "<input[^>]* name=\"(Email|RoleName)\"[^>]* value=\"([^\"]*)\"").Select(m => $"{m.Groups[1].Value}={WebUtility.HtmlDecode(m.Groups[2].Value)}");
+        var boxes = Regex.Matches(html, "<input type=\"checkbox\"[^>]* name=\"Roles\" value=\"([^\"]*)\"( checked)?").Select(m => $"{WebUtility.HtmlDecode(m.Groups[1].Value)}{(m.Groups[2].Success ? " (gesetzt)" : string.Empty)}").Order(StringComparer.Ordinal);
+        return $"„{title}“ Zeilen=[{string.Join(", ", rows)}] Felder=[{string.Join(", ", fields)}] Rollenhaken=[{string.Join(", ", boxes)}]";
+    }
+
+    /// <summary>
+    /// Die fünf Verwaltungsseiten über den Router der App, in den drei Anmeldeständen: Gast, angemeldet ohne Rolle,
+    /// angemeldet mit Rolle. Die App liefert jede Seite fertig aufgebaut aus; ihre Daten liest die Seite dabei über
+    /// den SecurityService mit dem Cookie der Anfrage.
+    /// </summary>
+    public static async Task Pages(AppBackend app, Checks checks)
+    {
+        var target = (await Accounts.Find(app, Accounts.Annahme))!;
+        var accounts = string.Join(", ", (await Accounts.Identity(app, async (users, _) => await users.Users.Select(u => u.UserName!).ToListAsync())).Order(StringComparer.Ordinal));
+        var roleNames = await Accounts.RoleNames(app);
+        var roles = string.Join(", ", roleNames);
+        var ticked = await Accounts.RolesOf(app, Accounts.Annahme);
+        var boxes = string.Join(", ", roleNames.Select(name => ticked.Contains(name) ? $"{name} (gesetzt)" : name));
+        var pages = new (string Path, string Shows)[]
+        {
+            ("application-users", $"„Benutzer“ Zeilen=[{accounts}] Felder=[] Rollenhaken=[]"),
+            ("application-user/add", $"„Neuer Benutzer“ Zeilen=[] Felder=[Email=] Rollenhaken=[{roles}]"),
+            ($"application-user/{target.Id}/edit", $"„{Accounts.Annahme}“ Zeilen=[] Felder=[Email={Accounts.Annahme}] Rollenhaken=[{boxes}]"),
+            ("application-roles", $"„Rollen“ Zeilen=[{roles}] Felder=[RoleName=] Rollenhaken=[]"),
+            ("application-role/add", "„Neue Rolle“ Zeilen=[] Felder=[RoleName=] Rollenhaken=[]")
+        };
+        checks.That("P6-K3", "Gegeben für die Seitenaufrufe: Der Bestand hat Konten und Rollen, und annahme@beispiel.de hat mindestens eine Rolle",
+            accounts.Contains(Accounts.Orga) && roleNames.Count >= 2 && ticked.Count >= 1, $"Konten=[{accounts}], Rollen=[{roles}], Rollen von {Accounts.Annahme}=[{string.Join(", ", ticked)}]");
+
+        // Gast: Jede Verwaltungsadresse leitet zur Anmeldung und liefert nichts aus der Verwaltung.
+        var refused = new List<string>();
+        using (var guest = Browser(app))
+        {
+            foreach (var (path, _) in pages)
+            {
+                using var response = await guest.GetAsync(path);
+                var body = await response.Content.ReadAsStringAsync();
+                var location = AppBackend.LocationOf(response);
+                var toLogin = response.StatusCode == HttpStatusCode.Redirect && location.EndsWith($"/Account/Login?ReturnUrl={Uri.EscapeDataString("/" + path)}", StringComparison.Ordinal);
+                var way = $"{(int)response.StatusCode} {location}";
+                var atLogin = false;
+                var loginBody = string.Empty;
+                if (toLogin)
+                {
+                    // Der Weg, auf den die App den Gast schickt, endet auf ihrer Anmeldeseite.
+                    using var next = await guest.GetAsync(new Uri(location).PathAndQuery.TrimStart('/'));
+                    var loginPath = AppBackend.LocationOf(next);
+                    way += $" -> {(int)next.StatusCode} {loginPath}";
+                    if (next.StatusCode == HttpStatusCode.Redirect && loginPath == $"/Login?redirectUrl={Uri.EscapeDataString("/" + path)}")
+                    {
+                        using var login = await guest.GetAsync(loginPath.TrimStart('/'));
+                        loginBody = await login.Content.ReadAsStringAsync();
+                        way += $" -> {(int)login.StatusCode}";
+                        atLogin = login.StatusCode == HttpStatusCode.OK && loginBody.Contains("name=\"Username\"") && loginBody.Contains("name=\"Password\"");
+                    }
+                }
+                if (!atLogin || new[] { body, loginBody }.Any(text => text.Contains("page-title") || text.Contains("ctm-row-title") || text.Contains("beispiel.de")))
+                    refused.Add($"/{path}: {way} {Seen(body)}");
+            }
+        }
+        checks.That("P6-K3", "Gast: Der Router der App weist den Aufruf jeder der fünf Verwaltungsseiten ab und leitet zur Anmeldeseite; die Antwort enthält keine Seite, kein Konto und keine Rolle",
+            refused.Count == 0, string.Join(" | ", refused));
+
+        // Angemeldet ohne Rolle und angemeldet mit Rolle: Beide bekommen jede Seite, mit denselben Inhalten.
+        const string plain = "team-nord-neu@beispiel.de";
+        var expected = pages.Select(page => $"/{page.Path}: 200 {page.Shows}").ToList();
+        var opened = new List<string>();
+        foreach (var (who, entry, withRole) in new[] { (plain, Accounts.EntryOf(Accounts.TeamNord), false), (Accounts.Orga, Accounts.EntryOf(Accounts.Orga), true) })
+        {
+            var signIn = await app.SignIn(who, entry);
+            var holdsRole = (await Accounts.RolesOf(app, who)).Count > 0;
+            using var browser = Browser(app, signIn.Cookie);
+            var shown = new List<string>();
+            foreach (var (path, _) in pages)
+            {
+                using var response = await browser.GetAsync(path);
+                shown.Add($"/{path}: {(int)response.StatusCode} {Seen(await response.Content.ReadAsStringAsync())}{AppBackend.LocationOf(response)}");
+            }
+            if (!signIn.Ok || holdsRole != withRole || !shown.SequenceEqual(expected)) opened.Add($"{who} (angemeldet={signIn.Ok}, hat Rolle={holdsRole}): {string.Join(" ; ", shown)}");
+        }
+        checks.That("P6-K3", "Ein angemeldetes Konto ohne Rolle und eines mit Rolle öffnen über den Router der App dieselben fünf Verwaltungsseiten: Benutzerliste mit allen Konten, beide Benutzerformulare mit Rollenhaken, Rollenliste und „Neue Rolle“",
+            opened.Count == 0, $"{string.Join(" | ", opened)} -- erwartet: {string.Join(" ; ", expected)}");
+    }
+
+    /// <summary>
+    /// Die Kontoänderungen mit beiden angemeldeten Konten: Jedes legt über die Seiten der Verwaltung eine Rolle und
+    /// einen Benutzer an, ändert dessen Rollen und Passwort und löscht beide wieder. Die Sitzungen der Oberfläche
+    /// tragen dabei das Anmelde-Cookie des jeweiligen Kontos; die Endpunkte der App entscheiden über den Zugriff.
+    /// </summary>
+    public static async Task Changes(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        const string plain = "team-nord-neu@beispiel.de";
+        var accountsBefore = await Accounts.Count(app);
+        var rolesBefore = await Accounts.RoleNames(app);
+        var done = new List<string>();
+        try
+        {
+            foreach (var (who, entry, withRole, number) in new[] { (plain, Accounts.EntryOf(Accounts.TeamNord), false, 1), (Accounts.Orga, Accounts.EntryOf(Accounts.Orga), true, 2) })
+            {
+                var holdsRole = (await Accounts.RolesOf(app, who)).Count > 0;
+                await app.SignInUi(who, entry);
+                var steps = await Manage(services, app, $"verwaltung-{number}@beispiel.de", $"Verwaltung {number}");
+                done.Add($"hat Rolle={holdsRole == withRole}; {string.Join(" ; ", steps)}");
+            }
+        }
+        finally
+        {
+            // Die folgenden Fälle arbeiten wieder als Orga.
+            await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
+        }
+
+        const string expected = "hat Rolle=True; Rolle anlegen: [Rolle angelegt: <Rolle>.] im Bestand=True"
+            + " ; Benutzer anlegen: [Benutzer gespeichert: <Konto> (<Rolle>).] zur Liste=True, Rollen=[<Rolle>], Anmeldung=True"
+            + " ; Benutzer bearbeiten: [Benutzer gespeichert: <Konto> (Orga).] zur Liste=True, Rollen=[Orga], Anmeldung mit neuem Passwort=True, mit altem=False"
+            + " ; Benutzer löschen: [Benutzer gelöscht: <Konto>.] zur Liste=True, Konto fehlt=True, Anmeldung=False"
+            + " ; Rolle löschen: [Rolle gelöscht: <Rolle>.] Rolle fehlt=True"
+            + " ; Renderfehler=0";
+        checks.That("P6-K3", "Ein angemeldetes Konto ohne Rolle und eines mit Rolle nutzen dieselben Verwaltungswege mit demselben Ergebnis: Rolle anlegen, Benutzer mit Rolle anlegen, Rollen und Passwort ändern, Benutzer löschen, Rolle löschen",
+            done.Count == 2 && done.All(result => result == expected) && await Accounts.Count(app) == accountsBefore && (await Accounts.RoleNames(app)).SequenceEqual(rolesBefore) && app.UiUser == Accounts.Orga,
+            $"{string.Join(" | ", done)} -- erwartet je Konto: {expected}");
+    }
+
+    /// <summary>Ein Durchgang durch die Verwaltung über ihre Seiten, mit dem Konto, das gerade für die Oberfläche angemeldet ist.</summary>
+    private static async Task<List<string>> Manage(IServiceProvider services, AppBackend app, string account, string role)
+    {
+        string Neutral(IEnumerable<string> lines) => $"[{string.Join(" | ", lines)}]".Replace(account, "<Konto>").Replace(role, "<Rolle>");
+        var steps = new List<string>();
+        var renderErrors = 0;
+
+        await using (var session = await RoleList.Open(services))
+        {
+            await RoleList.Create(session, role);
+            steps.Add($"Rolle anlegen: {Neutral(session.StatusLines())} im Bestand={(await Accounts.RoleNames(app)).Contains(role)}");
+            renderErrors += session.Errors.Count;
+        }
+
+        var first = Accounts.NewEntry();
+        await using (var session = await Users.OpenAdd(services))
+        {
+            await session.Type("Email", account);
+            await session.Tick(role, true);
+            await session.Type("Password", first);
+            await session.Type("ConfirmPassword", first);
+            await session.Save(Pilot.Trigger.SaveButton);
+            var toList = Users.WentToList(session);
+            if (toList) await session.ShowLoaded<ApplicationUsers>();
+            steps.Add($"Benutzer anlegen: {Neutral(session.StatusLines())} zur Liste={toList}, Rollen={Neutral(await Accounts.RolesOf(app, account))}, Anmeldung={await Accounts.CanSignIn(app, account, first)}");
+            renderErrors += session.Errors.Count;
+        }
+
+        var second = Accounts.NewEntry();
+        await using (var session = await Users.OpenEdit(services, account))
+        {
+            await session.Tick(role, false);
+            await session.Tick("Orga", true);
+            await session.Type("Password", second);
+            await session.Type("ConfirmPassword", second);
+            await session.Save(Pilot.Trigger.SaveButton);
+            var toList = Users.WentToList(session);
+            if (toList) await session.ShowLoaded<ApplicationUsers>();
+            steps.Add($"Benutzer bearbeiten: {Neutral(session.StatusLines())} zur Liste={toList}, Rollen={Neutral(await Accounts.RolesOf(app, account))}, "
+                + $"Anmeldung mit neuem Passwort={await Accounts.CanSignIn(app, account, second)}, mit altem={await Accounts.CanSignIn(app, account, first)}");
+            renderErrors += session.Errors.Count;
+        }
+
+        await using (var session = await Users.OpenEdit(services, account))
+        {
+            await session.AskDelete(session.Tree().ById("delete-user")!);
+            await session.Answer("confirm-ok", () => session.Nav.Navigations.Count > 0);
+            var toList = Users.WentToList(session);
+            if (toList) await session.ShowLoaded<ApplicationUsers>();
+            steps.Add($"Benutzer löschen: {Neutral(session.StatusLines())} zur Liste={toList}, Konto fehlt={await Accounts.Find(app, account) is null}, Anmeldung={await Accounts.CanSignIn(app, account, second)}");
+            renderErrors += session.Errors.Count;
+        }
+
+        await using (var session = await RoleList.Open(services))
+        {
+            await session.AskDelete(RoleList.DeleteButton(session, role));
+            await session.Answer("confirm-ok", () => session.StatusLines().Count > 0);
+            steps.Add($"Rolle löschen: {Neutral(session.StatusLines())} Rolle fehlt={!(await Accounts.RoleNames(app)).Contains(role)}");
+            renderErrors += session.Errors.Count;
+        }
+
+        steps.Add($"Renderfehler={renderErrors}");
+        return steps;
     }
 
     /// <summary>Schutzattribute, Routen und Dienste per Reflexion und Quelltext.</summary>
@@ -3058,7 +3307,7 @@ sealed class UiSession : IAsyncDisposable
         if (signedIn)
         {
             // Angemeldeter Principal ohne NameIdentifier: Der Dienst ruft dann kein Benutzerkonto über HTTP ab.
-            var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "orga@beispiel.de")], "Pilot"));
+            var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, Store.Backend?.UiUser ?? "orga@beispiel.de")], "Pilot"));
             await session._scope.ServiceProvider.GetRequiredService<SecurityService>().InitializeAsync(new AuthenticationState(principal));
         }
         session._rootId = await session._renderer.RenderRoot<MainLayout>(session.BodyOf(typeof(TPage), parameters));
