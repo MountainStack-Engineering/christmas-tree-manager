@@ -117,53 +117,55 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
     { id: 'verwaltung', label: 'Verwaltung' }
   ];
 
-  // Rechtekatalog. scoped: Umfang „Alle Touren“ oder „Zugeordnete Touren“. needs: Voraussetzung im Editor.
+  // Rechtekatalog. scoped: Umfang „Alle Touren“ oder „Zugeordnete Touren“. needs: Leserecht, das der Editor mitsetzt.
   const CATALOG = [
-    { id: 'abholungen.erfassen', group: 'abholungen', label: 'Abholungen erfassen', scoped: false, needs: [], privileged: false, personal: true,
+    { id: 'abholungen.erfassen', group: 'abholungen', label: 'Abholungen erfassen', scoped: false, needs: [], privileged: false,
       effect: 'Neue Abholung samt Betrag anlegen. Auswahl aller Annahmestellen und Straßen, Tour in der Meldung, nur selbst Erfasstes dieser Sitzung.' },
-    { id: 'abholungen.lesen', group: 'abholungen', label: 'Abholungen suchen und lesen', scoped: false, needs: [], privileged: false, personal: true,
+    { id: 'abholungen.lesen', group: 'abholungen', label: 'Abholungen suchen und lesen', scoped: false, needs: [], privileged: false,
       effect: 'Liste, Suche, Filter und Trefferzahl mit allen Feldern samt Telefon, E-Mail und Betrag; auf Start Bäume je Tag und Annahmestelle, zuletzt Erfasstes.' },
-    { id: 'abholungen.aendern', group: 'abholungen', label: 'Abholungen korrigieren', scoped: false, needs: ['abholungen.lesen'], privileged: false, personal: true,
+    { id: 'abholungen.aendern', group: 'abholungen', label: 'Abholungen korrigieren', scoped: false, needs: ['abholungen.lesen'], privileged: false,
       effect: 'Abholung öffnen und jedes Feld samt Betrag ändern, auch über „Korrigieren“ im Tourdetail.' },
-    { id: 'abholungen.loeschen', group: 'abholungen', label: 'Abholungen löschen', scoped: false, needs: ['abholungen.lesen'], privileged: false, personal: true,
+    { id: 'abholungen.loeschen', group: 'abholungen', label: 'Abholungen löschen', scoped: false, needs: ['abholungen.lesen'], privileged: false,
       effect: 'Abholung endgültig löschen. Nötig auch, um eine Straße oder Annahmestelle mit Abholungen zu löschen.' },
-    { id: 'abholungen.exportieren', group: 'abholungen', label: 'Abholungen als Datei ausgeben', scoped: false, needs: ['abholungen.lesen'], privileged: false, personal: true,
+    { id: 'abholungen.exportieren', group: 'abholungen', label: 'Abholungen als Datei ausgeben', scoped: false, needs: ['abholungen.lesen'], privileged: false,
       effect: 'CSV und Excel der Abholungsliste mit allen 20 Spalten samt Telefon, E-Mail und Betrag.' },
-    { id: 'geld.kennzahlen', group: 'geld', label: 'Einnahmen und Spenden sehen', scoped: false, needs: [], privileged: false, personal: false,
+    { id: 'geld.kennzahlen', group: 'geld', label: 'Einnahmen und Spenden sehen', scoped: false, needs: [], privileged: false,
       effect: 'Auf Start die Summen „Einnahmen“ und „Spenden“ und ihr Verlauf je Tag.' },
-    { id: 'sammlung.lesen', group: 'sammlung', label: 'Sammeltouren lesen', scoped: true, needs: [], privileged: false, personal: true,
-      effect: 'Tourkarten auf Start, Tourliste, Tourdetail mit Suche. Bei zugeordneten Touren nur diese und ohne E-Mail.' },
-    { id: 'sammlung.ausdruck', group: 'sammlung', label: 'Tour als PDF ausdrucken', scoped: true, needs: ['sammlung.lesen'], privileged: false, personal: true,
-      effect: 'PDF des Tourdetails: Adresse, Name, Bäume, Kommentar, Summe; ohne Telefon und E-Mail.' },
-    { id: 'sammlung.exportieren', group: 'sammlung', label: 'Sammellisten als Datei ausgeben', scoped: true, needs: ['sammlung.lesen'], privileged: false, personal: true,
+    { id: 'sammlung.lesen', group: 'sammlung', label: 'Sammeltouren lesen', scoped: true, needs: [], privileged: false,
+      effect: 'Tourkarten auf Start, Tourliste, Tourdetail mit Kopf und Suche. Bei zugeordneten Touren nur diese und ohne E-Mail.' },
+    { id: 'sammlung.ausdruck', group: 'sammlung', label: 'Tour als PDF ausdrucken', scoped: true, needs: ['sammlung.lesen'], privileged: false,
+      effect: 'PDF des Tourdetails samt Vorschau: Kopf, Adresse, Name, Bäume, Kommentar, Summe; ohne Telefon und E-Mail.' },
+    { id: 'sammlung.exportieren', group: 'sammlung', label: 'Sammellisten als Datei ausgeben', scoped: true, needs: ['sammlung.lesen'], privileged: false,
       effect: 'CSV und Excel von Tourliste und Tourdetail samt Vorschau, mit Telefon und E-Mail; bei zugeordneten Touren ohne E-Mail.' },
-    { id: 'sammlung.pflegen', group: 'sammlung', label: 'Sammeltouren pflegen', scoped: false, needs: ['sammlung.lesen'], privileged: false, personal: false,
+    { id: 'sammlung.pflegen', group: 'sammlung', label: 'Sammeltouren pflegen', scoped: false, needs: ['sammlung.lesen'], privileged: false,
       effect: 'Touren anlegen, Name, Team und Fahrzeug ändern, leere Touren löschen. Nur mit Umfang „Alle Touren“.' },
-    { id: 'zettel.lesen', group: 'zettel', label: 'Zettelverteilung lesen und ausgeben', scoped: false, needs: [], privileged: false, personal: false,
+    { id: 'zettel.lesen', group: 'zettel', label: 'Zettelverteilung lesen und ausgeben', scoped: false, needs: [], privileged: false,
       effect: 'Zetteltouren mit Straßen und Zettelzahl, Tourliste als CSV und Excel, Tourdetail als PDF.' },
-    { id: 'zettel.pflegen', group: 'zettel', label: 'Zettelverteilung pflegen', scoped: false, needs: ['zettel.lesen'], privileged: false, personal: false,
+    { id: 'zettel.pflegen', group: 'zettel', label: 'Zettelverteilung pflegen', scoped: false, needs: ['zettel.lesen'], privileged: false,
       effect: 'Zetteltouren anlegen, ändern und löschen.' },
-    { id: 'strassen.lesen', group: 'strassen', label: 'Straßen lesen und ausgeben', scoped: false, needs: [], privileged: false, personal: false,
+    { id: 'strassen.lesen', group: 'strassen', label: 'Straßen lesen und ausgeben', scoped: false, needs: [], privileged: false,
       effect: 'Straßenliste mit Touren, Position und Zettelzahl, als CSV und Excel; auf Start „Zu klären“.' },
-    { id: 'strassen.pflegen', group: 'strassen', label: 'Straßen pflegen', scoped: false, needs: ['strassen.lesen'], privileged: false, personal: false,
+    { id: 'strassen.pflegen', group: 'strassen', label: 'Straßen pflegen', scoped: false, needs: ['strassen.lesen'], privileged: false,
       effect: 'Straßen anlegen, ändern, Touren zuordnen und löschen; mit Abholungen nur zusammen mit „Abholungen löschen“.' },
-    { id: 'annahmestellen.lesen', group: 'annahmestellen', label: 'Annahmestellen lesen und ausgeben', scoped: false, needs: [], privileged: false, personal: false,
+    { id: 'annahmestellen.lesen', group: 'annahmestellen', label: 'Annahmestellen lesen und ausgeben', scoped: false, needs: [], privileged: false,
       effect: 'Liste mit Name und Adresse, als CSV und Excel.' },
-    { id: 'annahmestellen.pflegen', group: 'annahmestellen', label: 'Annahmestellen pflegen', scoped: false, needs: ['annahmestellen.lesen'], privileged: false, personal: false,
+    { id: 'annahmestellen.pflegen', group: 'annahmestellen', label: 'Annahmestellen pflegen', scoped: false, needs: ['annahmestellen.lesen'], privileged: false,
       effect: 'Annahmestellen anlegen, ändern und löschen; mit Abholungen nur zusammen mit „Abholungen löschen“.' },
-    { id: 'verwaltung.konten', group: 'verwaltung', label: 'Benutzer, Rollen und Rechte verwalten', scoped: false, needs: [], privileged: true, personal: true,
-      effect: 'Alle Konten sehen, anlegen, ändern, löschen; Rollen, Touren und Rechte vergeben, höchstens bis zu den eigenen Rechten.' }
+    { id: 'verwaltung.konten', group: 'verwaltung', label: 'Benutzer, Rollen und Rechte verwalten', scoped: false, needs: [], privileged: true,
+      effect: 'Alle Konten sehen, anlegen, ändern, löschen; Rollen, Touren und Rechte vergeben, höchstens bis zu den eigenen Rechten. Auch die technischen Adressen für Berichte und Uploads.' }
   ];
 
-  // Profilaktionen: Jedes angemeldete Konto hat sie, auch ohne Rolle. Sie stehen nicht im Editor.
+  // Profilaktionen der heutigen Profilseite: Jedes angemeldete Konto hat sie, auch ohne Rolle. Sie stehen nicht im Editor.
   const PROFILE_RIGHTS = [
-    { id: 'konto.profil', label: 'Eigenes Profil lesen', effect: 'Eigene E-Mail, Rollen, Rechte und zugeordnete Touren sehen.' },
+    { id: 'konto.profil', label: 'Eigenes Profil lesen', effect: 'Die heutige Profilseite öffnen; das eigene Konto mit Id, Name, E-Mail, Bestätigung und Rollen lesen.' },
     { id: 'konto.passwort', label: 'Eigenes Passwort ändern', effect: 'Mit dem bisherigen Passwort ein neues setzen.' },
     { id: 'konto.abmelden', label: 'Abmelden', effect: 'Die eigene Anmeldung beenden.' }
   ];
 
   const SCOPES = { alle: 'Alle Touren', zugeordnet: 'Zugeordnete Touren' };
   const ADMIN = 'verwaltung.konten';
+  const SUPERUSER = 'SuperUser';
+  const NO_RIGHTS = 'Ihr Konto hat noch keine Fachrechte. Bitte wenden Sie sich an die Orga.';
 
   // Startbelegung (Freigabevorschlag). Werte: 'alle' oder 'zugeordnet'.
   const ALL = {};
@@ -193,10 +195,14 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
   }
 
   // ---------- Synthetischer Bestand ----------
-  function seed() {
+  function person(id, email, roles, tours) { return { id, email, roles, tours: tours || [], confirmed: true, hasPassword: true, locked: false }; }
+
+  function baseData() {
     return {
-      active: true,
-      tours: [{ id: 'c1', name: 'Tour Nord' }, { id: 'c2', name: 'Tour Süd' }],
+      tours: [
+        { id: 'c1', name: 'Tour Nord', vehicle: 'Pritsche 1', driver: 'Moritz Muster', teamLeader: 'Tina Tanne', staff: 'Paul Pappel, Lea Linde' },
+        { id: 'c2', name: 'Tour Süd', vehicle: 'Bus 2', driver: 'Sara Silber', teamLeader: 'Ben Buche', staff: 'Ida Ilex' }
+      ],
       streets: [
         { id: 's1', name: 'Ahornweg', tourId: 'c1', pos: 1 },
         { id: 's2', name: 'Eichenstraße', tourId: 'c1', pos: 2 },
@@ -210,30 +216,41 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
         { id: 'p3', name: 'Berta Birke', streetId: 's3', house: '5', trees: 2, amount: 18, phone: '0151 0000003', mail: 'berta@beispiel.de', comment: 'Hinterhof' },
         { id: 'p4', name: 'Kurt Kastanie', streetId: 's4', house: '8', trees: 1, amount: 10, phone: '0151 0000004', mail: '', comment: '' }
       ],
+      nextRole: 1,
+      nextPickup: 5
+    };
+  }
+
+  function seed() {
+    return Object.assign(baseData(), {
+      active: true,
       roles: TEMPLATES.map(t => ({ id: 'r-' + t.id, name: t.name, grants: clone(t.grants) })),
       accounts: [
-        { id: 'a1', email: 'orga@beispiel.de', roles: ['r-orga'], tours: [] },
-        { id: 'a2', email: 'annahme@beispiel.de', roles: ['r-annahme'], tours: [] },
-        { id: 'a3', email: 'team-nord@beispiel.de', roles: ['r-tourteam'], tours: ['c1'] },
-        { id: 'a4', email: 'team-sued@beispiel.de', roles: ['r-tourteam'], tours: ['c2'] },
-        { id: 'a5', email: 'leitung@beispiel.de', roles: ['r-orga', 'r-annahme'], tours: [] },
-        { id: 'a6', email: 'springer@beispiel.de', roles: ['r-annahme', 'r-tourteam'], tours: ['c2'] },
-        { id: 'a7', email: 'neu@beispiel.de', roles: [], tours: [] }
-      ],
-      nextRole: 1
-    };
+        person('a1', 'orga@beispiel.de', ['r-orga']),
+        person('a2', 'annahme@beispiel.de', ['r-annahme']),
+        person('a3', 'team-nord@beispiel.de', ['r-tourteam'], ['c1']),
+        person('a4', 'team-sued@beispiel.de', ['r-tourteam'], ['c2']),
+        person('a5', 'leitung@beispiel.de', ['r-orga', 'r-annahme']),
+        person('a6', 'springer@beispiel.de', ['r-annahme', 'r-tourteam'], ['c2']),
+        person('a7', 'neu@beispiel.de', [])
+      ]
+    });
   }
 
   function account(state, id) { return state.accounts.find(a => a.id === id) || null; }
   function role(state, id) { return state.roles.find(r => r.id === id) || null; }
+  function roleByName(state, name) { return state.roles.find(r => r.name === name) || null; }
   function accountsWithRole(state, roleId) { return state.accounts.filter(a => a.roles.includes(roleId)).map(a => a.email).sort(); }
   function rightCount(roleObj) { return Object.keys(roleObj.grants).length; }
+  function tourName(state, id) { const t = state.tours.find(x => x.id === id); return t ? t.name : ''; }
+  // Nutzbar: bestätigte E-Mail, Passwort, keine laufende Sperre, nicht das eingebaute Konto.
+  function usable(acc) { return !!acc && acc.confirmed && acc.hasPassword && !acc.locked && acc.email !== SUPERUSER; }
 
-  // Summe der Rechte aller Rollen; „Alle Touren“ schlägt „Zugeordnete Touren“.
+  // Summe der Rechte aller Rollen; „Alle Touren“ schlägt „Zugeordnete Touren“. SuperUser hat nie ein Fachrecht.
   function effective(state, accountId) {
     const acc = account(state, accountId);
     const result = {};
-    if (!acc) return result;
+    if (!acc || acc.email === SUPERUSER) return result;
     acc.roles.map(id => role(state, id)).filter(Boolean).forEach(r => {
       Object.keys(r.grants).forEach(id => {
         const scope = r.grants[id];
@@ -252,7 +269,7 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
     const acc = account(state, accountId);
     if (!acc) return { ok: false, status: 401, reason: 'Bitte melden Sie sich an.' };
     if (PROFILE_RIGHTS.some(r => r.id === rightId)) return { ok: true, status: 200, via: ['jedes angemeldete Konto'] };
-    if (!state.active) return { ok: true, status: 200, via: ['Rollenrechte noch nicht eingeschaltet'] };
+    if (!state.active) return { ok: true, status: 200, via: ['Rollenrechte noch nicht eingeschaltet'], scope: 'alle' };
     const g = effective(state, accountId)[rightId];
     if (!g) return { ok: false, status: 403, reason: `Ihrem Konto fehlt das Recht „${labelOf(rightId)}“.` };
     if (tourId && rightById(rightId).scoped && g.scope === 'zugeordnet' && !acc.tours.includes(tourId)) {
@@ -262,10 +279,113 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
   }
 
   function denied(reason) { return `Kein Zugriff. ${reason} Bitte wenden Sie sich an die Orga.`; }
+  function hasAnyRight(state, accountId) { return !state.active || Object.keys(effective(state, accountId)).length > 0; }
+
+  // ---------- Reichweite: was ein Konto tatsächlich erreicht ----------
+  // Einträge: 'recht' ohne Umfang, 'recht@*' für alle Touren, 'recht@<Tour>' für eine zugeordnete Tour.
+  function reach(state, accountId) {
+    const acc = account(state, accountId);
+    const items = new Set();
+    if (!acc) return items;
+    const eff = effective(state, accountId);
+    CATALOG.forEach(r => {
+      const g = eff[r.id];
+      if (!g) return;
+      if (!r.scoped) items.add(r.id);
+      else if (g.scope === 'alle') items.add(r.id + '@*');
+      else acc.tours.forEach(t => items.add(r.id + '@' + t));
+    });
+    return items;
+  }
+
+  function covers(items, item) {
+    if (items.has(item)) return true;
+    const [id, tour] = item.split('@');
+    return !!tour && tour !== '*' && items.has(id + '@*');
+  }
+
+  // Was die Änderung Konten neu verschafft, das der Handelnde selbst nicht erreicht. Leer: erlaubt.
+  function beyondOwn(before, after, actorId) {
+    const own = reach(before, actorId);
+    const missing = new Set();
+    after.accounts.forEach(a => {
+      const old = reach(before, a.id);
+      reach(after, a.id).forEach(item => { if (!covers(old, item) && !covers(own, item)) missing.add(item); });
+    });
+    const labels = [];
+    CATALOG.forEach(r => {
+      [...missing].filter(item => item.split('@')[0] === r.id).sort().forEach(item => {
+        const tour = item.split('@')[1];
+        const text = !tour ? r.label : tour === '*' ? `${r.label} für alle Touren` : `Sammeltour ${tourName(after, tour) || tourName(before, tour)}`;
+        if (!labels.includes(text)) labels.push(text);
+      });
+    });
+    return labels;
+  }
+
+  function adminLeft(state) { return state.accounts.some(a => usable(a) && effective(state, a.id)[ADMIN]); }
+  const LAST_ADMIN = `Danach hätte kein nutzbares Konto mehr das Recht „Benutzer, Rollen und Rechte verwalten“. Nichts wurde gespeichert.`;
+  const OWN_ACCOUNT = 'Ihr eigenes Konto ändert ein anderes Konto mit Verwaltungsrecht.';
 
   // ---------- Fachansichten, auf die die Rechte wirken ----------
   function streetOf(state, id) { return state.streets.find(s => s.id === id); }
-  function tourName(state, id) { const t = state.tours.find(x => x.id === id); return t ? t.name : ''; }
+
+  const MENU = [
+    { label: 'Abholung erfassen', right: 'abholungen.erfassen' },
+    { label: 'Abholungen', right: 'abholungen.lesen' },
+    { label: 'Sammlung', right: 'sammlung.lesen' },
+    { label: 'Zettelverteilung', right: 'zettel.lesen' },
+    { label: 'Straßen', right: 'strassen.lesen' },
+    { label: 'Annahmestellen', right: 'annahmestellen.lesen' },
+    { label: 'Benutzer', right: ADMIN },
+    { label: 'Rollen', right: ADMIN },
+    { label: 'Profil', right: 'konto.profil' },
+    { label: 'Abmelden', right: 'konto.abmelden' }
+  ];
+
+  function menuFor(state, accountId) { return MENU.filter(m => can(state, accountId, m.right).ok).map(m => m.label); }
+
+  // Start: je Abschnitt nur mit Recht; ohne jedes Fachrecht nur der Hinweis.
+  function startView(state, accountId) {
+    if (!hasAnyRight(state, accountId)) return { message: NO_RIGHTS, sections: [] };
+    const sections = [];
+    if (can(state, accountId, 'abholungen.lesen').ok) sections.push('Bäume je Tag');
+    if (can(state, accountId, 'geld.kennzahlen').ok) sections.push('Einnahmen', 'Spenden');
+    if (state.tours.some(t => can(state, accountId, 'sammlung.lesen', t.id).ok)) sections.push('Tourkarten');
+    if (can(state, accountId, 'strassen.lesen').ok) sections.push('Zu klären');
+    return { message: '', sections };
+  }
+
+  function pickupRow(state, p) {
+    const s = streetOf(state, p.streetId);
+    return { id: p.id, name: p.name, address: `${s ? s.name : ''} ${p.house}`, trees: p.trees, amount: p.amount, phone: p.phone, mail: p.mail, comment: p.comment };
+  }
+
+  // Abholungsliste mit Suche.
+  function searchPickups(state, accountId, query) {
+    const c = can(state, accountId, 'abholungen.lesen');
+    if (!c.ok) return { ok: false, status: c.status, message: denied(c.reason), rows: [] };
+    const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = state.pickups.map(p => pickupRow(state, p))
+      .filter(r => words.every(w => Object.values(r).some(v => String(v).toLowerCase().includes(w))));
+    return { ok: true, status: 200, message: '', rows };
+  }
+
+  // Abholung erfassen. Ohne Leserecht bleibt das Formular offen; Verweise nur mit passendem Recht.
+  function savePickup(state, accountId, input) {
+    const c = can(state, accountId, 'abholungen.erfassen');
+    if (!c.ok) return { ok: false, message: denied(c.reason) };
+    const street = state.streets.find(s => s.name === input.street);
+    if (!street) return { ok: false, message: 'Bitte eine Straße aus der Liste wählen.' };
+    const p = { id: 'p' + state.nextPickup++, name: input.name, streetId: street.id, house: String(input.house), trees: input.trees || 1, amount: input.amount || 0, phone: input.phone || '', mail: input.mail || '', comment: input.comment || '' };
+    state.pickups.push(p);
+    const saved = `Abholung gespeichert: ${p.name}, ${street.name} ${p.house}.`;
+    const tour = street.tourId;
+    const message = tour ? `${saved} Sie steht auf ${tourName(state, tour)}.` : `${saved} Achtung: ${street.name} gehört noch zu keiner Sammeltour.`;
+    const link = tour ? (can(state, accountId, 'sammlung.lesen', tour).ok ? `${tourName(state, tour)} öffnen` : null)
+      : (can(state, accountId, 'strassen.pflegen').ok ? 'Straße einer Tour zuordnen' : null);
+    return { ok: true, id: p.id, message, link, stay: !can(state, accountId, 'abholungen.lesen').ok };
+  }
 
   const DETAIL_FIELDS = [
     { key: 'address', label: 'Adresse' }, { key: 'name', label: 'Name' }, { key: 'trees', label: 'Bäume' },
@@ -280,30 +400,51 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
       .map(x => ({ id: x.p.id, address: `${x.s.name} ${x.p.house}`, name: x.p.name, trees: x.p.trees, comment: x.p.comment, phone: x.p.phone, mail: x.p.mail }));
   }
 
+  // Kopf einer Sammeltour: gleich in Tourdetail, Vorschau und PDF.
+  function tourHeader(state, tourId) {
+    const t = state.tours.find(x => x.id === tourId);
+    return [['Sammeltour', t.name], ['Fahrzeug', t.vehicle], ['Fahrer', t.driver], ['Teamleiter', t.teamLeader], ['Team', t.staff]];
+  }
+
   function tourDetail(state, accountId, tourId, query) {
     const c = can(state, accountId, 'sammlung.lesen', tourId);
-    if (!c.ok) return { ok: false, status: c.status, message: denied(c.reason), rows: [], fields: [] };
+    if (!c.ok) return { ok: false, status: c.status, message: denied(c.reason), rows: [], fields: [], header: [] };
     const fields = DETAIL_FIELDS.filter(f => c.scope === 'alle' || f.key !== 'mail');
     const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
     const rows = tourRows(state, tourId)
       .map(r => { const o = { id: r.id }; fields.forEach(f => { o[f.key] = r[f.key]; }); return o; })
       .filter(r => words.every(w => fields.some(f => String(r[f.key]).toLowerCase().includes(w))));
-    return { ok: true, status: 200, fields: fields.map(f => f.label), rows, tour: tourName(state, tourId) };
+    return { ok: true, status: 200, fields: fields.map(f => f.label), rows, tour: tourName(state, tourId), header: tourHeader(state, tourId),
+      editTeam: can(state, accountId, 'sammlung.pflegen').ok };
   }
 
   function tourCards(state, accountId) {
     return state.tours.filter(t => can(state, accountId, 'sammlung.lesen', t.id).ok).map(t => t.name);
   }
 
-  // Tourdetail als Datei. PDF über den Ausdruck, CSV und Excel über die Sammelausgabe.
-  function tourFile(state, accountId, tourId, format) {
+  // Formate der Tourausgabe, die das Konto angeboten bekommt.
+  function exportFormats(state, accountId, tourId) {
+    return ['csv', 'excel', 'pdf'].filter(f => can(state, accountId, f === 'pdf' ? 'sammlung.ausdruck' : 'sammlung.exportieren', tourId).ok);
+  }
+
+  const PDF_FIELDS = ['Address', 'Customer', 'TreeCount', 'Comment'];
+  const FILE_FIELDS = ['Id', 'Address', 'Customer', 'TreeCount', 'Comment', 'Phone', 'Mail'];
+
+  // Tourdetail als Datei oder Vorschau. Vorschau und Datei haben dieselben Felder; die Vorschau zeigt höchstens drei Zeilen.
+  function tourOutput(state, accountId, tourId, format, preview) {
     const right = format === 'pdf' ? 'sammlung.ausdruck' : 'sammlung.exportieren';
     const c = can(state, accountId, right, tourId);
-    if (!c.ok) return { status: c.status, columns: [], rows: [] };
-    const rows = tourRows(state, tourId);
-    if (format === 'pdf') return { status: 200, columns: ['Adresse', 'Name', 'Bäume', 'Kommentar'], rows: rows.map(r => [r.address, r.name, r.trees, r.comment]) };
-    const cols = ['Id', 'Address', 'Customer', 'TreeCount', 'Comment', 'Phone', 'Mail'].filter(x => c.scope === 'alle' || x !== 'Mail');
-    return { status: 200, columns: cols, rows: rows.map(r => [r.id, r.address, r.name, r.trees, r.comment, r.phone, r.mail].slice(0, cols.length)) };
+    if (!c.ok) return { status: c.status, header: [], columns: [], rows: [], total: '' };
+    const all = tourRows(state, tourId);
+    const rows = preview ? all.slice(0, 3) : all;
+    if (format === 'pdf') {
+      const trees = all.reduce((n, r) => n + r.trees, 0);
+      return { status: 200, header: tourHeader(state, tourId).concat([['Anzahl', String(trees)]]), columns: ['Adresse', 'Name', 'Bäume', 'Kommentar'],
+        rows: rows.map(r => [r.address, r.name, r.trees, r.comment]), total: `Summe Bäume: ${trees}` };
+    }
+    const cols = FILE_FIELDS.filter(x => c.scope === 'alle' || x !== 'Mail');
+    const keys = { Id: 'id', Address: 'address', Customer: 'name', TreeCount: 'trees', Comment: 'comment', Phone: 'phone', Mail: 'mail' };
+    return { status: 200, header: [], columns: cols, rows: rows.map(r => cols.map(k => r[keys[k]])), total: '' };
   }
 
   // Abholung löschen über den Fachdienst, auch ohne Oberfläche.
@@ -346,7 +487,7 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
     { label: 'Straße einer Tour zuordnen', right: 'strassen.pflegen' },
     { label: 'Annahmestellen öffnen', right: 'annahmestellen.lesen' },
     { label: 'Annahmestelle anlegen', right: 'annahmestellen.pflegen' },
-    { label: 'Benutzer und Rollen verwalten', right: 'verwaltung.konten' },
+    { label: 'Benutzer und Rollen verwalten', right: ADMIN },
     { label: 'Eigenes Passwort ändern', right: 'konto.passwort' }
   ];
 
@@ -358,21 +499,21 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
   }
 
   // ---------- Inventar der Serverwege (Quelltext an Revision e19eb9a, dazu der neue Editor) ----------
-  // Modus: ein Recht, 'angemeldet' (jedes Konto), 'eigenes' (eigenes Konto, fremde mit Verwaltungsrecht), 'offen' (ohne Anmeldung), 'entfaellt' (wird entfernt).
+  // Modus: ein Recht, 'angemeldet' (jedes Konto), 'eigenes' (eigenes Konto, fremde mit Verwaltungsrecht), 'offen' (ohne Anmeldung).
   const ROUTES = [
     ['SEITE', '/', 'angemeldet', 'Start zeigt je Abschnitt nur, wofür ein Recht da ist'],
     ['SEITE', '/~', 'angemeldet', 'wie Start'],
     ['SEITE', '/more', 'angemeldet', 'zeigt nur Einträge mit Recht'],
-    ['SEITE', '/profile', 'konto.profil', ''],
+    ['SEITE', '/profile', 'konto.profil', 'heutige Profilseite, unverändert'],
     ['SEITE', '/login', 'offen', ''],
     ['SEITE', '/unauthorized', 'offen', 'Kein-Zugriff-Seite'],
     ['SEITE', '/application-user/register', 'angemeldet', 'neues Konto ohne Rolle, wie heute'],
     ['SEITE', '/registrations', 'abholungen.lesen', ''],
-    ['SEITE', '/registration/add', 'abholungen.erfassen', ''],
+    ['SEITE', '/registration/add', 'abholungen.erfassen', 'ohne Leserecht bleibt das Formular nach dem Speichern offen'],
     ['SEITE', '/registration/edit', 'abholungen.aendern', ''],
     ['SEITE', '/registration/edit/{Id}', 'abholungen.aendern', ''],
     ['SEITE', '/collection-tours', 'sammlung.lesen', 'nur Touren im Umfang'],
-    ['SEITE', '/collection-tours/{collectionTourId}/registrations', 'sammlung.lesen', 'Tour im Umfang'],
+    ['SEITE', '/collection-tours/{collectionTourId}/registrations', 'sammlung.lesen', 'Tour im Umfang; „Team bearbeiten“ nur mit Pflegerecht'],
     ['SEITE', '/collection-tour/add', 'sammlung.pflegen', ''],
     ['SEITE', '/collection-tour/edit', 'sammlung.pflegen', ''],
     ['SEITE', '/collection-tour/edit/{Id}', 'sammlung.pflegen', ''],
@@ -386,34 +527,38 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
     ['SEITE', '/registration-points', 'annahmestellen.lesen', ''],
     ['SEITE', '/registration-point/add', 'annahmestellen.pflegen', ''],
     ['SEITE', '/registration-point/edit', 'annahmestellen.pflegen', ''],
-    ['SEITE', '/application-users', 'verwaltung.konten', ''],
-    ['SEITE', '/application-user/add', 'verwaltung.konten', ''],
-    ['SEITE', '/application-user/{Id}/edit', 'verwaltung.konten', ''],
-    ['SEITE', '/application-roles', 'verwaltung.konten', ''],
-    ['SEITE', '/application-role/add', 'verwaltung.konten', ''],
-    ['SEITE', '/application-role/{Id}/rights', 'verwaltung.konten', 'neu: Rechte der Rolle'],
+    ['SEITE', '/application-users', ADMIN, ''],
+    ['SEITE', '/application-user/add', ADMIN, ''],
+    ['SEITE', '/application-user/{Id}/edit', ADMIN, 'mit Gruppe „Sammeltouren“'],
+    ['SEITE', '/application-roles', ADMIN, ''],
+    ['SEITE', '/application-role/add', ADMIN, ''],
+    ['SEITE', '/application-role/{Id}/rights', ADMIN, 'neu: Rechte der Rolle'],
     ['GET', '/export/collectiontours/csv', 'sammlung.exportieren', 'nur Touren im Umfang'],
     ['GET', '/export/collectiontours/excel', 'sammlung.exportieren', 'nur Touren im Umfang'],
-    ['GET', '/export/collectiontours/{collectionTourId}/registrations/csv', 'sammlung.exportieren', 'Tour im Umfang'],
-    ['GET', '/export/collectiontours/{collectionTourId}/registrations/excel', 'sammlung.exportieren', 'Tour im Umfang'],
-    ['GET', '/export/collectiontours/{collectionTourId}/registrations/pdf', 'sammlung.ausdruck', 'Tour im Umfang'],
-    ['GET', '/export/distributiontours/csv', 'zettel.lesen', ''],
-    ['GET', '/export/distributiontours/excel', 'zettel.lesen', ''],
-    ['GET', '/export/distributiontours/{distributionTourId}/streets/pdf', 'zettel.lesen', ''],
-    ['GET', '/export/registrationpoints/csv', 'annahmestellen.lesen', ''],
-    ['GET', '/export/registrationpoints/excel', 'annahmestellen.lesen', ''],
-    ['GET', '/export/registrations/csv', 'abholungen.exportieren', ''],
-    ['GET', '/export/registrations/excel', 'abholungen.exportieren', ''],
-    ['GET', '/export/streets/csv', 'strassen.lesen', 'auch Zetteltourdetail'],
-    ['GET', '/export/streets/excel', 'strassen.lesen', 'auch Zetteltourdetail'],
-    ['GET', '/odata/Identity/ApplicationUsers', 'verwaltung.konten', ''],
-    ['GET', '/odata/Identity/ApplicationUsers/{Id}', 'eigenes', 'Profil liest das eigene Konto'],
-    ['POST', '/odata/Identity/ApplicationUsers', 'verwaltung.konten', ''],
-    ['PATCH', '/odata/Identity/ApplicationUsers/{Id}', 'verwaltung.konten', ''],
-    ['DELETE', '/odata/Identity/ApplicationUsers/{Id}', 'verwaltung.konten', ''],
-    ['GET', '/odata/Identity/ApplicationRoles', 'verwaltung.konten', ''],
-    ['POST', '/odata/Identity/ApplicationRoles', 'verwaltung.konten', ''],
-    ['DELETE', '/odata/Identity/ApplicationRoles/{Id}', 'verwaltung.konten', ''],
+    ['GET', '/export/collectiontours/{collectionTourId}/registrations/csv', 'sammlung.exportieren', 'Tour im Umfang; Felder nach Umfang'],
+    ['GET', '/export/collectiontours/{collectionTourId}/registrations/excel', 'sammlung.exportieren', 'Tour im Umfang; Felder nach Umfang'],
+    ['GET', '/export/collectiontours/{collectionTourId}/registrations/pdf', 'sammlung.ausdruck', 'Tour im Umfang; Kopf, Adresse, Name, Bäume, Kommentar'],
+    ['GET', '/export/distributiontours/csv', 'zettel.lesen', 'heute ohne Anmeldung'],
+    ['GET', '/export/distributiontours/excel', 'zettel.lesen', 'heute ohne Anmeldung'],
+    ['GET', '/export/distributiontours/{distributionTourId}/streets/pdf', 'zettel.lesen', 'heute ohne Anmeldung'],
+    ['GET', '/export/registrationpoints/csv', 'annahmestellen.lesen', 'heute ohne Anmeldung'],
+    ['GET', '/export/registrationpoints/excel', 'annahmestellen.lesen', 'heute ohne Anmeldung'],
+    ['GET', '/export/registrations/csv', 'abholungen.exportieren', 'heute ohne Anmeldung'],
+    ['GET', '/export/registrations/excel', 'abholungen.exportieren', 'heute ohne Anmeldung'],
+    ['GET', '/export/streets/csv', 'strassen.lesen', 'heute ohne Anmeldung; auch Zetteltourdetail'],
+    ['GET', '/export/streets/excel', 'strassen.lesen', 'heute ohne Anmeldung; auch Zetteltourdetail'],
+    ['GET', '/odata/Identity/ApplicationUsers', ADMIN, ''],
+    ['GET', '/odata/Identity/ApplicationUsers/{Id}', 'eigenes', 'Schrägstrich-Schreibweise'],
+    ['GET', "/odata/Identity/ApplicationUsers('{Id}')", 'eigenes', 'Anmeldung und Profil lesen so das eigene Konto mit $expand=Roles'],
+    ['POST', '/odata/Identity/ApplicationUsers', ADMIN, 'Regel 3 für Rollen des neuen Kontos'],
+    ['PATCH', '/odata/Identity/ApplicationUsers/{Id}', ADMIN, 'Regeln 2 bis 5'],
+    ['PATCH', "/odata/Identity/ApplicationUsers('{Id}')", ADMIN, 'Regeln 2 bis 5; vom Benutzerformular genutzt'],
+    ['DELETE', '/odata/Identity/ApplicationUsers/{Id}', ADMIN, 'Regeln 2, 4 und 5'],
+    ['DELETE', "/odata/Identity/ApplicationUsers('{Id}')", ADMIN, 'Regeln 2, 4 und 5; von der Benutzerliste genutzt'],
+    ['GET', '/odata/Identity/ApplicationRoles', ADMIN, ''],
+    ['POST', '/odata/Identity/ApplicationRoles', ADMIN, 'neue Rolle ohne Recht'],
+    ['DELETE', '/odata/Identity/ApplicationRoles/{Id}', ADMIN, 'Regel 5'],
+    ['DELETE', "/odata/Identity/ApplicationRoles('{Id}')", ADMIN, 'Regel 5; von der Rollenliste genutzt'],
     ['GET', '/Account/Login', 'offen', ''],
     ['POST', '/Account/Login', 'offen', ''],
     ['POST', '/Account/ChangePassword', 'konto.passwort', ''],
@@ -423,12 +568,12 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
     ['ANY', '/Account/ConfirmEmail', 'offen', ''],
     ['ANY', '/Account/ResetPassword', 'offen', ''],
     ['ANY', '/Account/ConfirmPasswordReset', 'offen', ''],
-    ['GET', '/__ssrsreport', 'entfaellt', 'Berichtsweiterleitung ohne Fachweg'],
-    ['ANY', '/ssrsproxy/{*url}', 'entfaellt', 'Berichtsweiterleitung ohne Fachweg'],
-    ['POST', '/upload/single', 'entfaellt', 'Upload ohne Fachweg'],
-    ['POST', '/upload/multiple', 'entfaellt', 'Upload ohne Fachweg'],
-    ['POST', '/upload/{id}', 'entfaellt', 'Upload ohne Fachweg'],
-    ['POST', '/upload/image', 'entfaellt', 'Upload ohne Fachweg']
+    ['GET', '/__ssrsreport', ADMIN, 'Berichtsweiterleitung ohne Fachweg; heute ohne Anmeldung, erreicht CTM-Daten nur mit dem Cookie des Aufrufers'],
+    ['ANY', '/ssrsproxy/{*url}', ADMIN, 'Berichtsweiterleitung ohne Fachweg; heute ohne Anmeldung, erreicht CTM-Daten nur mit dem Cookie des Aufrufers'],
+    ['POST', '/upload/single', ADMIN, 'Upload ohne Fachweg; heute ohne Anmeldung, keine CTM-Daten'],
+    ['POST', '/upload/multiple', ADMIN, 'Upload ohne Fachweg; heute ohne Anmeldung, keine CTM-Daten'],
+    ['POST', '/upload/{id}', ADMIN, 'Upload ohne Fachweg; heute ohne Anmeldung, keine CTM-Daten'],
+    ['POST', '/upload/image', ADMIN, 'legt Bilder im Webordner ab; heute ohne Anmeldung, keine CTM-Daten']
   ].map(([method, path, mode, note]) => ({ method, path, mode, note }));
 
   // Fachdienst: Blazor-Seiten rufen ihn direkt auf, deshalb prüft er selbst. Mehrere Rechte: eines genügt, der Umfang folgt dem Recht.
@@ -437,10 +582,10 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
     ['ApplyQuery', ['technisch'], 'Hilfsfunktion, Parameter erweitern nie Umfang oder Felder'],
     ['GetRegistrationEntities', ['abholungen.lesen', 'geld.kennzahlen'], 'Start: Bäume und zuletzt Erfasstes, Summen nur mit Geldrecht'],
     ['GetRegistrations', ['abholungen.lesen', 'abholungen.exportieren'], ''],
-    ['GetRegistrationsForCollectionTour', ['sammlung.lesen'], 'Tour im Umfang'],
+    ['GetRegistrationsForCollectionTour', ['sammlung.lesen'], 'Tour im Umfang, Felder nach Umfang'],
     ['GetRegistrationById', ['abholungen.aendern'], 'Bearbeitungsformular'],
     ['GetPickupRows', ['abholungen.lesen'], ''],
-    ['GetPickupRowById', ['abholungen.lesen', 'abholungen.erfassen'], 'mit Erfassen nur in dieser Sitzung erfasste'],
+    ['GetPickupRowById', ['abholungen.lesen', 'abholungen.erfassen'], 'mit Erfassen nur in dieser Sitzung erfasste, für die Meldung nach dem Speichern'],
     ['CreateRegistration', ['abholungen.erfassen'], ''],
     ['UpdateRegistration', ['abholungen.aendern'], ''],
     ['DeleteRegistration', ['abholungen.loeschen'], ''],
@@ -448,8 +593,8 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
     ['GetCollectionTours', ['sammlung.lesen', 'abholungen.lesen', 'strassen.pflegen'], 'als Auswahl nur Id und Name'],
     ['GetCollectionTourSummaries', ['sammlung.lesen'], 'Tour im Umfang'],
     ['GetCollectionTourDetail', ['sammlung.lesen'], 'Tour im Umfang, Felder nach Umfang'],
-    ['GetCollectionTourExport', ['sammlung.ausdruck', 'sammlung.exportieren'], 'Tour im Umfang'],
-    ['GetCollectionTourById', ['sammlung.pflegen'], ''],
+    ['GetCollectionTourExport', ['sammlung.ausdruck', 'sammlung.exportieren'], 'Tour im Umfang; Felder je Format'],
+    ['GetCollectionTourById', ['sammlung.lesen'], 'Tour im Umfang; Tourkopf für Tourdetail, Ausgabe und Bearbeitungsformular'],
     ['CreateCollectionTour', ['sammlung.pflegen'], ''],
     ['UpdateCollectionTour', ['sammlung.pflegen'], ''],
     ['GetCollectionTourStreetNames', ['sammlung.pflegen'], 'Löschrückfrage'],
@@ -475,43 +620,74 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
     ['DeleteStreet', ['strassen.pflegen'], 'mit Abholungen zusätzlich Abholungen löschen']
   ].map(([name, rights, note]) => ({ name, rights, note }));
 
+  // Felder, die ein Konto beim eigenen oder fremden Konto lesen darf.
+  const OWN_ACCOUNT_FIELDS = ['Id', 'UserName', 'Email', 'EmailConfirmed', 'Roles'];
+  const ADMIN_ACCOUNT_FIELDS = OWN_ACCOUNT_FIELDS.concat(['LockoutEnd', 'CollectionTours']);
+
   function matchRoute(method, path) {
     const clean = path.split('?')[0].replace(/\(fileName='[^']*'\)$/, '');
     return ROUTES.find(r => (r.method === method || r.method === 'ANY' || (method === 'GET' && r.method === 'SEITE')) &&
-      new RegExp('^' + r.path.replace(/[.$]/g, '\\$&').replace(/\{\*[^}]+\}/g, '.+').replace(/\{[^}]+\}/g, '[^/]+') + '$').test(clean));
+      new RegExp('^' + r.path.replace(/[.+?^$()|[\]\\]/g, '\\$&').replace(/\{\*[^}]+\}/g, '.+').replace(/\{[^}]+\}/g, '[^/]+') + '$').test(clean));
+  }
+
+  // Feldnamen in $filter, $orderby, $select und $expand.
+  function queryFields(path) {
+    const query = decodeURIComponent(path.split('?')[1] || '');
+    const fields = [];
+    query.split('&').forEach(part => {
+      const [key, value] = part.split('=');
+      if (!/^\$(filter|orderby|select|expand)$/.test(key || '')) return;
+      (String(value || '').replace(/'[^']*'/g, '').match(/\b[A-Z][A-Za-z]*\b/g) || []).forEach(f => fields.push(f));
+    });
+    return fields;
+  }
+
+  // Felder, die diese Ausgabe für das Konto enthält; null: keine Einschränkung über das Recht hinaus.
+  function outputFields(route, scope) {
+    if (/registrations\/pdf$/.test(route.path)) return PDF_FIELDS;
+    if (/\{collectionTourId\}\/registrations\/(csv|excel)$/.test(route.path)) return FILE_FIELDS.filter(x => scope === 'alle' || x !== 'Mail');
+    return null;
   }
 
   // Direkter Aufruf einer Adresse mit gültiger Anmeldung: Statuscode wie der Server.
   function request(state, accountId, method, path) {
     const route = matchRoute(method, path);
-    if (!route || route.mode === 'entfaellt') return { status: 404, text: 'Nicht gefunden.' };
+    if (!route) return { status: 404, text: 'Nicht gefunden.' };
     if (route.mode === 'offen') return { status: 200, text: 'Erlaubt.' };
     const acc = account(state, accountId);
     if (!acc) return { status: 401, text: 'Bitte melden Sie sich an.' };
+    const fields = queryFields(path);
+    const badField = allowed => fields.find(f => !allowed.includes(f));
+    const tooMuch = { status: 400, text: 'Dieses Feld ist für Ihr Konto nicht freigegeben.' };
     if (route.mode === 'angemeldet') return { status: 200, text: 'Erlaubt.' };
     if (route.mode === 'eigenes') {
-      const id = path.split('/').pop();
-      if (id === accountId) return { status: 200, text: 'Erlaubt: eigenes Konto.' };
+      const m = path.split('?')[0].match(/ApplicationUsers(?:\('([^']+)'\)|\/([^/]+))$/);
+      const id = m && (m[1] || m[2]);
+      if (id === accountId) return badField(OWN_ACCOUNT_FIELDS) ? tooMuch : { status: 200, text: 'Erlaubt: eigenes Konto.', fields: OWN_ACCOUNT_FIELDS };
       const c = can(state, accountId, ADMIN);
-      return c.ok ? { status: 200, text: 'Erlaubt.' } : { status: 403, text: c.reason };
+      if (!c.ok) return { status: 403, text: c.reason };
+      return badField(ADMIN_ACCOUNT_FIELDS) ? tooMuch : { status: 200, text: 'Erlaubt.', fields: ADMIN_ACCOUNT_FIELDS };
     }
     const tourMatch = path.match(/collection-?tours\/([^/]+)\/registrations/);
     const c = can(state, accountId, route.mode, tourMatch ? tourMatch[1] : undefined);
     if (!c.ok) return { status: 403, text: c.reason };
-    // Abfrageparameter erweitern nie: Ein Filter oder eine Auswahl auf ein nicht erlaubtes Feld wird abgelehnt.
-    const query = decodeURIComponent(path.split('?')[1] || '');
-    if (c.scope === 'zugeordnet' && /\bMail\b/.test(query)) return { status: 400, text: 'Dieses Feld ist für Ihr Konto nicht freigegeben.' };
+    // Abfrageparameter erweitern nie: Ein Feld, das die Ausgabe für dieses Konto nicht enthält, wird abgelehnt.
+    const allowed = outputFields(route, c.scope);
+    if (allowed && badField(allowed)) return tooMuch;
     return { status: 200, text: 'Erlaubt.' };
   }
 
   const EXAMPLE_REQUESTS = [
     ['GET', '/export/collectiontours/c1/registrations/pdf'],
+    ['GET', '/export/collectiontours/c1/registrations/pdf?$filter=Phone ne null'],
     ['GET', '/export/collectiontours/c1/registrations/csv'],
     ['GET', '/export/collectiontours/c2/registrations/pdf'],
     ['GET', '/export/registrations/csv'],
     ['GET', "/export/registrations/excel(fileName='Liste')"],
     ['GET', '/collection-tours/c1/registrations'],
     ['GET', '/registration/edit/p1'],
+    ['GET', "/odata/Identity/ApplicationUsers('{self}')?$expand=Roles"],
+    ['GET', "/odata/Identity/ApplicationUsers('a1')"],
     ['GET', '/odata/Identity/ApplicationUsers'],
     ['POST', '/upload/image']
   ];
@@ -555,26 +731,39 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
     return true;
   }
 
-  function scopeRank(s) { return s === 'alle' ? 2 : s === 'zugeordnet' ? 1 : 0; }
-
-  // Speichern: nur mit Verwaltungsrecht, nur bis zu den eigenen Rechten, nie ohne Verwaltungskonto. Ganz oder gar nicht.
+  // Speichern: nur mit Verwaltungsrecht, nur bis zur eigenen Reichweite, nie ohne nutzbares Verwaltungskonto. Ganz oder gar nicht.
   function saveRoleRights(state, actorId, draft) {
     const c = can(state, actorId, ADMIN);
     if (!c.ok) return { ok: false, errors: [c.reason] };
     const r = role(state, draft.roleId);
     if (!r) return { ok: false, errors: ['Diese Rolle gibt es nicht mehr.'] };
-    const own = effective(state, actorId);
-    const added = CATALOG.map(x => x.id).filter(id => scopeRank(draft.grants[id]) > scopeRank(r.grants[id]));
-    const beyond = added.filter(id => !own[id] || scopeRank(own[id].scope) < scopeRank(draft.grants[id]));
-    if (beyond.length) return { ok: false, errors: [`Sie können nur Rechte vergeben, die Sie selbst haben: ${beyond.map(labelOf).join(', ')}.`] };
     const trial = clone(state);
     role(trial, draft.roleId).grants = clone(draft.grants);
-    if (!trial.accounts.some(a => effective(trial, a.id)[ADMIN])) {
-      return { ok: false, errors: [`Danach hätte kein Konto mehr das Recht „${labelOf(ADMIN)}“. Nichts wurde gespeichert.`] };
-    }
+    const beyond = beyondOwn(state, trial, actorId);
+    if (beyond.length) return { ok: false, errors: [`Sie können nur Rechte vergeben, die Sie selbst haben: ${beyond.join(', ')}.`] };
+    if (!adminLeft(trial)) return { ok: false, errors: [LAST_ADMIN] };
     r.grants = clone(draft.grants);
     const n = rightCount(r);
     return { ok: true, message: `Rechte gespeichert: ${r.name}, ${n} ${n === 1 ? 'Recht' : 'Rechte'}.` };
+  }
+
+  // Benutzerformular oder PATCH an die Identity-Adresse: Rollen und Sammeltouren eines Kontos.
+  function saveAccount(state, actorId, targetId, change) {
+    const c = can(state, actorId, ADMIN);
+    if (!c.ok) return { ok: false, errors: [c.reason] };
+    const target = account(state, targetId);
+    if (!target) return { ok: false, errors: ['Dieses Konto gibt es nicht mehr.'] };
+    if (targetId === actorId) return { ok: false, errors: [OWN_ACCOUNT] };
+    const trial = clone(state);
+    const t = account(trial, targetId);
+    t.roles = (change.roles || []).filter(id => role(trial, id));
+    t.tours = (change.tours || []).filter(id => trial.tours.some(x => x.id === id));
+    const beyond = beyondOwn(state, trial, actorId);
+    if (beyond.length) return { ok: false, errors: [`Sie können nur Rechte vergeben, die Sie selbst haben: ${beyond.join(', ')}.`] };
+    if (!adminLeft(trial)) return { ok: false, errors: [LAST_ADMIN] };
+    target.roles = t.roles.slice();
+    target.tours = t.tours.slice();
+    return { ok: true, message: `Benutzer gespeichert: ${target.email}.` };
   }
 
   function createRole(state, actorId, name) {
@@ -589,54 +778,66 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
   }
 
   // ---------- Übergang für bestehende Installationen ----------
+  // Bestand vor dem Einschalten: Rollen ohne Rechte, SuperUser hat die Rolle Orga.
   function legacyStore() {
-    return {
-      roles: [{ name: 'Orga', grants: {} }, { name: 'Annahme', grants: {} }],
+    return Object.assign(baseData(), {
+      active: false,
+      roles: [{ id: 'r-orga', name: 'Orga', grants: {} }, { id: 'r-annahme', name: 'Annahme', grants: {} }],
       accounts: [
-        { email: 'orga@beispiel.de', confirmed: true, hasPassword: true, locked: false, roles: ['Orga'] },
-        { email: 'annahme@beispiel.de', confirmed: true, hasPassword: true, locked: false, roles: ['Annahme'] },
-        { email: 'team-nord@beispiel.de', confirmed: true, hasPassword: true, locked: false, roles: [] },
-        { email: 'SuperUser', confirmed: true, hasPassword: true, locked: false, roles: [] }
+        person('a1', 'orga@beispiel.de', ['r-orga']),
+        person('a2', 'annahme@beispiel.de', ['r-annahme']),
+        person('a3', 'team-nord@beispiel.de', []),
+        person('su', SUPERUSER, ['r-orga'])
       ]
-    };
+    });
   }
 
   const DEFAULT_CONFIG = { verwaltungskonto: 'orga@beispiel.de', rollen: { Orga: 'Orga', Annahme: 'Annahme', Tourteam: 'Tourteam' } };
 
   function activate(store, config) {
-    const stop = text => ({ status: 'abgebrochen', message: `Rollenrechte sind nicht eingeschaltet: ${text}`, store });
-    if (store.roles.some(r => Object.keys(r.grants).length > 0)) return { status: 'bereits aktiv', message: 'Rollenrechte sind schon eingeschaltet. Nichts wurde geändert.', store };
-    if (!config || !config.verwaltungskonto) return stop('Es ist kein Verwaltungskonto eingetragen.');
-    const email = config.verwaltungskonto;
-    const acc = store.accounts.find(a => a.email.toLowerCase() === email.toLowerCase());
-    if (!acc) return stop(`Das Verwaltungskonto ${email} gibt es nicht.`);
-    if (acc.email === 'SuperUser') return stop('Das Konto „SuperUser“ kann nicht Verwaltungskonto sein.');
-    if (!acc.confirmed) return stop(`Das Verwaltungskonto ${email} hat keine bestätigte E-Mail.`);
-    if (!acc.hasPassword) return stop(`Das Verwaltungskonto ${email} hat kein Passwort.`);
-    if (acc.locked) return stop(`Das Verwaltungskonto ${email} ist gesperrt.`);
-    const map = config.rollen || {};
-    const names = Object.values(map).filter(Boolean);
-    if (new Set(names.map(n => n.toLowerCase())).size !== names.length) return stop('Eine Rolle ist mehreren Vorlagen zugeordnet.');
-    if (!map.Orga) return stop('Für die Vorlage Orga ist keine Rolle eingetragen.');
-    if (!acc.roles.includes(map.Orga)) return stop(`Das Verwaltungskonto ${email} hat die Rolle „${map.Orga}“ nicht.`);
+    if (store.active || store.roles.some(r => Object.keys(r.grants).length > 0)) {
+      return { status: 'bereits aktiv', message: 'Rollenrechte sind schon eingeschaltet. Nichts wurde geändert.', store };
+    }
+    const reasons = [];
+    const email = config && config.verwaltungskonto;
+    const map = (config && config.rollen) || {};
+    let acc = null;
+    if (!email) reasons.push('Es ist kein Verwaltungskonto eingetragen.');
+    else {
+      acc = store.accounts.find(a => a.email.toLowerCase() === email.toLowerCase());
+      if (!acc) reasons.push(`Das Verwaltungskonto ${email} gibt es nicht.`);
+      else if (acc.email === SUPERUSER) reasons.push('Das Konto „SuperUser“ kann nicht Verwaltungskonto sein.');
+      else {
+        if (!acc.confirmed) reasons.push(`Das Verwaltungskonto ${email} hat keine bestätigte E-Mail.`);
+        if (!acc.hasPassword) reasons.push(`Das Verwaltungskonto ${email} hat kein Passwort.`);
+        if (acc.locked) reasons.push(`Das Verwaltungskonto ${email} ist gesperrt.`);
+        const orga = map.Orga && roleByName(store, map.Orga);
+        if (map.Orga && !(orga && acc.roles.includes(orga.id))) reasons.push(`Das Verwaltungskonto ${email} hat die Rolle „${map.Orga}“ nicht.`);
+      }
+    }
+    TEMPLATES.forEach(t => { if (!map[t.name]) reasons.push(`Für die Vorlage ${t.name} ist keine Rolle eingetragen.`); });
+    const names = TEMPLATES.map(t => map[t.name]).filter(Boolean);
+    if (new Set(names.map(n => n.toLowerCase())).size !== names.length) reasons.push('Eine Rolle ist mehreren Vorlagen zugeordnet.');
+    if (reasons.length) return { status: 'abgebrochen', message: `Rollenrechte sind nicht eingeschaltet: ${reasons.join(' ')}`, store };
     const next = clone(store);
     const parts = [];
     TEMPLATES.forEach(t => {
       const name = map[t.name];
-      if (!name) return;
-      let r = next.roles.find(x => x.name === name);
-      if (!r) { r = { name, grants: {} }; next.roles.push(r); }
+      let r = roleByName(next, name);
+      if (!r) { r = { id: 'r-neu' + next.nextRole++, name, grants: {} }; next.roles.push(r); }
       r.grants = clone(t.grants);
       parts.push(`${name} ${Object.keys(r.grants).length} Rechte`);
     });
+    next.active = true;
     return { status: 'aktiviert', message: `Rollenrechte eingeschaltet: ${parts.join(', ')}.`, store: next };
   }
 
   root.CTMRights = {
-    GROUPS, CATALOG, PROFILE_RIGHTS, SCOPES, ADMIN, TEMPLATES, MATRIX_COLUMNS, ROUTES, SERVICE, ACTIONS, EXAMPLE_REQUESTS, DEFAULT_CONFIG,
-    rightById, labelOf, matrix, seed, account, role, accountsWithRole, rightCount, effective, can, tourDetail, tourCards, tourFile,
-    deletePickup, deleteStreet, actionsFor, matchRoute, request, openEditor, lockReason, toggle, setScope, saveRoleRights, createRole,
-    legacyStore, activate
+    GROUPS, CATALOG, PROFILE_RIGHTS, SCOPES, ADMIN, SUPERUSER, NO_RIGHTS, TEMPLATES, MATRIX_COLUMNS, ROUTES, SERVICE, ACTIONS, MENU, EXAMPLE_REQUESTS, DEFAULT_CONFIG,
+    OWN_ACCOUNT_FIELDS, ADMIN_ACCOUNT_FIELDS, PDF_FIELDS, FILE_FIELDS, LAST_ADMIN, OWN_ACCOUNT,
+    rightById, labelOf, matrix, seed, account, role, roleByName, accountsWithRole, rightCount, usable, effective, can, reach, beyondOwn,
+    menuFor, startView, searchPickups, savePickup, tourDetail, tourCards, exportFormats, tourOutput, deletePickup, deleteStreet, actionsFor,
+    matchRoute, queryFields, request, openEditor, lockReason, toggle, setScope, saveRoleRights, saveAccount, createRole, legacyStore, activate
   };
 })(globalThis);
 </script>
@@ -649,6 +850,7 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
 
   const PAGES = [
     { key: 'rollen', href: '#/rollen', label: 'Rollen' },
+    { key: 'benutzer', href: '#/benutzer', label: 'Benutzer' },
     { key: 'wirkung', href: '#/wirkung', label: 'Wirkung prüfen' },
     { key: 'katalog', href: '#/katalog', label: 'Rechtekatalog' },
     { key: 'matrix', href: '#/matrix', label: 'Startbelegung' },
@@ -738,15 +940,36 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
     return html;
   }
 
+  // Benutzerformular: Rollen und Sammeltouren eines Kontos.
+  function benutzer(ctx) {
+    const { state, ui } = ctx;
+    const c = M.can(state, ui.actor, M.ADMIN);
+    let html = '<h1 id="page-title" tabindex="-1">Benutzer</h1>';
+    if (!c.ok) return html + deniedBox(`${c.reason} Bitte wenden Sie sich an die Orga.`);
+    const target = M.account(state, ui.target) || state.accounts[0];
+    html += '<p class="lead">Rollen und Sammeltouren eines Kontos. Die Touren wirken nur bei Rollen mit dem Umfang „Zugeordnete Touren“.</p>';
+    html += status(ui);
+    if (ui.accountErrors && ui.accountErrors.length) html += `<div class="err-summary" role="alert" id="account-errors" tabindex="-1">${ui.accountErrors.map(e => `<p>${esc(e)}</p>`).join('')}</div>`;
+    html += `<div class="form-row"><label for="benutzer-konto">Konto<select id="benutzer-konto" data-action="target">${state.accounts.map(a => `<option value="${a.id}"${a.id === target.id ? ' selected' : ''}>${esc(a.email)}</option>`).join('')}</select></label></div>`;
+    html += '<form id="account-form" data-action="save-account">';
+    html += '<fieldset class="group" data-group="rollen"><legend>Rollen</legend>' + state.roles.map(r =>
+      `<div class="right"><input type="checkbox" id="role-${esc(r.id)}" name="role" value="${esc(r.id)}"${target.roles.includes(r.id) ? ' checked' : ''}><label for="role-${esc(r.id)}">${esc(r.name)}</label></div>`).join('') + '</fieldset>';
+    html += '<fieldset class="group" data-group="sammeltouren"><legend>Sammeltouren</legend>' + state.tours.map(t =>
+      `<div class="right"><input type="checkbox" id="tour-${esc(t.id)}" name="tour" value="${esc(t.id)}"${target.tours.includes(t.id) ? ' checked' : ''}><label for="tour-${esc(t.id)}">${esc(t.name)}</label></div>`).join('') + '</fieldset>';
+    html += '<div class="actions"><button type="submit" class="btn primary" id="save-account">Speichern</button></div></form>';
+    return html;
+  }
+
   function wirkung(ctx) {
     const { state, ui } = ctx;
     const acc = M.account(state, ui.account) || state.accounts[0];
     const roleNames = acc.roles.map(id => (M.role(state, id) || {}).name).filter(Boolean);
-    let html = '<h1 id="page-title" tabindex="-1">Wirkung prüfen</h1><p class="lead">Wählen Sie ein synthetisches Konto. Die Tabelle zeigt den gespeicherten Stand der Rollen, nicht den offenen Editor.</p>';
+    let html = '<h1 id="page-title" tabindex="-1">Wirkung prüfen</h1><p class="lead">Wählen Sie ein synthetisches Konto. Die Ansicht zeigt den gespeicherten Stand der Rollen, nicht den offenen Editor.</p>';
     html += `<div class="form-row"><label for="wirkung-konto">Konto<select id="wirkung-konto" data-action="account">${state.accounts.map(a => `<option value="${a.id}"${a.id === acc.id ? ' selected' : ''}>${esc(a.email)}</option>`).join('')}</select></label></div>`;
     html += `<p id="account-roles">Rollen: ${roleNames.length ? esc(roleNames.join(', ')) : 'keine'}. Zugeordnete Touren: ${acc.tours.length ? esc(acc.tours.map(t => state.tours.find(x => x.id === t).name).join(', ')) : 'keine'}.</p>`;
-    const cards = M.tourCards(state, acc.id);
-    html += `<p id="start-cards">Tourkarten auf Start: ${cards.length ? esc(cards.join(', ')) : 'keine'}.</p>`;
+    const start = M.startView(state, acc.id);
+    html += `<p id="menu">Menü: ${esc(M.menuFor(state, acc.id).join(', '))}.</p>`;
+    html += `<p id="start">${start.message ? esc(start.message) : 'Start zeigt: ' + esc(start.sections.join(', ')) + '.'}</p>`;
     html += '<table id="actions-table"><caption class="sr-only">Aktionen und Ergebnis</caption><thead><tr><th scope="col">Aktion</th><th scope="col">Recht</th><th scope="col">Ergebnis</th></tr></thead><tbody>';
     M.actionsFor(state, acc.id).forEach(a => {
       html += `<tr data-right="${a.right}"><td>${esc(a.label)}</td><td><code>${a.right}</code></td><td><span class="${a.ok ? 'ok' : 'no'}">${a.ok ? 'Erlaubt' : 'Gesperrt'}</span> – ${esc(a.text)}</td></tr>`;
@@ -759,17 +982,28 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
       `<label for="wirkung-suche">In der Tour suchen<input type="search" id="wirkung-suche" data-action="query" value="${esc(ui.query || '')}"></label></div>`;
     if (!detail.ok) html += `<div class="denied" id="tour-detail"><p>${esc(detail.message)}</p></div>`;
     else {
+      html += `<p id="tour-header">${detail.header.map(h => `${esc(h[0])}: ${esc(h[1])}`).join(' · ')}${detail.editTeam ? ' <button type="button" class="btn small">Team bearbeiten</button>' : ''}</p>`;
       html += `<p id="tour-count">${detail.rows.length} ${detail.rows.length === 1 ? 'Abholung' : 'Abholungen'}</p><table id="tour-detail"><thead><tr>${detail.fields.map(f => `<th scope="col">${esc(f)}</th>`).join('')}</tr></thead><tbody>`;
       const keys = ['address', 'name', 'trees', 'comment', 'phone', 'mail'].slice(0, detail.fields.length);
       detail.rows.forEach(r => { html += `<tr>${keys.map(k => `<td>${esc(r[k])}</td>`).join('')}</tr>`; });
       html += '</tbody></table>';
+      const formats = M.exportFormats(state, acc.id, tourId);
+      html += '<h3>Ausgabe dieser Tour</h3>';
+      if (!formats.length) html += '<p id="tour-formats">Keine Ausgabe für dieses Konto.</p>';
+      else {
+        const format = formats.includes(ui.format) ? ui.format : formats[0];
+        const pre = M.tourOutput(state, acc.id, tourId, format, true);
+        html += `<div class="form-row"><label for="wirkung-format">Format<select id="wirkung-format" data-action="format">${formats.map(f => `<option value="${f}"${f === format ? ' selected' : ''}>${f.toUpperCase()}</option>`).join('')}</select></label></div>`;
+        html += `<section id="tour-preview" aria-label="Vorschau">${pre.header.map(h => `<p>${esc(h[0])}: ${esc(h[1])}</p>`).join('')}<table><thead><tr>${pre.columns.map(x => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${pre.rows.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>${pre.total ? `<p>${esc(pre.total)}</p>` : ''}</section>`;
+      }
     }
     const req = ui.request || 0;
-    const [method, path] = M.EXAMPLE_REQUESTS[req];
+    const [method, rawPath] = M.EXAMPLE_REQUESTS[req];
+    const path = rawPath.replace('{self}', acc.id);
     const res = M.request(state, acc.id, method, path);
     html += '<h2>Direkter Aufruf mit gültiger Anmeldung</h2><div class="form-row">' +
-      `<label for="wirkung-aufruf">Adresse<select id="wirkung-aufruf" data-action="request">${M.EXAMPLE_REQUESTS.map((x, i) => `<option value="${i}"${i === req ? ' selected' : ''}>${esc(x[0] + ' ' + x[1])}</option>`).join('')}</select></label></div>`;
-    html += `<p id="request-result"><strong>${res.status}</strong> – ${esc(res.status === 200 ? 'Datei oder Seite wird geliefert.' : res.status === 404 ? 'Diese Adresse gibt es nicht mehr.' : 'Keine Daten. ' + res.text)}</p>`;
+      `<label for="wirkung-aufruf">Adresse<select id="wirkung-aufruf" data-action="request">${M.EXAMPLE_REQUESTS.map((x, i) => `<option value="${i}"${i === req ? ' selected' : ''}>${esc(x[0] + ' ' + x[1].replace('{self}', acc.id))}</option>`).join('')}</select></label></div>`;
+    html += `<p id="request-result"><strong>${res.status}</strong> – ${esc(res.status === 200 ? 'Datei oder Seite wird geliefert.' + (res.fields ? ' Felder: ' + res.fields.join(', ') + '.' : '') : res.status === 404 ? 'Diese Adresse gibt es nicht.' : 'Keine Daten. ' + res.text)}</p>`;
     return html;
   }
 
@@ -783,10 +1017,11 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
       html += '</tbody></table>';
     });
     html += '<h2>Für jedes angemeldete Konto</h2><table id="profile-rights"><tbody>' + M.PROFILE_RIGHTS.map(x => `<tr><td><code>${x.id}</code></td><td>${esc(x.label)}</td><td>${esc(x.effect)}</td></tr>`).join('') + '</tbody></table>';
-    const modeText = m => ({ angemeldet: 'jedes angemeldete Konto', offen: 'ohne Anmeldung', eigenes: 'eigenes Konto; fremde mit Verwaltungsrecht', entfaellt: 'entfällt' }[m] || m);
-    html += '<h2>Seiten und Adressen</h2><p>Stand des Quelltexts an Revision e19eb9a, dazu die neue Rechteseite. Jede Zeile prüft der Server, auch bei direktem Aufruf und in jeder Variante mit Dateinamen.</p>';
+    const modeText = m => ({ angemeldet: 'jedes angemeldete Konto', offen: 'ohne Anmeldung', eigenes: 'eigenes Konto; fremde mit Verwaltungsrecht' }[m] || m);
+    html += '<h2>Seiten und Adressen</h2><p>Stand des Quelltexts an Revision e19eb9a, dazu die neue Rechteseite. Jede Zeile prüft der Server, auch bei direktem Aufruf und in jeder Variante mit Dateinamen. Alle Dateiadressen verlangen eine Anmeldung.</p>';
     html += '<table id="inventory-routes"><thead><tr><th scope="col">Art</th><th scope="col">Adresse</th><th scope="col">Recht</th><th scope="col">Hinweis</th></tr></thead><tbody>' +
       M.ROUTES.map(r => `<tr><td>${esc(r.method)}</td><td><code>${esc(r.path)}</code></td><td>${esc(modeText(r.mode))}</td><td>${esc(r.note)}</td></tr>`).join('') + '</tbody></table>';
+    html += `<p>Eigenes Konto: ${esc(M.OWN_ACCOUNT_FIELDS.join(', '))}. Mit Verwaltungsrecht zusätzlich LockoutEnd und die zugeordneten Sammeltouren. Andere Felder oder Erweiterungen antworten 400.</p>`;
     html += '<h2>Fachdienst</h2><p>Blazor-Seiten rufen diese Methoden direkt auf; jede prüft selbst. Stehen mehrere Rechte da, genügt eines, und Umfang und Felder folgen diesem Recht.</p>';
     html += '<table id="inventory-service"><thead><tr><th scope="col">Methode</th><th scope="col">Recht</th><th scope="col">Hinweis</th></tr></thead><tbody>' +
       M.SERVICE.map(x => `<tr><td><code>${esc(x.name)}</code></td><td>${esc(x.rights.join(', '))}</td><td>${esc(x.note)}</td></tr>`).join('') + '</tbody></table>';
@@ -805,17 +1040,19 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
   function uebergang(ctx) {
     const { ui } = ctx;
     let html = '<h1 id="page-title" tabindex="-1">Übergang für bestehende Installationen</h1>';
-    html += '<p class="lead">Synthetischer Bestand: Rollen Orga und Annahme ohne Rechte, Konten orga@beispiel.de (Orga), annahme@beispiel.de (Annahme), team-nord@beispiel.de ohne Rolle und das Konto „SuperUser“. Eingetragen sind das Verwaltungskonto und je Vorlage eine Rolle.</p>';
+    html += '<p class="lead">Synthetischer Bestand: Rollen Orga und Annahme ohne Rechte, Konten orga@beispiel.de und SuperUser (Orga), annahme@beispiel.de (Annahme) und team-nord@beispiel.de ohne Rolle. Eingetragen sind das Verwaltungskonto und je Vorlage eine Rolle.</p>';
     html += '<div class="actions">' +
       '<button type="button" class="btn" data-action="activate" data-case="ok">Start mit Verwaltungskonto orga@beispiel.de</button>' +
       '<button type="button" class="btn" data-action="activate" data-case="again">Zweiter Start</button>' +
-      '<button type="button" class="btn" data-action="activate" data-case="missing">Verwaltungskonto gibt es nicht</button>' +
+      '<button type="button" class="btn" data-action="activate" data-case="incomplete">Rolle für Annahme fehlt</button>' +
       '<button type="button" class="btn" data-action="activate" data-case="superuser">Verwaltungskonto „SuperUser“</button></div>';
     if (ui.activation) {
       const a = ui.activation;
+      const st = a.store;
       html += `<p class="status${a.status === 'abgebrochen' ? ' error' : ''}" role="status" id="activation-result" tabindex="-1">${esc(a.message)}</p>`;
       html += '<table id="activation-roles"><thead><tr><th scope="col">Rolle</th><th scope="col" class="num">Rechte</th><th scope="col">Konten</th></tr></thead><tbody>' +
-        a.store.roles.map(r => `<tr><td>${esc(r.name)}</td><td class="num">${Object.keys(r.grants).length}</td><td>${esc(a.store.accounts.filter(x => x.roles.includes(r.name)).map(x => x.email).join(', ') || 'keine')}</td></tr>`).join('') + '</tbody></table>';
+        st.roles.map(r => `<tr><td>${esc(r.name)}</td><td class="num">${Object.keys(r.grants).length}</td><td>${esc(st.accounts.filter(x => x.roles.includes(r.id)).map(x => x.email).join(', ') || 'keine')}</td></tr>`).join('') + '</tbody></table>';
+      html += `<p id="activation-superuser">SuperUser: ${st.active ? (Object.keys(M.effective(st, 'su')).length ? 'hat Fachrechte' : 'kein Fachrecht') : 'wie heute'}.</p>`;
     }
     return html;
   }
@@ -823,6 +1060,7 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
   function page(ctx) {
     switch (ctx.route.name) {
       case 'editor': return editor(ctx);
+      case 'benutzer': return benutzer(ctx);
       case 'wirkung': return wirkung(ctx);
       case 'katalog': return katalog(ctx);
       case 'matrix': return matrix(ctx);
@@ -840,8 +1078,9 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
   'use strict';
   const M = window.CTMRights;
   const V = window.CTMRightsView;
+  const fresh = () => ({ actor: 'a1', account: 'a2', target: 'a2', tour: 'c1', query: '', request: 0, format: '' });
   let state = M.seed();
-  let ui = { actor: 'a1', account: 'a2', tour: 'c1', query: '', request: 0 };
+  let ui = fresh();
   let legacy = M.legacyStore();
 
   const main = document.getElementById('main');
@@ -863,12 +1102,11 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
     if (focusTitle) { const t = document.getElementById('page-title'); if (t) t.focus(); }
   }
 
-  window.addEventListener('hashchange', () => { ui.message = ui.flash || ''; ui.flash = ''; ui.roleError = ''; render(true); });
+  window.addEventListener('hashchange', () => { ui.message = ui.flash || ''; ui.flash = ''; ui.roleError = ''; ui.accountErrors = []; render(true); });
 
   actor.addEventListener('change', () => { ui.actor = actor.value; ui.draft = null; render(false); });
   document.getElementById('reset').addEventListener('click', () => {
-    state = M.seed(); legacy = M.legacyStore();
-    ui = { actor: 'a1', account: 'a2', tour: 'c1', query: '', request: 0 };
+    state = M.seed(); legacy = M.legacyStore(); ui = fresh();
     fillActors(); location.hash = '#/rollen'; render(true);
   });
 
@@ -880,7 +1118,9 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
     } else if (t.dataset.scope && ui.draft) {
       M.setScope(ui.draft, t.dataset.scope); render(false);
     } else if (t.dataset.action === 'account') { ui.account = t.value; render(false); }
+    else if (t.dataset.action === 'target') { ui.target = t.value; ui.accountErrors = []; ui.message = ''; render(false); }
     else if (t.dataset.action === 'tour') { ui.tour = t.value; render(false); }
+    else if (t.dataset.action === 'format') { ui.format = t.value; render(false); }
     else if (t.dataset.action === 'request') { ui.request = Number(t.value); render(false); }
   });
 
@@ -898,6 +1138,12 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
       const res = M.saveRoleRights(state, ui.actor, ui.draft);
       if (!res.ok) { ui.errors = res.errors; render(false); document.getElementById('editor-errors').focus(); return; }
       ui.flash = res.message; ui.draft = null; location.hash = '#/rollen';
+    } else if (action === 'save-account') {
+      const picked = name => [...e.target.querySelectorAll(`input[name="${name}"]:checked`)].map(x => x.value);
+      const res = M.saveAccount(state, ui.actor, ui.target, { roles: picked('role'), tours: picked('tour') });
+      ui.accountErrors = res.ok ? [] : res.errors; ui.message = res.ok ? res.message : '';
+      render(false); ui.message = '';
+      const f = document.getElementById(res.ok ? 'status' : 'account-errors'); if (f) { f.setAttribute('tabindex', '-1'); f.focus(); }
     } else if (action === 'create-role') {
       const res = M.createRole(state, ui.actor, e.target.elements.name.value);
       ui.roleError = res.ok ? '' : res.errors[0]; ui.message = res.ok ? res.message : '';
@@ -914,7 +1160,7 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
       const c = t.dataset.case;
       if (c === 'ok') { legacy = M.legacyStore(); ui.activation = M.activate(legacy, M.DEFAULT_CONFIG); legacy = ui.activation.store; }
       if (c === 'again') { ui.activation = M.activate(legacy, M.DEFAULT_CONFIG); }
-      if (c === 'missing') { ui.activation = M.activate(M.legacyStore(), { ...M.DEFAULT_CONFIG, verwaltungskonto: 'chefin@beispiel.de' }); }
+      if (c === 'incomplete') { ui.activation = M.activate(M.legacyStore(), { ...M.DEFAULT_CONFIG, rollen: { Orga: 'Orga', Tourteam: 'Tourteam' } }); }
       if (c === 'superuser') { ui.activation = M.activate(M.legacyStore(), { ...M.DEFAULT_CONFIG, verwaltungskonto: 'SuperUser' }); }
       render(false);
       document.getElementById('activation-result').focus();

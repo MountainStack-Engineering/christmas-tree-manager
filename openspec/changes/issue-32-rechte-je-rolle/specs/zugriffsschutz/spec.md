@@ -2,92 +2,92 @@
 
 ### Requirement: Rechte aus allen Rollen
 
-Ein Konto hat die Summe der Rechte aller seiner Rollen. Bei der Sammlung gilt der größere Umfang: „Alle Touren“ schlägt „Zugeordnete Touren“. Beim Umfang „Zugeordnete Touren“ zählen die Sammeltouren, die die Orga dem Konto im Benutzerformular zugeordnet hat. Ohne passendes Recht ist die Fachaktion gesperrt. Gilt ein Recht nur für zugeordnete Touren, fehlt die E-Mail in Tourdetail, Suche, Trefferzahl und Datei.
+Ein Konto hat die Summe der Rechte aller seiner Rollen. Ein Recht gilt, solange mindestens eine Rolle des Kontos es gewährt. Bei der Sammlung gilt der größere Umfang: „Alle Touren“ schlägt „Zugeordnete Touren“. Beim Umfang „Zugeordnete Touren“ zählen die Sammeltouren, die die Orga dem Konto im Benutzerformular zugeordnet hat. Ohne passendes Recht ist die Fachaktion gesperrt.
 
-#### Scenario: Mehrfachrolle mit zugeordneter Tour
+#### Scenario: Erster Entzug eines doppelt vergebenen Rechts
 
-- **GIVEN** springer@beispiel.de hat die Rollen Annahme und Tourteam und ist Tour Süd zugeordnet; Tour Süd hat Berta Birke, Birkenallee 5, Telefon 0151 0000003, E-Mail berta@beispiel.de, und Kurt Kastanie, Kastanienweg 8
-- **WHEN** springer@beispiel.de öffnet das Tourdetail von Tour Süd
-- **THEN** das Tourdetail zeigt beide Abholungen mit Adresse, Name, Bäumen, Kommentar und Telefon, aber weder Spalte noch Wert „E-Mail“
-- **AND** eine Suche dort nach „berta@beispiel.de“ zeigt 0 Treffer
-- **AND** das Menü zeigt „Abholung erfassen“, „Abholungen“ und „Sammlung“, nicht „Straßen“, und das Tourdetail von Tour Nord zeigt „Kein Zugriff“
+- **GIVEN** theke@beispiel.de hat die Rollen „Erfassung“ mit „Abholungen erfassen“ und „Abholungen suchen und lesen“ und „Kasse“ mit „Abholungen suchen und lesen“ und „Einnahmen und Spenden sehen“; theke@beispiel.de hat die Seite „Abholungen“ offen
+- **WHEN** orga@beispiel.de nimmt in der Rolle Erfassung den Haken bei „Abholungen suchen und lesen“ weg und speichert
+- **THEN** die nächste Suche von theke@beispiel.de in der offenen Seite nach „Ahorn“ zeigt Anna Ahorn
+- **AND** theke@beispiel.de erfasst weiter Abholungen, und Start zeigt weiter „Einnahmen“ und „Spenden“
 
 ### Requirement: Entzug wirkt ab der nächsten Fachaktion
 
 Der Server liest Rollen, Rechte und Tourzuordnungen bei jeder Fachaktion frisch aus dem Identity-Speicher, nicht aus dem Anmelde-Cookie. Fachaktionen sind Seite öffnen, suchen, filtern, speichern, löschen und Datei abrufen.
 
-Zeitgrenze: Eine Fachaktion, die nach dem Speichern eines Entzugs beim Server ankommt, wird abgewiesen. Das gilt auch bei weiter gültigem Cookie und in einer schon offenen Seite. Eine bereits laufende Aktion endet normal. Was schon auf dem Bildschirm steht, bleibt dort bis zur nächsten Aktion. Ein nicht gespeicherter Haken im Editor wirkt nicht.
+Zeitgrenze: Jede Fachaktion prüft ihr Recht neu, wenn sie beim Server ankommt. Steht dem Konto nach einem gespeicherten Entzug das Recht dieser Aktion aus keiner Rolle mehr zu, wird sie abgewiesen. Eine weiterhin erlaubte Aktion gelingt weiter. Das gilt auch bei weiter gültigem Cookie und in einer schon offenen Seite. Eine bereits laufende Aktion endet normal. Was schon auf dem Bildschirm steht, bleibt dort bis zur nächsten Aktion. Ein nicht gespeicherter Haken im Editor wirkt nicht.
 
 | Konto | gespeicherte Änderung | nächste Aktion |
 | --- | --- | --- |
+| theke@beispiel.de mit Erfassung und Kasse | Erfassung verliert „Abholungen suchen und lesen“ | Suche gelingt über Kasse |
+| theke@beispiel.de danach | Kasse verliert „Abholungen suchen und lesen“ | Suche zeigt „Kein Zugriff“; Erfassen und Einnahmen gelingen |
+| leitung@beispiel.de mit Orga und Annahme | verliert die Rolle Orga | Suche gelingt über Annahme; Abholungsexport liefert 403 und keine Datei |
 | team-nord@beispiel.de, Tour Nord offen | Tourteam verliert „Sammeltouren lesen“ | Suche in der Tour zeigt „Kein Zugriff“ und keine Zeilen |
-| leitung@beispiel.de mit Orga und Annahme | verliert die Rolle Orga | Suche in Abholungen gelingt über Annahme; Abholungsexport liefert 403 und keine Datei |
-| springer@beispiel.de mit Annahme und Tourteam, Tour Süd | keine | Erfassen gelingt; Tour Süd ohne E-Mail; Tour Nord zeigt „Kein Zugriff“ |
 | annahme@beispiel.de | Annahme bekommt „Abholungen löschen“ | Löschen gelingt; der Knopf erscheint beim nächsten Laden |
 
-#### Scenario: Entzug einer von zwei Rollen
+#### Scenario: Letzter Entzug sperrt nur die betroffene Aktion
 
-- **GIVEN** leitung@beispiel.de hat die Rollen Orga und Annahme und hat die Seite „Abholungen“ offen
-- **WHEN** orga@beispiel.de entzieht leitung@beispiel.de im Benutzerformular die Rolle Orga und speichert
-- **THEN** die nächste Suche von leitung@beispiel.de in der offenen Seite nach „Ahorn“ zeigt Anna Ahorn
-- **AND** GET /export/registrations/csv mit dem bisherigen Cookie von leitung@beispiel.de liefert 403 und keine Datei
-- **AND** /application-users zeigt leitung@beispiel.de „Kein Zugriff“
-
-#### Scenario: Entzug eines Rechts bei offener Seite
-
-- **GIVEN** team-nord@beispiel.de hat das Tourdetail von Tour Nord offen und sieht Anna Ahorn und Erik Eiche
-- **WHEN** orga@beispiel.de nimmt in der Rolle Tourteam die Haken bei „Tour als PDF ausdrucken“ und „Sammeltouren lesen“ weg und speichert
-- **THEN** die nächste Suche von team-nord@beispiel.de in der offenen Seite nach „Ahorn“ zeigt „Kein Zugriff. Ihrem Konto fehlt das Recht „Sammeltouren lesen“. Bitte wenden Sie sich an die Orga.“ und keine Zeile
-- **AND** der PDF-Export von Tour Nord mit dem bisherigen Cookie liefert 403
+- **GIVEN** theke@beispiel.de hat die Rollen „Erfassung“ mit nur „Abholungen erfassen“ und „Kasse“ mit „Abholungen suchen und lesen“ und „Einnahmen und Spenden sehen“; theke@beispiel.de ist weiter angemeldet und hat die Seite „Abholungen“ offen
+- **WHEN** orga@beispiel.de nimmt in der Rolle Kasse den Haken bei „Abholungen suchen und lesen“ weg und speichert
+- **THEN** die nächste Suche von theke@beispiel.de in der offenen Seite nach „Ahorn“ zeigt „Kein Zugriff. Ihrem Konto fehlt das Recht „Abholungen suchen und lesen“. Bitte wenden Sie sich an die Orga.“ und keine Zeile
+- **AND** GET /registrations mit dem bisherigen Cookie zeigt dieselbe Meldung und keine Zeile
+- **AND** „Speichern“ für Clara Ceder, Ahornweg 7 in „Abholung erfassen“ lässt das Formular offen und zeigt „Abholung gespeichert: Clara Ceder, Ahornweg 7. Sie steht auf Tour Nord.“ ohne Verweis auf die Tour
+- **AND** Start zeigt weiter „Einnahmen“ und „Spenden“
 
 ### Requirement: Serverprüfung bei jedem Zugriff
 
-Die Oberfläche blendet Menüpunkte, Knöpfe, Formate und Startabschnitte ohne Recht aus. Schutz ist erst die Serverprüfung: Blazor-Seiten rufen den Fachdienst direkt auf, also prüft der Fachdienst selbst vor jedem Lesen und Schreiben, ebenso jeder HTTP-Weg. Seiten, Fachdienst, Exporte, Vorschau und Identity-Adressen fragen denselben Entscheider.
+Die Oberfläche blendet Menüpunkte, Knöpfe, Formate und Startabschnitte ohne Recht aus. Schutz ist erst die Serverprüfung: Blazor-Seiten rufen den Fachdienst direkt auf, also prüft jede Methode des Fachdienstes selbst vor jedem Lesen und Schreiben, ebenso jeder HTTP-Weg. Ruft eine Methode intern eine andere auf, gilt die Prüfung der äußeren Methode, und sie gibt nur die Felder zurück, die ihr Recht erlaubt; direkt aufgerufen prüft jede Methode selbst. Seiten, Fachdienst, Exporte, Vorschau und Identity-Adressen fragen denselben Entscheider.
 
 | Bereich | Oberfläche | Server prüft |
 | --- | --- | --- |
 | Abholungen | Menü, „Abholung erfassen“, „Bearbeiten“, „Löschen“, „Exportieren“, „Korrigieren“ | Seiten `/registrations`, `/registration/…`; Fachdienst lesen, anlegen, ändern, löschen; `/export/registrations/…` |
 | Geld | „Einnahmen“ und „Spenden“ auf Start | Summen im Fachdienst für Start |
-| Sammlung | Menü, Tourkarten, „Team bearbeiten“, erlaubte Formate samt Vorschau | `/collection-tours…`, `/collection-tour/…`, `/export/collectiontours/…` |
+| Sammlung | Menü, Tourkarten, Tourdetail, „Team bearbeiten“, erlaubte Formate samt Vorschau | `/collection-tours…`, `/collection-tour/…`, `/export/collectiontours/…` |
 | Zettelverteilung | Menü, Tourdetail, Exporte | `/distribution-tour…`, `/export/distributiontours/…`; CSV und Excel des Tourdetails über `/export/streets/…` mit Straßenrecht |
 | Straßen | Menü, „Zu klären“, „Straßen zuordnen“ | `/streets`, `/street/…`, `/export/streets/…` |
 | Annahmestellen | Menü, Formular, Exporte | `/registration-point…`, `/export/registrationpoints/…` |
-| Verwaltung | „Benutzer“, „Rollen“ | `/application-user…`, `/application-role…`, `odata/Identity/…` |
+| Verwaltung | „Benutzer“, „Rollen“ | `/application-user…`, `/application-role…`, `odata/Identity/…` in beiden Schreibweisen |
 | Profil | „Profil“, „Abmelden“ | `/profile`, `Account/…`, eigenes Konto unter `odata/Identity/…` |
-| entfällt | – | `/__ssrsreport`, `/ssrsproxy/…`, `/upload/…` |
+| Technik | – | `/__ssrsreport`, `/ssrsproxy/…`, `/upload/…` |
 
-Die Zuordnung jeder Seite, Adresse und Fachdienstmethode steht im Entwurf unter „Rechtekatalog“.
+Die Zuordnung jeder Seite, Adresse und Fachdienstmethode steht im Entwurf unter „Rechtekatalog“. Das Tourdetail und die Tourausgabe lesen den Tourkopf mit „Sammeltouren lesen“; das Bearbeitungsformular braucht zusätzlich „Sammeltouren pflegen“.
+
+Felder je Tourausgabe:
+
+| Ausgabe | Alle Touren | Zugeordnete Touren |
+| --- | --- | --- |
+| Tourdetail mit Suche | Kopf, Zähler; je Abholung Adresse, Name, Bäume, Kommentar, Telefon, E-Mail | wie links ohne E-Mail |
+| PDF und seine Vorschau | Kopf, Anzahl; je Abholung Adresse, Name, Bäume, Kommentar; Summe Bäume | gleich |
+| CSV und Excel einer Tour samt Vorschau | Id, Address, Customer, TreeCount, Comment, Phone, Mail | ohne Mail |
+| CSV und Excel der Tourliste samt Vorschau | heutige Spalten der Tourliste | nur zugeordnete Touren |
+
+Der Kopf besteht aus Sammeltour, Fahrzeug, Fahrer, Teamleiter und Team. Den Betrag enthält keine Tourausgabe. Vorschau und Datei zeigen für dasselbe Konto dieselben Felder.
 
 - Seite ohne Recht: „Kein Zugriff. Ihrem Konto fehlt das Recht „<Recht>“. Bitte wenden Sie sich an die Orga.“ Ohne Anmeldung geht es wie heute zur Anmeldung, eine Adresse antwortet 401.
-- Datei ohne Recht: Status 403, keine Datei. Das gilt für jede Adressvariante, auch mit Dateinamen und Abfrageparametern. Parameter erweitern nie Umfang oder Spalten; ein Filter auf ein nicht erlaubtes Feld antwortet 400.
+- Datei ohne Recht: Status 403, keine Datei. Das gilt für jede Adressvariante, auch mit Dateinamen und Abfrageparametern. Parameter erweitern nie Umfang oder Spalten: Ein Filter, eine Sortierung oder Auswahl auf ein Feld, das die Ausgabe für dieses Konto nicht enthält, antwortet 400.
 - Eine abgewiesene Änderung ändert nichts in der Datenbank.
-- Nicht erlaubte Felder fehlen auch in Suche, Trefferzahl, Summen, Vorschau und Datei.
+- Nicht erlaubte Felder fehlen auch in Suche, Trefferzahl, Summen, Vorschau und Datei. Die Suche durchsucht nur angezeigte Felder.
 - Auswahllisten in Formularen liefern nur, was das Formular braucht: Id und Name, bei Straßen dazu Ort, Hausnummernbereich und Tour.
-- Die ungenutzten technischen Adressen `/__ssrsreport`, `/ssrsproxy/…` und `/upload/…` antworten 404, auch für die Orga.
+- Ohne „Abholungen suchen und lesen“ wirkt „Speichern“ beim Erfassen wie „Speichern & neu“: Das Formular bleibt offen und meldet die gespeicherte Abholung. Verweise in Meldungen erscheinen nur mit passendem Recht.
+- Die technischen Adressen `/__ssrsreport`, `/ssrsproxy/…` und `/upload/…` nutzt die CTM-Oberfläche nicht. Sie erreichen keine CTM-Daten an der Prüfung vorbei: Die Weiterleitung schickt Anfragen nur mit dem Cookie des Aufrufers, und Uploads legen Dateien im Webordner ab. Weil sie heute ohne Anmeldung an beliebige Adressen weiterleiten oder Dateien ablegen, brauchen sie künftig Anmeldung und „Benutzer, Rollen und Rechte verwalten“. Sie bleiben sonst unverändert.
 
-#### Scenario: Direkte Dateiadressen für das Tourteam
+#### Scenario: Tourteam öffnet und druckt die eigene Tour
 
-- **GIVEN** team-nord@beispiel.de hat die Rolle Tourteam, ist Tour Nord zugeordnet und gültig angemeldet
-- **WHEN** ein Test ruft als team-nord@beispiel.de die Exportadressen direkt auf
-- **THEN** das PDF von Tour Nord kommt mit Status 200 und enthält Anna Ahorn und Erik Eiche ohne Telefon und E-Mail, auch unter der Adresse mit Dateinamen
-- **AND** CSV und Excel von Tour Nord, das PDF von Tour Süd, /export/registrations/csv und /export/streets/csv(fileName='Strassen') liefern 403 ohne Dateiinhalt
-- **AND** das PDF von Tour Nord mit dem Filter „Mail ne null“ liefert 400
-
-#### Scenario: Abgewiesenes Löschen ändert nichts
-
-- **GIVEN** annahme@beispiel.de hat die Rolle Annahme; der Bestand hat vier Abholungen mit 6 Bäumen und 58 Euro
-- **WHEN** ein Test ruft als annahme@beispiel.de das Löschen von Anna Ahorn direkt im Fachdienst auf, ohne Oberfläche
-- **THEN** der Aufruf wird mit „Ihrem Konto fehlt das Recht „Abholungen löschen“.“ abgelehnt
-- **AND** die Datenbank hat weiter vier Abholungen mit 6 Bäumen und 58 Euro
-- **AND** die Abholungsliste zeigt annahme@beispiel.de keinen Knopf „Löschen“
+- **GIVEN** team-nord@beispiel.de hat die Rolle Tourteam und ist Tour Nord zugeordnet; Tour Nord hat Fahrzeug „Pritsche 1“ und die Abholungen Anna Ahorn, Ahornweg 3, 2 Bäume, Telefon 0151 0000001, E-Mail anna@beispiel.de, 20 Euro, Kommentar „Baum liegt am Tor“, und Erik Eiche, Eichenstraße 12, 1 Baum, 10 Euro
+- **WHEN** team-nord@beispiel.de öffnet Tour Nord und dort die Ausgabe
+- **THEN** das Tourdetail zeigt den Kopf mit „Pritsche 1“ und beide Abholungen mit Adresse, Name, Bäumen, Kommentar und Telefon, ohne E-Mail und Betrag, und keinen Knopf „Team bearbeiten“
+- **AND** die Ausgabe bietet nur PDF; Vorschau und PDF zeigen denselben Kopf und je Abholung Adresse, Name, Bäume und Kommentar mit „Summe Bäume: 3“
+- **AND** das PDF mit einem Filter auf Mail, Phone oder Donation liefert jeweils 400
+- **AND** CSV und Excel von Tour Nord, das PDF von Tour Süd und /export/registrations/csv liefern 403 ohne Dateiinhalt, und Tour Süd zeigt „Kein Zugriff“
 
 ### Requirement: Löschen mit Folgen
 
 Wer eine Straße oder Annahmestelle löscht, an der Abholungen hängen, löscht diese mit. Das braucht zusätzlich „Abholungen löschen“. Fehlt es, zeigt die Rückfrage ohne Namen nur die Zahl der Abholungen, den fehlenden Rechtenamen und „Schließen“, und nichts wird gelöscht. Sammeltouren lassen sich wie heute nur leer löschen.
 
-#### Scenario: Straße mit Abholung ohne Löschrecht für Abholungen
+#### Scenario: Abgewiesenes Löschen ändert nichts
 
-- **GIVEN** stamm@beispiel.de hat nur die Rolle „Stammdaten“ mit „Straßen lesen und ausgeben“ und „Straßen pflegen“; am Ahornweg hängt die Abholung von Anna Ahorn
+- **GIVEN** stamm@beispiel.de hat nur die Rolle „Stammdaten“ mit „Straßen lesen und ausgeben“ und „Straßen pflegen“; am Ahornweg hängt die Abholung von Anna Ahorn; der Bestand hat vier Abholungen mit 6 Bäumen und 58 Euro
 - **WHEN** stamm@beispiel.de klickt beim Ahornweg „Löschen“
 - **THEN** der Dialog zeigt nur „Diese Straße hat 1 Abholung. Zum Löschen fehlt Ihnen das Recht „Abholungen löschen“. Nichts wurde gelöscht.“ und „Schließen“, ohne Namen
-- **AND** Ahornweg und Anna Ahorn bestehen weiter, und derselbe Aufruf direkt im Fachdienst wird ebenso abgelehnt
+- **AND** derselbe Aufruf direkt im Fachdienst wird mit derselben Meldung abgelehnt
+- **AND** die Datenbank hat weiter den Ahornweg und vier Abholungen mit 6 Bäumen und 58 Euro
