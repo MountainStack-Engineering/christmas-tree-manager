@@ -115,19 +115,20 @@ Bis zu den Folgetickets arbeiten zwei Aktionen wie bisher:
 
 Die Orga verwaltet Konten und Rollen über **Benutzer** und **Rollen** im Konto-Menü oben rechts, am Smartphone unter **Mehr**. Beide Seiten haben die neue Gestaltung: Tabellen mit sichtbaren Aktionen, am Smartphone Karten, eigene Formularseiten statt Dialogen. Ein Doppelklick ist nirgends nötig.
 
-**Rollen steuern heute keine Rechte.** Jedes angemeldete Konto sieht und bearbeitet alles, mit und ohne Rolle. Rollen ordnen die Konten nur. Das steht auch als Hinweis auf der Rollenseite.
+**Rollen tragen Rechte.** Was ein Konto sehen und tun darf, bestimmen die Rechte seiner Rollen, sobald Rollenrechte eingeschaltet sind. Bis dahin sieht und bearbeitet jedes angemeldete Konto alles, wie bisher. Einzelheiten stehen unter [Rollenrechte](#rollenrechte).
 
 ### Benutzer
 
 Die Liste *Benutzer* zeigt alle Konten nach E-Mail von A bis Z, je Konto seine Rollen oder „keine“. **Neuer Benutzer** und **Bearbeiten** in jeder Zeile öffnen das Formular als eigene Seite. Die Adressen bleiben `/application-users`, `/application-user/add` und `/application-user/{Id}/edit`.
 
-Das Formular hat drei Gruppen:
+Das Formular hat vier Gruppen:
 
 - **Konto** mit der E-Mail. Die E-Mail ist zugleich der Anmeldename. **Neu:** Wer die E-Mail eines Kontos ändert, ändert damit seinen Anmeldenamen. Das Konto meldet sich danach mit der neuen Adresse und dem bisherigen Passwort an, mit der alten Adresse nicht mehr. Bisher blieb eine geänderte E-Mail ohne Wirkung.
 - **Rollen** als Checkboxen, nach Namen von A bis Z. Haken setzen weist die Rolle zu, Haken entfernen entzieht sie. Ohne Rollen steht dort „Noch keine Rollen angelegt.“
+- **Sammeltouren** mit einem Haken je Sammeltour. Die Zuordnung wirkt nur bei Rechten mit dem Umfang „Zugeordnete Touren“, zum Beispiel für ein Tourteam. Wird eine Tour gelöscht, entfällt ihre Zuordnung; Formular und Benutzerliste zeigen sie nicht mehr.
 - **Passwort** mit „Passwort“ und „Passwort wiederholen“. Beim Anlegen sind beide Pflicht. Beim Bearbeiten heißt die Gruppe „Neues Passwort setzen (freiwillig)“: Bleiben die Felder leer, bleibt das Passwort, wie es ist. Unter dem Feld steht die Regel: mindestens 6 Zeichen, mit Groß- und Kleinbuchstaben, Ziffer und Sonderzeichen.
 
-**Speichern** wechselt zur Liste. Dort steht die Meldung, zum Beispiel „Benutzer gespeichert: team-west@beispiel.de (Orga).“ oder „Benutzer gespeichert: team-ost@beispiel.de, ohne Rolle.“ **Abbrechen** führt ohne Speichern zur Liste. Konto, Rollen und Passwort werden zusammen gespeichert oder gar nicht.
+**Speichern** wechselt zur Liste. Dort steht die Meldung, zum Beispiel „Benutzer gespeichert: team-west@beispiel.de (Orga).“ oder „Benutzer gespeichert: team-ost@beispiel.de, ohne Rolle.“ **Abbrechen** führt ohne Speichern zur Liste. Konto, Rollen, Sammeltouren und Passwort werden zusammen gespeichert oder gar nicht.
 
 | Eingabe | Meldung am Feld |
 | --- | --- |
@@ -165,6 +166,75 @@ Nach **Rolle löschen** meldet die Seite „Rolle gelöscht: Annahme.“ Die Kon
 
 Gibt es ein Konto oder eine Rolle beim Bestätigen nicht mehr, etwa weil jemand anderes schneller war, steht in der Meldung „Dieses Konto gibt es nicht mehr.“ beziehungsweise „Diese Rolle gibt es nicht mehr.“
 
+## Rollenrechte
+
+Rollenrechte legen je Rolle fest, was ihre Konten sehen und tun dürfen. Ein Konto hat die Rechte aller seiner Rollen. Ein Recht gilt, solange mindestens eine Rolle es gewährt. Der Server liest Rollen, Rechte und Tourzuordnungen bei jeder Aktion neu, nicht aus der Anmeldung: Ein gespeicherter Entzug wirkt ab der nächsten Aktion, auch in einer schon offenen Seite und mit weiter gültiger Anmeldung.
+
+### Rechtekatalog
+
+| Bereich | Rechte |
+| --- | --- |
+| Abholungen | Abholungen erfassen; Abholungen suchen und lesen; Abholungen korrigieren; Abholungen löschen; Abholungen als Datei ausgeben |
+| Geld | Einnahmen und Spenden sehen |
+| Sammlung | Sammeltouren lesen; Tour als PDF ausdrucken; Sammellisten als Datei ausgeben; Sammeltouren pflegen |
+| Zettelverteilung | Zettelverteilung lesen und ausgeben; Zettelverteilung pflegen |
+| Straßen | Straßen lesen und ausgeben; Straßen pflegen |
+| Annahmestellen | Annahmestellen lesen und ausgeben; Annahmestellen pflegen |
+| Verwaltung | Benutzer, Rollen und Rechte verwalten (privilegiert) |
+
+Die Rechteseite nennt zu jedem Recht seine Wirkung und seine feste Kennung, zum Beispiel `abholungen.lesen`. Die drei Sammlungsrechte „Sammeltouren lesen“, „Tour als PDF ausdrucken“ und „Sammellisten als Datei ausgeben“ haben einen gemeinsamen Umfang: „Alle Touren“ oder „Zugeordnete Touren“. Mit „Zugeordnete Touren“ zählen die Sammeltouren, die dem Konto im Benutzerformular zugeordnet sind. Hat ein Konto über zwei Rollen beide Umfänge, gilt „Alle Touren“.
+
+Jedes angemeldete Konto darf ohne Rolle sein Profil lesen, sein Passwort ändern und sich abmelden. Ein Konto ohne Fachrecht sieht auf Start nur „Ihr Konto hat noch keine Fachrechte. Bitte wenden Sie sich an die Orga.“ und im Menü nur **Profil** und **Abmelden**. Eine Seite ohne passendes Recht zeigt „Kein Zugriff. Ihrem Konto fehlt das Recht „…“. Bitte wenden Sie sich an die Orga.“ Menüpunkte und Startabschnitte ohne Recht sind ausgeblendet.
+
+### Rechte einer Rolle bearbeiten
+
+Die Rollenliste zeigt je Rolle die Zahl der Benutzer und der Rechte und den Knopf **Rechte**. Er öffnet die Seite „Rechte der Rolle …“ unter `/application-role/{Id}/rights`. Oben stehen die Konten mit dieser Rolle, darunter die 17 Rechte in sieben Gruppen.
+
+- Ein Haken vergibt ein Recht, ein entfernter Haken entzieht es.
+- Korrigieren, Löschen, Dateien, PDF und Pflegen brauchen das Leserecht ihres Bereichs. Der Haken setzt es mit und sperrt es mit dem Hinweis „Wird für „…“ gebraucht.“, solange es gebraucht wird.
+- „Sammeltouren pflegen“ geht nur mit dem Umfang „Alle Touren“.
+- Rechts fasst „Was Konten mit dieser Rolle können“ zusammen, was erlaubt und was gesperrt ist. Eine Rolle ohne Recht zeigt „Noch kein Fachrecht. Konten sehen nur ihr Profil.“
+
+**Speichern** speichert die ganze Auswahl und führt zur Rollenliste mit der Meldung, zum Beispiel „Rechte gespeichert: Annahme, 5 Rechte.“ **Abbrechen** verwirft alle nicht gespeicherten Haken. Lehnt der Server ab, steht seine Meldung oben, die Haken bleiben, und nichts ist gespeichert. Neue Rollen haben kein Recht.
+
+### Regeln der Verwaltung
+
+Konten, Rollen, Rechte und Tourzuordnungen ändert nur, wer „Benutzer, Rollen und Rechte verwalten“ hat. Jede Änderung wird ganz oder gar nicht gespeichert, auf den Seiten wie an den Identity-Adressen. Eine Ablehnung nennt ihren Grund:
+
+| Regel | Meldung |
+| --- | --- |
+| Ohne Verwaltungsrecht | Ihrem Konto fehlt das Recht „Benutzer, Rollen und Rechte verwalten“. |
+| Rollen, Touren, E-Mail, Passwort oder Löschen des eigenen Kontos in der Benutzerverwaltung | Ihr eigenes Konto ändert ein anderes Konto mit Verwaltungsrecht. |
+| Ein Konto bekäme ein Recht oder eine Tour, die die handelnde Person selbst nicht erreicht | Sie können nur Rechte vergeben, die Sie selbst haben: … |
+| Passwort, E-Mail oder Löschen eines Kontos mit Rechten, die die handelnde Person nicht hat | Passwort, E-Mail und Löschen eines fremden Kontos gehen nur, wenn Sie jedes seiner Rechte selbst haben. |
+| Passwort oder E-Mail eines anderen Kontos mit Verwaltungsrecht | Passwort und E-Mail eines Kontos mit Verwaltungsrecht ändert nur die Person selbst oder „Passwort vergessen“. |
+| Danach hätte kein nutzbares Konto mehr das Verwaltungsrecht | Danach hätte kein nutzbares Konto mehr das Recht „Benutzer, Rollen und Rechte verwalten“. Nichts wurde gespeichert. |
+
+Nutzbar ist ein Konto mit bestätigter E-Mail und Passwort, ohne laufende Sperre und nicht „SuperUser“. Das eingebaute Konto „SuperUser“ hat nie ein Fachrecht, auch mit Rolle. Das eigene Passwort ändert jede Person im Profil. Entziehen geht ohne Grenze.
+
+Die Identity-Adresse `odata/Identity/ApplicationUsers` liefert das eigene Konto jedem Konto, nur mit Id, UserName, Email, EmailConfirmed und den Rollen mit Id und Name. Fremde Konten und die Liste liest nur die Verwaltung, dazu je Konto die Sperre (LockoutEnd) und die Sammeltouren. Andere Felder oder Erweiterungen in `$select` oder `$expand` antworten 400. Die Rollenliste `odata/Identity/ApplicationRoles` liefert je Rolle nur Id und Name.
+
+### Einschalten beim Start
+
+Rollenrechte schaltet die App einmal beim Start ein. Bis dahin sieht und bearbeitet jedes angemeldete Konto alles, wie bisher, nur ohne Rechteseite. Dafür trägt der Betrieb in der Konfiguration des Containers vier Werte ein und startet die App neu:
+
+| Wert | Bedeutung |
+| --- | --- |
+| `Rechte__Verwaltungskonto` | Die E-Mail eines nutzbaren Kontos mit der Orga-Rolle. Es behält das Verwaltungsrecht. |
+| `Rechte__Rollen__Orga` | Die Rolle für die Vorlage Orga: alle 17 Rechte mit „Alle Touren“. |
+| `Rechte__Rollen__Annahme` | Die Rolle für die Vorlage Annahme: Abholungen erfassen, suchen und lesen, korrigieren. |
+| `Rechte__Rollen__Tourteam` | Die Rolle für die Vorlage Tourteam: Sammeltouren lesen und Tour als PDF ausdrucken mit „Zugeordnete Touren“. |
+
+Gibt es eine eingetragene Rolle noch nicht, legt die App sie ohne Konten an. Andere Rollen bekommen kein Recht. Konten, Passwörter und Rollenzuordnungen bleiben unverändert. Das Log zeigt dann zum Beispiel „Rollenrechte eingeschaltet: Orga 17 Rechte, Annahme 3 Rechte, Tourteam 2 Rechte.“
+
+Fehlt etwas, schreibt die App nichts und nennt alle Gründe im Log und als Hinweis auf der Rollenseite, zum Beispiel „Rollenrechte sind nicht eingeschaltet: Für die Vorlage Annahme ist keine Rolle eingetragen.“ Gründe sind: kein Verwaltungskonto eingetragen, das Konto gibt es nicht, es ist „SuperUser“, es hat keine bestätigte E-Mail, kein Passwort oder eine laufende Sperre, es hat die Orga-Rolle nicht, für eine Vorlage ist keine Rolle eingetragen, eine Rolle steht bei mehreren Vorlagen. Nach der Korrektur genügt ein Neustart.
+
+Eingeschaltet ist, sobald ein Rollenrecht gespeichert ist. Danach wirken die vier Werte nicht mehr; ein weiterer Start meldet „Rollenrechte sind schon eingeschaltet. Nichts wurde geändert.“ Die Entwickleranmeldung „admin“ hat nur in der Entwicklungsumgebung alle Rechte.
+
+### Dateien, Berichte und Uploads
+
+Jede Dateiadresse unter `/export` verlangt eine Anmeldung, auch vor dem Einschalten; ohne Anmeldung antwortet sie 401. Die technischen Adressen `/__ssrsreport`, `/ssrsproxy/…` und `/upload/…` nutzt die Oberfläche nicht. Sie brauchen „Benutzer, Rollen und Rechte verwalten“ und antworten vor dem Einschalten und nach einem Abbruch jedem Konto 403.
+
 ## Automatisierter Durchlauftest
 
 Aufruf aus dem Wurzelverzeichnis des Repositorys:
@@ -194,7 +264,7 @@ Der Test arbeitet so:
 
 ### Beispiele des Pakets P1
 
-Die Beispiele des Pakets P1 tragen im Lauf das Kennzeichen `P1-`. Bis Issue #21 liefen sie als E1 bis E7; die bloßen IDs E1 bis E6 gehören jetzt dem Paket P6 (siehe [Benutzer und Rollen im Test](#benutzer-und-rollen-im-test)).
+Die Beispiele des Pakets P1 tragen im Lauf das Kennzeichen `P1-`. Bis Issue #21 liefen sie als E1 bis E7. Die Beispiele des Pakets P6 heißen P6-E1 bis P6-E6 (siehe [Benutzer und Rollen im Test](#benutzer-und-rollen-im-test)); die bloßen IDs AC1 bis AC6 und E1 bis E12 gehören Issue #36 (siehe [Rollenrechte im Test](#rollenrechte-im-test)).
 
 | ID | Was der Test prüft |
 | --- | --- |
@@ -218,20 +288,34 @@ Die Beispiele des Pakets P1 tragen im Lauf das Kennzeichen `P1-`. Bis Issue #21 
 
 ### Benutzer und Rollen im Test
 
-Jeder Abschnitt hat einen frischen Bestand mit den vier Konten und den Rollen Orga und Annahme. Listen und Zähler liest der Test nach dem Speichern aus einer neu geöffneten Seite, nicht aus dem Formular. Der Lauf prüft am Ende, dass unter E1 bis E6 und P6-K1 bis P6-K4 nur Fälle dieses Pakets laufen.
+Jeder Abschnitt hat einen frischen Bestand mit den vier Konten und den Rollen Orga und Annahme. Listen und Zähler liest der Test nach dem Speichern aus einer neu geöffneten Seite, nicht aus dem Formular. Der Lauf prüft am Ende, dass unter P6-E1 bis P6-E6 und P6-K1 bis P6-K4 nur Fälle dieses Pakets laufen. Diese Abschnitte laufen ohne eingetragene Konfiguration, Rollenrechte sind dort also nicht eingeschaltet.
 
 | ID | Was der Test prüft |
 | --- | --- |
-| E1 | Mit den Rollen Orga und Annahme legt die Orga team-west@beispiel.de mit Rolle „Orga“ und Passwort an: Die Statusausgabe zeigt „Benutzer gespeichert: team-west@beispiel.de (Orga).“, und die Benutzerliste zeigt das Konto mit der Rolle „Orga“. |
-| E2 | annahme@beispiel.de über **Bearbeiten** öffnen, Haken bei „Annahme“ weg, bei „Orga“ setzen, speichern: Die Statusausgabe zeigt „Benutzer gespeichert: annahme@beispiel.de (Orga).“, die Benutzerliste zeigt bei ihm nur „Orga“, die Rollenliste zählt bei „Annahme“ 0 Benutzer. |
-| E3 | Bei team-sued@beispiel.de **Löschen** und bestätigen: Die Rückfrage nennt das Konto, danach fehlt es in der Liste, und die Anmeldung damit scheitert. |
-| E4 | Unter „Neue Rolle“ den Namen „Fahrer“ eingeben und **Rolle anlegen**: Die Statusausgabe zeigt „Rolle angelegt: Fahrer.“, die Rollenliste zeigt Orga, Annahme und Fahrer, „Fahrer“ genau einmal und mit 0 Benutzern, und im Benutzerformular ist „Fahrer“ wählbar. |
-| E5 | Noch einmal „Fahrer“: Am Feld steht „Diese Rolle gibt es schon.“, der Name bleibt im Feld, die Rollenliste zeigt „Fahrer“ weiter genau einmal. Dasselbe gilt für „fahrer“, „ Fahrer “ und „FAHRER“. |
-| E6 | Bei der Rolle „Annahme“, die nur annahme@beispiel.de hat, **Löschen** und bestätigen: Die Rückfrage lautet wörtlich wie in der Tabelle oben, danach zeigt die Rollenliste nur „Orga“, die Benutzerliste bei annahme@beispiel.de „keine“, und das Konto meldet sich weiter an. |
+| P6-E1 | Mit den Rollen Orga und Annahme legt die Orga team-west@beispiel.de mit Rolle „Orga“ und Passwort an: Die Statusausgabe zeigt „Benutzer gespeichert: team-west@beispiel.de (Orga).“, und die Benutzerliste zeigt das Konto mit der Rolle „Orga“. |
+| P6-E2 | annahme@beispiel.de über **Bearbeiten** öffnen, Haken bei „Annahme“ weg, bei „Orga“ setzen, speichern: Die Statusausgabe zeigt „Benutzer gespeichert: annahme@beispiel.de (Orga).“, die Benutzerliste zeigt bei ihm nur „Orga“, die Rollenliste zählt bei „Annahme“ 0 Benutzer. |
+| P6-E3 | Bei team-sued@beispiel.de **Löschen** und bestätigen: Die Rückfrage nennt das Konto, danach fehlt es in der Liste, und die Anmeldung damit scheitert. |
+| P6-E4 | Unter „Neue Rolle“ den Namen „Fahrer“ eingeben und **Rolle anlegen**: Die Statusausgabe zeigt „Rolle angelegt: Fahrer.“, die Rollenliste zeigt Orga, Annahme und Fahrer, „Fahrer“ genau einmal und mit 0 Benutzern, und im Benutzerformular ist „Fahrer“ wählbar. |
+| P6-E5 | Noch einmal „Fahrer“: Am Feld steht „Diese Rolle gibt es schon.“, der Name bleibt im Feld, die Rollenliste zeigt „Fahrer“ weiter genau einmal. Dasselbe gilt für „fahrer“, „ Fahrer “ und „FAHRER“. |
+| P6-E6 | Bei der Rolle „Annahme“, die nur annahme@beispiel.de hat, **Löschen** und bestätigen: Die Rückfrage lautet wörtlich wie in der Tabelle oben, danach zeigt die Rollenliste nur „Orga“, die Benutzerliste bei annahme@beispiel.de „keine“, und das Konto meldet sich weiter an. |
 | P6-K1 | Aufbau von Liste und Formular nach dem Entwurf. Jede Meldung des Formulars einmal, darunter ein zu schwaches Passwort und eine schon vergebene E-Mail, die der Server ablehnt: Meldung am Feld, Fehlerliste, Fokus, E-Mail und Rollenhaken bleiben, nichts gespeichert. E-Mail ändern: Der Anmeldename folgt, das Konto bleibt bestätigt, die Anmeldung gelingt mit der neuen Adresse und scheitert mit der alten. Das Konto „SuperUser“ bleibt mit unveränderter Kennung speicherbar. Ein beim Bearbeiten gesetztes Passwort gilt, ein leeres Feld lässt das Passwort. Rückfrage: Abbrechen und Esc ohne Änderung mit Fokus zurück auf „Löschen“; danach zeigt die neu geöffnete Benutzerliste das Konto weiter mit seiner Rolle und alle Konten wie vorher, und die Anmeldung mit dem bisherigen Passwort gelingt. Ein inzwischen gelöschtes Konto ergibt eine Fehlermeldung. Unbekannte Id, Meldung „ohne Rolle“, Leerzustand der Rollen. |
-| P6-K2 | Hinweis, dass Rollen keine Rechte steuern, mit seinem Text. Leerer Name. Anlegen über die eigene Seite. Rollenliste nach Namen mit den tatsächlichen Zuordnungen. Rückfrage ohne Konto, mit einem und mit zwei Konten, Abbrechen und Esc, eine inzwischen gelöschte Rolle. Rollen mit den Namen `<b>Fahrer</b>` und „Müller & Söhne“ erscheinen in Liste, Statusausgabe, Checkbox und Rückfrage wörtlich als Text. Leerzustand „Noch keine Rollen“. |
+| P6-K2 | Hinweis der Rollenseite mit seinem Text (seit Issue #36: „Rollenrechte sind nicht eingeschaltet: …“, solange sie nicht eingeschaltet sind). Leerer Name. Anlegen über die eigene Seite. Rollenliste nach Namen mit den tatsächlichen Zuordnungen. Rückfrage ohne Konto, mit einem und mit zwei Konten, Abbrechen und Esc, eine inzwischen gelöschte Rolle. Rollen mit den Namen `<b>Fahrer</b>` und „Müller & Söhne“ erscheinen in Liste, Statusausgabe, Checkbox und Rückfrage wörtlich als Text. Leerzustand „Noch keine Rollen“. |
 | P6-K3 | Ohne Anmeldung weist jeder Identity-Endpunkt für Benutzer und Rollen ab, lesend wie schreibend, und der Bestand bleibt. Ein angemeldetes Konto ohne Rolle und eines mit Rolle sind an den Endpunkten gleich zugelassen: Benutzer und Rollen lesen, Rolle anlegen und löschen, Konto anlegen, ändern und löschen. **Seitenaufrufe über den Router der App** (`Access.Pages`): Als Gast leitet jede der fünf Verwaltungsadressen zur Anmeldeseite und liefert weder Seite noch Konto noch Rolle. Ein angemeldetes Konto ohne Rolle und eines mit Rolle bekommen dieselben fünf Seiten mit denselben Inhalten: Benutzerliste mit allen Konten, beide Benutzerformulare mit den Rollenhaken, Rollenliste und „Neue Rolle“. **Kontoänderungen mit beiden Konten** (`Access.Changes`): Jedes der beiden legt über die Seiten der Verwaltung eine Rolle und einen Benutzer mit Rolle an, ändert dessen Rollen und Passwort und löscht beide wieder, mit denselben Meldungen und demselben Ergebnis im Bestand und bei der Anmeldung. Seiten und Endpunkte behalten Adressen und Schutzattribut, ohne Rollenprüfung. Die Seiten arbeiten über den `SecurityService`. Keine neue Migration. Lehnt der Identity-Speicher einen Schritt ab, bleibt nichts halb gespeichert: weder Rollen noch Passwort beim Bearbeiten, kein Konto beim Anlegen. |
 | P6-K4 | Die vier Seiten in der Prüfung der Schaltflächen-Klassen (mindestens 44 Pixel) und des tabindex. Jedes Feld und jede Checkbox hat eine verknüpfte Beschriftung, die Checkboxen stehen in der Gruppe „Rollen“, ihre Zeile ist mindestens 44 Pixel hoch. Beide Listen sind Tabellen mit Überschriftzeile, unsichtbarer Beschriftung und `data-label`; die Zahl der Benutzer steht in einer Zahlenspalte. Die Formulare nutzen die klebende Speicherleiste. Kein Datengitter, kein Zeilenklick, kein Doppelklick. Kein Ablauf löst eine E-Mail aus. |
+
+### Rollenrechte im Test
+
+Die Abschnitte von Issue #36 starten die App wie die Abschnitte von P6 im selben Prozess. Zum Einschalten ruft der Test den Übergang der App mit Verwaltungskonto orga@beispiel.de und den Rollen Orga, Annahme und Tourteam auf. E6 bis E8 starten die App selbst auf einer vorher angelegten Datenbank, mit den vier Konfigurationswerten als Startargumenten und erneut auf derselben Datei, und lesen dabei das Log mit.
+
+| ID | Was der Test prüft |
+| --- | --- |
+| AC1 | Rollenliste mit Benutzer- und Rechtezahl und **Rechte**; Rechteseite mit allen 17 Rechten in sieben Gruppen, Bezeichnung, Wirkung und Kennung; mitgesetzte und gesperrte Leserechte; Umfang der Sammlungsrechte; Zusammenfassung; neue Rolle ohne Recht; Gruppe „Sammeltouren“ im Benutzerformular, ohne verwaiste Zuordnung nach dem Löschen einer Tour. |
+| AC2 | Ein über zwei Rollen vergebenes Verwaltungsrecht: Nach dem ersten Entzug liefert die Benutzerliste mit demselben Cookie weiter Daten, nach dem letzten 403. Der Entzug einer Rolle wirkt ebenso bei der nächsten Anfrage. |
+| AC3 | Ohne Anmeldung antwortet jede Dateiadresse unter `/export` samt Dateinamen- und Parametervarianten 401 ohne Datei. Berichte und Uploads antworten einem Konto ohne Verwaltungsrecht 403, mit Verwaltungsrecht gehen sie weiter. |
+| AC4 | Vor dem Einschalten: Hinweis der Rollenseite, keine Rechteseite, kein Speichern von Rollenrechten, Technikadressen 403. Jeder Abbruchgrund des Übergangs einzeln und zusammen mit Log und unverändertem Bestand. Die Regeln 1 bis 5 an beiden Schreibweisen der Identity-Adressen, Löschen der letzten Verwaltungsrolle und zwei gleichzeitige Entzüge. |
+| AC5 | Rechtekatalog und Profilaktionen; eigenes Konto mit den festgelegten Feldern in beiden Schreibweisen; fremde Konten, Benutzerliste und Rollenliste nur mit Verwaltungsrecht; andere Felder und Erweiterungen 400. |
+| AC6 | Startbelegung der drei Vorlagen und je Konto des Testbestands jede Zelle, mit Rollen und Anmeldung mit dem bisherigen Passwort. |
+| E1 bis E8 | Die Beispiele der Spezifikation 32 mit ihren Gegebenheiten, Aktionen und Ergebnissen wörtlich: Rechteseite mit Abbrechen und Speichern (E1), Konto ohne Fachrecht (E2), Vergabegrenze (E3), eigenes Konto über die Identity-Adresse (E4), letzter Verwaltungszugang (E5), Einschalten (E6), Abbruch und Wiederanlauf (E7), zweiter Start (E8). |
 
 ### Prüfungen des Pilots aus Issue #9
 

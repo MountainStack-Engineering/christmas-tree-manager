@@ -16,6 +16,9 @@ public class SecurityService
     private readonly Uri _baseIdentityUri;
     private readonly NavigationManager _navigationManager;
 
+    // Leere Felder bleiben weg: Die Identity-Adresse liest dann zum Beispiel keine leere Tourliste und kein leeres Passwort.
+    private static readonly JsonSerializerOptions WithoutNulls = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+
     public SecurityService(NavigationManager navigationManager, IHttpClientFactory factory)
     {
         _httpClient = factory.CreateClient("ChristmasTreeManager");
@@ -151,7 +154,7 @@ public class SecurityService
     {
         var uri = new Uri(_baseIdentityUri, $"ApplicationUsers");
 
-        var content = new StringContent(JsonSerializer.Serialize(user), Encoding.UTF8, "application/json");
+        var content = new StringContent(JsonSerializer.Serialize(user, WithoutNulls), Encoding.UTF8, "application/json");
 
         var response = await _httpClient.PostAsync(uri, content);
 
@@ -185,7 +188,7 @@ public class SecurityService
 
         var httpRequestMessage = new HttpRequestMessage(HttpMethod.Patch, uri)
         {
-            Content = new StringContent(JsonSerializer.Serialize(user), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(user, WithoutNulls), Encoding.UTF8, "application/json")
         };
 
         var response = await _httpClient.SendAsync(httpRequestMessage);

@@ -6,13 +6,14 @@
 @inject DialogService DialogService
 @inject WorkspaceSession Session
 @inject ILogger<ApplicationRoles> Logger
+@inject AccountAdministration Administration
 
 <PageTitle>Rollen – Christbaum Manager</PageTitle>
 <div class="ctm-page">
     <div class="ctm-page-head">
         <div>
             <h1 id="page-title" tabindex="-1">Rollen</h1>
-            <p class="ctm-lead" id="role-note">@PermissionNote</p>
+            <p class="ctm-lead" id="role-note">@note</p>
         </div>
     </div>
 
@@ -40,6 +41,10 @@
                         <tr>
                             <th scope="col">Rolle</th>
                             <th scope="col" class="num">Benutzer</th>
+                            @if (active)
+                            {
+                                <th scope="col" class="num">Rechte</th>
+                            }
                             <th scope="col"><span class="ctm-sr-only">Aktion</span></th>
                         </tr>
                     </thead>
@@ -49,8 +54,16 @@
                             <tr @key="row.Id">
                                 <td class="title-cell"><span class="ctm-row-title">@row.Name</span></td>
                                 <td class="num" data-label="Benutzer">@row.Accounts.Count</td>
+                                @if (active)
+                                {
+                                    <td class="num" data-label="Rechte">@row.RightCount</td>
+                                }
                                 <td class="action-cell">
                                     <div class="ctm-row-actions">
+                                        @if (active)
+                                        {
+                                            <a class="ctm-btn small" id="@($"rights-{row.Id}")" href="@($"application-role/{Uri.EscapeDataString(row.Id)}/rights")" aria-label="@($"Rechte der Rolle {row.Name}")">Rechte</a>
+                                        }
                                         <button type="button" class="ctm-btn small danger" id="@($"delete-role-{row.Id}")" aria-label="@($"Rolle {row.Name} löschen")" disabled="@(!RendererInfo.IsInteractive)" @onclick="@(() => DeleteAsync(row))">Löschen</button>
                                     </div>
                                 </td>
@@ -66,14 +79,14 @@
 </div>
 
 @code {
-    /// <summary>Hinweis der Rollenseite: Rollen steuern heute keine Rechte.</summary>
-    public const string PermissionNote = "Rollen ordnen Konten. Sie ändern heute nicht, was jemand im Christbaum Manager sehen oder bearbeiten darf.";
+    /// <summary>Hinweis der Rollenseite, wenn Rollenrechte eingeschaltet sind.</summary>
+    public const string PermissionNote = Rights.RoleNote;
 
     /// <summary>Meldung nach dem Anlegen einer Rolle, in der Liste und nach dem Anlegen über die eigene Seite.</summary>
     public static StatusMessage Created(string roleName) => new(StatusKind.Ok, $"Rolle angelegt: {roleName}.");
 
     /// <summary>Eine Rolle mit den Konten, die sie tatsächlich haben.</summary>
-    private sealed record RoleRow(string Id, string Name, List<string> Accounts);
+    private sealed record RoleRow(string Id, string Name, List<string> Accounts, int RightCount);
 
     [Inject]
     protected SecurityService Security { get; set; } = null!;
@@ -82,11 +95,15 @@
     private bool loadFailed;
     // Eine Aktion zur Zeit: Rückfrage und Neuladen gehören zusammen.
     private bool busy;
+    // Eingeschaltet: Hinweis zu Rollen, Zahl der Rechte und „Rechte“; sonst der Grund, warum Rollenrechte nicht gelten.
+    private bool active;
+    private string note = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
+            (active, note) = await Administration.NoteAsync();
             rows = await ReadAsync();
         }
         catch (Exception ex)
@@ -110,9 +127,11 @@
     {
         var roles = await Security.GetRoles();
         var users = (await Security.GetUsers()).ToList();
+        var counts = await Administration.RightCountsAsync();
         return roles
             .Select(role => new RoleRow(role.Id, role.Name ?? string.Empty,
-                users.Where(user => (user.Roles ?? []).Any(r => r.Id == role.Id)).Select(AccountTexts.NameOf).Order(AccountTexts.GermanOrder).ToList()))
+                users.Where(user => (user.Roles ?? []).Any(r => r.Id == role.Id)).Select(AccountTexts.NameOf).Order(AccountTexts.GermanOrder).ToList(),
+                counts.GetValueOrDefault(role.Id)))
             .OrderBy(row => row.Name, AccountTexts.GermanOrder).ThenBy(row => row.Id, StringComparer.Ordinal).ToList();
     }
 

@@ -3,20 +3,37 @@
 @attribute [Authorize]
 @using Microsoft.EntityFrameworkCore
 @inject ApplicationDbService ApplicationDbService
+@inject AccessService AccessService
 
 <h1>Start</h1>
-<div class="ctm-actions">
-    <a class="ctm-btn primary" href="registration/add">Abholung erfassen</a>
-    <a class="ctm-btn" href="registrations">Abholungen suchen</a>
-    <a class="ctm-btn" href="collection-tours">Sammeltouren öffnen</a>
-</div>
-
-@if (loading)
+@if (access is { Active: true, HasAnyRight: false })
+{
+    @* Ohne Fachrecht zeigt Start nur den Hinweis; das Konto hat Profil und Abmelden. *@
+    <p class="ctm-lead" id="no-rights">@Rights.NoRights</p>
+}
+else if (loading)
 {
     <p role="status">Übersicht wird geladen …</p>
 }
 else
 {
+<div class="ctm-actions">
+    @if (Shows(Rights.PickupsCreate))
+    {
+        <a class="ctm-btn primary" href="registration/add">Abholung erfassen</a>
+    }
+    @if (Shows(Rights.PickupsRead))
+    {
+        <a class="ctm-btn" href="registrations">Abholungen suchen</a>
+    }
+    @if (Shows(Rights.ToursRead))
+    {
+        <a class="ctm-btn" href="collection-tours">Sammeltouren öffnen</a>
+    }
+</div>
+
+    @if (Shows(Rights.ToursRead))
+    {
     <h2>Sammeltouren</h2>
     @if (tours.Count == 0)
     {
@@ -34,13 +51,21 @@ else
             </article>
         }
     </div>
+    }
 
+    @if (Shows(Rights.StreetsRead))
+    {
     <h2>Zu klären</h2>
     <p>@streetsWithoutCollectionTour Straßen ohne Sammeltour <a class="ctm-btn small" href="streets">Straßen zuordnen</a></p>
     <p>@streetsWithoutDistributionTour Straßen ohne Zetteltour <a class="ctm-btn small" href="streets">Straßen zuordnen</a></p>
+    }
 
+    @if (Shows(Rights.PickupsRead) || Shows(Rights.Money))
+    {
     <h2>Übersicht</h2>
     <RadzenRow>
+        @if (Shows(Rights.PickupsRead))
+        {
         <RadzenColumn Size="12" SizeMD="8" SizeLG="4">
             <RadzenCard Style="position: relative;">
                 <RadzenText TextStyle="TextStyle.H5">B&auml;ume</RadzenText>
@@ -54,6 +79,9 @@ else
                 </RadzenChart>
             </RadzenCard>
         </RadzenColumn>
+        }
+        @if (Shows(Rights.Money))
+        {
         <RadzenColumn Size="12" SizeMD="8" SizeLG="4">
             <RadzenCard Style="position: relative;">
                 <RadzenText TextStyle="TextStyle.H5">Einnahmen</RadzenText>
@@ -69,6 +97,9 @@ else
                 </RadzenChart>
             </RadzenCard>
         </RadzenColumn>
+        }
+        @if (Shows(Rights.PickupsRead))
+        {
         <RadzenColumn Size="12" SizeMD="8" SizeLG="4">
             <RadzenCard Style="position: relative;">
                 <RadzenText TextStyle="TextStyle.H5">Annahmestellen</RadzenText>
@@ -80,7 +111,9 @@ else
                 </RadzenChart>
             </RadzenCard>
         </RadzenColumn>
+        }
     </RadzenRow>
+    }
 }
 
 @code {
@@ -97,9 +130,15 @@ else
     private int streetsWithoutCollectionTour;
     private int streetsWithoutDistributionTour;
     private bool loading = true;
+    private Access? access;
+
+    /// <summary>Vor dem Einschalten zeigt Start alles wie heute; danach je Abschnitt nur mit Recht.</summary>
+    private bool Shows(string right) => access is null || !access.Active || access.Has(right);
 
     protected override async Task OnInitializedAsync()
     {
+        access = await AccessService.CurrentAsync();
+        if (access is { Active: true, HasAnyRight: false }) return;
         tours = await ApplicationDbService.GetCollectionTourSummaries();
         registrations = await ApplicationDbService.GetRegistrationEntities().AsNoTracking()
             .Include(item => item.RegistrationPoint).ToListAsync();

@@ -16,7 +16,21 @@ Unter **Annahmestellen** stehen alle Stellen nach Namen mit Adresse und der Zahl
 Die Liste hat keine Spaltenfilter, keine Spaltensortierung und keine Seitenauswahl mehr und zeigt Erstelldatum, Ersteller, Änderungsdatum und Bearbeiter nicht mehr an. Diese vier Angaben stehen weiter in jeder CSV- und Excel-Datei. Wer nur einen Teil der Annahmestellen oder eine andere Reihenfolge in der Datei braucht, stellt das unter **Auswahl exportieren** ein. Einzelheiten stehen in der [Pilotanleitung](docs/product/ctm-pilot.md#annahmestellen-pflegen).
 
 ## Manage users and roles
-The pages *Benutzer* and *Rollen* (account menu, on a phone under *Mehr*): the user list with roles, the user form as its own page with role checkboxes and password, the role list with *Neue Rolle*, and the delete confirmations that name the affected accounts. Roles do not control permissions today. See [Benutzer und Rollen](docs/product/ctm-pilot.md#benutzer-und-rollen).
+The pages *Benutzer* and *Rollen* (account menu, on a phone under *Mehr*): the user list with roles, the user form as its own page with role checkboxes and password, the role list with *Neue Rolle*, and the delete confirmations that name the affected accounts. The user form also has the group *Sammeltouren* for assigning collection tours to an account. See [Benutzer und Rollen](docs/product/ctm-pilot.md#benutzer-und-rollen).
+
+## Role rights
+Each role grants rights from a fixed catalogue of 17 rights in seven groups (pickups, money, collection, flyer distribution, streets, registration points, administration). An account has the rights of all its roles. The button *Rechte* in the role list opens the page *Rechte der Rolle …* where the Orga ticks rights and saves them. Accounts without any right only see the hint on *Start*, *Profil* and *Abmelden*. The administration of accounts, roles and rights needs the right *Benutzer, Rollen und Rechte verwalten*, and nobody can grant more than they have themselves.
+
+Role rights are switched on once at start-up. Until then every signed-in account is treated alike, as before. Set these four values in the container configuration, then restart the app:
+
+| Setting | Meaning |
+| --- | --- |
+| `Rechte__Verwaltungskonto` | E-mail of a usable account with the Orga role; it keeps the administration right |
+| `Rechte__Rollen__Orga` | Role that gets all 17 rights |
+| `Rechte__Rollen__Annahme` | Role that gets *Abholungen erfassen*, *suchen und lesen* and *korrigieren* |
+| `Rechte__Rollen__Tourteam` | Role that gets *Sammeltouren lesen* and *Tour als PDF ausdrucken* for its assigned tours; created empty if it does not exist |
+
+If anything is missing, the app writes nothing and names every reason in the log and on the role page ("Rollenrechte sind nicht eingeschaltet: …"). Once a role right is stored, the settings no longer have an effect. File downloads under `/export` always need a sign-in; the report and upload addresses need the administration right. Details: [Rollenrechte](docs/product/ctm-pilot.md#rollenrechte).
 
 ## Hosting app with docker
 1. enable ssh root login

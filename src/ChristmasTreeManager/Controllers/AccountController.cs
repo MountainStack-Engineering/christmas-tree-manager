@@ -59,7 +59,9 @@ public partial class AccountController : Controller
             var claims = new List<Claim>()
             {
                 new Claim(ClaimTypes.Name, "admin"),
-                new Claim(ClaimTypes.Email, "admin")
+                new Claim(ClaimTypes.Email, "admin"),
+                // Eindeutiges Kennzeichen der Entwickleranmeldung: Der Entscheider gibt ihr nur in der Entwicklungsumgebung alle Rechte.
+                new Claim(ChristmasTreeManager.Services.Rights.DeveloperClaimType, "admin")
             };
 
             roleManager.Roles.ToList().ForEach(r => claims.Add(new Claim(ClaimTypes.Role, r.Name)));
