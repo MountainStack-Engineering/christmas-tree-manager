@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -10,9 +9,9 @@ public static class CollectionTourFiles
 
     public static string DetailName(string? name)
     {
-        var normalized = (name ?? string.Empty).ToLowerInvariant().Normalize(NormalizationForm.FormD);
-        var letters = string.Concat(normalized.Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
-        var slug = Regex.Replace(letters, @"[^\p{L}\p{Nd}]+", "-").Trim('-');
+        var nameForFile = (name ?? string.Empty).Normalize(NormalizationForm.FormC).ToLowerInvariant()
+            .Replace("ä", "ae").Replace("ö", "oe").Replace("ü", "ue").Replace("ß", "ss");
+        var slug = Regex.Replace(nameForFile, "[^a-z0-9]+", "-").Trim('-');
         return slug.Length == 0 ? "sammeltour" : $"sammeltour-{slug}";
     }
 }

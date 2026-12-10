@@ -448,6 +448,14 @@ a:focus {
     vertical-align: top;
 }
 
+.ctm-app .ctm-tour-export-preview td {
+    white-space: pre-wrap;
+}
+
+.ctm-app .ctm-tour-table td {
+    overflow-wrap: anywhere;
+}
+
 .ctm-app .ctm-tour-correction button,
 .ctm-app .ctm-tour-correction input,
 .ctm-app .ctm-tour-correction .rz-dropdown,

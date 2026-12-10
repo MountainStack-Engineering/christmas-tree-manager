@@ -1,6 +1,7 @@
 @page "/collection-tours/{collectionTourId}/registrations"
 @attribute [Authorize]
 @inject ApplicationDbService ApplicationDbService
+@using System.Globalization
 
 @if (loading)
 {
@@ -42,7 +43,21 @@ else
         }
         else
         {
-            @foreach (var street in detail.Streets)
+            var query = search?.Trim() ?? "";
+            var shown = query.Length == 0 ? detail.Streets : detail.Streets
+                .Select(street => street with { Pickups = street.Pickups.Where(pickup => Matches(pickup, query)).ToList() })
+                .Where(street => street.Pickups.Count > 0).ToList();
+            <div class="ctm-searchbar">
+                <div class="ctm-field">
+                    <label for="tour-pickup-search">Abholungen dieser Tour suchen</label>
+                    <input type="search" id="tour-pickup-search" name="TourPickupSearch" @bind="search" @bind:event="oninput" />
+                </div>
+            </div>
+            @if (query.Length > 0)
+            {
+                <p role="status">@(shown.Count == 0 ? "Keine Abholung gefunden" : $"{shown.Sum(group => group.Pickups.Count)} von {pickups.Count} Abholungen")</p>
+            }
+            @foreach (var street in shown)
             {
                 <section class="ctm-tour-street" aria-labelledby="@($"street-{street.Id}")">
                     <h2 id="@($"street-{street.Id}")">@street.Name</h2>
@@ -56,6 +71,10 @@ else
                                 @if (!string.IsNullOrWhiteSpace(pickup.Phone))
                                 {
                                     <p>Telefon: @pickup.Phone</p>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(pickup.Mail))
+                                {
+                                    <p>E-Mail: @pickup.Mail</p>
                                 }
                                 @if (!string.IsNullOrWhiteSpace(pickup.Comment))
                                 {
@@ -76,10 +95,17 @@ else
 
     private CollectionTourDetail? detail;
     private bool loading = true;
+    private string search = "";
+
+    private static bool Matches(RegistrationExport pickup, string query) =>
+        new[] { pickup.Address, pickup.Customer, pickup.Phone, pickup.Mail, pickup.Comment,
+            pickup.TreeCount.ToString(CultureInfo.CurrentCulture) }
+            .Any(value => value?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true);
 
     protected override async Task OnParametersSetAsync()
     {
         loading = true;
+        search = "";
         var id = collectionTourId;
         var loaded = await ApplicationDbService.GetCollectionTourDetail(id);
         if (id != collectionTourId) return;

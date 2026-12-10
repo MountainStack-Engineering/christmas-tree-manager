@@ -41,7 +41,7 @@
             <label for="tour-staff">Mitarbeiter</label>
             <input id="tour-staff" name="Staff" @bind="tour.Staff" @bind:event="oninput" />
         </div>
-        <div class="ctm-savebar">
+        <div class="ctm-form-actions sticky">
             <button type="submit" class="ctm-btn primary" disabled="@busy">Speichern</button>
             <a class="ctm-btn" href="@(Id is null ? "collection-tours" : TourHref(Id))">Abbrechen</a>
             @if (Id is not null)

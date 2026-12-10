@@ -135,7 +135,7 @@
                 <RadzenTextBox style="display: block; width: 100%" @bind-Value="@registration!.Comment" Name="Comment" />
             </RadzenColumn>
         </RadzenRow>
-        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">
+        <RadzenStack class="@(IsPage ? "ctm-form-actions sticky" : null)" Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">
             <RadzenButton ButtonStyle="ButtonStyle.Primary" ButtonType="ButtonType.Submit" Icon="save" Text="Speichern" Variant="Variant.Flat" />
             <RadzenButton ButtonStyle="ButtonStyle.Light" Text="@(IsPage ? "Abbrechen" : "Abbruch")" Variant="Variant.Flat" Click="@CancelButtonClick" />
         </RadzenStack>
