@@ -1,0 +1,165 @@
+@inject ApplicationDbService ApplicationDbService
+@inject NavigationManager Navigation
+@inject SecurityService Security
+@inject WorkspaceSession Session
+@inject DialogService Dialogs
+@inject IJSRuntime JS
+@inject ILogger<CollectionTourForm> Logger
+
+<h1 id="page-title">@(Id is null ? "Neue Sammeltour" : $"{tour?.Name ?? "Tour"} bearbeiten")</h1>
+
+@if (error is not null)
+{
+    <p class="ctm-err" role="alert">@error</p>
+}
+
+@if (tour is not null)
+{
+    <form class="ctm-form ctm-tour-form" @onsubmit="Save" @onsubmit:preventDefault novalidate>
+        <div class="ctm-field">
+            <label for="tour-name">Name</label>
+            <input id="tour-name" name="Name" @bind="tour.Name" @bind:event="oninput" required
+                   aria-invalid="@(nameMissing ? "true" : "false")" aria-describedby="@(nameMissing ? "tour-name-error" : null)" />
+            @if (nameMissing)
+            {
+                <p id="tour-name-error" class="ctm-err" role="alert">Geben Sie einen Namen ein.</p>
+            }
+        </div>
+        <div class="ctm-field">
+            <label for="tour-lead">Teamleitung</label>
+            <input id="tour-lead" name="TeamLeader" @bind="tour.TeamLeader" @bind:event="oninput" />
+        </div>
+        <div class="ctm-field">
+            <label for="tour-driver">Fahrer</label>
+            <input id="tour-driver" name="Driver" @bind="tour.Driver" @bind:event="oninput" />
+        </div>
+        <div class="ctm-field">
+            <label for="tour-vehicle">Fahrzeug</label>
+            <input id="tour-vehicle" name="Vehicle" @bind="tour.Vehicle" @bind:event="oninput" />
+        </div>
+        <div class="ctm-field">
+            <label for="tour-staff">Mitarbeiter</label>
+            <input id="tour-staff" name="Staff" @bind="tour.Staff" @bind:event="oninput" />
+        </div>
+        <div class="ctm-savebar">
+            <button type="submit" class="ctm-btn primary" disabled="@busy">Speichern</button>
+            <a class="ctm-btn" href="@(Id is null ? "collection-tours" : TourHref(Id))">Abbrechen</a>
+            @if (Id is not null)
+            {
+                <button id="delete-tour" type="button" class="ctm-btn danger" disabled="@busy" @onclick="Delete">Löschen</button>
+            }
+        </div>
+    </form>
+}
+
+@code {
+    [Parameter] public string? Id { get; set; }
+
+    private CollectionTour? tour;
+    private bool busy;
+    private bool nameMissing;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        tour = Id is null ? new() : await ApplicationDbService.GetCollectionTourById(Id);
+        if (tour is null) error = "Diese Tour ist nicht mehr verfügbar.";
+    }
+
+    private static string TourHref(string id) => $"collection-tours/{Uri.EscapeDataString(id)}/registrations";
+
+    private async Task Save()
+    {
+        if (busy || tour is null) return;
+        error = null;
+        nameMissing = string.IsNullOrWhiteSpace(tour.Name);
+        if (nameMissing)
+        {
+            await JS.InvokeVoidAsync("ctmForm.focus", "tour-name");
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var saved = Id is null
+                ? await ApplicationDbService.CreateCollectionTour(Security.UserName, tour)
+                : await ApplicationDbService.UpdateCollectionTour(Security.UserName, Id, tour);
+            NavigateWithStatus(TourHref(saved.Id!), $"Tour gespeichert: {saved.Name}.");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Sammeltour konnte nicht gespeichert werden.");
+            error = "Die Tour konnte nicht gespeichert werden. Prüfen Sie die Eingaben oder laden Sie die Seite neu.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task Delete()
+    {
+        if (busy || Id is null || tour is null) return;
+        busy = true;
+        error = null;
+        var deleted = false;
+        try
+        {
+            var streets = await ApplicationDbService.GetCollectionTourStreetNames(Id);
+            if (streets.Count > 0)
+            {
+                await ShowBlocked(streets);
+                return;
+            }
+
+            var confirmed = await Dialogs.Confirm($"„{tour.Name}“ wird endgültig gelöscht.", "Tour löschen",
+                new ConfirmOptions { OkButtonText = "Tour löschen", CancelButtonText = "Abbrechen", ShowClose = false, CloseDialogOnEsc = true });
+            if (confirmed != true) return;
+
+            await ApplicationDbService.DeleteCollectionTour(Id);
+            deleted = true;
+            NavigateWithStatus("collection-tours", $"Tour gelöscht: {tour.Name}.");
+        }
+        catch (CollectionTourHasStreetsException ex)
+        {
+            await ShowBlocked(ex.Streets);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Sammeltour konnte nicht gelöscht werden.");
+            error = "Die Tour konnte nicht gelöscht werden. Bitte laden Sie die Seite neu.";
+        }
+        finally
+        {
+            busy = false;
+            if (!deleted)
+            {
+                // Der Auslöser muss beim Fokusaufruf wieder aktiviert sein.
+                restoreDeleteFocus = true;
+            }
+        }
+    }
+
+    private bool restoreDeleteFocus;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!restoreDeleteFocus) return;
+        restoreDeleteFocus = false;
+        await JS.InvokeVoidAsync("ctmForm.focus", "delete-tour");
+    }
+
+    private Task<dynamic?> ShowBlocked(IReadOnlyList<string> streets) => Dialogs.OpenAsync(
+        "Tour kann nicht gelöscht werden",
+        dialog => @<div>
+            <p>„@(tour!.Name)“ hat noch @streets.Count @(streets.Count == 1 ? "Straße" : "Straßen"): @string.Join(", ", streets). Ordnen Sie diese Straßen zuerst einer anderen Tour oder keiner Tour zu. Danach lässt sich die Tour löschen.</p>
+            <button type="button" class="ctm-btn" @onclick="@(() => dialog.Close())">Schließen</button>
+        </div>, new DialogOptions { ShowClose = false, CloseDialogOnEsc = true });
+
+    private void NavigateWithStatus(string href, string message)
+    {
+        Session.ShowStatus(new(StatusKind.Ok, message), Navigation.ToAbsoluteUri(href).AbsoluteUri);
+        Navigation.NavigateTo(href);
+    }
+}

@@ -28,4 +28,8 @@
     <ProjectReference Include="..\ChristmasTreeManager.Infrastructure.Postgres\ChristmasTreeManager.Infrastructure.Postgres.csproj" />
     <ProjectReference Include="..\ChristmasTreeManager.Infrastructure.Sqlite\ChristmasTreeManager.Infrastructure.Sqlite.csproj" />
   </ItemGroup>	
+  <ItemGroup>
+    <EmbeddedResource Include="wwwroot/images/pdf-background.png" LogicalName="CollectionTourPdfBackground" />
+  </ItemGroup>
+
 </Project>

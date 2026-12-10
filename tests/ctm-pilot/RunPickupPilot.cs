@@ -3,7 +3,7 @@
 #:property NoWarn=$(NoWarn);BL0006;CS1998
 #:project ../../src/ChristmasTreeManager/ChristmasTreeManager.csproj
 
-// CTM: Abholung erfassen, wiederfinden und auf der Sammlungstour sehen (Issues #9 und #16).
+// CTM: Abholpilot, Arbeitsoberfläche und Sammlung (Issues #9, #16 und #17).
 //
 // Browserloser Durchlauftest gegen das App-Projekt. Er rendert die echten Blazor-Komponenten im
 // gemeinsamen Rahmen (MainLayout mit der Seite „Abholung erfassen“, der Abholungsliste und „Mehr“,
@@ -21,6 +21,13 @@
 using ChristmasTreeManager.Components.Layout;
 using ChristmasTreeManager.Components.Pages;
 using ChristmasTreeManager.Configuration;
+using ChristmasTreeManager.Controllers;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Spreadsheet;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using RouteAttribute = Microsoft.AspNetCore.Components.RouteAttribute;
+using System.IO.Compression;
 using ChristmasTreeManager.Data.Application;
 using ChristmasTreeManager.Infrastructure;
 using ChristmasTreeManager.Models;
@@ -153,6 +160,7 @@ Rules.Selection(checks);
 Rules.FormModel(checks);
 Rules.ExportContract(checks);
 Rules.Stylesheet(checks);
+await CollectionExamples.Run(checks);
 Mail.NoFlowSentMail(checks, mailbox);
 
 return checks.Report();
@@ -1811,6 +1819,637 @@ sealed class TestMailbox : IAsyncDisposable
     }
 }
 
+static class CollectionExamples
+{
+    private const string Phone = "0151 0000 0003";
+    private const string Mail = "jonas@beispiel.de";
+    private const string Comment = "Baum steht links, \"hinter\" dem Zaun";
+    private const string Gate = "Baum liegt vor dem Gartentor";
+    private const string Staff = "Ben Helfer, Clara Helferin";
+    private const string ListHeader = "Id,Name,Vehicle,Driver,TeamLeader,Staff,CreatedBy,UpdatedBy,UpdatedAt,CreatedAt";
+    private const string DetailHeader = "Id,Address,Customer,TreeCount,Comment,Phone,Mail";
+
+    public static async Task Run(Checks checks)
+    {
+        QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+        foreach (var (test, example) in new (Func<IServiceProvider, Checks, Task> Test, string Name)[]
+        {
+            (E1_CreateTour, nameof(E1_CreateTour)), (E2_EditDriver, nameof(E2_EditDriver)),
+            (E3_GroupedRoute, nameof(E3_GroupedRoute)), (E4_EmptyRoute, nameof(E4_EmptyRoute)),
+            (E5_CorrectPickup, nameof(E5_CorrectPickup)), (E6_BlockDeletion, nameof(E6_BlockDeletion)),
+            (E7_ListCsv, nameof(E7_ListCsv)), (E8_ListExcel, nameof(E8_ListExcel)),
+            (E9_DetailCsv, nameof(E9_DetailCsv)), (E10_DetailExcel, nameof(E10_DetailExcel)),
+            (E11_DetailPdf, nameof(E11_DetailPdf)), (E12_EmptyCsv, nameof(E12_EmptyCsv)),
+            (StartCards, nameof(StartCards)), (DeleteAndRecheck, nameof(DeleteAndRecheck)),
+            (AccessibilityAndLinks, nameof(AccessibilityAndLinks)), (StableTourOrder, nameof(StableTourOrder))
+        })
+        {
+            await Store.Run(checks, $"Sammlung: {example}", async (services, _) =>
+            {
+                await Seed(services);
+                await test(services, checks);
+            });
+        }
+    }
+
+    private static async Task Seed(IServiceProvider services)
+    {
+        await Stock.SeedMasterData(services);
+        await Store.Query(services, async db =>
+        {
+            var nord = await db.CollectionTours.SingleAsync(tour => tour.Id == Stock.NordId);
+            nord.Vehicle = "Transporter 1";
+            nord.Driver = "Paul Fahrer";
+            nord.TeamLeader = "Anna Leitung";
+            nord.Staff = Staff;
+            var sued = await db.CollectionTours.SingleAsync(tour => tour.Id == Stock.SuedId);
+            sued.Vehicle = "Transporter 2";
+            return await db.SaveChangesAsync();
+        });
+    }
+
+    private static Task<UiSession> List(IServiceProvider services) =>
+        UiSession.Start<CollectionTours>(services, "collection-tours", signedIn: true);
+
+    private static Task<UiSession> Detail(IServiceProvider services, string id = Stock.NordId) =>
+        UiSession.Start<RegistrationsForCollectionTour>(services, $"collection-tours/{id}/registrations", signedIn: true);
+
+    private static Node Link(Node scope, string label) =>
+        scope.All(node => node.Name == "a" && node.Text().Trim() == label).Single();
+
+    private static IEnumerable<Node> Cards(UiSession session) =>
+        session.Tree().All(node => node.HasClass("ctm-tour-card"));
+
+    private static Node Card(UiSession session, string tourId) =>
+        Cards(session).Single(node => node.Attr("data-tour-id") == tourId);
+
+    private static string[] Counts(Node scope) =>
+        scope.All(node => node.HasClass("ctm-tour-counts")).Single().Children.Where(node => node.Name == "span")
+            .Select(node => node.Text().Trim()).ToArray();
+
+    private static string Heading(Node scope, string tag) =>
+        scope.All(node => node.Name == tag).Single().Text().Trim();
+
+    private static string TeamValue(Node scope, string label) =>
+        scope.All(node => node.Name == "div" && node.Children.Any(child => child.Name == "dt" && child.Text().Trim() == label))
+            .Single().Children.Single(child => child.Name == "dd").Text().Trim();
+
+    private static async Task SaveTour(UiSession session)
+    {
+        _ = session.NativeButton("Speichern");
+        await session.Submit("ctm-tour-form");
+        await session.Show<RegistrationsForCollectionTour>();
+    }
+
+    private static async Task E1_CreateTour(IServiceProvider services, Checks checks)
+    {
+        await using var session = await List(services);
+        await session.Follow<AddCollectionTour>(Link(session.PageNode<CollectionTours>(), "Neue Sammeltour"));
+        await session.Type("Name", "Tour West");
+        await session.Type("TeamLeader", "Iris Leitung");
+        await session.Type("Driver", "Uwe Fahrer");
+        await session.Type("Vehicle", "Transporter 3");
+        await session.Type("Staff", "Jan Helfer");
+        await SaveTour(session);
+        var page = session.PageNode<RegistrationsForCollectionTour>();
+        var status = session.StatusLines().Single();
+        var id = await Store.Query(services, db => db.CollectionTours.Where(tour => tour.Name == "Tour West").Select(tour => tour.Id).SingleAsync());
+        var correctDetail = Heading(page, "h1") == "Tour West" && TeamValue(page, "Teamleitung") == "Iris Leitung"
+            && TeamValue(page, "Fahrer") == "Uwe Fahrer" && TeamValue(page, "Fahrzeug") == "Transporter 3"
+            && TeamValue(page, "Mitarbeiter") == "Jan Helfer" && page.Text().Contains("Dieser Tour ist noch keine Straße zugeordnet");
+        await using var list = await List(services);
+        var rows = list.PageNode<CollectionTours>().All(node => node.Name == "tr" && node.Attr("data-tour-id") is not null).ToList();
+        var west = rows.Single(row => row.Attr("data-tour-id") == id);
+        checks.That("P2-E1", nameof(E1_CreateTour), status == "Tour gespeichert: Tour West." && correctDetail
+            && rows.Select(row => row.Children.First(child => child.HasClass("title-cell")).Text().Trim()).SequenceEqual(["Tour Nord", "Tour Süd", "Tour West"])
+            && Counts(west).Contains("0 Straßen") && session.Errors.Count == 0 && list.Errors.Count == 0);
+        checks.That("P2-K1", "Tour wird mit Team erstellt, in der Liste einsortiert und im Detail geöffnet",
+            await Store.Query(services, db => db.CollectionTours.AnyAsync(tour => tour.Id == id && tour.CreatedBy == "Anonymous" && tour.CreatedAt > DateTime.UtcNow.AddMinutes(-10)))
+            && list.PathOf(Link(west, "Tour öffnen")) == $"/collection-tours/{id}/registrations"
+            && list.PathOf(Link(west, "Team bearbeiten")) == $"/collection-tour/edit/{id}");
+    }
+
+    private static async Task E2_EditDriver(IServiceProvider services, Checks checks)
+    {
+        await using var session = await Detail(services);
+        await session.Follow<EditCollectionTour>(Link(session.PageNode<RegistrationsForCollectionTour>(), "Team bearbeiten"));
+        if (session.Value("Driver") != "Paul Fahrer") throw new InvalidOperationException("Der bisherige Fahrer fehlt im Formular.");
+        await session.Type("Driver", "Mia Lenker");
+        await SaveTour(session);
+        var saved = session.StatusLines().Single() == "Tour gespeichert: Tour Nord."
+            && TeamValue(session.PageNode<RegistrationsForCollectionTour>(), "Fahrer") == "Mia Lenker";
+        var export = await Export(services, session, "PDF");
+        await using var file = export.File.FileStream;
+        var text = PdfText.Read(file);
+        checks.That("P2-E2", nameof(E2_EditDriver), saved && text.Contains("Fahrer: Mia Lenker"), text);
+    }
+
+    private static async Task E3_GroupedRoute(IServiceProvider services, Checks checks)
+    {
+        await Stock.AddPickup(services, "Jonas Muster", Stock.Eichenstrasse, 12, "", 10, 1, 3);
+        await Stock.AddPickup(services, "Erika Beispiel", Stock.Ahornweg, 7, "b", 10, 2, 6);
+        var leaId = await Stock.AddPickup(services, "Lea Probe", Stock.Ahornweg, 3, "", 10, 1, 3, phone: Phone, comment: Gate);
+        await using var session = await Detail(services);
+        var page = session.PageNode<RegistrationsForCollectionTour>();
+        var groups = page.All(node => node.HasClass("ctm-tour-street")).ToList();
+        string[] Addresses(Node group) => group.All(node => node.HasClass("ctm-tour-address")).Select(node => node.Text().Trim()).ToArray();
+        checks.That("P2-E3", nameof(E3_GroupedRoute), groups.Select(group => Heading(group, "h2")).SequenceEqual(["Ahornweg", "Eichenstraße"])
+            && Addresses(groups[0]).SequenceEqual(["Musterstadt | Ahornweg 3", "Musterstadt | Ahornweg 7b"])
+            && Addresses(groups[1]).SequenceEqual(["Musterstadt | Eichenstraße 12"])
+            && Counts(page).SequenceEqual(["2 Straßen", "3 Abholungen", "4 Bäume"]));
+        var lea = groups[0].All(node => node.Attr("data-pickup-id") == leaId).Single();
+        checks.That("P2-K2", "Karte in der Straßengruppe zeigt Adresse, Name, Baumzahl, Telefon, Kommentar und die Aktion derselben Abholung",
+            lea.Text().Contains("Ahornweg 3") && lea.Text().Contains("Lea Probe") && lea.Text().Contains("1 Baum") && lea.Text().Contains(Phone)
+            && lea.Text().Contains(Gate) && session.PathOf(Link(lea, "Korrigieren")) == $"/registration/edit/{leaId}" && session.Errors.Count == 0);
+    }
+
+    private static async Task E4_EmptyRoute(IServiceProvider services, Checks checks)
+    {
+        await using var session = await Detail(services, Stock.SuedId);
+        var page = session.PageNode<RegistrationsForCollectionTour>();
+        checks.That("P2-E4", nameof(E4_EmptyRoute), Counts(page).SequenceEqual(["2 Straßen", "0 Abholungen", "0 Bäume"])
+            && page.Text().Contains("Auf dieser Tour gibt es noch keine Abholungen")
+            && session.PathOf(Link(page, "Abholung erfassen")) == "/registration/add");
+    }
+
+    private static async Task E5_CorrectPickup(IServiceProvider services, Checks checks)
+    {
+        var id = await Stock.AddPickup(services, "Lea Probe", Stock.Ahornweg, 3, "", 10, 1, 3);
+        await using var session = await Detail(services);
+        await session.Follow<EditRegistration>(Link(session.Tree().All(node => node.Attr("data-pickup-id") == id).Single(), "Korrigieren"));
+        var page = session.PageNode<EditRegistration>();
+        var street = page.All(node => node.Component is RadzenDropDown<string> select && select.Name == "StreetId").Single();
+        checks.That("P2-E5", nameof(E5_CorrectPickup), Heading(page, "h1") == "Abholung bearbeiten"
+            && session.Value("Customer") == "Lea Probe" && session.Value("Housenumber") == "3"
+            && street.Text().Contains("Ahornweg") && session.PathOf(Link(page, "Tour Nord öffnen")) == $"/collection-tours/{Stock.NordId}/registrations");
+
+        await session.SelectDropDownItem<EditRegistration>("StreetId", "Birkenallee 1-30 | Musterstadt");
+        await session.Dispatch(session.PageNode<EditRegistration>().All(node => node.Name == "form").Single(), "onsubmit", EventArgs.Empty);
+        await session.Show<RegistrationsForCollectionTour>();
+        var north = await TourView.Rows(services, Stock.NordId);
+        var south = await TourView.Rows(services, Stock.SuedId);
+        checks.That("P2-K2", "Die Korrektur über eine andere Straße meldet den Tourwechsel und speichert über die Straßenzuordnung",
+            session.StatusLines().Contains("Tour geändert: Tour Nord → Tour Süd.")
+            && north.All(row => row.Id != id) && south.Single().Id == id && session.Errors.Count == 0,
+            string.Join(" | ", session.StatusLines()) + " " + session.ErrorText);
+    }
+
+    private static async Task E6_BlockDeletion(IServiceProvider services, Checks checks)
+    {
+        await Stock.AddPickup(services, "Karl Test", Stock.Birkenallee, 21, "", 10, 1, 3);
+        await Stock.AddPickup(services, "Vera Probe", Stock.Kastanienweg, 5, "a", 10, 1, 3);
+        var before = await Snapshot(services);
+        await using var session = await Detail(services, Stock.SuedId);
+        await session.Follow<EditCollectionTour>(Link(session.PageNode<RegistrationsForCollectionTour>(), "Team bearbeiten"));
+        if (Heading(session.PageNode<EditCollectionTour>(), "h1") != "Tour Süd bearbeiten")
+            throw new InvalidOperationException("Die Bearbeitung von Tour Süd fehlt.");
+        await session.ClickWithoutWaiting(session.NativeButton("Löschen"));
+        await session.WaitFor(() => session.OpenedDialogs.Count == 1, "Sperrdialog");
+        var dialog = session.Tree().All(node => node.Attr("role") == "dialog").Single();
+        const string message = "„Tour Süd“ hat noch 2 Straßen: Birkenallee, Kastanienweg. Ordnen Sie diese Straßen zuerst einer anderen Tour oder keiner Tour zu. Danach lässt sich die Tour löschen.";
+        var correctDialog = session.OpenedDialogs.Single() == "Tour kann nicht gelöscht werden"
+            && dialog.All(node => node.Name == "p").Single().Text().Trim() == message
+            && dialog.All(node => node.Name == "button").Select(node => node.Text().Trim()).SequenceEqual(["Schließen"]);
+        await session.ClickWithoutWaiting(session.NativeButton("Schließen"));
+        await session.WaitFor(() => session.Js.LastFocus == "delete-tour", "Fokus zurück auf Löschen");
+        checks.That("P2-E6", nameof(E6_BlockDeletion), correctDialog && before == await Snapshot(services) && session.Errors.Count == 0);
+    }
+
+    private static Task<string> Snapshot(IServiceProvider services) => Store.Query(services, async db =>
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Tour = await db.CollectionTours.AsNoTracking().SingleAsync(tour => tour.Id == Stock.SuedId),
+            Streets = await db.Streets.AsNoTracking().Where(street => street.Id == Stock.Birkenallee || street.Id == Stock.Kastanienweg).OrderBy(street => street.Id).ToListAsync(),
+            Pickups = await db.Registrations.AsNoTracking().Where(pickup => pickup.StreetId == Stock.Birkenallee || pickup.StreetId == Stock.Kastanienweg).OrderBy(pickup => pickup.Id).ToListAsync()
+        }));
+
+    private static async Task E7_ListCsv(IServiceProvider services, Checks checks)
+    {
+        await using var session = await List(services);
+        var export = await Export(services, session, "CSV");
+        var (raw, rows) = await ReadCsv(export.File);
+        checks.That("P2-E7", nameof(E7_ListCsv), string.Join(",", rows[0]) == ListHeader && rows.Count == 3
+            && rows[1][1] == "Tour Nord" && rows[2][1] == "Tour Süd" && rows[1][5] == Staff && raw.Contains($"\"{Staff}\""));
+        checks.That("P2-K3", "Vorschau der Tourliste stimmt bei Dateiname, Gesamtzahl und ersten Zeilen mit der CSV-Datei überein",
+            PreviewMatches(export, rows) && export.File.FileDownloadName == "sammeltouren.csv");
+
+        await using var scope = services.CreateAsyncScope();
+        var controller = new ExportController(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService())
+        {
+            ControllerContext = new() { HttpContext = new DefaultHttpContext() }
+        };
+        controller.Request.QueryString = QueryString.Create(new Dictionary<string, string?>
+        {
+            ["$orderBy"] = "Name desc",
+            ["$top"] = "1"
+        });
+        var legacy = await controller.ExportCollectionToursToCSV(fileName: "touren-probe");
+        var (_, limitedRows) = await ReadCsv(legacy);
+        checks.That("P2-K3", "Expliziter Dateiname, Sortierung und Zeilenlimit funktionieren weiterhin",
+            legacy.FileDownloadName == "touren-probe.csv" && limitedRows.Count == 2 && limitedRows[1][1] == "Tour Süd");
+    }
+
+    private static async Task E8_ListExcel(IServiceProvider services, Checks checks)
+    {
+        await using var session = await List(services);
+        var export = await Export(services, session, "Excel");
+        var rows = ReadExcel(export.File);
+        checks.That("P2-E8", nameof(E8_ListExcel), string.Join(",", rows[0].Select(cell => cell.Value)) == ListHeader && rows.Count == 3
+            && rows.Skip(1).All(row => row.Length == 10)
+            && (rows[1][1].Value, rows[1][2].Value) == ("Tour Nord", "Transporter 1")
+            && (rows[2][1].Value, rows[2][2].Value) == ("Tour Süd", "Transporter 2"));
+        checks.That("P2-K3", "Vorschau der Tourliste entspricht der Excel-Datei",
+            PreviewMatches(export, rows.Select(row => row.Select(cell => cell.Value).ToArray()).ToList())
+            && export.File.FileDownloadName == "sammeltouren.xlsx");
+    }
+
+    private static async Task E9_DetailCsv(IServiceProvider services, Checks checks)
+    {
+        await Stock.AddPickup(services, "Jonas Muster", Stock.Eichenstrasse, 12, "", 10, 1, 3);
+        await Stock.AddPickup(services, "Erika Beispiel", Stock.Ahornweg, 7, "b", 10, 2, 6, comment: Comment);
+        await Stock.AddPickup(services, "Lea Probe", Stock.Ahornweg, 3, "", 10, 1, 3);
+        await using var session = await Detail(services);
+        var export = await Export(services, session, "CSV");
+        var (_, rows) = await ReadCsv(export.File);
+        checks.That("P2-E9", nameof(E9_DetailCsv), string.Join(",", rows[0]) == DetailHeader && rows.Count == 4 && rows.All(row => row.Length == 7)
+            && rows.Skip(1).Select(row => row[1]).SequenceEqual(["Musterstadt | Ahornweg 3", "Musterstadt | Ahornweg 7b", "Musterstadt | Eichenstraße 12"])
+            && rows[2][4] == Comment);
+        checks.That("P2-K3", "Vorschau des Tourdetails entspricht der CSV-Datei",
+            PreviewMatches(export, rows) && export.File.FileDownloadName == "sammeltour-tour-nord.csv");
+    }
+
+    private static async Task SeedContactPickups(IServiceProvider services, bool addComment = false)
+    {
+        var jonas = await Stock.AddPickup(services, "Jonas Muster", Stock.Eichenstrasse, 12, "", 10, 1, 3, comment: addComment ? Gate : "");
+        await Store.Query(services, db => db.Registrations.Where(row => row.Id == jonas).ExecuteUpdateAsync(set => set.SetProperty(row => row.Mail, Mail)));
+        await Stock.AddPickup(services, "Lea Probe", Stock.Ahornweg, 3, "", 10, 1, 3, phone: Phone);
+    }
+
+    private static async Task E10_DetailExcel(IServiceProvider services, Checks checks)
+    {
+        await SeedContactPickups(services);
+        await using var session = await Detail(services);
+        var export = await Export(services, session, "Excel");
+        var rows = ReadExcel(export.File);
+        checks.That("P2-E10", nameof(E10_DetailExcel), string.Join(",", rows[0].Select(cell => cell.Value)) == DetailHeader && rows.Count == 3
+            && rows.All(row => row.Length == 7) && (rows[1][2].Value, rows[1][5].Value) == ("Lea Probe", Phone)
+            && (rows[2][2].Value, rows[2][6].Value) == ("Jonas Muster", Mail)
+            && rows.Skip(1).All(row => row[3] == ("1", true)));
+        checks.That("P2-K3", "Vorschau des Tourdetails entspricht der Excel-Datei",
+            PreviewMatches(export, rows.Select(row => row.Select(cell => cell.Value).ToArray()).ToList())
+            && export.File.FileDownloadName == "sammeltour-tour-nord.xlsx");
+    }
+
+    private static async Task E11_DetailPdf(IServiceProvider services, Checks checks)
+    {
+        await SeedContactPickups(services, addComment: true);
+        await using var session = await Detail(services);
+        var export = await Export(services, session, "PDF");
+        await using var file = export.File.FileStream;
+        var text = PdfText.Read(file);
+        string[] lines = ["Sammeltour: Tour Nord", "Fahrzeug: Transporter 1", "Fahrer: Paul Fahrer", "Teamleiter: Anna Leitung",
+            "Team: Ben Helfer, Clara Helferin", "Anzahl: 2", "Musterstadt | Ahornweg 3, Lea Probe, 1",
+            $"Musterstadt | Eichenstraße 12, Jonas Muster, 1, {Gate}", "Summe Bäume: 2"];
+        var document = text.Replace(", ", " ").Replace(',', ' ');
+        checks.That("P2-E11", nameof(E11_DetailPdf), InOrder(document, lines.Select(line => line.Replace(", ", " ")))
+            && !text.Contains(Phone) && !text.Contains(Mail), text);
+        checks.That("P2-K3", "PDF-Vorschau zeigt Kopf, erste Abholungen, Zeilenzahl und Dateiname des Ausdrucks und enthält keine Kontaktdaten",
+            InOrder(export.Preview, lines) && export.Count == 2 && export.Rows.Length == 2 && export.Name == export.File.FileDownloadName
+            && export.Name == "sammeltour-tour-nord.pdf" && !export.Preview.Contains(Phone) && !export.Preview.Contains(Mail), export.Preview);
+    }
+
+    private static async Task E12_EmptyCsv(IServiceProvider services, Checks checks)
+    {
+        await using var session = await Detail(services, Stock.SuedId);
+        var export = await Export(services, session, "CSV");
+        var (raw, rows) = await ReadCsv(export.File);
+        checks.That("P2-E12", nameof(E12_EmptyCsv), session.DialogNode<CollectionTourExportDialog>().Text()
+            .Contains("Keine Zeilen. Die Datei enthält nur die Spaltenköpfe.") && export.Count == 0
+            && rows.Count == 1 && raw.TrimEnd('\r', '\n') == DetailHeader);
+        await session.Choose("TourExportFormat", "PDF");
+        var emptyPdf = await Download(services, session);
+        await using var stream = emptyPdf.FileStream;
+        var text = PdfText.Read(stream);
+        checks.That("P2-K3", "Leerer Ausdruck zeigt Tourkopf, Team und Summe 0",
+            text.Contains("Sammeltour: Tour Süd") && text.Contains("Fahrzeug: Transporter 2") && text.Contains("Summe Bäume: 0"), text);
+    }
+
+    private static async Task StartCards(IServiceProvider services, Checks checks)
+    {
+        var west = await Store.Query(services, async db =>
+        {
+            var tour = new CollectionTourEntity { Id = "ex-tour-west", Name = "Tour West", TeamLeader = "Iris Leitung", Vehicle = "Transporter 3" };
+            db.CollectionTours.Add(tour);
+            await db.SaveChangesAsync();
+            return tour;
+        });
+        await Stock.AddPickup(services, "Lea Probe", Stock.Ahornweg, 3, "", 10, 2, 6);
+        await Stock.AddPickup(services, "Jonas Muster", Stock.Eichenstrasse, 12, "", 10, 1, 3);
+        await Stock.AddPickup(services, "Karl Test", Stock.Birkenallee, 21, "", 10, 1, 3);
+        await using var session = await UiSession.Start<ChristmasTreeManager.Components.Pages.Index>(services, "", signedIn: true);
+        var expected = new[]
+        {
+            (Stock.NordId, "Tour Nord", "Anna Leitung", "Transporter 1", new[] { "2 Straßen", "2 Abholungen", "3 Bäume" }),
+            (Stock.SuedId, "Tour Süd", "", "Transporter 2", new[] { "2 Straßen", "1 Abholung", "1 Baum" }),
+            (west.Id, west.Name, west.TeamLeader, west.Vehicle, new[] { "0 Straßen", "0 Abholungen", "0 Bäume" })
+        };
+        var matches = Cards(session).Select(card => card.Attr("data-tour-id")).SequenceEqual(expected.Select(row => row.Item1))
+            && expected.All(row =>
+            {
+                var card = Card(session, row.Item1);
+                return Heading(card, "h3") == row.Item2 && card.Text().Contains($"Teamleitung: {row.Item3}")
+                    && card.Text().Contains($"Fahrzeug: {row.Item4}") && Counts(card).SequenceEqual(row.Item5)
+                    && session.PathOf(Link(card, "Tour öffnen")) == $"/collection-tours/{row.Item1}/registrations";
+            });
+        await session.Follow<RegistrationsForCollectionTour>(Link(Card(session, west.Id), "Tour öffnen"));
+        var detail = session.PageNode<RegistrationsForCollectionTour>();
+        checks.That("P2-K4", "Start zeigt alle gespeicherten Touren mit Team, Kennzahlen und ihren Detailpfaden; Tour West öffnet den Leerzustand",
+            matches && Heading(detail, "h1") == west.Name && detail.Text().Contains("Dieser Tour ist noch keine Straße zugeordnet") && session.Errors.Count == 0, string.Join(" | ", session.Errors));
+    }
+
+    private static async Task DeleteAndRecheck(IServiceProvider services, Checks checks)
+    {
+        const string freeId = "ex-tour-frei";
+        await Store.Query(services, async db =>
+        {
+            db.CollectionTours.Add(new CollectionTourEntity { Id = freeId, Name = "Tour Frei" });
+            return await db.SaveChangesAsync();
+        });
+        await using var scope = services.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<ApplicationDbService>();
+        var blocked = false;
+        try { await service.DeleteCollectionTour(Stock.SuedId); }
+        catch (CollectionTourHasStreetsException ex) { blocked = ex.Streets.SequenceEqual(["Birkenallee", "Kastanienweg"]); }
+
+        await using var session = await UiSession.Start<EditCollectionTour>(services, $"collection-tour/edit/{freeId}", signedIn: true);
+        await session.ClickWithoutWaiting(session.NativeButton("Löschen"));
+        await session.WaitFor(() => session.OpenedDialogs.Count == 1, "Bestätigung");
+        await session.ClickWithoutWaiting(session.NativeButton("Abbrechen"));
+        await session.WaitFor(() => session.Js.LastFocus == "delete-tour", "Fokus nach Abbruch");
+        var retained = await Store.Query(services, db => db.CollectionTours.AnyAsync(tour => tour.Id == freeId));
+        await session.ClickWithoutWaiting(session.NativeButton("Löschen"));
+        await session.WaitFor(() => session.OpenedDialogs.Count == 2, "Bestätigung nach erneutem Öffnen");
+        await Store.Query(services, db => db.Streets.Where(street => street.Id == Stock.Lindenstrasse)
+            .ExecuteUpdateAsync(set => set.SetProperty(street => street.CollectionTourId, freeId)));
+        await session.ClickWithoutWaiting(session.NativeButton("Tour löschen"));
+        await session.WaitFor(() => session.OpenedDialogs.Count == 3, "Sperre nach geänderter Zuordnung");
+        var rechecked = session.OpenedDialogs.Last() == "Tour kann nicht gelöscht werden"
+            && session.Tree().All(node => node.Attr("role") == "dialog").Single().Text().Contains("Lindenstraße")
+            && await Store.Query(services, db => db.Streets.AnyAsync(street => street.Id == Stock.Lindenstrasse && street.CollectionTourId == freeId));
+        await session.ClickWithoutWaiting(session.NativeButton("Schließen"));
+        await session.WaitFor(() => !session.Tree().All(node => node.Attr("role") == "dialog").Any(), "Sperre geschlossen");
+        await Store.Query(services, db => db.Streets.Where(street => street.Id == Stock.Lindenstrasse)
+            .ExecuteUpdateAsync(set => set.SetProperty(street => street.CollectionTourId, (string?)null)));
+        await session.ClickWithoutWaiting(session.NativeButton("Löschen"));
+        await session.WaitFor(() => session.OpenedDialogs.Count == 4, "Bestätigung der freien Tour");
+        await session.ClickWithoutWaiting(session.NativeButton("Tour löschen"));
+        await session.WaitFor(() => session.Nav.Uri.EndsWith("/collection-tours"), "Löschung öffnet die Tourliste");
+        var gone = !await Store.Query(services, db => db.CollectionTours.AnyAsync(tour => tour.Id == freeId));
+        checks.That("P2-K1", "Direkter Dienst schützt belegte Tour; Abbruch erhält freie Tour, neue Zuordnung sperrt sie, bestätigte freie Tour wird gelöscht",
+            blocked && retained && rechecked && gone && session.Errors.Count == 0, session.ErrorText);
+    }
+
+    private static async Task AccessibilityAndLinks(IServiceProvider services, Checks checks)
+    {
+        await using var form = await UiSession.Start<AddCollectionTour>(services, "collection-tour/add", signedIn: true);
+        await form.Submit("ctm-tour-form");
+        var fields = form.PageNode<AddCollectionTour>().All(node => node.Name == "input").ToList();
+        var missing = form.Tree().ById("tour-name-error");
+        await using var session = await List(services);
+        await session.ClickWithoutWaiting(session.NativeButton("Exportieren"));
+        await session.WaitFor(session.DialogOpen<CollectionTourExportDialog>, "Exportdialog öffnet sich");
+        var labelled = session.LabelOf("tour-export-format") == "Format";
+        var esc = await session.EscapeRadzenDialog();
+        await session.WaitFor(() => session.Js.LastFocus == "tour-export", "Fokus zurück auf Exportieren");
+        var css = File.ReadAllText(Path.Combine("src", "ChristmasTreeManager", "wwwroot", "css", "site.css"));
+        var methods = typeof(ExportController).GetMethods().Where(method => method.GetCustomAttributes<HttpGetAttribute>()
+            .Any(attribute => attribute.Template?.TrimStart('/').StartsWith("export/collectiontours", StringComparison.Ordinal) == true)).ToList();
+        checks.That("P2-K5", "Formularfelder beschriftet, Feldfehler als Alarm, Fokusaufrufe, Smartphone-Karten im CSS und weiterhin dieselben Downloadpfade",
+            fields.Count == 5 && fields.All(input => form.LabelOf(input.Attr("id")!) is not null)
+            && missing?.Attr("role") == "alert" && form.Js.LastFocus == "tour-name" && labelled && esc
+            && session.Js.LastFocus == "tour-export" && css.Contains("min-height: 44px") && css.Contains("\"address trees\"")
+            && methods.Count == 5 && methods.All(method => method.GetCustomAttributes<HttpGetAttribute>().Count() == 2)
+            && new[] { typeof(CollectionTours), typeof(AddCollectionTour), typeof(EditCollectionTour), typeof(RegistrationsForCollectionTour), typeof(EditRegistration) }
+                .All(page => page.IsDefined(typeof(AuthorizeAttribute))), form.ErrorText + session.ErrorText);
+
+        await using var detail = await Detail(services, "unbekannt");
+        var page = detail.PageNode<RegistrationsForCollectionTour>();
+        checks.That("P2-K2", "Unbekannte Tour zeigt einen Rückweg zur Liste",
+            Heading(page, "h1") == "Tour wurde nicht gefunden" && detail.PathOf(Link(page, "Alle Touren")) == "/collection-tours");
+
+        await using var scope = services.CreateAsyncScope();
+        await using var renderer = new PilotRenderer(scope.ServiceProvider);
+        var component = await renderer.RenderRoot<RegistrationsForCollectionTour>(new() { ["collectionTourId"] = Stock.NordId });
+        await renderer.SetParameters(component, new() { ["collectionTourId"] = Stock.SuedId });
+        var south = await renderer.Tree(component);
+        checks.That("P2-K2", "Das bereits geöffnete Detail lädt bei einer neuen Tour-ID den neuen Bestand",
+            Heading(south, "h1") == "Tour Süd" && south.Text().Contains("Auf dieser Tour gibt es noch keine Abholungen") && renderer.Errors.Count == 0);
+    }
+
+    private static async Task StableTourOrder(IServiceProvider services, Checks checks)
+    {
+        const string otherStreet = "ex-st-ahornweg-west";
+        await Store.Query(services, async db =>
+        {
+            db.Streets.Add(new StreetEntity
+            {
+                Id = otherStreet,
+                Name = "Ahornweg",
+                City = "Probedorf",
+                ZipCode = "99999",
+                District = "West",
+                CollectionTourId = Stock.NordId,
+                CollectionTourOrderNumber = 1
+            });
+            return await db.SaveChangesAsync();
+        });
+        var streetSecond = await Stock.AddPickup(services, "Nora Probe", otherStreet, 1, "", 10, 1, 3);
+        var numberLater = await Stock.AddPickup(services, "Ben Probe", Stock.Ahornweg, 7, "b", 10, 1, 3);
+        var firstSameNumber = await Stock.AddPickup(services, "Clara Probe", Stock.Ahornweg, 7, "a", 10, 1, 3);
+        var secondSameNumber = await Stock.AddPickup(services, "Dora Probe", Stock.Ahornweg, 7, "a", 10, 1, 3);
+        const string multilineComment = "Baum liegt am Tor.\nDie Einfahrt bleibt frei.";
+        var numberFirst = await Stock.AddPickup(services, "Lea Probe", Stock.Ahornweg, 3, "", 10, 1, 3, comment: multilineComment);
+        var expected = new[] { numberFirst }.Concat(new[] { firstSameNumber, secondSameNumber }.Order(StringComparer.Ordinal))
+            .Concat([numberLater, streetSecond]);
+        await using var session = await Detail(services);
+        var groups = session.PageNode<RegistrationsForCollectionTour>().All(node => node.HasClass("ctm-tour-street")).ToList();
+        var cardIds = groups.SelectMany(group => group.All(node => node.HasClass("ctm-tour-pickup"))).Select(card => card.Attr("data-pickup-id"));
+        var export = await Export(services, session, "CSV");
+        var (_, rows) = await ReadCsv(export.File);
+        checks.That("P2-K2", "Gleichnamige Straßen bleiben getrennt; Zusatz und ID lösen Gleichstände in Karten und CSV gleich auf",
+            groups.Select(group => Heading(group, "h2")).SequenceEqual(["Ahornweg", "Ahornweg"])
+            && cardIds.SequenceEqual(expected) && rows.Skip(1).Select(row => row[0]).SequenceEqual(expected));
+        checks.That("P2-K3", "Ein Kommentar mit Zeilenumbruch bleibt in CSV ein einziges Feld",
+            rows[1].Length == 7 && rows[1][4] == multilineComment);
+    }
+
+    private sealed record ExportRun(FileStreamResult File, string Name, int Count, string Preview, Node[] Rows);
+
+    private static async Task<ExportRun> Export(IServiceProvider services, UiSession session, string format)
+    {
+        await session.ClickWithoutWaiting(session.NativeButton("Exportieren"));
+        await session.WaitFor(session.DialogOpen<CollectionTourExportDialog>, "Exportdialog öffnet sich");
+        await session.Choose("TourExportFormat", format);
+        var tree = session.DialogNode<CollectionTourExportDialog>();
+        var name = tree.ById("tour-export-filename")!.Text().Trim();
+        var count = int.Parse(tree.ById("tour-export-count")!.Text().Trim(), CultureInfo.InvariantCulture);
+        var preview = tree.ById("tour-export-preview")!;
+        return new(await Download(services, session), name, count, preview.Text().Trim(),
+            preview.All(node => node.HasClass("ctm-tour-export-row")).ToArray());
+    }
+
+    private static async Task<FileStreamResult> Download(IServiceProvider services, UiSession session)
+    {
+        var path = session.PathOf(Link(session.DialogNode<CollectionTourExportDialog>(), "Datei herunterladen"))!;
+        var endpoint = path.TrimStart('/');
+        var candidates = typeof(ExportController).GetMethods()
+            .SelectMany(method => method.GetCustomAttributes<HttpGetAttribute>().Select(route => (Method: method, Template: route.Template?.TrimStart('/'))))
+            .Where(item => item.Template is not null
+                && Regex.IsMatch(endpoint, "^" + Regex.Escape(item.Template).Replace(@"\{collectionTourId}", "([^/]+)") + "$"))
+            .ToList();
+        var (method, template) = candidates.Single();
+        var parameters = template!.Contains("{collectionTourId}") ? new object?[] { endpoint.Split('/')[2], null } : [null];
+        await using var scope = services.CreateAsyncScope();
+        var controller = new ExportController(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService())
+        {
+            ControllerContext = new() { HttpContext = new DefaultHttpContext() }
+        };
+        return await (Task<FileStreamResult>)method.Invoke(controller, parameters)!;
+    }
+
+    private static bool PreviewMatches(ExportRun export, List<string[]> rows)
+    {
+        var previewRows = export.Rows.Select(row => row.Children.Where(cell => cell.Name == "td").Select(cell => cell.Text().Trim()).ToArray());
+        var expected = rows.Skip(1).Take(3).ToList();
+        return export.Name == export.File.FileDownloadName && export.Count == rows.Count - 1 && export.Rows.Length == expected.Count
+            && previewRows.Zip(expected).All(pair => pair.First.SequenceEqual(pair.Second));
+    }
+
+    private static async Task<(string Raw, List<string[]> Rows)> ReadCsv(FileStreamResult file)
+    {
+        using var reader = new StreamReader(file.FileStream);
+        var raw = await reader.ReadToEndAsync();
+        using var parser = new Microsoft.VisualBasic.FileIO.TextFieldParser(new StringReader(raw));
+        parser.SetDelimiters(",");
+        parser.TrimWhiteSpace = false;
+        var rows = new List<string[]>();
+        while (!parser.EndOfData) rows.Add(parser.ReadFields()!);
+        return (raw, rows);
+    }
+
+    private static List<(string Value, bool IsNumber)[]> ReadExcel(FileStreamResult file)
+    {
+        using var stream = file.FileStream;
+        using var document = SpreadsheetDocument.Open(stream, false);
+        return document.WorkbookPart!.WorksheetParts.Single().Worksheet.Descendants<DocumentFormat.OpenXml.Spreadsheet.Row>()
+            .Select(row => row.Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>()
+                .Select(cell => (cell.CellValue!.Text, cell.DataType?.Value == CellValues.Number)).ToArray())
+            .ToList();
+    }
+
+    private static bool InOrder(string text, IEnumerable<string> values)
+    {
+        var offset = 0;
+        foreach (var value in values)
+        {
+            var position = text.IndexOf(value, offset, StringComparison.Ordinal);
+            if (position < 0) return false;
+            offset = position + value.Length;
+        }
+        return true;
+    }
+}
+
+/// <summary>Liest die sichtbaren Textoperatoren der QuestPDF-Testausgaben des Piloten.</summary>
+static class PdfText
+{
+    public static string Read(Stream file)
+    {
+        using var buffer = new MemoryStream();
+        file.CopyTo(buffer);
+        var pdf = Encoding.Latin1.GetString(buffer.ToArray());
+        if (!pdf.StartsWith("%PDF-", StringComparison.Ordinal)) throw new InvalidDataException("PDF-Kopf fehlt.");
+
+        var objects = Regex.Matches(pdf, @"(?m)^(\d+) 0 obj\r?\n(.*?)\r?\nendobj", RegexOptions.Singleline)
+            .ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value);
+        var fonts = new Dictionary<string, Dictionary<string, string>>();
+        foreach (Match reference in Regex.Matches(pdf, @"/(F\d+)\s+(\d+) 0 R"))
+        {
+            var font = reference.Groups[1].Value;
+            if (fonts.ContainsKey(font)) continue;
+            var mapId = Regex.Match(objects[reference.Groups[2].Value], @"/ToUnicode\s+(\d+) 0 R");
+            if (mapId.Success) fonts.Add(font, ReadMap(DecodeStream(objects[mapId.Groups[1].Value])));
+        }
+
+        var text = new StringBuilder();
+        foreach (Match content in Regex.Matches(pdf, @"/Contents\s+(\d+) 0 R"))
+        {
+            var stream = DecodeStream(objects[content.Groups[1].Value]);
+            Dictionary<string, string>? map = null;
+            foreach (Match op in Regex.Matches(stream, @"/(F\d+)\s+[\d.]+\s+Tf|(?:<([0-9A-Fa-f]+)>\s*Tj|\[([^\]]*)\]\s*TJ)|(\bET\b)"))
+            {
+                if (op.Groups[1].Success)
+                {
+                    map = fonts.GetValueOrDefault(op.Groups[1].Value);
+                }
+                else if (op.Groups[4].Success)
+                {
+                    text.Append(' ');
+                }
+                else if (map is not null)
+                {
+                    var glyphs = op.Groups[2].Success ? new[] { op.Groups[2].Value }
+                        : Regex.Matches(op.Groups[3].Value, @"<([0-9A-Fa-f]+)>").Select(match => match.Groups[1].Value);
+                    foreach (var glyph in glyphs)
+                    {
+                        foreach (var code in Regex.Matches(glyph.ToUpperInvariant(), ".{4}").Select(match => match.Value))
+                            text.Append(map.GetValueOrDefault(code, "\uFFFD"));
+                    }
+                }
+            }
+        }
+        return Regex.Replace(text.ToString(), @"\s+", " ").Trim();
+    }
+
+    private static string DecodeStream(string obj)
+    {
+        var marker = Regex.Match(obj, @"\bstream\r?\n");
+        if (!marker.Success) throw new InvalidDataException("PDF-Stream fehlt.");
+        var length = Regex.Match(obj[..marker.Index], @"/Length\s+(\d+)");
+        if (!length.Success) throw new InvalidDataException("PDF-Stream ohne Längenangabe.");
+
+        var data = obj.Substring(marker.Index + marker.Length, int.Parse(length.Groups[1].Value, CultureInfo.InvariantCulture));
+        if (!obj[..marker.Index].Contains("/FlateDecode")) return data;
+
+        using var bytes = new MemoryStream(Encoding.Latin1.GetBytes(data));
+        using var inflater = new ZLibStream(bytes, CompressionMode.Decompress);
+        using var decoded = new StreamReader(inflater, Encoding.Latin1);
+        return decoded.ReadToEnd();
+    }
+
+    private static Dictionary<string, string> ReadMap(string cmap)
+    {
+        var map = new Dictionary<string, string>();
+        foreach (Match block in Regex.Matches(cmap, "beginbfchar(.*?)endbfchar", RegexOptions.Singleline))
+        {
+            foreach (Match entry in Regex.Matches(block.Groups[1].Value, @"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>"))
+                map[entry.Groups[1].Value.ToUpperInvariant()] = Encoding.BigEndianUnicode.GetString(Convert.FromHexString(entry.Groups[2].Value));
+        }
+        foreach (Match block in Regex.Matches(cmap, "beginbfrange(.*?)endbfrange", RegexOptions.Singleline))
+        {
+            foreach (Match entry in Regex.Matches(block.Groups[1].Value, @"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>"))
+            {
+                var low = Convert.ToInt32(entry.Groups[1].Value, 16);
+                var high = Convert.ToInt32(entry.Groups[2].Value, 16);
+                var first = Convert.ToInt32(entry.Groups[3].Value, 16);
+                for (var code = low; code <= high; code++)
+                    map[code.ToString("X4", CultureInfo.InvariantCulture)] = char.ConvertFromUtf32(first + code - low);
+            }
+        }
+        return map;
+    }
+}
+
 /// <summary>Rendert die Touransicht für eine Tour in einem eigenen Scope (neuer Datenkontext).</summary>
 static class TourView
 {
@@ -1823,21 +2462,12 @@ static class TourView
         var id = await renderer.RenderRoot<RegistrationsForCollectionTour>(new() { ["collectionTourId"] = collectionTourId });
         var tree = await renderer.Tree(id);
 
-        var headers = tree.All(n => n.Name == "th" && n.Attr("role") == "columnheader")
-            .Select(th => th.All(c => c.HasClass("rz-column-title-content")).FirstOrDefault()?.Text().Trim() ?? string.Empty)
+        return tree.All(node => node.HasClass("ctm-tour-street"))
+            .SelectMany(street => street.All(node => node.HasClass("ctm-tour-pickup")))
+            .Select(card => new Row(card.Attr("data-pickup-id")!,
+                card.All(node => node.HasClass("ctm-tour-address")).Single().Text().Trim(),
+                card.All(node => node.HasClass("ctm-tour-trees")).Single().Text().Trim().Split(' ')[0]))
             .ToList();
-        var addressIndex = headers.FindIndex(h => h == "Adresse");
-        var countIndex = headers.FindIndex(h => h == "Anzahl");
-        if (addressIndex < 0 || countIndex < 0) throw new InvalidOperationException($"Spalten Adresse/Anzahl fehlen: [{string.Join(", ", headers)}]");
-
-        // Die IDs stehen nicht als Spalte in der Ansicht; sie kommen aus den Datensätzen, die das Raster in dieser Reihenfolge rendert.
-        var grid = tree.All(n => n.Component is RadzenDataGrid<RegistrationExport>).Select(n => (RadzenDataGrid<RegistrationExport>)n.Component!).Single();
-        var items = grid.View.ToList();
-        var rows = tree.All(n => n.Name == "tr" && n.HasClass("rz-data-row"))
-            .Select(tr => tr.Children.Where(c => c.Name == "td").ToList())
-            .ToList();
-        if (rows.Count != items.Count) throw new InvalidOperationException($"Gerenderte Zeilen ({rows.Count}) passen nicht zu den Datensätzen ({items.Count}).");
-        return rows.Select((cells, i) => new Row(items[i].Id, cells[addressIndex].Text().Trim(), cells[countIndex].Text().Trim())).ToList();
     }
 }
 
@@ -1851,6 +2481,7 @@ sealed class UiSession : IAsyncDisposable
 
     public List<object?> ClosedResults { get; } = [];
     public List<string> OpenedDialogs { get; } = [];
+    private DialogOptions? _lastDialogOptions;
     public PilotNavigationManager Nav { get; }
     public PilotJsRuntime Js { get; }
     public IReadOnlyList<Exception> Errors => _renderer.Errors;
@@ -1863,7 +2494,11 @@ sealed class UiSession : IAsyncDisposable
         Nav = scope.ServiceProvider.GetRequiredService<PilotNavigationManager>();
         Js = scope.ServiceProvider.GetRequiredService<PilotJsRuntime>();
         var dialogs = scope.ServiceProvider.GetRequiredService<DialogService>();
-        dialogs.OnOpen += (title, _, _, _) => OpenedDialogs.Add(title ?? string.Empty);
+        dialogs.OnOpen += (title, _, _, options) =>
+        {
+            OpenedDialogs.Add(title ?? string.Empty);
+            _lastDialogOptions = options;
+        };
         dialogs.OnClose += result => ClosedResults.Add(result);
     }
 
@@ -1891,7 +2526,31 @@ sealed class UiSession : IAsyncDisposable
     private Dictionary<string, object?> BodyOf(Type page)
     {
         var key = ++_generation;
-        return new() { ["Body"] = (RenderFragment)(builder => { builder.OpenComponent(0, page); builder.SetKey(key); builder.CloseComponent(); }) };
+        var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
+        var segments = path.Split('/');
+        var route = page.GetCustomAttributes<RouteAttribute>().Select(attribute => attribute.Template.Trim('/').Split('/'))
+            .FirstOrDefault(parts => parts.Length == segments.Length
+                && parts.Zip(segments).All(pair => pair.First.StartsWith('{') || pair.First.Equals(pair.Second, StringComparison.OrdinalIgnoreCase)));
+        return new()
+        {
+            ["Body"] = (RenderFragment)(builder =>
+            {
+                builder.OpenComponent(0, page);
+                builder.SetKey(key);
+                if (route is not null)
+                {
+                    foreach (var (part, segment) in route.Zip(segments))
+                        if (part.StartsWith('{')) builder.AddAttribute(1, part.Trim('{', '}'), Uri.UnescapeDataString(segment));
+                }
+                builder.CloseComponent();
+            })
+        };
+    }
+
+    public async Task Follow<TPage>(Node link) where TPage : IComponent
+    {
+        Nav.NavigateTo(link.Attr("href") ?? throw new InvalidOperationException("Linkziel fehlt."));
+        await Show<TPage>();
     }
 
     public Node Tree() => _renderer.Tree(_rootId).GetAwaiter().GetResult();
@@ -1991,6 +2650,13 @@ sealed class UiSession : IAsyncDisposable
         await _renderer.WaitFor(DialogOpen<TDialog>, $"Dialog {typeof(TDialog).Name} öffnet sich");
     }
 
+    public async Task<bool> EscapeRadzenDialog()
+    {
+        if (_lastDialogOptions?.CloseDialogOnEsc != true) return false;
+        var dialogs = _scope.ServiceProvider.GetRequiredService<DialogService>();
+        return await _renderer.Dispatcher.InvokeAsync(() => dialogs.TryCloseFromJs(null));
+    }
+
     public async Task ChangeInDialog<TDialog>(string fieldName, string value)
     {
         var input = DialogNode<TDialog>().All(n => n.Name == "input" && n.Attr("name") == fieldName).Single();
@@ -1999,8 +2665,10 @@ sealed class UiSession : IAsyncDisposable
 
     public async Task SelectDropDownItem<TDialog>(string fieldName, string itemText)
     {
-        var component = DialogNode<TDialog>().All(n => n.Component is not null && n.Component.GetType().Name.StartsWith("RadzenDropDown")
-            && (string?)n.Component.GetType().GetProperty("Name")!.GetValue(n.Component) == fieldName).Single().Component!;
+        var component = DialogNode<TDialog>().All(n => n.Component is not null && n.Component.GetType().GetProperty("Name")?.GetValue(n.Component) is string name && name == fieldName
+            && n.Component.GetType().IsGenericType
+            && (n.Component.GetType().GetGenericTypeDefinition() == typeof(RadzenDropDown<>)
+                || n.Component.GetType().GetGenericTypeDefinition() == typeof(RadzenDropDownDataGrid<>))).Single().Component!;
         var data = ((System.Collections.IEnumerable)component.GetType().GetProperty("Data")!.GetValue(component)!).Cast<object>().ToList();
         var textProperty = (string)component.GetType().GetProperty("TextProperty")!.GetValue(component)!;
         var item = data.Single(d => d.GetType().GetProperty(textProperty)!.GetValue(d)?.ToString() == itemText);
@@ -2233,7 +2901,9 @@ static partial class Markup
 sealed class Checks
 {
     // Jede dieser IDs braucht mindestens eine Prüfung, sonst endet der Lauf mit Fehler.
-    private static readonly string[] RequiredIds = ["E1", "E2", "E3", "E4", "E5", "E6", "E7", "P1-K1", "P1-K2", "P1-K3", "P1-K4", "P1-K8", "AC1", "AC2", "AC3"];
+    private static readonly string[] RequiredIds = ["E1", "E2", "E3", "E4", "E5", "E6", "E7", "P1-K1", "P1-K2", "P1-K3", "P1-K4", "P1-K8", "AC1", "AC2", "AC3",
+        "P2-K1", "P2-K2", "P2-K3", "P2-K4", "P2-K5",
+        "P2-E1", "P2-E2", "P2-E3", "P2-E4", "P2-E5", "P2-E6", "P2-E7", "P2-E8", "P2-E9", "P2-E10", "P2-E11", "P2-E12"];
 
     private readonly List<(string Id, string Check, bool Ok, string Detail)> _results = [];
 
@@ -2271,10 +2941,12 @@ sealed class Checks
         Directory.CreateDirectory(directory);
         var items = _results.GroupBy(result => result.Id).Select(group =>
         {
-            var id = group.Key.ToLowerInvariant();
+            var criterion = group.Key.StartsWith("P2-E", StringComparison.Ordinal) ? group.Key[3..]
+                : group.Key.StartsWith('E') ? $"P1-{group.Key}" : group.Key;
+            var id = criterion.ToLowerInvariant();
             var file = id + ".log";
-            File.WriteAllLines(Path.Combine(directory, file), group.Select(result => $"PASS [{result.Id}] {result.Check}"));
-            return new { id, criterion = group.Key, kind = "log", file };
+            File.WriteAllLines(Path.Combine(directory, file), group.Select(result => $"PASS [{criterion}] {result.Check}"));
+            return new { id, criterion, kind = "log", file };
         }).ToArray();
         File.WriteAllText(Path.Combine(directory, "evidence.json"),
             System.Text.Json.JsonSerializer.Serialize(new { schema = 1, head, items }));
@@ -2296,6 +2968,10 @@ sealed class PilotJsRuntime : IJSRuntime
     private TValue Record<TValue>(string identifier, object?[]? args)
     {
         Calls.Add((identifier, args ?? []));
+        // Radzen fragt bei der ersten Darstellung die Größe des Diagramms über JavaScript ab.
+        if (identifier == "Radzen.createChart")
+            return System.Text.Json.JsonSerializer.Deserialize<TValue>("""{"width": 420, "height": 240}""",
+                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
         return Result<TValue>();
     }
 
