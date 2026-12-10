@@ -1,0 +1,226 @@
+@inject ApplicationDbService ApplicationDbService
+@inject NavigationManager Navigation
+@inject SecurityService Security
+@inject WorkspaceSession Session
+@inject DialogService Dialogs
+@inject IJSRuntime JS
+@inject ILogger<RegistrationPointForm> Logger
+
+<PageTitle>@Title – Christbaum Manager</PageTitle>
+<div class="ctm-page">
+    <div class="ctm-page-head">
+        <div>
+            <h1 id="page-title" tabindex="-1">@Title</h1>
+        </div>
+    </div>
+    @if (notFound)
+    {
+        <div class="ctm-empty">
+            <h2>Diese Annahmestelle gibt es nicht (mehr)</h2>
+            <p>Wählen Sie eine aus der Liste.</p>
+            <a class="ctm-btn" href="@ListHref">Alle Annahmestellen</a>
+        </div>
+    }
+    else if (loaded)
+    {
+        <div class="ctm-form-layout single">
+            <form class="ctm-form" novalidate @onsubmit="SaveAsync">
+                @if (failure is not null)
+                {
+                    <div class="ctm-err-summary" id="form-error" role="alert" tabindex="-1">
+                        <p>@failure</p>
+                    </div>
+                }
+                @if (errors.Count > 0)
+                {
+                    <div class="ctm-err-summary" id="err-summary" role="alert" tabindex="-1">
+                        <p><strong>Noch nicht gespeichert.</strong> Bitte @(errors.Count == 1 ? "eine Angabe" : $"{errors.Count} Angaben") ergänzen. Alles andere bleibt stehen.</p>
+                        <ul>
+                            @foreach (var error in errors)
+                            {
+                                <li><button type="button" class="ctm-link-btn" @onclick="() => FocusAsync(FieldId(error.Field))">@error.Label: @error.Message</button></li>
+                            }
+                        </ul>
+                    </div>
+                }
+                <fieldset class="ctm-group">
+                    <legend>Annahmestelle</legend>
+                    <div class="ctm-fields">
+                        <div class="ctm-field span-6">
+                            <label for="f-Name">Name <span class="ctm-req" aria-hidden="true">*</span></label>
+                            <input id="f-Name" name="Name" type="text" autocomplete="off" aria-required="true" aria-invalid="@Invalid(NameField)" aria-describedby="f-Name-err" @bind="name" @bind:event="oninput" />
+                            <p class="ctm-err" id="f-Name-err" role="alert" hidden="@(ErrorFor(NameField) is null)">@ErrorFor(NameField)</p>
+                        </div>
+                        <div class="ctm-field span-6">
+                            <label for="f-Address">Adresse <span class="ctm-req" aria-hidden="true">*</span></label>
+                            <input id="f-Address" name="Address" type="text" autocomplete="off" aria-required="true" aria-invalid="@Invalid(AddressField)" aria-describedby="f-Address-err" @bind="address" @bind:event="oninput" />
+                            <p class="ctm-err" id="f-Address-err" role="alert" hidden="@(ErrorFor(AddressField) is null)">@ErrorFor(AddressField)</p>
+                        </div>
+                    </div>
+                </fieldset>
+                <div class="ctm-form-actions sticky">
+                    @* Solange die Seite nur vorgerendert ist, sind die Schaltflächen gesperrt: Ein Absenden ohne Verbindung trüge die Eingaben in die Adresse. *@
+                    <button type="submit" class="ctm-btn primary" disabled="@(!RendererInfo.IsInteractive || busy)"><CtmIcon Name="check" />Speichern</button>
+                    <a class="ctm-btn ghost" href="@ListHref">Abbrechen</a>
+                    @if (Id is not null)
+                    {
+                        @* Vorläufig bis zum Paket für das Löschen: die bisherige einfache Rückfrage. *@
+                        <span class="ctm-spacer"></span>
+                        <button type="button" id="delete-point" class="ctm-btn danger" disabled="@(!RendererInfo.IsInteractive || busy)" @onclick="DeleteAsync">Löschen</button>
+                    }
+                </div>
+            </form>
+        </div>
+    }
+</div>
+
+@code {
+    private const string ListHref = "registration-points";
+    private const string NameField = "Name";
+    private const string AddressField = "Address";
+
+    private sealed record FieldError(string Field, string Label, string Message);
+
+    /// <summary>ID der Annahmestelle; ohne ID legt das Formular eine neue an.</summary>
+    [Parameter] public string? Id { get; set; }
+
+    private string name = string.Empty;
+    private string address = string.Empty;
+    private string? storedName;
+    private bool loaded;
+    private bool notFound;
+    private bool busy;
+    // Nach dem Speichern oder Löschen nimmt diese Formularinstanz nichts mehr an, bis die Navigation erfolgt ist.
+    private bool completed;
+    private string? failure;
+    private string? focusAfterRender;
+    private IReadOnlyList<FieldError> errors = [];
+
+    private string Title => notFound ? "Annahmestelle nicht gefunden" : Id is null ? "Neue Annahmestelle" : $"{storedName} bearbeiten";
+
+    // Die Initialisierung liest nur: Die Seite wird beim direkten Aufruf zuerst auf dem Server vorgerendert.
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id is not null)
+        {
+            var point = string.IsNullOrWhiteSpace(Id) ? null : await ApplicationDbService.GetRegistrationPointById(Id);
+            if (point is null)
+            {
+                notFound = true;
+                return;
+            }
+
+            storedName = point.Name;
+            name = point.Name ?? string.Empty;
+            address = point.Address ?? string.Empty;
+        }
+
+        loaded = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusAfterRender is { } target)
+        {
+            focusAfterRender = null;
+            await FocusAsync(target);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (busy || completed) return;
+        busy = true;
+        try
+        {
+            failure = null;
+            Session.ClearStatus();
+
+            // Nur Leerzeichen gelten als fehlend.
+            var trimmedName = name.Trim();
+            var trimmedAddress = address.Trim();
+            var missing = new List<FieldError>();
+            if (trimmedName.Length == 0) missing.Add(new(NameField, "Name", "Bitte Namen angeben."));
+            if (trimmedAddress.Length == 0) missing.Add(new(AddressField, "Adresse", "Bitte Adresse angeben."));
+            errors = missing;
+            if (missing.Count > 0)
+            {
+                focusAfterRender = FieldId(missing[0].Field);
+                return;
+            }
+
+            var point = new RegistrationPoint { Name = trimmedName, Address = trimmedAddress };
+            RegistrationPoint saved;
+            try
+            {
+                saved = Id is null
+                    ? await ApplicationDbService.CreateRegistrationPoint(Security.UserName, point)
+                    : await ApplicationDbService.UpdateRegistrationPoint(Security.UserName, Id, point);
+            }
+            catch (Exception ex)
+            {
+                // Zum Beispiel wurde die Annahmestelle inzwischen gelöscht. Eingaben bleiben, ein neuer Versuch ist möglich.
+                Logger.LogWarning(ex, "Annahmestelle konnte nicht gespeichert werden.");
+                ApplicationDbService.Reset();
+                failure = Id is null
+                    ? "Die Annahmestelle konnte nicht gespeichert werden. Ihre Eingaben stehen noch da. Bitte speichern Sie noch einmal."
+                    : "Die Annahmestelle konnte nicht gespeichert werden. Ihre Eingaben stehen noch da. Vielleicht wurde sie inzwischen gelöscht; „Alle Annahmestellen“ zeigt den aktuellen Stand.";
+                focusAfterRender = "form-error";
+                return;
+            }
+
+            completed = true;
+            NavigateWithStatus($"Annahmestelle gespeichert: {saved.Name}. Sie steht jetzt in der Erfassung zur Auswahl.");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (busy || completed || Id is null) return;
+        busy = true;
+        try
+        {
+            failure = null;
+            Session.ClearStatus();
+
+            var confirmed = await Dialogs.Confirm("Sind Sie sicher, dass Sie diese Annahmestelle löschen wollen?", "Annahmestelle löschen",
+                new ConfirmOptions { OkButtonText = "Löschen", CancelButtonText = "Abbrechen", ShowClose = false, CloseDialogOnEsc = true });
+            if (confirmed == true)
+            {
+                await ApplicationDbService.DeleteRegistrationPoint(Id);
+                completed = true;
+                NavigateWithStatus($"Annahmestelle gelöscht: {storedName}.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Annahmestelle konnte nicht gelöscht werden.");
+            ApplicationDbService.Reset();
+            failure = "Die Annahmestelle konnte nicht gelöscht werden. Vielleicht gibt es sie nicht mehr; „Alle Annahmestellen“ zeigt den aktuellen Stand.";
+        }
+        finally
+        {
+            busy = false;
+            // Nach der Rückfrage geht der Fokus zurück auf den Auslöser; er ist beim Fokusaufruf wieder aktiviert.
+            if (!completed) focusAfterRender = "delete-point";
+        }
+    }
+
+    private void NavigateWithStatus(string message)
+    {
+        Session.ShowStatus(new(StatusKind.Ok, message), Navigation.ToAbsoluteUri(ListHref).AbsoluteUri);
+        Navigation.NavigateTo(ListHref);
+    }
+
+    private string? ErrorFor(string field) => errors.FirstOrDefault(error => error.Field == field)?.Message;
+
+    private string? Invalid(string field) => ErrorFor(field) is null ? null : "true";
+
+    private static string FieldId(string field) => $"f-{field}";
+
+    private async Task FocusAsync(string elementId) => await JS.InvokeVoidAsync("ctmForm.focus", elementId);
+}

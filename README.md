@@ -9,6 +9,12 @@ Auf **Start** zeigt jede Tourkarte Teamleitung, Fahrzeug und die Zahl der Straß
 
 Unter **Sammlung** lassen sich Touren suchen, anlegen und bearbeiten. Freie Touren lassen sich löschen. Im Tourdetail lassen sich die Karten samt Kontaktdaten durchsuchen. **Exportieren** zeigt eine Vorschau und bietet nach Anmeldung CSV und Excel für Liste und Detail sowie PDF für das Tourdetail. Einzelheiten und der Ablauf für die Abnahme stehen in der [Pilotanleitung](docs/product/ctm-pilot.md).
 
+## Annahmestellen
+
+Unter **Annahmestellen** stehen alle Stellen nach Namen mit Adresse und der Zahl ihrer Abholungen. **Neue Annahmestelle** und **Bearbeiten** öffnen eine eigene Seite mit den Pflichtfeldern Name und Adresse. Nach dem Speichern steht die Stelle sofort in **Abholung erfassen** zur Auswahl. **Löschen** steht auf der Bearbeiten-Seite, **Exportieren** mit CSV und Excel im Kopf der Liste.
+
+Die Liste hat keine Spaltenfilter, keine Spaltensortierung und keine Seitenauswahl mehr und zeigt Erstelldatum, Ersteller, Änderungsdatum und Bearbeiter nicht mehr an. Diese vier Angaben stehen weiter in jeder CSV- und Excel-Datei. Wer nur einen Teil der Annahmestellen oder eine andere Reihenfolge in der Datei braucht, stellt das unter **Auswahl exportieren** ein. Einzelheiten stehen in der [Pilotanleitung](docs/product/ctm-pilot.md#annahmestellen-pflegen).
+
 ## Hosting app with docker
 1. enable ssh root login
     Access the sshd_config file using a text editor like nano: `sudo nano /etc/ssh/sshd_config`; change `PermitRootLogin` to `yes`.
