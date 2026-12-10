@@ -345,6 +345,19 @@ const missingIncomplete = { ...M.DEFAULT_CONFIG, rollen: { Orga: 'Orga', Tourtea
     ['/ssrsproxy/http/host/80/ReportServer', '/upload/image', '/upload/single'].every(p =>
       M.request(s, 'a1', 'POST', p).status === 200 && M.request(s, 'a3', 'POST', p).status === 403 && M.request(s, null, 'POST', p).status === 401) &&
     M.request(s, 'a2', 'GET', '/__ssrsreport').status === 403 && M.ROUTES.every(r => r.mode !== 'entfaellt'));
+  check('AC3', 'Technische Adressen sind vor dem Einschalten für jedes Konto gesperrt, ohne Anmeldung 401',
+    ['/ssrsproxy/http/host/80/ReportServer', '/upload/image', '/upload/single'].every(p =>
+      ['a1', 'a2'].every(a => M.request(M.legacyStore(), a, 'POST', p).status === 403) && M.request(M.legacyStore(), null, 'POST', p).status === 401) &&
+    M.request(M.legacyStore(), 'a1', 'GET', '/__ssrsreport').status === 403 &&
+    spec.includes('Vor dem Einschalten und nach einem Abbruch hat niemand dieses Recht; dann antworten sie jedem Konto 403.'));
+  check('AC3', 'Benutzerliste: nur mit Verwaltungsrecht, nur festgelegte Felder, weitere Felder 400; eigenes Konto ändern 403',
+    M.request(s, 'a1', 'GET', '/odata/Identity/ApplicationUsers?$expand=Roles').status === 200 &&
+    ['SecurityStamp', 'PasswordHash'].every(f => M.request(s, 'a1', 'GET', `/odata/Identity/ApplicationUsers?$select=${f}`).status === 400) &&
+    M.request(s, 'a2', 'GET', '/odata/Identity/ApplicationUsers').status === 403 &&
+    ["PATCH /odata/Identity/ApplicationUsers('a1')", 'PATCH /odata/Identity/ApplicationUsers/a1', "DELETE /odata/Identity/ApplicationUsers('a1')"].every(x => {
+      const [m, p] = x.split(' '); const r = M.request(s, 'a1', m, p); return r.status === 403 && r.text === M.OWN_ACCOUNT;
+    }) && M.request(s, 'a1', 'PATCH', "/odata/Identity/ApplicationUsers('a7')").status === 200 &&
+    spec.includes('Das gilt für die Liste und für die Schreibweise mit Klammern und mit Schrägstrich gleich.'));
   check('AC3', 'Dateien verlangen immer eine Anmeldung, auch vor dem Einschalten',
     M.ROUTES.filter(r => r.path.startsWith('/export/')).every(r => M.request(M.legacyStore(), null, 'GET', r.path.replace(/\{[^}]+\}/g, 'c1')).status === 401) &&
     M.request(M.legacyStore(), 'a2', 'GET', '/export/registrations/csv').status === 200);
@@ -659,43 +672,94 @@ const missingIncomplete = { ...M.DEFAULT_CONFIG, rollen: { Orga: 'Orga', Tourtea
 
   // Meldungen und Ergebnisse der Szenarien stammen aus dem Entwurf.
   const sc = (cap, req, name) => (scenarioText(cap, req, name) || []).join('\n');
-  const e1 = sc('rollenrechte', 'Rechte einer Rolle bearbeiten', 'Recht vergeben, speichern und erneut öffnen');
-  const sa = fresh(); const ra = M.createRole(sa, 'a1', 'Auswertung').role; const da = M.openEditor(sa, ra.id); M.toggle(da, 'abholungen.exportieren', true);
-  check('AC8', 'E1: Meldung und Sperrhinweis wie im Entwurf',
-    e1.includes(`„${M.saveRoleRights(sa, 'a1', da).message}“`) && e1.includes(`„${M.lockReason(M.openEditor(sa, ra.id), 'abholungen.lesen')}“`));
-  const e2 = sc('rollenrechte', 'Rechte einer Rolle bearbeiten', 'Abbrechen verwirft die Auswahl');
-  const page = render(fresh(), { draft: M.openEditor(fresh(), 'r-annahme') }, '#/rollen/r-annahme');
-  check('AC8', 'E2: Konten und Sperrhinweis wie im Entwurf',
-    ['Konten mit dieser Rolle: annahme@beispiel.de, leitung@beispiel.de, springer@beispiel.de.', 'Wird für „Abholungen korrigieren“ gebraucht.'].every(t => e2.includes(t) && page.includes(t)));
-  const e3 = sc('rollenrechte', 'Rechtekatalog', 'Konto ohne Fachrecht hat nur die Profilaktionen');
-  check('AC8', 'E3: Hinweis, Menü und Felder des eigenen Kontos wie im Entwurf',
-    e3.includes(`„${M.NO_RIGHTS}“`) && same(M.menuFor(fresh(), 'a7'), ['Profil', 'Abmelden']) && e3.includes('nur „Profil“ und „Abmelden“') &&
-    e3.includes('mit Id, UserName, Email, EmailConfirmed und einer leeren Rollenliste') && e3.includes('liefert die Adresse 403') && e3.includes('$select=SecurityStamp 400'));
-  const e4 = sc('rollenrechte', 'Verwaltung ohne Selbstvergabe', 'Keine Vergabe über die eigenen Rechte');
-  check('AC8', 'E4: Ablehnung wie im Entwurf',
-    e4.includes(`„${M.saveAccount(verwalterState(), 'a9', 'a10', { roles: ['r-tourteam', 'r-annahme'], tours: ['c2'] }).errors[0]}“`) && e4.includes("ApplicationUsers('<Id von helfer@beispiel.de>')"));
+  // E1: Haken setzen, abbrechen, erneut öffnen, anderen Haken setzen, speichern.
+  const e1 = sc('rollenrechte', 'Rechte einer Rolle bearbeiten', 'Abbrechen verwirft, Speichern bleibt');
+  const sa = fresh();
+  const d1 = M.openEditor(sa, 'r-annahme'); M.toggle(d1, 'abholungen.loeschen', true);
+  const cancelled = M.rightCount(M.role(sa, 'r-annahme')) === 3 && !M.role(sa, 'r-annahme').grants['abholungen.loeschen'];
+  const d2 = M.openEditor(sa, 'r-annahme'); M.toggle(d2, 'sammlung.ausdruck', true);
+  const saved1 = M.saveRoleRights(sa, 'a1', d2);
+  const reopened = M.openEditor(sa, 'r-annahme');
+  const page1 = render(sa, { draft: reopened }, '#/rollen/r-annahme');
+  check('AC8', 'E1: Abbrechen verwirft, Speichern, Meldung, Konten, Sperrhinweis und fünf Haken wie im Entwurf',
+    cancelled && saved1.ok && e1.includes(`„${saved1.message}“`) && Object.keys(reopened.grants).length === 5 && !reopened.grants['abholungen.loeschen'] &&
+    e1.includes('genau fünf Haken, keinen bei „Abholungen löschen“') &&
+    [`Konten mit dieser Rolle: ${M.accountsWithRole(sa, 'r-annahme').join(', ')}.`, M.lockReason(reopened, 'sammlung.lesen')].every(t => e1.includes(t) && page1.includes(t)) &&
+    M.lockReason(reopened, 'sammlung.lesen') === 'Wird für „Tour als PDF ausdrucken“ gebraucht.' && e1.includes('„privilegiert“'), saved1.message);
+  const e2 = sc('rollenrechte', 'Rechtekatalog', 'Konto ohne Fachrecht hat nur die Profilaktionen');
+  check('AC8', 'E2: Hinweis, Menü und Felder des eigenen Kontos wie im Entwurf',
+    e2.includes(`„${M.NO_RIGHTS}“`) && same(M.menuFor(fresh(), 'a7'), ['Profil', 'Abmelden']) && e2.includes('nur „Profil“ und „Abmelden“') &&
+    e2.includes('mit Id, UserName, Email, EmailConfirmed und einer leeren Rollenliste') && e2.includes('liefert die Adresse 403') && e2.includes('$select=SecurityStamp 400'));
+  const e3 = sc('rollenrechte', 'Verwaltung ohne Selbstvergabe', 'Keine Vergabe über die eigenen Rechte');
+  check('AC8', 'E3: Ablehnung wie im Entwurf',
+    e3.includes(`„${M.saveAccount(verwalterState(), 'a9', 'a10', { roles: ['r-tourteam', 'r-annahme'], tours: ['c2'] }).errors[0]}“`) && e3.includes("ApplicationUsers('<Id von helfer@beispiel.de>')"));
+  // E4: eigenes Konto über die Identity-Adresse, danach Benutzerliste mit festgelegten Feldern.
+  const e4 = sc('rollenrechte', 'Verwaltung ohne Selbstvergabe', 'Eigenes Konto über die Identity-Adresse');
+  const sv = fresh();
+  addRole(sv, 'r-pflege', 'Kontenpflege', { 'verwaltung.konten': 'alle' });
+  addAccount(sv, 'a9', 'verwalter@beispiel.de', ['r-pflege']);
+  const svBefore = JSON.stringify(sv);
+  const selfPatch = M.request(sv, 'a9', 'PATCH', "/odata/Identity/ApplicationUsers('a9')");
+  const selfForm = M.saveAccount(sv, 'a9', 'a9', { roles: ['r-pflege', 'r-orga'], tours: [] });
+  const list = M.request(sv, 'a9', 'GET', '/odata/Identity/ApplicationUsers?$expand=Roles');
+  check('AC8', 'E4: eigenes Konto 403 mit Meldung, Bestand unverändert, Benutzerliste mit festgelegten Feldern, Sicherheitsstempel 400',
+    selfPatch.status === 403 && selfPatch.text === M.OWN_ACCOUNT && !selfForm.ok && selfForm.errors[0] === M.OWN_ACCOUNT && JSON.stringify(sv) === svBefore &&
+    e4.includes(`die Antwort ist 403 mit „${M.OWN_ACCOUNT}“`) && e4.includes("ApplicationUsers('<Id von verwalter@beispiel.de>')") &&
+    list.status === 200 && same(list.fields, M.ADMIN_ACCOUNT_FIELDS) && e4.includes('nur Id, UserName, Email, EmailConfirmed, LockoutEnd, Rollen und Sammeltouren') &&
+    M.request(sv, 'a9', 'GET', '/odata/Identity/ApplicationUsers?$expand=Roles&$select=SecurityStamp').status === 400 && e4.includes('$select=SecurityStamp antwortet 400'),
+    JSON.stringify([selfPatch, list.status]));
   const e5 = sc('rollenrechte', 'Verwaltung ohne Selbstvergabe', 'Letzter nutzbarer Verwaltungszugang bleibt');
   check('AC8', 'E5: Meldung wie im Entwurf, mit gesperrtem zweitem Konto und SuperUser', e5.includes(`„${M.LAST_ADMIN}“`) && e5.includes('gesperrt') && e5.includes('SuperUser hat die Rolle Orga'));
   const e6 = sc('rollenrechte', 'Startbelegung', 'Einschalten schreibt die Startbelegung');
   check('AC8', 'E6: Meldung des Übergangs, SuperUser in Orga ohne Fachrecht',
     e6.includes(`„${M.activate(M.legacyStore(), M.DEFAULT_CONFIG).message}“`) && e6.includes('Orga (orga@beispiel.de und SuperUser)') && e6.includes('hat aber kein Fachrecht'));
+  // E7: erster Start mit gesperrtem Verwaltungskonto und fehlender Vorlage, zweiter Start nach Ablauf der Sperre.
   const e7 = sc('rollenrechte', 'Übergang für bestehende Installationen', 'Unvollständige Einrichtung bricht ab');
-  check('AC8', 'E7: Abbruchmeldung wie im Entwurf', e7.includes(`„${M.activate(M.legacyStore(), missingIncomplete).message}“`) && e7.includes('liefert /export/registrations/csv 401'));
+  const ls = M.legacyStore(); M.account(ls, 'a1').locked = true;
+  const lsBefore = JSON.stringify(ls);
+  const first = M.activate(ls, missingIncomplete);
+  M.account(first.store, 'a1').locked = false;
+  const second = M.activate(first.store, missingIncomplete);
+  const unlocked = JSON.parse(lsBefore); unlocked.accounts[0].locked = false;
+  check('AC8', 'E7: beide Starts brechen mit den Gründen des Entwurfs ab und schreiben nichts; Datei, Upload und Anmeldung wie beschrieben',
+    first.status === 'abgebrochen' && e7.includes(`„${first.message}“`) && first.message.includes('ist gesperrt.') && first.message.includes('Für die Vorlage Annahme ist keine Rolle eingetragen.') &&
+    second.status === 'abgebrochen' && second.message === 'Rollenrechte sind nicht eingeschaltet: Für die Vorlage Annahme ist keine Rolle eingetragen.' && e7.includes('der zweite nur den Grund zur Vorlage Annahme') &&
+    JSON.stringify(second.store) === JSON.stringify(unlocked) && second.store.roles.every(r => Object.keys(r.grants).length === 0) && !M.roleByName(second.store, 'Tourteam') &&
+    M.request(second.store, 'a2', 'GET', '/export/registrations/csv').status === 200 && M.request(second.store, 'a2', 'POST', '/upload/image').status === 403 &&
+    M.request(second.store, null, 'GET', '/export/registrations/csv').status === 401 &&
+    e7.includes('bekommt für POST /upload/image 403') && e7.includes('liefert /export/registrations/csv 401'), first.message + ' | ' + second.message);
   const e8 = sc('rollenrechte', 'Übergang für bestehende Installationen', 'Zweiter Start ändert nichts');
   check('AC8', 'E8: Meldung des zweiten Starts wie im Entwurf', e8.includes('„Rollenrechte sind schon eingeschaltet. Nichts wurde geändert.“'));
-  const e9 = sc('zugriffsschutz', 'Rechte aus allen Rollen', 'Erster Entzug eines doppelt vergebenen Rechts');
-  const e10 = sc('zugriffsschutz', 'Entzug wirkt ab der nächsten Fachaktion', 'Letzter Entzug sperrt nur die betroffene Aktion');
+  // E9: einer von zwei Rollen wird dem Konto entzogen.
+  const e9 = sc('zugriffsschutz', 'Rechte aus allen Rollen', 'Entzug einer von zwei Rollen');
+  const lr = fresh();
+  const dropOrga = M.saveAccount(lr, 'a1', 'a5', { roles: ['r-annahme'], tours: [] });
+  check('AC8', 'E9: Suche über Annahme, Abholungsdatei 403, keine Geldsummen nach Entzug der Rolle Orga',
+    dropOrga.ok && M.searchPickups(lr, 'a5', 'Ahorn').rows.map(r => r.name).join() === 'Anna Ahorn' && e9.includes('zeigt Anna Ahorn') &&
+    M.request(lr, 'a5', 'GET', '/export/registrations/csv').status === 403 && e9.includes('GET /export/registrations/csv mit dem bisherigen Cookie liefert 403') &&
+    !M.startView(lr, 'a5').sections.includes('Einnahmen') && same(M.account(lr, 'a5').roles, ['r-annahme']), JSON.stringify(dropOrga));
+  // E10: erster und letzter Entzug desselben Rechts bei derselben Anmeldung.
+  const e10 = sc('zugriffsschutz', 'Entzug wirkt ab der nächsten Fachaktion', 'Erster und letzter Entzug eines doppelt vergebenen Rechts');
   const k = thekeState(); withdraw(k, 'r-erf', 'abholungen.lesen');
   const firstOk = M.searchPickups(k, 'a8', 'Ahorn').rows.map(r => r.name).join();
   withdraw(k, 'r-kasse', 'abholungen.lesen');
-  check('AC8', 'E9 und E10: Rollen, Ergebnisse und Meldungen wie im Entwurf',
-    e9.includes('zeigt Anna Ahorn') && firstOk === 'Anna Ahorn' && e10.includes(`„${M.searchPickups(k, 'a8', 'Ahorn').message}“`) &&
-    e10.includes(`„${M.savePickup(k, 'a8', { name: 'Clara Ceder', street: 'Ahornweg', house: 7 }).message}“`) && e10.includes('GET /registrations mit dem bisherigen Cookie'));
+  const afterLast = M.savePickup(k, 'a8', { name: 'Clara Ceder', street: 'Ahornweg', house: 7 });
+  check('AC8', 'E10: erste Suche gelingt, zweite gesperrt, Erfassen ohne Tourverweis, Geldsummen bleiben',
+    e10.includes('die erste Suche zeigt Anna Ahorn') && firstOk === 'Anna Ahorn' && e10.includes(`„${M.searchPickups(k, 'a8', 'Ahorn').message}“`) &&
+    M.request(k, 'a8', 'GET', '/registrations').status === 403 && e10.includes('GET /registrations mit dem bisherigen Cookie') &&
+    afterLast.ok && afterLast.stay && afterLast.link === null && e10.includes(`„${afterLast.message}“ ohne Link zur Tour`) &&
+    M.startView(k, 'a8').sections.includes('Einnahmen') && M.startView(k, 'a8').sections.includes('Spenden'), JSON.stringify(afterLast));
+  // E11: eigene Tour lesen und drucken, fremde Tour gesperrt.
   const e11 = sc('zugriffsschutz', 'Serverprüfung bei jedem Zugriff', 'Tourteam öffnet und druckt die eigene Tour');
-  check('AC8', 'E11: Kopf, Summe, Formate und Statuscodes wie im Entwurf',
-    e11.includes('„Pritsche 1“') && e11.includes(`„${M.tourOutput(fresh(), 'a3', 'c1', 'pdf').total}“`) && e11.includes('bietet nur PDF') &&
-    e11.includes('Filter auf Mail, Phone oder Donation liefert jeweils 400') && e11.includes('liefern 403 ohne Dateiinhalt') &&
-    M.request(fresh(), 'a3', 'GET', '/export/registrations/csv').status === 403 && !M.tourDetail(fresh(), 'a3', 'c2', '').ok);
+  const south = M.tourDetail(fresh(), 'a3', 'c2', '');
+  check('AC8', 'E11: Kopf, Summe, Formate, fremde Tour und Statuscodes wie im Entwurf',
+    e11.includes('„Pritsche 1“') && e11.includes(`„${M.tourOutput(fresh(), 'a3', 'c1', 'pdf').total}“`) && e11.includes('nur PDF ist wählbar, CSV, Excel geben 403') &&
+    same(M.exportFormats(fresh(), 'a3', 'c1'), ['pdf']) &&
+    ['csv', 'excel'].every(f => M.request(fresh(), 'a3', 'GET', `/export/collectiontours/c1/registrations/${f}`).status === 403) &&
+    e11.includes('Filter auf Mail, Phone oder Donation: 400') &&
+    ['Mail', 'Phone', 'Donation'].every(f => M.request(fresh(), 'a3', 'GET', `/export/collectiontours/c1/registrations/pdf?$filter=${f} ne null`).status === 400) &&
+    !south.ok && south.rows.length === 0 && e11.includes(`Tour Süd zeigt „${south.message}“ ohne Abholung`) && spec.includes(`„${south.message}“ und keine Abholung`) &&
+    M.request(fresh(), 'a3', 'GET', '/export/collectiontours/c2/registrations/pdf').status === 403 && e11.includes('ihr PDF gibt 403'));
   const e12 = sc('zugriffsschutz', 'Löschen mit Folgen', 'Abgewiesenes Löschen ändert nichts');
   check('AC8', 'E12: Meldung und Bestand wie im Entwurf',
     e12.includes(`„${M.deleteStreet(stammState(), 'a12', 's1').message}“`) && e12.includes('vier Abholungen mit 6 Bäumen und 58 Euro'));

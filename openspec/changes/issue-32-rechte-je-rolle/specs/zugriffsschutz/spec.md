@@ -4,12 +4,12 @@
 
 Ein Konto hat die Summe der Rechte aller seiner Rollen. Ein Recht gilt, solange mindestens eine Rolle des Kontos es gewährt. Bei der Sammlung gilt der größere Umfang: „Alle Touren“ schlägt „Zugeordnete Touren“. Beim Umfang „Zugeordnete Touren“ zählen die Sammeltouren, die die Orga dem Konto im Benutzerformular zugeordnet hat. Ohne passendes Recht ist die Fachaktion gesperrt.
 
-#### Scenario: Erster Entzug eines doppelt vergebenen Rechts
+#### Scenario: Entzug einer von zwei Rollen
 
-- **GIVEN** theke@beispiel.de hat die Rollen „Erfassung“ mit „Abholungen erfassen“ und „Abholungen suchen und lesen“ und „Kasse“ mit „Abholungen suchen und lesen“ und „Einnahmen und Spenden sehen“; theke@beispiel.de hat die Seite „Abholungen“ offen
-- **WHEN** orga@beispiel.de nimmt in der Rolle Erfassung den Haken bei „Abholungen suchen und lesen“ weg und speichert
-- **THEN** die nächste Suche von theke@beispiel.de in der offenen Seite nach „Ahorn“ zeigt Anna Ahorn
-- **AND** theke@beispiel.de erfasst weiter Abholungen, und Start zeigt weiter „Einnahmen“ und „Spenden“
+- **GIVEN** leitung@beispiel.de hat die Rollen Orga und Annahme, bleibt angemeldet und hat die Seite „Abholungen“ offen; orga@beispiel.de hat die Rolle Orga
+- **WHEN** orga@beispiel.de nimmt leitung@beispiel.de im Benutzerformular die Rolle Orga und speichert
+- **THEN** die nächste Suche von leitung@beispiel.de nach „Ahorn“ in der offenen Seite zeigt Anna Ahorn
+- **AND** GET /export/registrations/csv mit dem bisherigen Cookie liefert 403 ohne Datei, und Start zeigt „Einnahmen“ und „Spenden“ nicht mehr
 
 ### Requirement: Entzug wirkt ab der nächsten Fachaktion
 
@@ -25,13 +25,12 @@ Zeitgrenze: Jede Fachaktion prüft ihr Recht neu, wenn sie beim Server ankommt. 
 | team-nord@beispiel.de, Tour Nord offen | Tourteam verliert „Sammeltouren lesen“ | Suche in der Tour zeigt „Kein Zugriff“ und keine Zeilen |
 | annahme@beispiel.de | Annahme bekommt „Abholungen löschen“ | Löschen gelingt; der Knopf erscheint beim nächsten Laden |
 
-#### Scenario: Letzter Entzug sperrt nur die betroffene Aktion
+#### Scenario: Erster und letzter Entzug eines doppelt vergebenen Rechts
 
-- **GIVEN** theke@beispiel.de hat die Rollen „Erfassung“ mit nur „Abholungen erfassen“ und „Kasse“ mit „Abholungen suchen und lesen“ und „Einnahmen und Spenden sehen“; theke@beispiel.de ist weiter angemeldet und hat die Seite „Abholungen“ offen
-- **WHEN** orga@beispiel.de nimmt in der Rolle Kasse den Haken bei „Abholungen suchen und lesen“ weg und speichert
-- **THEN** die nächste Suche nach „Ahorn“ in der offenen Seite und GET /registrations mit dem bisherigen Cookie zeigen „Kein Zugriff. Ihrem Konto fehlt das Recht „Abholungen suchen und lesen“. Bitte wenden Sie sich an die Orga.“ und keine Zeile
-- **AND** „Abholung erfassen“ bleibt nach dem Speichern offen mit „Abholung gespeichert: Clara Ceder, Ahornweg 7. Sie steht auf Tour Nord.“
-- **AND** Start zeigt weiter „Einnahmen“ und „Spenden“
+- **GIVEN** theke@beispiel.de hat die Rollen „Erfassung“ mit „Abholungen erfassen“ und „Abholungen suchen und lesen“ und „Kasse“ mit „Abholungen suchen und lesen“ und „Einnahmen und Spenden sehen“; theke@beispiel.de bleibt angemeldet und hat die Seite „Abholungen“ offen
+- **WHEN** orga@beispiel.de nimmt „Abholungen suchen und lesen“ erst in Erfassung, dann in Kasse weg und speichert jeweils; theke@beispiel.de sucht nach jedem Speichern in der offenen Seite nach „Ahorn“
+- **THEN** die erste Suche zeigt Anna Ahorn; die zweite und GET /registrations mit dem bisherigen Cookie zeigen „Kein Zugriff. Ihrem Konto fehlt das Recht „Abholungen suchen und lesen“. Bitte wenden Sie sich an die Orga.“ und keine Zeile
+- **AND** danach bleibt „Abholung erfassen“ nach dem Speichern offen mit „Abholung gespeichert: Clara Ceder, Ahornweg 7. Sie steht auf Tour Nord.“ ohne Link zur Tour, und Start zeigt „Einnahmen“ und „Spenden“
 
 ### Requirement: Serverprüfung bei jedem Zugriff
 
@@ -63,21 +62,21 @@ Felder je Tourausgabe:
 Der Kopf besteht aus Sammeltour, Fahrzeug, Fahrer, Teamleiter und Team. Den Betrag enthält keine Tourausgabe. Vorschau und Datei zeigen für dasselbe Konto dieselben Felder.
 
 - Seite ohne Recht: „Kein Zugriff. Ihrem Konto fehlt das Recht „<Recht>“. Bitte wenden Sie sich an die Orga.“ Ohne Anmeldung geht es wie heute zur Anmeldung, eine Adresse antwortet 401.
+- Tour außerhalb des Umfangs: „Kein Zugriff. Diese Tour ist Ihrem Konto nicht zugeordnet. Bitte wenden Sie sich an die Orga.“ und keine Abholung.
 - Datei ohne Recht: Status 403, keine Datei. Das gilt für jede Adressvariante, auch mit Dateinamen und Abfrageparametern. Parameter erweitern nie Umfang oder Spalten: Ein Filter, eine Sortierung oder Auswahl auf ein Feld, das die Ausgabe für dieses Konto nicht enthält, antwortet 400.
 - Eine abgewiesene Änderung ändert nichts in der Datenbank.
 - Nicht erlaubte Felder fehlen auch in Suche, Trefferzahl, Summen, Vorschau und Datei. Die Suche durchsucht nur angezeigte Felder.
 - Auswahllisten in Formularen liefern nur, was das Formular braucht: Id und Name, bei Straßen dazu Ort, Hausnummernbereich und Tour.
 - Ohne „Abholungen suchen und lesen“ wirkt „Speichern“ beim Erfassen wie „Speichern & neu“: Das Formular bleibt offen und meldet die gespeicherte Abholung. Verweise in Meldungen erscheinen nur mit passendem Recht.
-- Die technischen Adressen `/__ssrsreport`, `/ssrsproxy/…` und `/upload/…` nutzt die CTM-Oberfläche nicht. Sie erreichen keine CTM-Daten an der Prüfung vorbei: Die Weiterleitung schickt Anfragen nur mit dem Cookie des Aufrufers, und Uploads legen Dateien im Webordner ab. Weil sie heute ohne Anmeldung an beliebige Adressen weiterleiten oder Dateien ablegen, brauchen sie künftig Anmeldung und „Benutzer, Rollen und Rechte verwalten“. Sie bleiben sonst unverändert.
+- Die technischen Adressen `/__ssrsreport`, `/ssrsproxy/…` und `/upload/…` nutzt die CTM-Oberfläche nicht. Sie erreichen keine CTM-Daten an der Prüfung vorbei: Die Weiterleitung schickt Anfragen nur mit dem Cookie des Aufrufers, und Uploads legen Dateien im Webordner ab. Weil sie heute ohne Anmeldung an beliebige Adressen weiterleiten oder Dateien ablegen, brauchen sie künftig Anmeldung und „Benutzer, Rollen und Rechte verwalten“. Vor dem Einschalten und nach einem Abbruch hat niemand dieses Recht; dann antworten sie jedem Konto 403. Sie bleiben sonst unverändert.
 
 #### Scenario: Tourteam öffnet und druckt die eigene Tour
 
 - **GIVEN** team-nord@beispiel.de hat die Rolle Tourteam und ist Tour Nord zugeordnet; Tour Nord hat Fahrzeug „Pritsche 1“ und die Abholungen Anna Ahorn, Ahornweg 3, 2 Bäume, Telefon 0151 0000001, E-Mail anna@beispiel.de, 20 Euro, Kommentar „Baum liegt am Tor“, und Erik Eiche, Eichenstraße 12, 1 Baum, 10 Euro
-- **WHEN** team-nord@beispiel.de öffnet Tour Nord und dort die Ausgabe
-- **THEN** das Tourdetail zeigt den Kopf mit „Pritsche 1“ und je Abholung Adresse, Name, Bäume, Kommentar und Telefon, ohne E-Mail, Betrag und „Team bearbeiten“
-- **AND** die Ausgabe bietet nur PDF; Vorschau und PDF zeigen Kopf, Adresse, Name, Bäume, Kommentar und „Summe Bäume: 3“
-- **AND** ein PDF-Filter auf Mail, Phone oder Donation liefert jeweils 400
-- **AND** CSV und Excel von Tour Nord, PDF von Tour Süd und /export/registrations/csv liefern 403 ohne Dateiinhalt
+- **WHEN** team-nord@beispiel.de öffnet Tour Nord und dort die Ausgabe und danach den Link von Tour Süd
+- **THEN** das Tourdetail zeigt „Pritsche 1“ im Kopf, je Abholung Adresse, Name, Bäume, Kommentar, Telefon, ohne E-Mail, Betrag, „Team bearbeiten“
+- **AND** nur PDF ist wählbar, CSV, Excel geben 403; Vorschau und PDF zeigen Kopf, Adresse, Name, Bäume, Kommentar, „Summe Bäume: 3“; Filter auf Mail, Phone oder Donation: 400
+- **AND** Tour Süd zeigt „Kein Zugriff. Diese Tour ist Ihrem Konto nicht zugeordnet. Bitte wenden Sie sich an die Orga.“ ohne Abholung; ihr PDF gibt 403
 
 ### Requirement: Löschen mit Folgen
 

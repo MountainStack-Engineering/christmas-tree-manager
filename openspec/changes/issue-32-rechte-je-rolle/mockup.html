@@ -326,6 +326,7 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
   function adminLeft(state) { return state.accounts.some(a => usable(a) && effective(state, a.id)[ADMIN]); }
   const LAST_ADMIN = `Danach hätte kein nutzbares Konto mehr das Recht „Benutzer, Rollen und Rechte verwalten“. Nichts wurde gespeichert.`;
   const OWN_ACCOUNT = 'Ihr eigenes Konto ändert ein anderes Konto mit Verwaltungsrecht.';
+  const TECHNICAL_LOCKED = 'Rollenrechte sind nicht eingeschaltet. Bis dahin hat kein Konto das Recht „Benutzer, Rollen und Rechte verwalten“.';
 
   // ---------- Fachansichten, auf die die Rechte wirken ----------
   function streetOf(state, id) { return state.streets.find(s => s.id === id); }
@@ -568,12 +569,12 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
     ['ANY', '/Account/ConfirmEmail', 'offen', ''],
     ['ANY', '/Account/ResetPassword', 'offen', ''],
     ['ANY', '/Account/ConfirmPasswordReset', 'offen', ''],
-    ['GET', '/__ssrsreport', ADMIN, 'Berichtsweiterleitung ohne Fachweg; heute ohne Anmeldung, erreicht CTM-Daten nur mit dem Cookie des Aufrufers'],
-    ['ANY', '/ssrsproxy/{*url}', ADMIN, 'Berichtsweiterleitung ohne Fachweg; heute ohne Anmeldung, erreicht CTM-Daten nur mit dem Cookie des Aufrufers'],
-    ['POST', '/upload/single', ADMIN, 'Upload ohne Fachweg; heute ohne Anmeldung, keine CTM-Daten'],
-    ['POST', '/upload/multiple', ADMIN, 'Upload ohne Fachweg; heute ohne Anmeldung, keine CTM-Daten'],
-    ['POST', '/upload/{id}', ADMIN, 'Upload ohne Fachweg; heute ohne Anmeldung, keine CTM-Daten'],
-    ['POST', '/upload/image', ADMIN, 'legt Bilder im Webordner ab; heute ohne Anmeldung, keine CTM-Daten']
+    ['GET', '/__ssrsreport', ADMIN, 'Berichtsweiterleitung ohne Fachweg; heute ohne Anmeldung, erreicht CTM-Daten nur mit dem Cookie des Aufrufers; vor dem Einschalten für jedes Konto gesperrt'],
+    ['ANY', '/ssrsproxy/{*url}', ADMIN, 'Berichtsweiterleitung ohne Fachweg; heute ohne Anmeldung, erreicht CTM-Daten nur mit dem Cookie des Aufrufers; vor dem Einschalten für jedes Konto gesperrt'],
+    ['POST', '/upload/single', ADMIN, 'Upload ohne Fachweg; heute ohne Anmeldung, keine CTM-Daten; vor dem Einschalten für jedes Konto gesperrt'],
+    ['POST', '/upload/multiple', ADMIN, 'Upload ohne Fachweg; heute ohne Anmeldung, keine CTM-Daten; vor dem Einschalten für jedes Konto gesperrt'],
+    ['POST', '/upload/{id}', ADMIN, 'Upload ohne Fachweg; heute ohne Anmeldung, keine CTM-Daten; vor dem Einschalten für jedes Konto gesperrt'],
+    ['POST', '/upload/image', ADMIN, 'legt Bilder im Webordner ab; heute ohne Anmeldung, keine CTM-Daten; vor dem Einschalten für jedes Konto gesperrt']
   ].map(([method, path, mode, note]) => ({ method, path, mode, note }));
 
   // Fachdienst: Blazor-Seiten rufen ihn direkt auf, deshalb prüft er selbst. Mehrere Rechte: eines genügt, der Umfang folgt dem Recht.
@@ -644,6 +645,7 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
 
   // Felder, die diese Ausgabe für das Konto enthält; null: keine Einschränkung über das Recht hinaus.
   function outputFields(route, scope) {
+    if (route.path === '/odata/Identity/ApplicationUsers') return ADMIN_ACCOUNT_FIELDS;
     if (/registrations\/pdf$/.test(route.path)) return PDF_FIELDS;
     if (/\{collectionTourId\}\/registrations\/(csv|excel)$/.test(route.path)) return FILE_FIELDS.filter(x => scope === 'alle' || x !== 'Mail');
     return null;
@@ -668,13 +670,20 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
       if (!c.ok) return { status: 403, text: c.reason };
       return badField(ADMIN_ACCOUNT_FIELDS) ? tooMuch : { status: 200, text: 'Erlaubt.', fields: ADMIN_ACCOUNT_FIELDS };
     }
+    // Berichte und Uploads: vor dem Einschalten hat niemand das Verwaltungsrecht, also für jedes Konto gesperrt.
+    if (/^\/(__ssrsreport|ssrsproxy|upload)/.test(route.path) && !state.active) return { status: 403, text: TECHNICAL_LOCKED };
     const tourMatch = path.match(/collection-?tours\/([^/]+)\/registrations/);
     const c = can(state, accountId, route.mode, tourMatch ? tourMatch[1] : undefined);
     if (!c.ok) return { status: 403, text: c.reason };
+    // Das eigene Konto ändert und löscht niemand über die Benutzerverwaltung, auch nicht über die Identity-Adressen.
+    if ((method === 'PATCH' || method === 'DELETE') && /^\/odata\/Identity\/ApplicationUsers[(/]/.test(route.path)) {
+      const m = path.split('?')[0].match(/ApplicationUsers(?:\('([^']+)'\)|\/([^/]+))$/);
+      if (m && (m[1] || m[2]) === accountId) return { status: 403, text: OWN_ACCOUNT };
+    }
     // Abfrageparameter erweitern nie: Ein Feld, das die Ausgabe für dieses Konto nicht enthält, wird abgelehnt.
     const allowed = outputFields(route, c.scope);
     if (allowed && badField(allowed)) return tooMuch;
-    return { status: 200, text: 'Erlaubt.' };
+    return allowed ? { status: 200, text: 'Erlaubt.', fields: allowed } : { status: 200, text: 'Erlaubt.' };
   }
 
   const EXAMPLE_REQUESTS = [
@@ -689,6 +698,8 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
     ['GET', "/odata/Identity/ApplicationUsers('{self}')?$expand=Roles"],
     ['GET', "/odata/Identity/ApplicationUsers('a1')"],
     ['GET', '/odata/Identity/ApplicationUsers'],
+    ['GET', '/odata/Identity/ApplicationUsers?$expand=Roles&$select=SecurityStamp'],
+    ['PATCH', "/odata/Identity/ApplicationUsers('{self}')"],
     ['POST', '/upload/image']
   ];
 
@@ -834,7 +845,7 @@ input[type=text], input[type=search], select { min-height: 44px; border: 1px sol
 
   root.CTMRights = {
     GROUPS, CATALOG, PROFILE_RIGHTS, SCOPES, ADMIN, SUPERUSER, NO_RIGHTS, TEMPLATES, MATRIX_COLUMNS, ROUTES, SERVICE, ACTIONS, MENU, EXAMPLE_REQUESTS, DEFAULT_CONFIG,
-    OWN_ACCOUNT_FIELDS, ADMIN_ACCOUNT_FIELDS, PDF_FIELDS, FILE_FIELDS, LAST_ADMIN, OWN_ACCOUNT,
+    OWN_ACCOUNT_FIELDS, ADMIN_ACCOUNT_FIELDS, PDF_FIELDS, FILE_FIELDS, LAST_ADMIN, OWN_ACCOUNT, TECHNICAL_LOCKED,
     rightById, labelOf, matrix, seed, account, role, roleByName, accountsWithRole, rightCount, usable, effective, can, reach, beyondOwn,
     menuFor, startView, searchPickups, savePickup, tourDetail, tourCards, exportFormats, tourOutput, deletePickup, deleteStreet, actionsFor,
     matchRoute, queryFields, request, openEditor, lockReason, toggle, setScope, saveRoleRights, saveAccount, createRole, legacyStore, activate

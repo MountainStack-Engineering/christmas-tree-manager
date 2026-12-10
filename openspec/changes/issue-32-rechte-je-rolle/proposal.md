@@ -1,6 +1,6 @@
 ## Kurz gesagt
 
-Heute darf jedes angemeldete Konto alles. Künftig legt die Orga je Rolle fest, was deren Konten sehen und tun dürfen. Gebaut werden eine Rechteseite an der Rollenliste, eine Serverprüfung für jede Fachaktion und Datei und ein sicherer Übergang für die laufende Installation.
+Heute darf jedes angemeldete Konto alles. Künftig legt die Orga je Rolle fest, was deren Konten sehen und tun dürfen. Gebaut werden eine Rechteseite an der Rollenliste, eine Serverprüfung jeder Fachaktion und Datei und ein sicherer Übergang.
 
 Vorgeschlagene Startbelegung:
 
@@ -11,11 +11,11 @@ Vorgeschlagene Startbelegung:
 
 Das sollten Sie wissen:
 
-- Ein Haken vergibt sein Recht und bei Bedarf das Leserecht des Bereichs: Wer Abholungen korrigiert, kann sie auch suchen. Der Editor zeigt das als gesperrten Haken.
+- Ein Haken vergibt sein Recht und bei Bedarf das Leserecht des Bereichs: Wer Abholungen korrigiert, kann sie auch suchen.
 - Ein Konto hat die Rechte aller seiner Rollen. Ein Entzug wirkt ab der nächsten Aktion, auch in einer offenen Seite.
-- Ein Tourteam sieht seine Tour erst, wenn die Orga sein Konto der Tour zuordnet.
+- Ein Tourteam sieht nur Touren, denen die Orga sein Konto zuordnet.
 - Niemand ändert das eigene Konto in der Benutzerverwaltung oder vergibt Rechte oder Touren über die eigenen hinaus. Ein nutzbares Konto behält immer das Verwaltungsrecht. Das eingebaute Konto „SuperUser“ bekommt nie Rechte.
-- Eingeschaltet wird beim Start der neuen Version, wenn ein von Ihnen benanntes Konto sicher anmeldbar ist und alle drei Rollen eingetragen sind. Sonst bricht der Wechsel ab, und jedes angemeldete Konto darf weiter alles, auch die Abholungsliste herunterladen. Ohne Anmeldung gibt es aber keine Datei mehr, anders als heute.
+- Eingeschaltet wird beim Start der neuen Version, wenn ein von Ihnen benanntes Konto sicher anmeldbar ist und alle drei Rollen eingetragen sind. Sonst bricht der Wechsel ab, und jedes angemeldete Konto darf weiter alles, auch die Abholungsliste herunterladen. Ohne Anmeldung gibt es aber keine Datei mehr, anders als heute. Berichte und Uploads bleiben dann für alle gesperrt.
 - Vergeben Sie die Rollen vorher; Konten ohne passende Rolle sehen danach nur ihr Profil.
 
 Nicht dabei: andere Anmeldeverfahren, Rechte je Annahmestelle, ein Änderungsprotokoll, Zahlungen, ein öffentliches Portal.
@@ -107,10 +107,10 @@ Die App nutzt weiter ASP.NET Core Identity und die vorhandenen Rollen, ohne weit
 - **Startbelegung**: jede Zelle der Tabelle dort. Die Annahme löscht nicht; gelöscht wird durch die Orga.
 - **Tourdaten**: Das Tourteam sieht Fahrzeug und Team seiner Tour und Telefon für Rückfragen an der Tür, im PDF kein Telefon. Die Felder je Tourausgabe stehen in der Spezifikation „zugriffsschutz“.
 - **Erfassen ohne Leserecht**: Das Formular bleibt nach dem Speichern offen und meldet die Abholung, statt zur gesperrten Liste zu führen.
-- **Eigenes Konto**: Die Anmeldung und die Profilseite lesen es wie heute; die Antwort enthält nur Id, Name, E-Mail, Bestätigung und Rollen.
+- **Eigenes Konto**: Die Anmeldung und die Profilseite lesen es wie heute; die Antwort enthält nur Id, Name, E-Mail, Bestätigung und Rollen. Die Benutzerliste zeigt der Verwaltung dazu nur Sperre und Sammeltouren, nie Anmeldedaten wie Passwort-Hash oder Sicherheitsstempel.
 - **Vergabegrenze**: Maßgeblich ist, was ein Konto nach der Änderung tatsächlich erreicht, auch bei Touren.
 - **Übergang**: alle Gründe für einen Abbruch, wie im Ablauf oben.
-- **Technische Adressen**: Berichtsweiterleitung und Upload erreichen keine CTM-Daten an der Prüfung vorbei, sind heute aber ohne Anmeldung offen. Sie bleiben und brauchen künftig das Verwaltungsrecht.
+- **Technische Adressen**: Berichtsweiterleitung und Upload erreichen keine CTM-Daten an der Prüfung vorbei, sind heute aber ohne Anmeldung offen. Sie bleiben und brauchen künftig das Verwaltungsrecht. Vor dem Einschalten und nach einem Abbruch hat das niemand, also sind sie dann für jedes Konto gesperrt.
 
 ### Warum Rechte gebündelt sind
 
