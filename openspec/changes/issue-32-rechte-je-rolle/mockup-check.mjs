@@ -633,6 +633,12 @@ const missingIncomplete = { ...M.DEFAULT_CONFIG, rollen: { Orga: 'Orga', Tourtea
       const k = lines.map(l => l.match(/\*\*(\w+)\*\*/)[1]).filter(x => x !== 'AND');
       return same(k, ['GIVEN', 'WHEN', 'THEN']) && lines[0].includes('**GIVEN**');
     }))));
+  const longSteps = Object.entries(parsed).flatMap(([cap, reqs]) => Object.entries(reqs).flatMap(([req, scs]) => Object.entries(scs).flatMap(([name, lines]) => {
+    const steps = [];
+    lines.forEach(l => { if (l.includes('**AND**') && steps.length) steps[steps.length - 1] += ' ' + l; else steps.push(l); });
+    return steps.filter(s => Buffer.byteLength(s, 'utf8') > 500).map(() => `${cap} / ${req} / ${name}`);
+  })));
+  check('AC8', 'Jeder Schritt samt seiner AND-Zeilen hat höchstens 500 Zeichen', longSteps.length === 0, longSteps.join('; '));
 
   check('AC8', 'work-packages.json: ein gemeinsames Paket P1 der Stufe L mit Pflichtfeldern',
     Array.isArray(packages) && packages.length === 1 && packages[0].id === 'P1' && packages[0].tier === 'L' && same(packages[0].dependsOn, []) &&
@@ -664,7 +670,7 @@ const missingIncomplete = { ...M.DEFAULT_CONFIG, rollen: { Orga: 'Orga', Tourtea
   const e3 = sc('rollenrechte', 'Rechtekatalog', 'Konto ohne Fachrecht hat nur die Profilaktionen');
   check('AC8', 'E3: Hinweis, Menü und Felder des eigenen Kontos wie im Entwurf',
     e3.includes(`„${M.NO_RIGHTS}“`) && same(M.menuFor(fresh(), 'a7'), ['Profil', 'Abmelden']) && e3.includes('nur „Profil“ und „Abmelden“') &&
-    e3.includes('mit Id, UserName, Email, EmailConfirmed und einer leeren Rollenliste') && e3.includes('liefert 403') && e3.includes('$select=SecurityStamp liefert sie 400'));
+    e3.includes('mit Id, UserName, Email, EmailConfirmed und einer leeren Rollenliste') && e3.includes('liefert die Adresse 403') && e3.includes('$select=SecurityStamp 400'));
   const e4 = sc('rollenrechte', 'Verwaltung ohne Selbstvergabe', 'Keine Vergabe über die eigenen Rechte');
   check('AC8', 'E4: Ablehnung wie im Entwurf',
     e4.includes(`„${M.saveAccount(verwalterState(), 'a9', 'a10', { roles: ['r-tourteam', 'r-annahme'], tours: ['c2'] }).errors[0]}“`) && e4.includes("ApplicationUsers('<Id von helfer@beispiel.de>')"));

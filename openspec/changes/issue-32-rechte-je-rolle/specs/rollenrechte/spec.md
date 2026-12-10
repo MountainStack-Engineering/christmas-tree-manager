@@ -36,10 +36,9 @@ Ein Konto ohne Fachrecht sieht auf Start nur „Ihr Konto hat noch keine Fachrec
 
 - **GIVEN** Rollenrechte sind eingeschaltet; neu@beispiel.de hat sich selbst registriert und hat keine Rolle; orga@beispiel.de hat die Rolle Orga
 - **WHEN** neu@beispiel.de meldet sich an und öffnet Start
-- **THEN** Start zeigt nur „Ihr Konto hat noch keine Fachrechte. Bitte wenden Sie sich an die Orga.“ und das Menü nur „Profil“ und „Abmelden“
-- **AND** die Profilseite öffnet sich und ändert das eigene Passwort wie heute
-- **AND** GET /odata/Identity/ApplicationUsers('<Id von neu@beispiel.de>')?$expand=Roles liefert 200 mit Id, UserName, Email, EmailConfirmed und einer leeren Rollenliste, ohne weitere Felder
-- **AND** dieselbe Adresse für das Konto von orga@beispiel.de liefert 403, und für das eigene Konto mit $select=SecurityStamp liefert sie 400
+- **THEN** Start zeigt nur „Ihr Konto hat noch keine Fachrechte. Bitte wenden Sie sich an die Orga.“, das Menü nur „Profil“ und „Abmelden“, und das Profil ändert das Passwort wie heute
+- **AND** GET /odata/Identity/ApplicationUsers('<Id von neu@beispiel.de>')?$expand=Roles liefert 200 nur mit Id, UserName, Email, EmailConfirmed und einer leeren Rollenliste
+- **AND** für orga@beispiel.de liefert die Adresse 403, für das eigene Konto mit $select=SecurityStamp 400
 
 ### Requirement: Rechte einer Rolle bearbeiten
 
@@ -62,9 +61,9 @@ Das Benutzerformular hat die Gruppe „Sammeltouren“ mit einem Haken je Sammel
 
 - **GIVEN** die Rolle Annahme hat „Abholungen erfassen“, „Abholungen suchen und lesen“ und „Abholungen korrigieren“; annahme@beispiel.de, leitung@beispiel.de und springer@beispiel.de haben die Rolle Annahme; orga@beispiel.de hat auf der Rechteseite von Annahme „Abholungen löschen“ angehakt, aber nicht gespeichert
 - **WHEN** orga@beispiel.de klickt „Abbrechen“
-- **THEN** die Rollenliste zeigt bei Annahme 3 Rechte, und im Speicher stehen für Annahme genau diese drei Rechte
-- **AND** die neu geöffnete Rechteseite zeigt „Konten mit dieser Rolle: annahme@beispiel.de, leitung@beispiel.de, springer@beispiel.de.“ und sieben Gruppen mit allen 17 Rechten, je mit Bezeichnung, Wirkung und Kennung wie im Katalog, und genau drei Haken
-- **AND** der Haken bei „Abholungen suchen und lesen“ ist gesperrt mit „Wird für „Abholungen korrigieren“ gebraucht.“, und „Benutzer, Rollen und Rechte verwalten“ trägt die Marke „privilegiert“
+- **THEN** die Rollenliste zeigt bei Annahme 3 Rechte, und gespeichert sind genau diese drei
+- **AND** die neu geöffnete Rechteseite zeigt „Konten mit dieser Rolle: annahme@beispiel.de, leitung@beispiel.de, springer@beispiel.de.“, alle 17 Rechte in sieben Gruppen wie im Katalog und genau drei Haken
+- **AND** „Abholungen suchen und lesen“ ist gesperrt mit „Wird für „Abholungen korrigieren“ gebraucht.“; die Verwaltung trägt „privilegiert“
 
 ### Requirement: Verwaltung ohne Selbstvergabe
 

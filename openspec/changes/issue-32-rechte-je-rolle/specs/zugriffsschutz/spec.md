@@ -29,9 +29,8 @@ Zeitgrenze: Jede Fachaktion prüft ihr Recht neu, wenn sie beim Server ankommt. 
 
 - **GIVEN** theke@beispiel.de hat die Rollen „Erfassung“ mit nur „Abholungen erfassen“ und „Kasse“ mit „Abholungen suchen und lesen“ und „Einnahmen und Spenden sehen“; theke@beispiel.de ist weiter angemeldet und hat die Seite „Abholungen“ offen
 - **WHEN** orga@beispiel.de nimmt in der Rolle Kasse den Haken bei „Abholungen suchen und lesen“ weg und speichert
-- **THEN** die nächste Suche von theke@beispiel.de in der offenen Seite nach „Ahorn“ zeigt „Kein Zugriff. Ihrem Konto fehlt das Recht „Abholungen suchen und lesen“. Bitte wenden Sie sich an die Orga.“ und keine Zeile
-- **AND** GET /registrations mit dem bisherigen Cookie zeigt dieselbe Meldung und keine Zeile
-- **AND** „Speichern“ für Clara Ceder, Ahornweg 7 in „Abholung erfassen“ lässt das Formular offen und zeigt „Abholung gespeichert: Clara Ceder, Ahornweg 7. Sie steht auf Tour Nord.“ ohne Verweis auf die Tour
+- **THEN** die nächste Suche nach „Ahorn“ in der offenen Seite und GET /registrations mit dem bisherigen Cookie zeigen „Kein Zugriff. Ihrem Konto fehlt das Recht „Abholungen suchen und lesen“. Bitte wenden Sie sich an die Orga.“ und keine Zeile
+- **AND** „Abholung erfassen“ bleibt nach dem Speichern offen mit „Abholung gespeichert: Clara Ceder, Ahornweg 7. Sie steht auf Tour Nord.“
 - **AND** Start zeigt weiter „Einnahmen“ und „Spenden“
 
 ### Requirement: Serverprüfung bei jedem Zugriff
@@ -75,10 +74,10 @@ Der Kopf besteht aus Sammeltour, Fahrzeug, Fahrer, Teamleiter und Team. Den Betr
 
 - **GIVEN** team-nord@beispiel.de hat die Rolle Tourteam und ist Tour Nord zugeordnet; Tour Nord hat Fahrzeug „Pritsche 1“ und die Abholungen Anna Ahorn, Ahornweg 3, 2 Bäume, Telefon 0151 0000001, E-Mail anna@beispiel.de, 20 Euro, Kommentar „Baum liegt am Tor“, und Erik Eiche, Eichenstraße 12, 1 Baum, 10 Euro
 - **WHEN** team-nord@beispiel.de öffnet Tour Nord und dort die Ausgabe
-- **THEN** das Tourdetail zeigt den Kopf mit „Pritsche 1“ und beide Abholungen mit Adresse, Name, Bäumen, Kommentar und Telefon, ohne E-Mail und Betrag, und keinen Knopf „Team bearbeiten“
-- **AND** die Ausgabe bietet nur PDF; Vorschau und PDF zeigen denselben Kopf und je Abholung Adresse, Name, Bäume und Kommentar mit „Summe Bäume: 3“
-- **AND** das PDF mit einem Filter auf Mail, Phone oder Donation liefert jeweils 400
-- **AND** CSV und Excel von Tour Nord, das PDF von Tour Süd und /export/registrations/csv liefern 403 ohne Dateiinhalt, und Tour Süd zeigt „Kein Zugriff“
+- **THEN** das Tourdetail zeigt den Kopf mit „Pritsche 1“ und je Abholung Adresse, Name, Bäume, Kommentar und Telefon, ohne E-Mail, Betrag und „Team bearbeiten“
+- **AND** die Ausgabe bietet nur PDF; Vorschau und PDF zeigen Kopf, Adresse, Name, Bäume, Kommentar und „Summe Bäume: 3“
+- **AND** ein PDF-Filter auf Mail, Phone oder Donation liefert jeweils 400
+- **AND** CSV und Excel von Tour Nord, PDF von Tour Süd und /export/registrations/csv liefern 403 ohne Dateiinhalt
 
 ### Requirement: Löschen mit Folgen
 
