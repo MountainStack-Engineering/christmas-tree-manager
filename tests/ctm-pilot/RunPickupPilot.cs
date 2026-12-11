@@ -342,6 +342,11 @@ await Store.RunWithApp(checks, "Feldgrenzen der Dateien, Zetteltouren und Start:
     await Accounts.Seed(app);
     await Enforcement.AC3_FileFieldsAndPages(services, app, checks);
 });
+await Store.RunWithApp(checks, "Offene Zetteltabellen und Straßen einer Zetteltour: AC2, AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC2_OpenFlyerTables(services, app, checks);
+});
 await Store.RunWithApp(checks, "Tourteam druckt die eigene Tour: E11, AC3", async (services, app) =>
 {
     await Accounts.Seed(app);
@@ -5332,6 +5337,14 @@ sealed class UiSession : IAsyncDisposable
     public bool PageShown<T>() => Tree().All(n => n.Component is T).Any();
     public Task WaitFor(Func<bool> condition, string what) => _renderer.WaitFor(condition, what);
     public Task Dispatch(Node node, string eventName, EventArgs args) => _renderer.Dispatch(node, eventName, args);
+
+    /// <summary>Führt eine Aktion an einer Komponente auf dem Dispatcher aus, etwa einen Spaltenfilter der Radzen-Tabelle, und wartet, bis alles gerendert ist.</summary>
+    public async Task Run(Func<Task> action)
+    {
+        await _renderer.Dispatcher.InvokeAsync(action);
+        await _renderer.Settle();
+    }
+
     public Task Click(Node node) => _renderer.Dispatch(node, "onclick", new MouseEventArgs());
 
     /// <summary>Für Klicks, deren Handler auf einen Dialog wartet und erst nach dessen Schließen zurückkehrt.</summary>
@@ -7303,6 +7316,25 @@ static class Enforcement
         if (result is Task task) await task;
     }
 
+    /// <summary>
+    /// Ruft eine Datei ab wie die App im Betrieb: Das PDF einer Zetteltour liest sein Hintergrundbild aus „wwwroot“ im
+    /// Arbeitsverzeichnis, das im Container das Verzeichnis der App ist. Der Lauf startet im Wurzelverzeichnis des Repositorys.
+    /// </summary>
+    private static async Task<(HttpStatusCode Status, string Body, bool File)> FileAsApp(HttpClient client, string path)
+    {
+        var appDirectory = Path.Combine(Rules.RepositoryRoot, "src", "ChristmasTreeManager");
+        var before = Environment.CurrentDirectory;
+        Environment.CurrentDirectory = appDirectory;
+        try
+        {
+            return await Get(client, path);
+        }
+        finally
+        {
+            Environment.CurrentDirectory = before;
+        }
+    }
+
     public static async Task AC3_Inventory(IServiceProvider services, AppBackend app, Checks checks)
     {
         await SeedStock(services);
@@ -7380,17 +7412,15 @@ static class Enforcement
             foreach (var variant in new[] { address, $"{address}(fileName='Liste')", $"{address}?$top=1" })
             {
                 var refused = await Get(neu, variant);
-                var granted = await Get(owner, variant);
-                // Das PDF einer Zetteltour liest sein Hintergrundbild aus dem Arbeitsverzeichnis der App, das der Lauf nicht hat:
-                // Hier belegt der Lauf nur, dass die Prüfung des Rechts den Aufruf durchlässt.
-                var passed = path.EndsWith("/streets/pdf", StringComparison.Ordinal)
-                    ? granted.Status is not (HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
-                    : granted.Status == HttpStatusCode.OK && granted.File;
+                var granted = await FileAsApp(owner, variant);
+                // Ein PDF beginnt mit „%PDF“, auch das einer Zetteltour mit dem Hintergrundbild der App.
+                var passed = granted.Status == HttpStatusCode.OK && granted.File
+                    && (!path.EndsWith("/pdf", StringComparison.Ordinal) || granted.Body.StartsWith("%PDF", StringComparison.Ordinal));
                 if (refused.Status != HttpStatusCode.Forbidden || refused.File || !passed)
                     wrong.Add($"{variant}: ohne {(int)refused.Status}, mit {(int)granted.Status}");
             }
         }
-        checks.That("AC3", "Jede Dateiadresse des Inventars samt Dateinamen- und Parametervariante: ohne ihr Recht 403 ohne Datei, mit ihrem Recht die Datei",
+        checks.That("AC3", "Jede Dateiadresse des Inventars samt Dateinamen- und Parametervariante: ohne ihr Recht 403 ohne Datei, mit ihrem Recht die Datei (PDF beginnt mit „%PDF“, auch bei der Zetteltour)",
             files.Count == 14 && wrong.Count == 0, string.Join(" | ", wrong));
         using var orga = await Grants.ClientOf(app, Accounts.Orga);
         var badParameters = new List<string>();
@@ -7473,6 +7503,18 @@ static class Enforcement
             $"Liste [{string.Join(", ", listed)}], Vorschau {count}: {preview}; Datei: {file.Body}; $top=1: {paged.Body}");
         await list.EscapeRadzenDialog();
 
+        // Im Tourdetail erscheint „Exportieren“ nur, wenn ein Ausgaberecht die geöffnete Tour erreicht: bei Tour Süd, nicht bei Tour Nord.
+        static bool ExportOffered(UiSession session) => session.Tree().All(n => n.Name == "button" && n.Text().Trim() == "Exportieren").Any();
+        await using (var nord = await Open<RegistrationsForCollectionTour>(services, app, mix, $"collection-tours/{Stock.NordId}/registrations"))
+        await using (var sued = await Open<RegistrationsForCollectionTour>(services, app, mix, $"collection-tours/{Stock.SuedId}/registrations"))
+        {
+            await nord.WaitFor(() => nord.Headings().Contains(Stock.NordName), "Tour Nord ist geladen");
+            await sued.WaitFor(() => sued.Headings().Contains(Stock.SuedName), "Tour Süd ist geladen");
+            checks.That("AC3", "Lesen für alle Touren, Ausgabe nur für zugeordnete: Das Tourdetail von Tour Nord zeigt die Tour ohne „Exportieren“, das von Tour Süd mit",
+                !ExportOffered(nord) && ExportOffered(sued) && Text(nord).Contains("Anna Ahorn", StringComparison.Ordinal) && nord.Errors.Count == 0 && sued.Errors.Count == 0,
+                $"Nord {ExportOffered(nord)}, Süd {ExportOffered(sued)} {nord.ErrorText} {sued.ErrorText}");
+        }
+
         // Nach dem Entzug des Dateirechts zeigt der neu geöffnete Dialog der offenen Liste die Meldung und keine Tour.
         var mixId = (await Accounts.Find(app, mix))!.Id;
         using var orga = await Grants.ClientOf(app, Accounts.Orga);
@@ -7501,7 +7543,11 @@ static class Enforcement
             $"export/registrationpoints/csv?$filter={Q("x => x.GibtEsNicht == \"a\"")}", "export/distributiontours/excel?$select=Streets",
             "export/collectiontours/csv?$select=Donation", $"export/collectiontours/{Stock.NordId}/registrations/csv?$select=Donation",
             $"export/distributiontours/{Stock.WestId}/streets/pdf?$filter={Q("Mail eq 'x'")}", $"export/distributiontours/{Stock.WestId}/streets/pdf?$orderby=Phone",
-            $"export/distributiontours/{Stock.WestId}/streets/pdf?$select=CreatedBy"
+            $"export/distributiontours/{Stock.WestId}/streets/pdf?$select=CreatedBy",
+            // Felder einer Verknüpfung, die nur so heißen wie eine Spalte der Datei: der Ersteller der Straße, nicht der Abholung.
+            $"export/registrations/csv?$expand=Street&$filter={Q("x => x.Street.CreatedBy == \"orga@beispiel.de\"")}",
+            $"export/registrations/excel?$filter={Q("it.Street.CreatedBy != null")}", "export/registrations/csv?$orderby=Street.CreatedBy",
+            $"export/registrations/csv?$filter={Q("Street/CreatedBy eq 'x'")}", $"export/streets/csv?$filter={Q("x => x.CollectionTour.CreatedBy != null")}"
         })
         {
             var response = await Get(orga, path);
@@ -7514,14 +7560,19 @@ static class Enforcement
         {
             "export/registrations/csv(fileName='Registrations')?$expand=RegistrationPoint,Street",
             $"export/streets/csv?$filter={Q($"x => x.DistributionTourId == \"{Stock.WestId}\"")}&$expand=CollectionTour,DistributionTour&$select=Name,City",
-            $"export/registrationpoints/csv?$filter={Q("x => x.Name.Contains(\"a\")")}&$orderby=Name,Id", "export/distributiontours/csv?$filter=true&$select=Name,Staff"
+            $"export/registrationpoints/csv?$filter={Q("x => x.Name.Contains(\"a\")")}&$orderby=Name,Id", "export/distributiontours/csv?$filter=true&$select=Name,Staff",
+            $"export/streets/csv?$filter={Q("x => x.CollectionTour.Name.Contains(\"Nord\")")}&$orderby=DistributionTour.Name"
         })
         {
             var response = await Get(orga, path);
             if (response.Status != HttpStatusCode.OK || !response.File) good.Add($"{path}: {(int)response.Status}");
         }
-        checks.That("AC3", "Jede Dateiadresse: $select, $expand, $filter und $orderby auf nicht enthaltene Felder antworten 400 ohne Datei, auch beim PDF einer Zetteltour; die Abfragen der Seiten liefern die Datei",
-            bad.Count == 0 && good.Count == 0 && await Totals(services) == given, $"{string.Join(" | ", bad)} || {string.Join(" | ", good)}");
+        // Der Name der Straße steht in der Spalte „Street“ der Datei: Filter darauf wirken.
+        var byStreet = await Get(orga, $"export/registrations/csv?$filter={Q("x => x.Street.Name.Contains(\"Ahorn\")")}");
+        checks.That("AC3", "Jede Dateiadresse: $select, $expand, $filter und $orderby auf nicht enthaltene Felder antworten 400 ohne Datei, auch beim PDF einer Zetteltour und für ein gleichnamiges Feld einer Verknüpfung (Street.CreatedBy); die Abfragen der Seiten liefern die Datei",
+            bad.Count == 0 && good.Count == 0 && await Totals(services) == given
+            && byStreet.Status == HttpStatusCode.OK && byStreet.Body.Contains("Anna Ahorn", StringComparison.Ordinal) && !byStreet.Body.Contains("Erik Eiche", StringComparison.Ordinal),
+            $"{string.Join(" | ", bad)} || {string.Join(" | ", good)} || Straße: {(int)byStreet.Status}");
 
         // Zettelverteilung nur lesen: keine Schreibaktionen und keine Straßendateien.
         await Grants.Role(app, "Zettel lesen", Rights.FlyersRead);
@@ -7550,12 +7601,6 @@ static class Enforcement
         await Grants.Role(app, "Nur Geld", Rights.Money);
         const string geld = "geld@beispiel.de";
         await Grants.Account(app, geld, ["Nur Geld"]);
-        var money = await AsAccount(services, geld, async service => await (await service.GetRegistrationEntities()).ToListAsync());
-        checks.That("AC3", "GetRegistrationEntities mit „Einnahmen und Spenden sehen“ allein: je Abholung nur Tag, Betrag und Bäume, ohne Id, Name, Adresse, Kontakt, Kommentar oder Annahmestelle",
-            money.Count == 4 && money.Sum(r => r.Donation) == 58 && money.Sum(r => (long)r.TreeCount) == 6
-            && money.All(r => r.Id.Length == 0 && r.Customer.Length == 0 && r.Phone.Length == 0 && r.Mail.Length == 0 && r.Comment.Length == 0 && r.StreetId.Length == 0
-                && r.RegistrationPointId.Length == 0 && r.Street is null && r.RegistrationPoint is null && r.CreatedBy.Length == 0),
-            string.Join(" | ", money.Select(r => $"{r.Customer}/{r.Phone}/{r.Donation}")));
         await using (var moneyStart = await Open<ChristmasTreeManager.Components.Pages.Index>(services, app, geld, ""))
         await using (var readStart = await Open<ChristmasTreeManager.Components.Pages.Index>(services, app, Accounts.Annahme, ""))
         {
@@ -7570,6 +7615,82 @@ static class Enforcement
                 && !Text(moneyStart).Contains("Anna Ahorn", StringComparison.Ordinal) && moneyStart.Errors.Count == 0 && readStart.Errors.Count == 0,
                 $"[{string.Join(", ", names)}] {moneyStart.ErrorText} {readStart.ErrorText}");
         }
+
+        // Der Fachdienst selbst fasst mit dem Geldrecht allein je Tag zusammen: Eine zweite Abholung am 5. Dezember
+        // erscheint nicht als eigener Eintrag, sondern nur in der Tagessumme.
+        await Stock.AddPickup(services, "Zoe Zeder", Stock.Eichenstrasse, 14, "", 5, 3, 25, phone: "0151 0000099");
+        var money = await AsAccount(services, geld, service => service.GetRegistrationEntities());
+        var days = money.Select(r => $"{r.RegistrationDate:dd.MM.}: {r.Donation} Euro, {r.TreeCount} Bäume").ToList();
+        checks.That("AC3", "GetRegistrationEntities mit „Einnahmen und Spenden sehen“ allein: nur Summen je Tag (5. Dezember 45 Euro und 5 Bäume aus zwei Abholungen), ohne einzelne Abholung, Id, Name, Adresse, Kontakt, Kommentar oder Annahmestelle",
+            days.SequenceEqual(["05.12.: 45 Euro, 5 Bäume", "06.12.: 10 Euro, 1 Bäume", "07.12.: 18 Euro, 2 Bäume", "08.12.: 10 Euro, 1 Bäume"])
+            && money.All(r => r.Id.Length == 0 && r.Customer.Length == 0 && r.Phone.Length == 0 && r.Mail.Length == 0 && r.Comment.Length == 0 && r.StreetId.Length == 0
+                && r.RegistrationPointId.Length == 0 && r.Street is null && r.RegistrationPoint is null && r.CreatedBy.Length == 0 && r.RegistrationDate == r.RegistrationDate.Date),
+            string.Join(" | ", days));
+    }
+
+    // ---- AC2, AC3: offene Zetteltabellen und die Straßen einer Zetteltour ----
+
+    /// <summary>Setzt in der offenen Radzen-Tabelle der Seite den Filter einer Spalte und lädt sie neu, wie es der Filter der Spaltenüberschrift tut.</summary>
+    private static Task FilterColumn<TItem>(UiSession session, string property, string value) where TItem : notnull => session.Run(async () =>
+    {
+        var grid = (RadzenDataGrid<TItem>)session.Tree().All(n => n.Component is RadzenDataGrid<TItem>).Single().Component!;
+        var column = grid.ColumnsCollection.Single(c => c.Property == property);
+        column.SetFilterOperator(FilterOperator.Contains);
+        await column.SetFilterValueAsync(value);
+        await grid.Reload();
+    });
+
+    public static async Task AC2_OpenFlyerTables(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        await Store.Query(services, async db =>
+        {
+            db.DistributionTours.Add(new DistributionTourEntity { Id = Stock.OstId, Name = Stock.OstName });
+            return await db.SaveChangesAsync();
+        });
+        const string zettel = "zettel@beispiel.de";
+        await Grants.Role(app, "Zettel lesen", Rights.FlyersRead);
+        await Grants.Account(app, zettel, ["Zettel lesen"]);
+
+        // Ein Konto mit Zettelrecht, das außerdem Abholungen erfasst: Das Zetteltourdetail zeigt nur die Straßen der Zetteltour mit Zettelzahl.
+        const string erfassung = "zettel-erfassung@beispiel.de";
+        await Grants.Role(app, "Zettel und Erfassung", Rights.FlyersRead, Rights.PickupsCreate);
+        await Grants.Account(app, erfassung, ["Zettel und Erfassung"]);
+        var others = await Store.Query(services, db => db.Streets.Where(street => street.DistributionTourId != Stock.WestId).Select(street => street.Name).ToListAsync());
+        await using (var detail = await Open<StreetsForDistributionTour>(services, app, erfassung, $"distribution-tours/{Stock.WestId}/streets"))
+        {
+            await detail.WaitFor(() => Text(detail).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßen der Zetteltour sind geladen");
+            var cells = detail.Tree().All(n => n.Name == "td").Select(n => n.Text().Trim()).ToList();
+            checks.That("AC3", "Zettelrecht und „Abholungen erfassen“ ohne Straßenrecht: Das Detail von Zettel West zeigt nur den Ahornweg mit 40 Zetteln, keine Straße einer anderen Tour",
+                others.Count >= 4 && cells.Contains("Ahornweg") && cells.Contains("40") && others.All(name => !cells.Contains(name)) && detail.Errors.Count == 0,
+                $"[{string.Join(", ", cells.Where(c => c.Length > 0))}] {detail.ErrorText}");
+        }
+
+        await using var tours = await Open<DistributionTours>(services, app, zettel, "distribution-tours");
+        await using var streets = await Open<StreetsForDistributionTour>(services, app, zettel, $"distribution-tours/{Stock.WestId}/streets");
+        await tours.WaitFor(() => Text(tours).Contains(Stock.OstName, StringComparison.Ordinal), "Die Zetteltouren sind geladen");
+        await streets.WaitFor(() => Text(streets).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßen der Zetteltour sind geladen");
+        await FilterColumn<DistributionTour>(tours, "Name", "West");
+        await FilterColumn<Street>(streets, "Name", "Ahorn");
+        var filtered = Text(tours);
+        var filteredStreets = Text(streets);
+
+        // Entzug: Die Rolle verliert „Zettelverteilung lesen und ausgeben“; beide Seiten bleiben offen.
+        await Accounts.Identity(app, async (_, roles) =>
+        {
+            var role = (await roles.FindByNameAsync("Zettel lesen"))!;
+            return (await roles.RemoveClaimAsync(role, new Claim(Rights.ClaimType, Rights.FlyersRead))).Succeeded;
+        });
+        await FilterColumn<DistributionTour>(tours, "Name", "Zettel");
+        await FilterColumn<Street>(streets, "Name", "weg");
+        var expected = Rights.Denied(Rights.Missing(Rights.FlyersRead));
+        checks.That("AC2", "Offene Zetteltouren und Straßen einer Zetteltour: Der Filter liest frisch (nur Zettel West, nur Ahornweg); nach dem Entzug von „Zettelverteilung lesen und ausgeben“ zeigt der nächste Filter „Kein Zugriff …“ ohne Zeile",
+            filtered.Contains(Stock.WestName, StringComparison.Ordinal) && !filtered.Contains(Stock.OstName, StringComparison.Ordinal) && filteredStreets.Contains("Ahornweg", StringComparison.Ordinal)
+            && DeniedText(tours) == expected && DeniedText(streets) == expected
+            && !Text(tours).Contains(Stock.WestName, StringComparison.Ordinal) && !Text(streets).Contains("Ahornweg", StringComparison.Ordinal)
+            && tours.Errors.Count == 0 && streets.Errors.Count == 0,
+            $"gefiltert: {filtered.Contains(Stock.OstName, StringComparison.Ordinal)}; danach {DeniedText(tours)} / {DeniedText(streets)} {tours.ErrorText} {streets.ErrorText}");
     }
 
     // ---- AC6: jede Zelle der Startbelegung je Konto über Fachdienst und Adressen ----

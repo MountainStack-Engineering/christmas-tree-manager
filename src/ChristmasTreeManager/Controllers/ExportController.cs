@@ -111,7 +111,7 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportRegistrationsToCSV(string? fileName = null)
     {
         await Require(Rights.PickupsExport);
-        return await Listed(typeof(Registration), ["RegistrationPoint", "Street"], async query => _exportService.ToCSV(await _applicationDbService.GetRegistrations(query), fileName));
+        return await Listed(typeof(Registration), RegistrationPaths, async query => _exportService.ToCSV(await _applicationDbService.GetRegistrations(query), fileName));
     }
 
     [HttpGet("/export/registrations/excel")]
@@ -119,7 +119,7 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportRegistrationsToExcel(string? fileName = null)
     {
         await Require(Rights.PickupsExport);
-        return await Listed(typeof(Registration), ["RegistrationPoint", "Street"], async query => _exportService.ToExcel(await _applicationDbService.GetRegistrations(query), fileName));
+        return await Listed(typeof(Registration), RegistrationPaths, async query => _exportService.ToExcel(await _applicationDbService.GetRegistrations(query), fileName));
     }
 
     [HttpGet("/export/streets/csv")]
@@ -127,7 +127,7 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportStreetsToCSV(string? fileName = null)
     {
         await Require(Rights.StreetsRead);
-        return await Listed(typeof(Street), ["CollectionTour", "DistributionTour"], async query => _exportService.ToCSV(await _applicationDbService.GetStreets(query), fileName));
+        return await Listed(typeof(Street), StreetPaths, async query => _exportService.ToCSV(await _applicationDbService.GetStreets(query), fileName));
     }
 
     [HttpGet("/export/streets/excel")]
@@ -135,8 +135,17 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportStreetsToExcel(string? fileName = null)
     {
         await Require(Rights.StreetsRead);
-        return await Listed(typeof(Street), ["CollectionTour", "DistributionTour"], async query => _exportService.ToExcel(await _applicationDbService.GetStreets(query), fileName));
+        return await Listed(typeof(Street), StreetPaths, async query => _exportService.ToExcel(await _applicationDbService.GetStreets(query), fileName));
     }
+
+    /// <summary>
+    /// Filter und Sortierung einer Abholungsliste über ihre Verknüpfungen: nur der Name der Annahmestelle (Spalte
+    /// „RegistrationPointName“) und der Name der Straße, mit dem die Spalte „Street“ beginnt; sonst kein Feld der Straße.
+    /// </summary>
+    private static readonly string[] RegistrationPaths = ["RegistrationPoint/Name", "Street/Name"];
+
+    /// <summary>Filter und Sortierung einer Straßenliste über ihre Touren: nur deren Namen, wie die Straßenliste sie zeigt.</summary>
+    private static readonly string[] StreetPaths = ["CollectionTour/Name", "DistributionTour/Name"];
 
     /// <summary>Prüft das Recht der Adresse; ohne Recht wird der Aufruf mit 403 und ohne Datei abgewiesen.</summary>
     private async Task<Access> Require(string right)
@@ -150,9 +159,9 @@ public partial class ExportController : Controller
     /// Eine Liste mit den Abfrageparametern der Adresse. Ein Parameter auf ein Feld, das die Datei nicht enthält, oder
     /// einer, den die Ausgabe nicht auswerten kann, antwortet 400 ohne Datei statt mit einer Datei oder einem Serverfehler.
     /// </summary>
-    private async Task<IActionResult> Listed(Type row, string[] navigations, Func<Radzen.Query, Task<FileStreamResult>> file)
+    private async Task<IActionResult> Listed(Type row, string[] paths, Func<Radzen.Query, Task<FileStreamResult>> file)
     {
-        if (!ExportFields.Allows(Request.Query, ExportFields.Columns(row), navigations)) return BadRequest();
+        if (!ExportFields.Allows(Request.Query, ExportFields.Columns(row), paths)) return BadRequest();
         try
         {
             return await file(_exportService.ExtractQuery(Request.Query));

@@ -9,7 +9,18 @@
 @inject NotificationService NotificationService
 @inject ApplicationDbService ApplicationDbService
 @inject AccessService AccessService
+@using System.Linq.Dynamic.Core
 
+@if (denied is not null)
+{
+    @* Das Recht fehlt seit dem Öffnen der Seite: die Zugriffsmeldung statt der Tabelle. *@
+    <div class="ctm-denied" id="denied" role="alert">
+        <h1 id="page-title" tabindex="-1">Kein Zugriff</h1>
+        <p>@denied</p>
+    </div>
+}
+else
+{
 <RadzenStack>
     <RadzenRow AlignItems="AlignItems.Center">
         <RadzenColumn Size="12" SizeMD="6">
@@ -31,7 +42,7 @@
     </RadzenRow>
     <RadzenRow>
         <RadzenColumn SizeMD=12>
-            <RadzenDataGrid @ref="dataGrid" ColumnWidth="200px" AllowFiltering="true" FilterMode="FilterMode.Advanced" AllowPaging="true" AllowSorting="true" ShowPagingSummary="true" PageSizeOptions=@(new int[]{10, 50, 100, 500}) PageSize=10 Data="@data" TItem="Street" RowDoubleClick="@EditRow">
+            <RadzenDataGrid @ref="dataGrid" ColumnWidth="200px" AllowFiltering="true" FilterMode="FilterMode.Advanced" AllowPaging="true" AllowSorting="true" ShowPagingSummary="true" PageSizeOptions=@(new int[]{10, 50, 100, 500}) PageSize=10 Data="@data" Count="@count" LoadData="@LoadData" TItem="Street" RowDoubleClick="@EditRow">
                 <Columns>
                     <RadzenDataGridColumn TItem="Street" Property="ZipCode" Title="Postleitzahl">
                     </RadzenDataGridColumn>
@@ -48,6 +59,7 @@
         </RadzenColumn>
     </RadzenRow>
 </RadzenStack>
+}
 
 @code {
     [Inject]
@@ -58,7 +70,9 @@
     protected DistributionTour distributionTour = null!;
 
     protected string title = null!;
-    protected IEnumerable<Street> data = null!;
+    protected IEnumerable<Street> data = [];
+    protected int count;
+    private string? denied;
     protected RadzenDataGrid<Street> dataGrid = null!;
 
     private Access? access;
@@ -68,15 +82,37 @@
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
-        access = await AccessService.CurrentAsync();
-
-        data = await ApplicationDbService.GetStreets(new Query
-        {
-            Filter = $"x => x.DistributionTourId == \"{DistributionTourId}\"",
-            Expand = "CollectionTour,DistributionTour"
-        });
+        await LoadData(new LoadDataArgs { Skip = 0, Top = 10 });
+        if (denied is not null) return;
         distributionTour = await ApplicationDbService.GetDistributionTourById(DistributionTourId) ?? throw new InvalidOperationException("Failed to query Entity!");
         title = $"Zetteltour: {distributionTour.Name}";
+    }
+
+    /// <summary>
+    /// Jede Aktion der Tabelle (Filtern, Sortieren, Blättern, Neuladen) ist eine Fachaktion: Sie liest Rechte und die
+    /// Straßen dieser Zetteltour frisch und zeigt nach einem Entzug von „Zettelverteilung lesen und ausgeben“ die Zugriffsmeldung.
+    /// </summary>
+    protected async Task LoadData(LoadDataArgs args)
+    {
+        try
+        {
+            access = await AccessService.CurrentAsync();
+            if (!access.Has(Rights.FlyersRead)) throw new AccessDeniedException(access.DeniedText(Rights.FlyersRead));
+            var streets = (await ApplicationDbService.GetStreets(new Query
+            {
+                Filter = $"x => x.DistributionTourId == \"{DistributionTourId}\"",
+                Expand = "CollectionTour,DistributionTour"
+            })).ToList().AsQueryable();
+            if (!string.IsNullOrEmpty(args.Filter)) streets = streets.Where(args.Filter);
+            if (!string.IsNullOrEmpty(args.OrderBy)) streets = streets.OrderBy(args.OrderBy);
+            count = streets.Count();
+            data = streets.Skip(args.Skip ?? 0).Take(args.Top ?? 10).ToList();
+            denied = null;
+        }
+        catch (AccessDeniedException ex)
+        {
+            (data, count, denied) = ([], 0, ex.Message);
+        }
     }
 
     protected async Task EditRow(DataGridRowMouseEventArgs<Street> args)
@@ -90,7 +126,6 @@
     protected async Task ExportClick(RadzenSplitButtonItem args)
     {
         var filename = $"Distributions_{distributionTour.Name}";
-        var idStrings = string.Join(",", data.Select(x => "\"" + x.Id + "\""));
         var query = new Query
         {
             Filter = $"x => x.DistributionTourId == \"{DistributionTourId}\"",

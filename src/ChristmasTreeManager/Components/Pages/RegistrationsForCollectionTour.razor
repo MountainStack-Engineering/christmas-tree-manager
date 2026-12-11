@@ -33,7 +33,8 @@ else
                 {
                 <a class="ctm-btn" href="collection-tour/edit/@Uri.EscapeDataString(collectionTourId)">Team bearbeiten</a>
                 }
-                @if (Shows(Rights.ToursPrint) || Shows(Rights.ToursExport))
+                @* Exportieren nur, wenn ein Ausgaberecht diese Tour erreicht; „Zugeordnete Touren“ zählt nur für zugeordnete. *@
+                @if (Covers(Rights.ToursPrint) || Covers(Rights.ToursExport))
                 {
                 <CollectionTourExportAction Detail="detail" />
                 }
@@ -125,6 +126,8 @@ else
     private string? denied;
 
     private bool Shows(string right) => access is null || access.Has(right);
+
+    private bool Covers(string right) => access is null || access.CoversTour(right, collectionTourId);
 
     private static bool Matches(RegistrationExport pickup, string query) =>
         new[] { pickup.Address, pickup.Customer, pickup.Phone, pickup.Mail, pickup.Comment,

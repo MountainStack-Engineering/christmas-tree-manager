@@ -10,7 +10,18 @@
 
 @inject ApplicationDbService ApplicationDbService
 @inject AccessService AccessService
+@using System.Linq.Dynamic.Core
 
+@if (denied is not null)
+{
+    @* Das Recht fehlt seit dem Öffnen der Seite: die Zugriffsmeldung statt der Tabelle. *@
+    <div class="ctm-denied" id="denied" role="alert">
+        <h1 id="page-title" tabindex="-1">Kein Zugriff</h1>
+        <p>@denied</p>
+    </div>
+}
+else
+{
 <RadzenStack>
     <RadzenRow AlignItems="AlignItems.Center">
         <RadzenColumn Size="12" SizeMD="6">
@@ -31,7 +42,7 @@
     </RadzenRow>
     <RadzenRow>
         <RadzenColumn SizeMD=12>
-            <RadzenDataGrid @ref="dataGrid" ColumnWidth="200px" AllowFiltering="true" FilterMode="FilterMode.Advanced" AllowPaging="true" AllowSorting="true" ShowPagingSummary="true" PageSizeOptions=@(new int[]{10, 50, 100, 500}) PageSize=10 Data="@data" TItem="DistributionTour" RowDoubleClick="@EditRow">
+            <RadzenDataGrid @ref="dataGrid" ColumnWidth="200px" AllowFiltering="true" FilterMode="FilterMode.Advanced" AllowPaging="true" AllowSorting="true" ShowPagingSummary="true" PageSizeOptions=@(new int[]{10, 50, 100, 500}) PageSize=10 Data="@data" Count="@count" LoadData="@LoadData" TItem="DistributionTour" RowDoubleClick="@EditRow">
                 <Columns>
                     <RadzenDataGridColumn TItem="DistributionTour" Filterable="false" Sortable="false" Width="70px" TextAlign="TextAlign.Center">
                         <Template Context="distributionTour">
@@ -65,11 +76,14 @@
         </RadzenColumn>
     </RadzenRow>
 </RadzenStack>
+}
 @code {
     [Inject]
     protected SecurityService Security { get; set; } = null!;
 
-    protected IEnumerable<DistributionTour> data = null!;
+    protected IEnumerable<DistributionTour> data = [];
+    protected int count;
+    private string? denied;
     protected RadzenDataGrid<DistributionTour> dataGrid = null!;
 
     // Anlegen, Bearbeiten und Löschen nur mit „Zettelverteilung pflegen“; der Fachdienst prüft es selbst noch einmal.
@@ -80,8 +94,30 @@
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
-        access = await AccessService.CurrentAsync();
-        data = await ApplicationDbService.GetDistributionTours(new Query { Expand = "Streets" });
+        await LoadData(new LoadDataArgs { Skip = 0, Top = 10 });
+    }
+
+    /// <summary>
+    /// Jede Aktion der Tabelle (Filtern, Sortieren, Blättern, Neuladen) ist eine Fachaktion: Sie liest Rechte und
+    /// Zetteltouren frisch und zeigt nach einem Entzug von „Zettelverteilung lesen und ausgeben“ die Zugriffsmeldung.
+    /// </summary>
+    protected async Task LoadData(LoadDataArgs args)
+    {
+        try
+        {
+            access = await AccessService.CurrentAsync();
+            if (!access.Has(Rights.FlyersRead)) throw new AccessDeniedException(access.DeniedText(Rights.FlyersRead));
+            var tours = (await ApplicationDbService.GetDistributionTours(new Query { Expand = "Streets" })).ToList().AsQueryable();
+            if (!string.IsNullOrEmpty(args.Filter)) tours = tours.Where(args.Filter);
+            if (!string.IsNullOrEmpty(args.OrderBy)) tours = tours.OrderBy(args.OrderBy);
+            count = tours.Count();
+            data = tours.Skip(args.Skip ?? 0).Take(args.Top ?? 10).ToList();
+            denied = null;
+        }
+        catch (AccessDeniedException ex)
+        {
+            (data, count, denied) = ([], 0, ex.Message);
+        }
     }
 
     protected async Task AddButtonClick(MouseEventArgs args)

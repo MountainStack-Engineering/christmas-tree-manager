@@ -30,12 +30,14 @@ public static partial class ExportFields
     };
 
     /// <summary>
-    /// Nennen alle Abfrageparameter nur Felder dieser Ausgabe? Filter und Sortierung dürfen außerdem über die erlaubten
-    /// Erweiterungen (<paramref name="navigations"/>) gehen, etwa die Straße einer Abholung; eine Auswahl nennt nur
-    /// Spalten der Ausgabe, eine Erweiterung nur eine erlaubte.
+    /// Nennen alle Abfrageparameter nur Felder dieser Ausgabe? Filter und Sortierung dürfen außerdem genau die Pfade in
+    /// <paramref name="paths"/> nennen („Street/Name“), etwa die Straße einer Abholung, die als Spalte in der Datei
+    /// steht; ein anderes Feld einer verknüpften Entität ist unzulässig, auch wenn eine Spalte so heißt. Eine Auswahl nennt
+    /// nur Spalten der Ausgabe, eine Erweiterung nur die Entität eines erlaubten Pfads.
     /// </summary>
-    public static bool Allows(IQueryCollection query, IReadOnlySet<string> fields, params string[] navigations)
+    public static bool Allows(IQueryCollection query, IReadOnlySet<string> fields, params string[] paths)
     {
+        var navigations = paths.Select(path => path.Split('/')[0]).ToHashSet(StringComparer.Ordinal);
         foreach (var (key, values) in query)
         {
             var name = key.TrimStart('$').ToLowerInvariant();
@@ -50,10 +52,10 @@ public static partial class ExportFields
                     if (Items(text).Any(item => !fields.Contains(item))) return false;
                     break;
                 case "expand":
-                    if (Items(text).Any(item => !navigations.Contains(item, StringComparer.Ordinal))) return false;
+                    if (Items(text).Any(item => !navigations.Contains(item))) return false;
                     break;
                 case "filter" or "orderby":
-                    if (!OnlyFields(text, fields, navigations)) return false;
+                    if (!OnlyFields(text, fields, paths)) return false;
                     break;
             }
         }
@@ -63,15 +65,23 @@ public static partial class ExportFields
 
     private static IEnumerable<string> Items(string text) => text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
-    /// <summary>Ein Ausdruck in Schreibweise der Abfragen („Name eq 'x'“, „x => x.Name == "x"“, „it.Name“): nur diese Felder.</summary>
-    private static bool OnlyFields(string expression, IReadOnlySet<string> fields, string[] navigations)
+    /// <summary>
+    /// Ein Ausdruck in Schreibweise der Abfragen („Street/Name eq 'x'“, „x => x.Street.Name == "x"“, „it.Name“): Jeder
+    /// Eigenschaftspfad ist ein Feld der Ausgabe oder einer der erlaubten Pfade. Methodenaufrufe („.Contains(…)“) zählen nicht.
+    /// </summary>
+    private static bool OnlyFields(string expression, IReadOnlySet<string> fields, string[] paths)
     {
         var text = Literal().Replace(expression, " ");
         var parameters = Lambda().Matches(text).Select(match => match.Groups[1].Value).Append("it").ToHashSet(StringComparer.Ordinal);
         // „x.Name“ des Lambda-Parameters ist das Feld „Name“.
         foreach (var parameter in parameters) text = Regex.Replace(text, $@"(?<![\w.]){Regex.Escape(parameter)}\s*\.", " ");
-        return Identifier().Matches(text).All(match =>
-            Words.Contains(match.Value) || parameters.Contains(match.Value) || fields.Contains(match.Value) || navigations.Contains(match.Value, StringComparer.Ordinal));
+        return PropertyPath().Matches(text).All(match =>
+        {
+            var segments = Regex.Split(match.Value, @"\s*[/.]\s*");
+            if (segments.Length == 1)
+                return Words.Contains(match.Value) || parameters.Contains(match.Value) || fields.Contains(match.Value);
+            return paths.Contains(string.Join("/", segments), StringComparer.Ordinal);
+        });
     }
 
     [GeneratedRegex("'(?:[^']|'')*'|\"(?:[^\"\\\\]|\\\\.)*\"")]
@@ -80,6 +90,7 @@ public static partial class ExportFields
     [GeneratedRegex(@"(?<![\w.])([A-Za-z_]\w*)\s*=>")]
     private static partial Regex Lambda();
 
-    [GeneratedRegex(@"(?<![\w.])[A-Za-z_][A-Za-z0-9_]*")]
-    private static partial Regex Identifier();
+    /// <summary>Ein Bezeichner oder Pfad („Street/Name“, „Street.Name“); ein Punkt vor einem Methodenaufruf beendet ihn.</summary>
+    [GeneratedRegex(@"(?<![\w.])[A-Za-z_]\w*(?:\s*(?:/|\.(?!\s*[A-Za-z_]\w*\s*\())\s*[A-Za-z_]\w*)*")]
+    private static partial Regex PropertyPath();
 }

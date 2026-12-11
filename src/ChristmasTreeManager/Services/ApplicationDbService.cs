@@ -92,25 +92,30 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
 
     /// <summary>
     /// Für Start: mit dem Leserecht die Abholungen samt Straße, Sammeltour und Annahmestelle für Bäume je Tag und
-    /// Annahmestelle und zuletzt Erfasstes. Mit dem Geldrecht allein nur, was die Summen und ihr Verlauf je Tag brauchen:
-    /// Tag, Betrag und Bäume, ohne Namen, Adresse, Kontakt oder Annahmestelle.
+    /// Annahmestelle und zuletzt Erfasstes. Mit dem Geldrecht allein nur die Summen je Tag: ein Eintrag je Tag mit
+    /// Datum, Summe der Beträge und Summe der Bäume, ohne einzelne Abholung, Namen, Adresse, Kontakt oder Annahmestelle.
     /// </summary>
-    public async Task<IQueryable<RegistrationEntity>> GetRegistrationEntities()
+    public async Task<List<RegistrationEntity>> GetRegistrationEntities(CancellationToken cancellationToken = default)
     {
         var current = await Require(Rights.PickupsRead, Rights.Money);
         if (current.Has(Rights.PickupsRead))
         {
-            return _context.Registrations.AsNoTracking()
+            return await _context.Registrations.AsNoTracking()
                 .Include(item => item.RegistrationPoint)
-                .Include(item => item.Street).ThenInclude(street => street.CollectionTour);
+                .Include(item => item.Street).ThenInclude(street => street.CollectionTour)
+                .ToListAsync(cancellationToken);
         }
 
-        return _context.Registrations.AsNoTracking()
-            .Select(item => new RegistrationEntity
+        // Die Einzelwerte verlassen den Dienst nicht: Er fasst sie hier zu Tagessummen zusammen.
+        var values = await _context.Registrations.AsNoTracking()
+            .Select(item => new { item.RegistrationDate, item.Donation, item.TreeCount })
+            .ToListAsync(cancellationToken);
+        return values.GroupBy(item => item.RegistrationDate.Date).OrderBy(day => day.Key)
+            .Select(day => new RegistrationEntity
             {
                 Id = string.Empty, RegistrationPointId = string.Empty, Customer = string.Empty, StreetId = string.Empty, Housenumber = 0,
-                RegistrationDate = item.RegistrationDate, Donation = item.Donation, TreeCount = item.TreeCount
-            });
+                RegistrationDate = day.Key, Donation = day.Sum(item => item.Donation), TreeCount = (uint)day.Sum(item => (long)item.TreeCount)
+            }).ToList();
     }
 
     public async Task<IQueryable<Registration>> GetRegistrations(Query? query = null)
@@ -769,11 +774,14 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
     /// <summary>
     /// Die Straßen mit „Straßen lesen und ausgeben“. Als Auswahl beim Erfassen und Korrigieren nur Name, Ort,
     /// Hausnummernbereich und Tour; mit „Zettelverteilung lesen und ausgeben“ allein nur Straßen einer Zetteltour.
+    /// Eine gefilterte Abfrage mit dem Zettelrecht, wie sie das Zetteltourdetail stellt, ist nie die Auswahl des Formulars:
+    /// Sie bekommt die Straßen der Zetteltour mit Zettelzahl, auch wenn das Konto außerdem Abholungen erfasst.
     /// </summary>
     public async Task<IQueryable<Street>> GetStreets(Query? query = null)
     {
         var current = await Require(Rights.StreetsRead, Rights.PickupsCreate, Rights.PickupsEdit, Rights.FlyersRead);
-        if (!current.Has(Rights.StreetsRead) && (current.Has(Rights.PickupsCreate) || current.Has(Rights.PickupsEdit)))
+        var flyerView = current.Has(Rights.FlyersRead) && !string.IsNullOrEmpty(query?.Filter);
+        if (!current.Has(Rights.StreetsRead) && !flyerView && (current.Has(Rights.PickupsCreate) || current.Has(Rights.PickupsEdit)))
         {
             var choices = await _context.Streets.AsNoTracking().OrderBy(street => street.Name).ThenBy(street => street.Id)
                 .Select(street => new

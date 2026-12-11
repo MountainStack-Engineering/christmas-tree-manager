@@ -182,8 +182,8 @@ else
         if (Shows(Rights.ToursRead)) tours = await ApplicationDbService.GetCollectionTourSummaries();
         if (Shows(Rights.PickupsRead) || Shows(Rights.Money))
         {
-            // Mit dem Geldrecht allein liefert der Fachdienst nur Tag, Betrag und Bäume.
-            registrations = await (await ApplicationDbService.GetRegistrationEntities()).ToListAsync();
+            // Mit dem Geldrecht allein liefert der Fachdienst nur Summen je Tag.
+            registrations = await ApplicationDbService.GetRegistrationEntities();
         }
         registrationsByDate = registrations.GroupBy(item => item.RegistrationDate.Date)
             .Select(group => new RegistrationDateGroup(group.Key, group.Sum(item => item.TreeCount))).ToList();
