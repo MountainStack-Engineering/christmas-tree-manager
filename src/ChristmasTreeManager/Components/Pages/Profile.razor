@@ -1,93 +1,139 @@
 @page "/profile"
 @inject IJSRuntime JSRuntime
 @inject NavigationManager NavigationManager
-@inject DialogService DialogService
-@inject ContextMenuService ContextMenuService
-@inject TooltipService TooltipService
-@inject NotificationService NotificationService
+@inject WorkspaceSession Session
 @attribute [Authorize]
 
-<RadzenStack>
-    <RadzenRow AlignItems="AlignItems.Center">
-        <RadzenColumn Size="12">
-            <RadzenText Text="Profile" TextStyle="TextStyle.H3" TagName="TagName.H1" style="margin: 0" />
-        </RadzenColumn>
-    </RadzenRow>
-    <RadzenRow>
-        <RadzenColumn SizeMD="12">
-            <RadzenTemplateForm Method="post" Submit="@FormSubmit" TItem="ApplicationUser" Data="@user"
-                                Visible="@(user != null)">
-                <RadzenAlert Size="AlertSize.Large" Shade="Shade.Light" AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" Title="Cannot change password" Visible="@errorVisible">@error</RadzenAlert>
-                    <RadzenAlert Size="AlertSize.Large" Shade="Shade.Light" AlertStyle="AlertStyle.Success" Variant="Variant.Flat" Visible="@successVisible">
-                        Your password has been changed.
-                    </RadzenAlert>
+<PageTitle>Profil – Christbaum Manager</PageTitle>
+<div class="ctm-page">
+    <div class="ctm-page-head">
+        <div>
+            <h1>Profil</h1>
+        </div>
+    </div>
+    <div class="ctm-stack ctm-profile">
+        <div class="ctm-card">
+            <dl class="ctm-facts">
+                <div><dt>E-Mail</dt><dd id="profile-email">@Email</dd></div>
+                <div><dt>Rollen</dt><dd id="profile-roles">@Roles</dd></div>
+            </dl>
+        </div>
+        <form class="ctm-form" method="post" novalidate @onsubmit="ChangePasswordAsync">
+            <CtmFormErrors FormError="@formError" Errors="@errors" OnFocus="FocusAsync" />
+            <fieldset class="ctm-group">
+                <legend>Passwort ändern</legend>
+                <div class="ctm-fields">
+                    <div class="ctm-field span-6">
+                        <label for="f-oldPassword">Bisheriges Passwort <span class="ctm-req" aria-hidden="true">*</span></label>
+                        <input id="f-oldPassword" name="oldPassword" type="password" autocomplete="current-password" aria-required="true" aria-invalid="@Invalid("oldPassword")" aria-describedby="f-oldPassword-err" @bind="oldPassword" />
+                        <p class="ctm-err" id="f-oldPassword-err" hidden="@(ErrorFor("oldPassword") is null)">@ErrorFor("oldPassword")</p>
+                    </div>
+                    <div class="ctm-field span-3">
+                        <label for="f-newPassword">Neues Passwort <span class="ctm-req" aria-hidden="true">*</span></label>
+                        <input id="f-newPassword" name="newPassword" type="password" autocomplete="new-password" aria-required="true" aria-invalid="@Invalid("newPassword")" aria-describedby="f-newPassword-hint f-newPassword-err" @bind="newPassword" />
+                        <p class="ctm-hint" id="f-newPassword-hint">@AccountFeedback.PasswordRule</p>
+                        <p class="ctm-err" id="f-newPassword-err" hidden="@(ErrorFor("newPassword") is null)">@ErrorFor("newPassword")</p>
+                    </div>
+                    <div class="ctm-field span-3">
+                        <label for="f-confirmPassword">Neues Passwort wiederholen <span class="ctm-req" aria-hidden="true">*</span></label>
+                        <input id="f-confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" aria-required="true" aria-invalid="@Invalid("confirmPassword")" aria-describedby="f-confirmPassword-err" @bind="confirmPassword" />
+                        <p class="ctm-err" id="f-confirmPassword-err" hidden="@(ErrorFor("confirmPassword") is null)">@ErrorFor("confirmPassword")</p>
+                    </div>
+                </div>
+            </fieldset>
+            <div class="ctm-form-actions">
+                @* Solange die Seite nur vorgerendert ist, ist die Schaltfläche gesperrt: Erst die Verbindung kann die Anfrage senden. *@
+                <button type="submit" class="ctm-btn primary" disabled="@(busy || !RendererInfo.IsInteractive)">Passwort ändern</button>
+                <span class="ctm-grow"></span>
+                <button type="button" class="ctm-btn" @onclick="Logout"><CtmIcon Name="logout" />Abmelden</button>
+            </div>
+        </form>
+    </div>
+</div>
 
-                    <RadzenRow style="margin-bottom: 1rem">
-                        <RadzenColumn SizeMD="3">
-                            <RadzenLabel Component="OldPassword" style="width: 100%" Text="Old Password" />
-                        </RadzenColumn>
-                        <RadzenColumn SizeMD="9">
-                            <RadzenPassword @bind-Value="@oldPassword" style="display: block; width: 100%"
-                                            Name="OldPassword" />
-                            <RadzenRequiredValidator Component="OldPassword" Text="Enter your current password" />
-                        </RadzenColumn>
-                    </RadzenRow>
-                    <RadzenRow style="margin-bottom: 1rem">
-                        <RadzenColumn SizeMD="3">
-                            <RadzenLabel Component="NewPassword" style="width: 100%" Text="New Password" />
-                        </RadzenColumn>
-                        <RadzenColumn SizeMD="9">
-                            <RadzenPassword @bind-Value="@newPassword" style="display: block; width: 100%"
-                                            Name="NewPassword" />
-                            <RadzenRequiredValidator Component="NewPassword" Text="Enter your new password" />
-                        </RadzenColumn>
-                    </RadzenRow>
-                    <RadzenRow style="margin-bottom: 1rem">
-                        <RadzenColumn SizeMD="3">
-                            <RadzenLabel Component="ConfirmPassword" style="width: 100%" Text="Confirm password" />
-                        </RadzenColumn>
-                        <RadzenColumn SizeMD="9">
-                            <RadzenPassword @bind-Value="@confirmPassword" style="display: block; width: 100%"
-                                            Name="ConfirmPassword" />
-                            <RadzenRequiredValidator Component="ConfirmPassword" Text="Confirm your new password" />
-                            <RadzenCompareValidator Component="ConfirmPassword" Text="Passwords should be the same" Value="@newPassword" />
-                        </RadzenColumn>
-                    </RadzenRow>
-                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End">
-                        <RadzenButton ButtonType="ButtonType.Submit" Text="Change password" Variant="Variant.Flat" />
-                    </RadzenStack>
-                </RadzenTemplateForm>
-            </RadzenColumn>
-        </RadzenRow>
-    </RadzenStack>
-    @code {
-    protected string oldPassword = "";
-    protected string newPassword = "";
-    protected string confirmPassword = "";
-    protected ApplicationUser user = null!;
-    protected string error = null!;
-    protected bool errorVisible;
-    protected bool successVisible;
-
+@code {
     [Inject]
     protected SecurityService Security { get; set; } = null!;
 
-    protected override async Task OnInitializedAsync()
+    private string oldPassword = string.Empty;
+    private string newPassword = string.Empty;
+    private string confirmPassword = string.Empty;
+    private string? formError;
+    private IReadOnlyList<AccountFieldError> errors = [];
+    private bool busy;
+    private string? focusAfterRender;
+
+    // Das Konto hat der Sitzungsdienst beim Aufbau der Sitzung samt Rollen geladen.
+    private string Email => Security.User?.Email ?? Security.UserName;
+
+    private string Roles => Security.User?.Roles is { Count: > 0 } roles ? string.Join(", ", roles.Select(r => r.Name).Order(StringComparer.CurrentCultureIgnoreCase)) : "keine";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        user = await Security.GetUserById($"{Security.User.Id}");
+        if (focusAfterRender is { } field)
+        {
+            focusAfterRender = null;
+            await FocusAsync(field);
+        }
     }
 
-    protected async Task FormSubmit()
+    private async Task ChangePasswordAsync()
     {
+        if (busy) return;
+        busy = true;
         try
         {
-            await Security.ChangePassword(oldPassword, newPassword);
-            successVisible = true;
+            Session.ClearStatus();
+            formError = null;
+
+            // Nach jedem Versuch sind die Passwortfelder leer.
+            var (current, chosen, repeated) = (oldPassword, newPassword, confirmPassword);
+            oldPassword = newPassword = confirmPassword = string.Empty;
+
+            var found = new List<AccountFieldError>();
+            if (current.Length == 0) found.Add(new("oldPassword", "Bisheriges Passwort", AccountFeedback.CurrentPasswordRequired));
+            if (chosen.Length == 0) found.Add(new("newPassword", "Neues Passwort", AccountFeedback.NewPasswordRequired));
+            if (repeated.Length == 0) found.Add(new("confirmPassword", "Neues Passwort wiederholen", AccountFeedback.NewPasswordRepeatRequired));
+            else if (chosen.Length > 0 && repeated != chosen) found.Add(new("confirmPassword", "Neues Passwort wiederholen", AccountFeedback.PasswordsDiffer));
+
+            if (found.Count == 0)
+            {
+                try
+                {
+                    await Security.ChangePassword(current, chosen);
+                }
+                catch (Exception ex)
+                {
+                    // Der Antworttext des Servers wird nur eingeordnet, nie angezeigt.
+                    switch (AccountFeedback.Classify(ex.Message))
+                    {
+                        case AccountProblem.WrongCurrentPassword: found.Add(new("oldPassword", "Bisheriges Passwort", AccountFeedback.CurrentPasswordWrong)); break;
+                        case AccountProblem.WeakPassword: found.Add(new("newPassword", "Neues Passwort", AccountFeedback.PasswordRule)); break;
+                        default: formError = AccountFeedback.RequestFailed; break;
+                    }
+                }
+            }
+
+            errors = found;
+            if (errors.Count > 0 || formError is not null)
+            {
+                focusAfterRender = errors.Count > 0 ? CtmFormErrors.FieldId(errors[0].Field) : "err-summary";
+                return;
+            }
+
+            Session.ShowStatus(new StatusMessage(StatusKind.Ok, AccountFeedback.PasswordChanged), NavigationManager.Uri);
         }
-        catch (Exception ex)
+        finally
         {
-            errorVisible = true;
-            error = ex.Message;
+            busy = false;
         }
     }
+
+    private void Logout() => Security.Logout();
+
+    private string? ErrorFor(string field) => errors.FirstOrDefault(e => e.Field == field)?.Message;
+
+    private string? Invalid(string field) => ErrorFor(field) is null ? null : "true";
+
+    private async Task FocusAsync(string elementId) => await JSRuntime.InvokeVoidAsync("ctmForm.focus", elementId);
 }

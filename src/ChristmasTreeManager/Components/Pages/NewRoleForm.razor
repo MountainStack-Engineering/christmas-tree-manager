@@ -1,0 +1,117 @@
+@* Formular „Neue Rolle“: eingebettet unter der Rollenliste und als eigene Seite unter /application-role/add. *@
+@inject IJSRuntime JSRuntime
+@inject WorkspaceSession Session
+@inject ILogger<NewRoleForm> Logger
+
+<form class="ctm-form ctm-section" novalidate @onsubmit="CreateAsync">
+    @if (saveFailed)
+    {
+        <div class="ctm-err-summary" id="save-error" role="alert" tabindex="-1">
+            <p><strong>Die Rolle konnte nicht angelegt werden.</strong> Der Name steht noch im Feld. Bitte versuchen Sie es noch einmal.</p>
+        </div>
+    }
+    @if (error is not null)
+    {
+        <div class="ctm-err-summary" id="err-summary" role="alert" tabindex="-1">
+            <p><strong>Noch nicht gespeichert.</strong> Bitte eine Angabe ergänzen. Alles andere bleibt stehen.</p>
+            <ul>
+                <li><button type="button" class="ctm-link-btn" @onclick="@(() => FocusAsync(FieldId))">Neue Rolle: @error</button></li>
+            </ul>
+        </div>
+    }
+    <fieldset class="ctm-group">
+        <legend>Neue Rolle</legend>
+        <div class="ctm-fields">
+            <div class="ctm-field span-4">
+                <label for="f-RoleName">Name der Rolle <span class="ctm-req" aria-hidden="true">*</span></label>
+                <input id="f-RoleName" name="RoleName" type="text" autocomplete="off" aria-required="true" aria-invalid="@(error is null ? null : "true")" aria-describedby="f-RoleName-err" @bind="name" @bind:event="oninput" />
+                <p class="ctm-err" id="f-RoleName-err" hidden="@(error is null)">@error</p>
+            </div>
+        </div>
+    </fieldset>
+    <div class="ctm-form-actions">
+        @* Solange die Seite nur vorgerendert ist, ist die Schaltfläche gesperrt. *@
+        <button type="submit" class="ctm-btn primary" disabled="@(!RendererInfo.IsInteractive)"><CtmIcon Name="plus" />Rolle anlegen</button>
+        @if (CancelHref is not null)
+        {
+            <a class="ctm-btn ghost" href="@CancelHref">Abbrechen</a>
+        }
+    </div>
+</form>
+
+@code {
+    private const string FieldId = "f-RoleName";
+
+    [Inject]
+    protected SecurityService Security { get; set; } = null!;
+
+    /// <summary>Wird nach dem Anlegen mit dem Namen der neuen Rolle aufgerufen.</summary>
+    [Parameter]
+    public EventCallback<string> Created { get; set; }
+
+    /// <summary>Ziel von „Abbrechen“ auf der eigenen Seite; eingebettet gibt es kein Abbrechen.</summary>
+    [Parameter]
+    public string? CancelHref { get; set; }
+
+    private string name = string.Empty;
+    private string? error;
+    private bool saveFailed;
+    private bool busy;
+    private string? focusAfterRender;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusAfterRender is { } target)
+        {
+            focusAfterRender = null;
+            await FocusAsync(target);
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            saveFailed = false;
+            error = null;
+            Session.ClearStatus();
+
+            var roleName = name.Trim();
+            if (roleName.Length == 0)
+            {
+                error = AccountTexts.RoleNameRequired;
+                focusAfterRender = FieldId;
+                return;
+            }
+
+            try
+            {
+                // Ob es den Namen schon gibt, entscheidet der Identity-Speicher, ohne Unterschied zwischen Groß- und Kleinschreibung.
+                await Security.CreateRole(new ApplicationRole { Name = roleName });
+            }
+            catch (Exception ex)
+            {
+                error = new[] { AccountTexts.RoleExists, AccountTexts.RoleNameRequired }.FirstOrDefault(text => ex.Message.Contains(text, StringComparison.Ordinal));
+                if (error is null)
+                {
+                    Logger.LogWarning("Rolle konnte nicht angelegt werden: {Reason}", ex.GetType().Name);
+                    saveFailed = true;
+                }
+
+                focusAfterRender = error is null ? "save-error" : FieldId;
+                return;
+            }
+
+            name = string.Empty;
+            await Created.InvokeAsync(roleName);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task FocusAsync(string elementId) => await JSRuntime.InvokeVoidAsync("ctmForm.focus", elementId);
+}

@@ -2,64 +2,120 @@
 @page "/login"
 @inject IJSRuntime JSRuntime
 @inject NavigationManager NavigationManager
-@inject DialogService DialogService
-@inject ContextMenuService ContextMenuService
-@inject TooltipService TooltipService
-@inject NotificationService NotificationService
+@inject WorkspaceSession Session
 
-<RadzenText Text="Anmelden" TextStyle="Radzen.Blazor.TextStyle.H5" class="mb-4" TagName="Radzen.Blazor.TagName.H2" />
-<RadzenRow>
-    <RadzenColumn SizeMD="12">
-        <RadzenTemplateForm Action="@($"account/login?redirectUrl={redirectUrl}")" Data="@("login")" Method="post">
-            <RadzenAlert Shade="Radzen.Shade.Lighter" Variant="Radzen.Variant.Flat" Size="Radzen.AlertSize.Small" AlertStyle="Radzen.AlertStyle.Danger" Visible="@errorVisible">@error</RadzenAlert>
-                <RadzenAlert Shade="Radzen.Shade.Lighter" Variant="Radzen.Variant.Flat" Size="Radzen.AlertSize.Small" AlertStyle="Radzen.AlertStyle.Info" Visible="@infoVisible">@info</RadzenAlert>
-                <RadzenLogin AllowResetPassword="true" AllowRegister="true" ResetPassword="@ResetPassword" Register="@Register"
-                             LoginText="Anmelden" RegisterText="Registrieren" PasswordText="Passwort" ResetPasswordText="Passwort zur&uuml;cksetzen" UserText="E-Mail" RegisterMessageText="Sie sind noch nicht registriert?" />
-            </RadzenTemplateForm>
-        </RadzenColumn>
-    </RadzenRow>
+<PageTitle>Anmelden – Christbaum Manager</PageTitle>
+<div class="ctm-page ctm-stack">
+    <h1>Anmelden</h1>
+    @* Ohne Verbindung zur Seite sendet der Browser das Formular wie bisher an Account/Login. Mit Verbindung übernimmt SignInAsync. *@
+    <form class="ctm-form" method="post" action="Account/Login" novalidate @onsubmit="SignInAsync">
+        <CtmFormErrors FormError="@formError" Errors="@errors" OnFocus="FocusAsync" />
+        <input type="hidden" name="redirectUrl" value="@(target ?? string.Empty)" />
+        <div class="ctm-field">
+            <label for="f-userName">E-Mail <span class="ctm-req" aria-hidden="true">*</span></label>
+            <input id="f-userName" name="userName" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" aria-required="true" aria-invalid="@Invalid("userName")" aria-describedby="f-userName-err" @bind="userName" />
+            <p class="ctm-err" id="f-userName-err" hidden="@(ErrorFor("userName") is null)">@ErrorFor("userName")</p>
+        </div>
+        <div class="ctm-field">
+            <label for="f-password">Passwort <span class="ctm-req" aria-hidden="true">*</span></label>
+            <input id="f-password" name="password" type="password" autocomplete="current-password" aria-required="true" aria-invalid="@Invalid("password")" aria-describedby="f-password-err" @bind="password" />
+            <p class="ctm-err" id="f-password-err" hidden="@(ErrorFor("password") is null)">@ErrorFor("password")</p>
+        </div>
+        <button type="submit" class="ctm-btn primary block" disabled="@busy">Anmelden</button>
+    </form>
+    <div class="ctm-login-links">
+        <a href="@AccountFeedback.PageAddress(AccountFeedback.ForgotPasswordPage, target)">Passwort vergessen?</a>
+        <a href="@AccountFeedback.PageAddress(AccountFeedback.RegisterPage, target)">Konto registrieren</a>
+    </div>
+</div>
 
-    @code {
-    [Inject]
-    protected SecurityService Security { get; set; } = null!;
+@code {
+    private string userName = string.Empty;
+    private string password = string.Empty;
+    // Ziel nach der Anmeldung: nur eine Adresse innerhalb der App, sonst der Start.
+    private string? target;
+    private string? formError;
+    private IReadOnlyList<AccountFieldError> errors = [];
+    private bool busy;
+    private string? focusAfterRender;
 
-    protected string? redirectUrl;
-    protected string? error;
-    protected string? info;
-    protected bool errorVisible;
-    protected bool infoVisible;
-
-
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
-        var query = System.Web.HttpUtility.ParseQueryString(new Uri(NavigationManager.ToAbsoluteUri(NavigationManager.Uri).ToString()).Query);
-
-        error = query.Get("error");
-        info = query.Get("info");
-        redirectUrl = query.Get("redirectUrl");
-        if (redirectUrl == "~/") redirectUrl = null;
-        errorVisible = !string.IsNullOrEmpty(error);
-        infoVisible = !string.IsNullOrEmpty(info);
-    }
-
-    protected async Task Register()
-    {
-        var result = await DialogService.OpenAsync<RegisterApplicationUser>("Neuen Benutzer registrieren");
-        if (result == true)
+        // Die Adresse ist Eingabe: Angezeigt werden nur die festen Meldungen zu bekannten Werten, nie ihr Text.
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(NavigationManager.ToAbsoluteUri(NavigationManager.Uri).Query);
+        target = AccountFeedback.LocalTarget(query.TryGetValue("redirectUrl", out var redirectUrl) ? redirectUrl.ToString() : null);
+        formError = AccountFeedback.LoginError(query.TryGetValue("error", out var error) ? error.ToString() : null);
+        if (AccountFeedback.LoginInfo(query.TryGetValue("info", out var info) ? info.ToString() : null) is { } message)
         {
-            infoVisible = true;
-            info = "Anmeldung durchgef&uuml;hrt. Bitte pr&uuml;fen Sie Ihre E-Mail f&uuml;r weitere Anweisungen.";
+            Session.ShowStatus(new StatusMessage(StatusKind.Ok, message), NavigationManager.Uri);
         }
     }
 
-    protected async Task ResetPassword()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var result = await DialogService.OpenAsync<ResetPassword>("Passwort zur&uuml;cksetzen");
-        if (result == true)
-        {
-            infoVisible = true;
+        if (firstRender) focusAfterRender ??= CtmFormErrors.FieldId("userName");
 
-            info = "Passwort erfolgreich zur&uuml;ckgesetzt. Bitte pr&uuml;fen Sie Ihre E-Mail f&uuml;r weitere Anweisungen.";
+        if (focusAfterRender is { } field)
+        {
+            focusAfterRender = null;
+            await FocusAsync(field);
         }
     }
+
+    private async Task SignInAsync()
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            Session.ClearStatus();
+            formError = null;
+
+            var missing = new List<AccountFieldError>();
+            if (string.IsNullOrWhiteSpace(userName)) missing.Add(new("userName", "E-Mail", AccountFeedback.EmailRequired));
+            if (string.IsNullOrEmpty(password)) missing.Add(new("password", "Passwort", AccountFeedback.PasswordRequired));
+            errors = missing;
+            if (errors.Count > 0)
+            {
+                password = string.Empty;
+                focusAfterRender = CtmFormErrors.FieldId(errors[0].Field);
+                return;
+            }
+
+            // Dieselben Feldnamen wie das Formular. Das Passwort bleibt nur bis zum Absenden im Formular.
+            var fields = new Dictionary<string, string> { ["userName"] = userName.Trim(), ["password"] = password, ["redirectUrl"] = target ?? string.Empty };
+            password = string.Empty;
+
+            SignInResponse? response;
+            try
+            {
+                response = await JSRuntime.InvokeAsync<SignInResponse?>("ctmAccount.signIn", fields);
+            }
+            catch (Exception ex) when (ex is JSException or OperationCanceledException)
+            {
+                // Die Anfrage kam nicht zustande oder blieb ohne Antwort: Die Auswertung zeigt die allgemeine Meldung.
+                response = null;
+            }
+
+            formError = AccountFeedback.SignInError(response, NavigationManager.BaseUri);
+            if (formError is not null)
+            {
+                focusAfterRender = CtmFormErrors.FieldId("password");
+                return;
+            }
+
+            // Der Server hat das Anmelde-Cookie gesetzt. Erst ein vollständiger Seitenwechsel baut die Sitzung damit auf.
+            NavigationManager.NavigateTo(target ?? "./", forceLoad: true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private string? ErrorFor(string field) => errors.FirstOrDefault(e => e.Field == field)?.Message;
+
+    private string? Invalid(string field) => ErrorFor(field) is null ? null : "true";
+
+    private async Task FocusAsync(string elementId) => await JSRuntime.InvokeVoidAsync("ctmForm.focus", elementId);
 }

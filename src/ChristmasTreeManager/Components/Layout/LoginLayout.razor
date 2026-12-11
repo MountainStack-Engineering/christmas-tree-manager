@@ -1,41 +1,50 @@
 @inherits LayoutComponentBase
+@implements IDisposable
 
-@inject IJSRuntime JSRuntime
 @inject NavigationManager NavigationManager
-@inject DialogService DialogService
-@inject ContextMenuService ContextMenuService
-@inject TooltipService TooltipService
-@inject NotificationService NotificationService
+@inject WorkspaceSession Session
 
-<RadzenDialog />
-<RadzenNotification />
-<RadzenTooltip />
-<RadzenContextMenu />
-
-<PageTitle>ChristmasTreeManager</PageTitle>
-<RadzenLayout style="background: url('images/login.jpg'); background-size: cover;">
-    <RadzenBody>
-        <RadzenStack JustifyContent="Radzen.JustifyContent.Center" Class="rz-mx-auto rz-p-4" Style="max-width: 1440px; height: 100%;">
-            <RadzenCard class="rz-shadow-3 rz-border-radius-4" style="padding: 0; overflow: hidden; background-color: var(--rz-base-background-color);">
-                <RadzenRow Gap="0">
-                    <RadzenColumn Size="12" SizeSM="6" Class="rz-background-color-primary rz-p-12" style="background-image: radial-gradient(circle at 4rem 4rem, var(--rz-primary) 0%, var(--rz-primary-darker) 80%); position: relative;">
-                        <RadzenImage Path="images/logo-login.png" style="width: 220px"></RadzenImage>
-                        <RadzenText Text="Willkommen!" TextStyle="Radzen.Blazor.TextStyle.H2" class="rz-mt-4 rz-mt-md-12 rz-pt-0 rz-pt-md-12 rz-mb-6 rz-color-white rz-display-none rz-display-sm-block" />
-                        <RadzenText TextStyle="Radzen.Blazor.TextStyle.Body1" class="rz-mb-12 rz-pb-0 rz-pb-md-12 rz-color-white rz-display-none rz-display-sm-block">
-                            Anmelddaten eingeben um fortzufahren
-                        </RadzenText>
-                    </RadzenColumn>
-                    <RadzenColumn Size="12" SizeSM="6" class="rz-p-12">
-                        @Body
-                    </RadzenColumn>
-                </RadzenRow>
-            </RadzenCard>
-            <RadzenText Text="ChristmasTreeManager v1.0.0, Copyright Schoizei Ⓒ 2024" TextStyle="Radzen.Blazor.TextStyle.Caption" TextAlign="Radzen.TextAlign.Center" Style="width: 100%; margin-top: 20px" TagName="Radzen.Blazor.TagName.P" />
-        </RadzenStack>
-    </RadzenBody>
-</RadzenLayout>
+<PageTitle>Christbaum Manager</PageTitle>
+@* Die Klasse des Rahmens gibt Farben, Schriftgröße und Fokusrahmen; Menü und Konto gibt es vor der Anmeldung nicht. *@
+<div class="ctm-app ctm-login">
+    <main class="ctm-login-card" id="main-content" tabindex="-1">
+        <div class="ctm-brand"><span class="ctm-brand-mark"><CtmIcon Name="tree" /></span><span>Christbaum Manager</span></div>
+        @* Dauerhafte Statusausgabe wie im Arbeitsrahmen: bleibt stehen, bis die nächste Aktion oder Navigation sie ersetzt. *@
+        <div id="status" class="ctm-status" role="status" aria-live="polite">
+            @if (Session.Status is { } status)
+            {
+                <div class="ctm-flash @(status.Kind == StatusKind.Ok ? "ok" : status.Kind == StatusKind.Warning ? "warn" : "error")">
+                    <CtmIcon Name="@(status.Kind == StatusKind.Ok ? "check" : "alert")" />
+                    <div>
+                        <p>@status.Text</p>
+                    </div>
+                </div>
+            }
+        </div>
+        @Body
+    </main>
+    <p class="ctm-login-foot">ChristmasTreeManager v1.0.0, Copyright Schoizei Ⓒ 2024</p>
+</div>
 
 @code {
-    [Inject]
-    protected SecurityService Security { get; set; } = null!;
+    protected override void OnInitialized()
+    {
+        NavigationManager.LocationChanged += OnLocationChanged;
+        Session.Changed += OnSessionChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        // Eine Meldung gehört zu der Seite, auf der sie entstand; die Zielseite kann ihre eigene schon gesetzt haben.
+        Session.ClearStatusUnlessAt(args.Location);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+        Session.Changed -= OnSessionChanged;
+    }
 }

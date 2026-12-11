@@ -3,6 +3,9 @@
 ## Record a pickup, find it again and see it on the collection tour
 The new workspace (menu on the left on a desktop, at the bottom on a phone), the page *Abholung erfassen* with its German field messages and status messages, the searchable list *Abholungen*, how to start the app locally with synthetic data, and the automated walkthrough test (`dotnet run --file tests/ctm-pilot/RunPickupPilot.cs`, also run by the Release build of the solution): see [docs/product/ctm-pilot.md](docs/product/ctm-pilot.md).
 
+## Sign in, register, reset and change the password
+The German pages *Anmelden*, *Konto registrieren*, *Passwort vergessen* and *Profil*, their addresses and messages, and what the automated test covers: see the section [Anmeldung und Profil](docs/product/ctm-pilot.md#anmeldung-und-profil) in the same document.
+
 ## Sammeltouren
 
 Auf **Start** zeigt jede Tourkarte Teamleitung, Fahrzeug und die Zahl der Straßen, Abholungen und Bäume. **Tour öffnen** führt zu den nach Straße gruppierten Abholungen in Fahrreihenfolge. Über **Korrigieren** lässt sich eine Abholung öffnen und speichern. Die Tour ergibt sich aus der Straße.
@@ -14,6 +17,9 @@ Unter **Sammlung** lassen sich Touren suchen, anlegen und bearbeiten. Freie Tour
 Unter **Annahmestellen** stehen alle Stellen nach Namen mit Adresse und der Zahl ihrer Abholungen. **Neue Annahmestelle** und **Bearbeiten** öffnen eine eigene Seite mit den Pflichtfeldern Name und Adresse. Nach dem Speichern steht die Stelle sofort in **Abholung erfassen** zur Auswahl. **Löschen** steht auf der Bearbeiten-Seite, **Exportieren** mit CSV und Excel im Kopf der Liste.
 
 Die Liste hat keine Spaltenfilter, keine Spaltensortierung und keine Seitenauswahl mehr und zeigt Erstelldatum, Ersteller, Änderungsdatum und Bearbeiter nicht mehr an. Diese vier Angaben stehen weiter in jeder CSV- und Excel-Datei. Wer nur einen Teil der Annahmestellen oder eine andere Reihenfolge in der Datei braucht, stellt das unter **Auswahl exportieren** ein. Einzelheiten stehen in der [Pilotanleitung](docs/product/ctm-pilot.md#annahmestellen-pflegen).
+
+## Manage users and roles
+The pages *Benutzer* and *Rollen* (account menu, on a phone under *Mehr*): the user list with roles, the user form as its own page with role checkboxes and password, the role list with *Neue Rolle*, and the delete confirmations that name the affected accounts. Roles do not control permissions today. See [Benutzer und Rollen](docs/product/ctm-pilot.md#benutzer-und-rollen).
 
 ## Hosting app with docker
 1. enable ssh root login

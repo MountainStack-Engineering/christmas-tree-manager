@@ -1,0 +1,381 @@
+@* Benutzerformular als eigene Seite: „Neuer Benutzer“ ohne Id, „Benutzer bearbeiten“ mit der Id des Kontos. *@
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject DialogService DialogService
+@inject WorkspaceSession Session
+@inject ILogger<ApplicationUserForm> Logger
+
+@if (notFound)
+{
+    <PageTitle>Benutzer nicht gefunden – Christbaum Manager</PageTitle>
+    <div class="ctm-page">
+        <div class="ctm-page-head">
+            <div>
+                <h1 id="page-title" tabindex="-1">Benutzer nicht gefunden</h1>
+            </div>
+        </div>
+        <div class="ctm-empty">
+            <h2>Dieses Konto gibt es nicht (mehr)</h2>
+            <p>Wählen Sie ein Konto aus der Liste.</p>
+            <a class="ctm-btn" href="application-users">Alle Benutzer</a>
+        </div>
+    </div>
+}
+else
+{
+    <PageTitle>@Title – Christbaum Manager</PageTitle>
+    <div class="ctm-page">
+        <div class="ctm-page-head">
+            <div>
+                <h1 id="page-title" tabindex="-1">@Title</h1>
+                <p class="ctm-lead">Pflichtfelder sind mit * markiert.</p>
+            </div>
+        </div>
+        @if (loadFailed)
+        {
+            <div class="ctm-err-summary" id="load-error" role="alert">
+                <p><strong>Das Konto konnte nicht geladen werden.</strong> Bitte laden Sie die Seite neu.</p>
+            </div>
+        }
+        else if (loaded)
+        {
+            <div class="ctm-form-layout single">
+                @* method="post": Ohne Verbindung gelangt ein Passwort nie in die Adresse. Mit Verbindung übernimmt die Seite das Absenden. *@
+                <form class="ctm-form" method="post" novalidate @onsubmit="SaveAsync">
+                    @if (saveError is not null)
+                    {
+                        <div class="ctm-err-summary" id="save-error" role="alert" tabindex="-1">
+                            <p><strong>@saveError</strong> Es wurde nichts gespeichert.</p>
+                        </div>
+                    }
+                    @if (errors.Count > 0)
+                    {
+                        <div class="ctm-err-summary" id="err-summary" role="alert" tabindex="-1">
+                            <p><strong>Noch nicht gespeichert.</strong> Bitte @(errors.Count == 1 ? "eine Angabe" : $"{errors.Count} Angaben") ergänzen. Alles andere bleibt stehen.</p>
+                            <ul>
+                                @foreach (var error in errors)
+                                {
+                                    <li><button type="button" class="ctm-link-btn" @onclick="() => FocusAsync(FieldId(error.Field))">@error.Label: @error.Message</button></li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                    <fieldset class="ctm-group">
+                        <legend>Konto</legend>
+                        <div class="ctm-fields">
+                            <div class="ctm-field span-6">
+                                <label for="f-Email">E-Mail <span class="ctm-req" aria-hidden="true">*</span></label>
+                                <input id="f-Email" name="Email" type="email" autocomplete="off" aria-required="true" aria-invalid="@Invalid(EmailField)" aria-describedby="f-Email-err" @bind="email" @bind:event="oninput" />
+                                <p class="ctm-err" id="f-Email-err" hidden="@(ErrorFor(EmailField) is null)">@ErrorFor(EmailField)</p>
+                            </div>
+                        </div>
+                    </fieldset>
+                    <fieldset class="ctm-group">
+                        <legend>Rollen</legend>
+                        @if (roles.Count == 0)
+                        {
+                            <p class="ctm-muted">Noch keine Rollen angelegt.</p>
+                        }
+                        else
+                        {
+                            <div class="ctm-check-list">
+                                @for (var i = 0; i < roles.Count; i++)
+                                {
+                                    var role = roles[i];
+                                    var boxId = $"f-role-{i}";
+                                    <label for="@boxId" @key="role.Id"><input type="checkbox" id="@boxId" name="Roles" value="@role.Name" checked="@chosen.Contains(role.Id)" @onchange="change => Choose(role.Id, change.Value is true)" />@role.Name</label>
+                                }
+                            </div>
+                        }
+                    </fieldset>
+                    <fieldset class="ctm-group">
+                        <legend>@(IsNew ? "Passwort" : "Neues Passwort setzen (freiwillig)")</legend>
+                        <div class="ctm-fields">
+                            <div class="ctm-field span-3">
+                                <label for="f-Password">Passwort @if (IsNew) {<span class="ctm-req" aria-hidden="true">*</span>}</label>
+                                <input id="f-Password" name="Password" type="password" autocomplete="new-password" aria-required="@(IsNew ? "true" : null)" aria-invalid="@Invalid(PasswordField)" aria-describedby="f-Password-hint f-Password-err" @bind="password" @bind:event="oninput" />
+                                <p class="ctm-hint" id="f-Password-hint">@AccountTexts.PasswordRule</p>
+                                <p class="ctm-err" id="f-Password-err" hidden="@(ErrorFor(PasswordField) is null)">@ErrorFor(PasswordField)</p>
+                            </div>
+                            <div class="ctm-field span-3">
+                                <label for="f-ConfirmPassword">Passwort wiederholen @if (IsNew) {<span class="ctm-req" aria-hidden="true">*</span>}</label>
+                                <input id="f-ConfirmPassword" name="ConfirmPassword" type="password" autocomplete="new-password" aria-required="@(IsNew ? "true" : null)" aria-invalid="@Invalid(ConfirmField)" aria-describedby="f-ConfirmPassword-err" @bind="confirmPassword" @bind:event="oninput" />
+                                <p class="ctm-err" id="f-ConfirmPassword-err" hidden="@(ErrorFor(ConfirmField) is null)">@ErrorFor(ConfirmField)</p>
+                            </div>
+                        </div>
+                    </fieldset>
+                    <div class="ctm-form-actions sticky">
+                        @* Solange die Seite nur vorgerendert ist, sind die Schaltflächen gesperrt. *@
+                        <button type="submit" class="ctm-btn primary" disabled="@(!RendererInfo.IsInteractive)"><CtmIcon Name="check" />Speichern</button>
+                        <a class="ctm-btn ghost" href="application-users">Abbrechen</a>
+                        @if (!IsNew)
+                        {
+                            <span class="ctm-grow"></span>
+                            <button type="button" class="ctm-btn danger" id="delete-user" aria-label="@($"{storedName} löschen")" disabled="@(!RendererInfo.IsInteractive)" @onclick="DeleteAsync">Löschen</button>
+                        }
+                    </div>
+                </form>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private const string EmailField = "Email";
+    private const string PasswordField = "Password";
+    private const string ConfirmField = "ConfirmPassword";
+
+    private sealed record FieldError(string Field, string Label, string Message);
+
+    [Inject]
+    protected SecurityService Security { get; set; } = null!;
+
+    /// <summary>Id des Kontos beim Bearbeiten; ohne Id legt das Formular ein neues Konto an.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    private List<ApplicationRole> roles = [];
+    private readonly HashSet<string> chosen = new(StringComparer.Ordinal);
+    private List<FieldError> errors = [];
+    private string email = string.Empty;
+    private string password = string.Empty;
+    private string confirmPassword = string.Empty;
+    // Die gespeicherte Kennung des Kontos: Überschrift, Name der Löschaktion und Vergleich für die E-Mail-Prüfung.
+    private string storedName = string.Empty;
+    private string? saveError;
+    private bool loaded;
+    private bool loadFailed;
+    private bool notFound;
+    private bool busy;
+    // Nach erfolgreichem Speichern oder Löschen nimmt diese Formularinstanz nichts mehr an, bis die Navigation erfolgt ist.
+    private bool completed;
+    private string? focusAfterRender;
+
+    private bool IsNew => Id is null;
+
+    private string Title => IsNew ? "Neuer Benutzer" : storedName;
+
+    private string ListAddress => NavigationManager.ToAbsoluteUri("application-users").ToString();
+
+    // Die Initialisierung liest nur: Die Seite wird beim direkten Aufruf zuerst auf dem Server vorgerendert.
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (Id is not null)
+            {
+                var user = await Security.GetUserById(Id);
+                if (user is null)
+                {
+                    notFound = true;
+                    return;
+                }
+
+                storedName = AccountTexts.NameOf(user);
+                email = storedName;
+                foreach (var role in user.Roles ?? []) chosen.Add(role.Id);
+            }
+
+            roles = (await Security.GetRoles()).OrderBy(role => role.Name, AccountTexts.GermanOrder).ToList();
+            loaded = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Benutzerformular konnte nicht geladen werden.");
+            loadFailed = true;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusAfterRender is { } target)
+        {
+            focusAfterRender = null;
+            await FocusAsync(target);
+        }
+    }
+
+    private void Choose(string roleId, bool selected)
+    {
+        if (selected) chosen.Add(roleId);
+        else chosen.Remove(roleId);
+    }
+
+    private List<FieldError> Validate(string address)
+    {
+        var found = new List<FieldError>();
+        if (address.Length == 0)
+            found.Add(new(EmailField, "E-Mail", AccountTexts.EmailRequired));
+        // Eine unveränderte Kennung bleibt speicherbar, auch wenn sie keine E-Mail-Adresse ist (Konto „SuperUser“).
+        else if ((IsNew || !string.Equals(address, storedName, StringComparison.Ordinal)) && !LooksLikeEmail(address))
+            found.Add(new(EmailField, "E-Mail", AccountTexts.EmailInvalid));
+        if (IsNew && password.Length == 0)
+            found.Add(new(PasswordField, "Passwort", AccountTexts.PasswordRequired));
+        if ((password.Length > 0 || confirmPassword.Length > 0) && !string.Equals(password, confirmPassword, StringComparison.Ordinal))
+            found.Add(new(ConfirmField, "Passwort wiederholen", AccountTexts.PasswordMismatch));
+        return found;
+    }
+
+    private static bool LooksLikeEmail(string address)
+    {
+        var at = address.IndexOf('@');
+        return at > 0 && at == address.LastIndexOf('@') && at < address.Length - 1 && !address.Any(char.IsWhiteSpace);
+    }
+
+    /// <summary>Eine Ablehnung des Servers (doppelte E-Mail, Passwortregel) gehört an das Feld, das sie betrifft.</summary>
+    private static List<FieldError> FromServer(string message)
+    {
+        var found = new List<FieldError>();
+        foreach (var text in new[] { AccountTexts.EmailTaken, AccountTexts.EmailInvalid })
+            if (message.Contains(text, StringComparison.Ordinal)) found.Add(new(EmailField, "E-Mail", text));
+        foreach (var text in new[] { AccountTexts.PasswordTooWeak, AccountTexts.PasswordRequired })
+            if (message.Contains(text, StringComparison.Ordinal)) found.Add(new(PasswordField, "Passwort", text));
+        return found;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (busy || completed) return;
+        busy = true;
+        try
+        {
+            saveError = null;
+            Session.ClearStatus();
+
+            var address = email.Trim();
+            errors = Validate(address);
+            if (errors.Count > 0)
+            {
+                focusAfterRender = FieldId(errors[0].Field);
+                return;
+            }
+
+            var input = new ApplicationUser
+            {
+                Email = address,
+                Roles = roles.Where(role => chosen.Contains(role.Id)).ToList(),
+                Password = password.Length == 0 ? null : password
+            };
+
+            string id;
+            try
+            {
+                if (Id is null)
+                {
+                    id = (await Security.CreateUser(input))?.Id ?? input.Id;
+                }
+                else
+                {
+                    input.Id = Id;
+                    await Security.UpdateUser(Id, input);
+                    id = Id;
+                }
+            }
+            catch (Exception ex)
+            {
+                errors = FromServer(ex.Message);
+                if (errors.Count > 0)
+                {
+                    focusAfterRender = FieldId(errors[0].Field);
+                    return;
+                }
+
+                // Die Meldung nennt weder Kennung noch Passwort.
+                Logger.LogWarning("Benutzer konnte nicht gespeichert werden: {Reason}", ex.GetType().Name);
+                saveError = Id is not null && ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } ? AccountTexts.UserGone : "Der Benutzer konnte nicht gespeichert werden.";
+                focusAfterRender = "save-error";
+                return;
+            }
+
+            // Die Meldung entsteht aus einem frischen Lesezugriff auf das gespeicherte Konto, nicht aus den Eingaben.
+            StatusMessage message;
+            try
+            {
+                message = await Security.GetUserById(id) is { } saved ? AccountTexts.UserSaved(saved) : new StatusMessage(StatusKind.Error, AccountTexts.UserGone);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning("Gespeichertes Konto konnte nicht gelesen werden: {Reason}", ex.GetType().Name);
+                message = new StatusMessage(StatusKind.Ok, "Benutzer gespeichert.");
+            }
+
+            LeaveWith(message);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (busy || completed || Id is null) return;
+        busy = true;
+        try
+        {
+            saveError = null;
+            Session.ClearStatus();
+
+            // Die Rückfrage nennt das Konto, wie es jetzt gespeichert ist.
+            var current = await Security.GetUserById(Id);
+            if (current is null)
+            {
+                LeaveWith(new StatusMessage(StatusKind.Error, AccountTexts.UserGone));
+                return;
+            }
+
+            var name = AccountTexts.NameOf(current);
+            if (!await ConfirmDelete.AskAsync(DialogService, "Benutzer löschen?", AccountTexts.DeleteUserQuestion(name), "Benutzer löschen"))
+            {
+                await FocusAsync("delete-user");
+                return;
+            }
+
+            var response = await Security.DeleteUser(Id);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                LeaveWith(new StatusMessage(StatusKind.Error, AccountTexts.UserGone));
+            }
+            else if (!response.IsSuccessStatusCode)
+            {
+                Logger.LogWarning("Benutzer konnte nicht gelöscht werden: Status {Status}", (int)response.StatusCode);
+                await DeleteFailedAsync();
+            }
+            else
+            {
+                LeaveWith(new StatusMessage(StatusKind.Ok, $"Benutzer gelöscht: {name}."));
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning("Benutzer konnte nicht gelöscht werden: {Reason}", ex.GetType().Name);
+            await DeleteFailedAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteFailedAsync()
+    {
+        Session.ShowStatus(new StatusMessage(StatusKind.Error, "Der Benutzer konnte nicht gelöscht werden."), NavigationManager.Uri);
+        await FocusAsync("delete-user");
+    }
+
+    /// <summary>Wechselt zur Benutzerliste; die Meldung steht dort in der Statusausgabe. In der Adresse steht keine Kennung.</summary>
+    private void LeaveWith(StatusMessage message)
+    {
+        completed = true;
+        Session.ShowStatus(message, ListAddress);
+        NavigationManager.NavigateTo("application-users");
+    }
+
+    private string? ErrorFor(string field) => errors.FirstOrDefault(e => e.Field == field)?.Message;
+
+    private string? Invalid(string field) => ErrorFor(field) is null ? null : "true";
+
+    private static string FieldId(string field) => $"f-{field}";
+
+    private async Task FocusAsync(string elementId) => await JSRuntime.InvokeVoidAsync("ctmForm.focus", elementId);
+}
