@@ -86,13 +86,13 @@ a:focus {
 }
 
 /* ==========================================================================
-   Arbeitsrahmen und neue Seiten (Spezifikation 14, Paket P1).
-   Alle Regeln sind auf .ctm-app begrenzt: Die Anmeldung behält das
-   Radzen-Grundthema, und die Inhalte der heutigen Seiten späterer Pakete
-   bleiben, wie sie sind.
+   Arbeitsrahmen und neue Seiten (Spezifikation 14, Pakete P1 und P5).
+   Alle Regeln sind auf .ctm-app begrenzt. Die Klasse tragen der Arbeitsrahmen
+   und seit P5 auch Anmeldung, Registrierung und „Passwort vergessen“. Die
+   Inhalte der heutigen Seiten späterer Pakete bleiben, wie sie sind.
    ========================================================================== */
 
-/* Eigenes Thema für die Radzen-Komponenten, nur auf Seiten mit dem Arbeitsrahmen: Tannengrün statt Blau,
+/* Eigenes Thema für die Radzen-Komponenten, nur auf Seiten mit der Klasse des Rahmens: Tannengrün statt Blau,
    Systemschrift. Die Werte stehen an der Wurzel, weil das Grundthema dort seine abgeleiteten Farben bildet. */
 :root:has(.ctm-app) {
     --rz-primary: #0f5c46;
@@ -135,7 +135,7 @@ a:focus {
     line-height: 1.5;
 }
 
-.ctm-shell [class*="ctm-"], .ctm-field input, .ctm-field select, .ctm-field textarea, .ctm-table th, .ctm-table td { box-sizing: border-box; }
+.ctm-shell [class*="ctm-"], .ctm-login, .ctm-login [class*="ctm-"], .ctm-field input, .ctm-field select, .ctm-field textarea, .ctm-table th, .ctm-table td { box-sizing: border-box; }
 /* Ein blauer Fokusrahmen ist immer sichtbar, auch auf den heutigen Seiten im Rahmen. */
 .ctm-app :focus-visible { outline: 3px solid var(--ctm-focus); outline-offset: 2px; }
 .ctm-sidebar :focus-visible { outline-color: #ffd166; }
@@ -302,6 +302,26 @@ a:focus {
 .ctm-mini-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .ctm-mini-list li { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; }
 
+/* Anmeldung, Registrierung und „Passwort vergessen“: eine Karte ohne Menü */
+.ctm-login {
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 32px 16px;
+    background: linear-gradient(160deg, #13201b 0%, #1d3a2f 55%, #f3f2ed 55%);
+}
+.ctm-login-card {
+    width: min(440px, 100%); display: flex; flex-direction: column; padding: 28px; outline: none;
+    background: var(--ctm-surface); border-radius: 16px; box-shadow: 0 16px 48px rgba(0, 0, 0, .2);
+}
+.ctm-login-card > .ctm-brand { margin-bottom: 14px; }
+.ctm-login-links { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.ctm-login-links a, .ctm-login-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; align-self: flex-start; }
+.ctm-login-foot { margin: 0; font-size: 12px; color: var(--ctm-muted); text-align: center; }
+
+/* Profil */
+.ctm-profile { max-width: 720px; }
+.ctm-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; margin: 0; }
+.ctm-facts dt { font-size: 13px; font-weight: 600; color: var(--ctm-muted); }
+.ctm-facts dd { margin: 0; overflow-wrap: anywhere; }
+
 /* Benutzer und Rollen (Paket P6): Rollen als Checkboxen, Löschrückfrage; das Formular nutzt .ctm-form-layout.single von oben */
 .ctm-section { margin-top: 28px; }
 .ctm-check-list { display: flex; flex-wrap: wrap; gap: 8px 18px; }
@@ -388,6 +408,9 @@ a:focus {
     .ctm-table td.action-cell { display: block; margin-top: 8px; }
     .ctm-row-actions { flex-direction: column; gap: 12px; }
     .ctm-row-actions .ctm-btn { width: 100%; }
+    .ctm-login { padding: 16px 12px; }
+    .ctm-login-card { padding: 20px 16px; }
+    .ctm-facts { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: no-preference) {

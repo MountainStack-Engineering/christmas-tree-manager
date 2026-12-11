@@ -4,7 +4,7 @@
 #:project ../../src/ChristmasTreeManager/ChristmasTreeManager.csproj
 
 // CTM: Abholpilot, Arbeitsoberfläche, Sammlung und Annahmestellen (Issues #9, #16, #17 und #18),
-// Benutzer und Rollen (Issue #21, Paket P6 der Spezifikation 14).
+// Benutzer und Rollen (Issue #21, Paket P6 der Spezifikation 14), dazu Anmeldung und Profil (Issue #20, Paket P5).
 //
 // Browserloser Durchlauftest gegen das App-Projekt. Er rendert die echten Blazor-Komponenten im
 // gemeinsamen Rahmen (MainLayout mit der Seite „Abholung erfassen“, der Abholungsliste und „Mehr“,
@@ -17,20 +17,28 @@
 // sprechen über den SecurityService mit ihren Identity-Endpunkten, angemeldet wird über den Anmeldeweg der App.
 // Die Zugriffstests rufen die Verwaltungsseiten dort außerdem über den Router der App auf, als Gast und angemeldet.
 //
-// Rollenrechte (Issue #36, Paket P1 der Spezifikation 32): Rechteseite, Entscheider, Verwaltungsregeln und Übergang
-// mit Startbelegung, gegen die echte App im selben Prozess und gegen gerenderte Seiten.
+// Rollenrechte (Issue #36, Paket P1 der Spezifikation 32): Rechteseite, Entscheider, Verwaltungsregeln, Übergang
+// mit Startbelegung und die Durchsetzung in Fachdienst, Fachseiten, Exporten und Technikadressen, gegen die echte
+// App im selben Prozess und gegen gerenderte Seiten.
+//
+// Die P5-Suite rendert die App über ihren Router (Routes.razor) und spricht für Anmeldung, Registrierung,
+// Passwortanfrage und Passwortänderung über HTTP mit einem Testhost an der Loopback-Adresse. Der Testhost
+// baut den Kontoteil von Program.cs nach: AccountController, Identity und Cookie-Sitzungen der App auf
+// SQLite, mit einem eigenen Test-Postfach.
 //
 // Kennzeichen: Die Beispiele des Pakets P1 heißen P1-E1 bis P1-E7, die des Pakets P2 P2-E1 bis P2-E12, das des
-// Pakets P3 P3-E6, die des Pakets P6 (Issue #21) P6-E1 bis P6-E6, die Kriterien des Pilots aus Issue #9 I9-AC1 bis
-// I9-AC3. Die bloßen IDs E1 bis E12 und AC1 bis AC6 gehören Issue #36.
+// Pakets P3 P3-E6, die des Pakets P6 (Issue #21) P6-E1 bis P6-E6, die des Pakets P5 (Issue #20) P5-E1 bis P5-E9
+// neben P5-K1 bis P5-K5, die Kriterien des Pilots aus Issue #9 I9-AC1 bis I9-AC3. Die bloßen IDs E1 bis E12 und
+// AC1 bis AC6 gehören Issue #36.
 //
 // Aufruf aus dem Repository-Wurzelverzeichnis:
 //   dotnet run --file tests/ctm-pilot/RunPickupPilot.cs
-// Exitcode 0 = alle Prüfungen grün und jede Kriteriums-ID geprüft, 1 = mindestens eine Abweichung.
+// Exitcode 0 = alle Prüfungen grün und jede Kriteriums-ID der sechs Suiten geprüft, 1 = mindestens eine Abweichung.
 //
 // Derselbe Lauf gehört zum Release-Build der Projektmappe (tests/ctm-pilot-build/CtmPilot.csproj) und
 // damit zur Prüfung „verify“ der CI: Eine Abweichung lässt den Build scheitern.
 
+using ChristmasTreeManager.Components;
 using ChristmasTreeManager.Components.Layout;
 using ChristmasTreeManager.Components.Pages;
 using ChristmasTreeManager.Configuration;
@@ -39,13 +47,8 @@ using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Http.Features;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Mvc;
 using RouteAttribute = Microsoft.AspNetCore.Components.RouteAttribute;
 using System.IO.Compression;
@@ -55,17 +58,25 @@ using ChristmasTreeManager.Infrastructure.Identity;
 using ChristmasTreeManager.Models;
 using ChristmasTreeManager.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.RenderTree;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.OData;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.JSInterop;
+using Microsoft.OData.ModelBuilder;
 using Radzen;
 using Radzen.Blazor;
 using System.Diagnostics;
@@ -76,6 +87,7 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Toolbelt.Blazor.Extensions.DependencyInjection;
 using Toolbelt.Blazor.HotKeys2;
@@ -122,15 +134,15 @@ foreach (var run in new[] { 1, 2 })
 checks.That("I9-AC3", "Beide Durchläufe haben je eine eigene Abholung erzeugt", pickupIds.Count == 2 && pickupIds.Distinct().Count() == 2,
     $"Abhol-IDs: [{string.Join(", ", pickupIds)}]");
 
-// Beispiele E1 bis E5 und die Regeln der Erfassung, auf einem eigenen frischen Bestand.
-await Store.Run(checks, "Erfassung: E1 bis E5, P1-K2, P1-K3", async (services, _) =>
+// Beispiele P1-E1 bis P1-E5 und die Regeln der Erfassung, auf einem eigenen frischen Bestand.
+await Store.Run(checks, "Erfassung: P1-E1 bis P1-E5, P1-K2, P1-K3", async (services, _) =>
 {
     await Stock.SeedMasterData(services);
-    await Capture.E2_MissingStreetOnSave(services, checks);
-    await Capture.E3_MissingHousenumberOnCtrlEnter(services, checks);
-    await Capture.E1_SaveReportsTour(services, checks);
-    await Capture.E5_SaveWarnsWithoutTour(services, checks);
-    await Capture.E4_SaveAndNewKeepsDateAndPoint(services, checks);
+    await Capture.P1_E2_MissingStreetOnSave(services, checks);
+    await Capture.P1_E3_MissingHousenumberOnCtrlEnter(services, checks);
+    await Capture.P1_E1_SaveReportsTour(services, checks);
+    await Capture.P1_E5_SaveWarnsWithoutTour(services, checks);
+    await Capture.P1_E4_SaveAndNewKeepsDateAndPoint(services, checks);
     await Capture.PrefillOnOpen(services, checks);
     await Capture.CtrlEnterSavesWithUntouchedAmount(services, checks);
     await Capture.FormRules(services, checks);
@@ -139,14 +151,14 @@ await Store.Run(checks, "Erfassung: E1 bis E5, P1-K2, P1-K3", async (services, _
     await Capture.TourAssignedWhileFormIsOpen(services, checks);
 });
 
-// Beispiele E6 und E7 und die Regeln der Liste, auf einem eigenen frischen Bestand.
-await Store.Run(checks, "Liste: E6, E7, P1-K4", async (services, _) =>
+// Beispiele P1-E6 und P1-E7 und die Regeln der Liste, auf einem eigenen frischen Bestand.
+await Store.Run(checks, "Liste: P1-E6, P1-E7, P1-K4", async (services, _) =>
 {
     await Stock.SeedMasterData(services);
     await Listing.SeasonStart(services, checks);
     await Stock.SeedThreePickups(services);
-    await Listing.E6_SearchFindsOneRow(services, checks);
-    await Listing.E7_SearchWithoutHit(services, checks);
+    await Listing.P1_E6_SearchFindsOneRow(services, checks);
+    await Listing.P1_E7_SearchWithoutHit(services, checks);
     await Listing.RenderedSelection(services, checks);
     await Listing.RowActionsAndExport(services, checks);
     await Listing.SavedIdIsInput(services, checks);
@@ -181,16 +193,16 @@ await Store.Run(checks, "Rahmen: P1-K1, P1-K8", async (services, _) =>
 });
 
 // ---- Paket P6: Benutzer und Rollen (Issue #21). Jeder Abschnitt hat einen frischen Bestand mit den Konten des
-// Testbestands und die echte App im selben Prozess; die bloßen IDs E1 bis E6 gehören ab hier dem Paket P6. ----
+// Testbestands und die echte App im selben Prozess; die Beispiele laufen als P6-E1 bis P6-E6. ----
 checks.Package = "P6";
 var mailsBeforeP6 = mailbox.Messages.Count;
 
-await Store.RunWithApp(checks, "Benutzer: E1 bis E3, P6-K1, P6-K3, P6-K4", async (services, app) =>
+await Store.RunWithApp(checks, "Benutzer: P6-E1 bis P6-E3, P6-K1, P6-K3, P6-K4", async (services, app) =>
 {
     await Accounts.Seed(app);
-    await Users.E1_CreateUserWithRole(services, app, checks);
-    await Users.E2_EditRoles(services, app, checks);
-    await Users.E3_DeleteUser(services, app, checks);
+    await Users.P6_E1_CreateUserWithRole(services, app, checks);
+    await Users.P6_E2_EditRoles(services, app, checks);
+    await Users.P6_E3_DeleteUser(services, app, checks);
     await Users.ListAndForm(services, app, checks);
     await Users.FormMessages(services, app, checks);
     await Users.EmailFollowsLogin(services, app, checks);
@@ -204,18 +216,18 @@ await Store.RunWithApp(checks, "Benutzer: E1 bis E3, P6-K1, P6-K3, P6-K4", async
     await Operability.Pages(services, app, checks);
 });
 
-await Store.RunWithApp(checks, "Rollen anlegen: E4, E5, P6-K2", async (services, app) =>
+await Store.RunWithApp(checks, "Rollen anlegen: P6-E4, P6-E5, P6-K2", async (services, app) =>
 {
     await Accounts.Seed(app);
-    await RoleList.E4_CreateRole(services, app, checks);
-    await RoleList.E5_DuplicateRole(services, app, checks);
+    await RoleList.P6_E4_CreateRole(services, app, checks);
+    await RoleList.P6_E5_DuplicateRole(services, app, checks);
     await RoleList.FormAndOwnPage(services, app, checks);
 });
 
-await Store.RunWithApp(checks, "Rollen löschen: E6, P6-K2", async (services, app) =>
+await Store.RunWithApp(checks, "Rollen löschen: P6-E6, P6-K2", async (services, app) =>
 {
     await Accounts.Seed(app);
-    await RoleList.E6_DeleteRole(services, app, checks);
+    await RoleList.P6_E6_DeleteRole(services, app, checks);
     await RoleList.CancelAndRejectedDelete(services, app, checks);
 });
 
@@ -243,7 +255,13 @@ checks.Package = "P3";
 await RegistrationPointExamples.Run(checks, mailbox);
 checks.Package = "P1";
 Mail.NoFlowSentMail(checks, mailbox);
-// ---- Issue #36: Rollenrechte. Die bloßen IDs AC1 bis AC6 und E1 bis E8 gehören ab hier diesem Issue. ----
+
+// P5 (Issue #20): Anmeldung und Profil. Eigene Testhosts mit eigenem Test-Postfach; das Postfach oben bleibt unberührt.
+// Seine Beispiele laufen als P5-E1 bis P5-E9.
+checks.Package = "P5";
+await AccountExamples.RunAll(checks);
+
+// ---- Issue #36: Rollenrechte. Die bloßen IDs AC1 bis AC6 und E1 bis E12 gehören ab hier diesem Issue. ----
 checks.Package = "P36";
 RoleRights.Catalog(checks);
 await Store.RunWithApp(checks, "Rollenrechte vor dem Einschalten: AC4", async (services, app) =>
@@ -290,6 +308,7 @@ await RoleRights.E6_SwitchOnWritesStart(checks);
 await RoleRights.E7_IncompleteSetupAborts(checks);
 await RoleRights.E8_SecondStartChangesNothing(checks);
 
+// Die Zuordnung im Nachweis prüft der Lauf erst, wenn alle Pakete gelaufen sind.
 checks.Package = "P3";
 checks.EvidenceKeepsExamplesApart();
 
@@ -585,6 +604,10 @@ static class Stock
     public const string Birkenallee = "ex-st-birkenallee";
     public const string Kastanienweg = "ex-st-kastanienweg";
     public const string Lindenstrasse = "ex-st-lindenstrasse";
+    public const string WestId = "ex-zettel-west";
+    public const string WestName = "Zettel West";
+    public const string OstId = "ex-zettel-ost";
+    public const string OstName = "Zettel Ost";
 
     public static Task SeedMasterData(IServiceProvider services) => Store.Query(services, async db =>
     {
@@ -615,7 +638,7 @@ static class Stock
     };
 
     /// <summary>Schreibt eine Abholung direkt in den Bestand und liefert ihre ID.</summary>
-    public static Task<string> AddPickup(IServiceProvider services, string customer, string streetId, uint housenumber, string postfix, int day, uint trees, double amount, string phone = "", string comment = "", string pointId = PointId) =>
+    public static Task<string> AddPickup(IServiceProvider services, string customer, string streetId, uint housenumber, string postfix, int day, uint trees, double amount, string phone = "", string comment = "", string pointId = PointId, string mail = "") =>
         Store.Query(services, async db =>
         {
             var id = Guid.NewGuid().ToString();
@@ -632,6 +655,7 @@ static class Stock
                 TreeCount = trees,
                 Donation = amount,
                 Phone = phone,
+                Mail = mail,
                 Comment = comment,
                 CreatedBy = "orga@beispiel.de",
                 CreatedAt = created,
@@ -641,13 +665,68 @@ static class Stock
             return id;
         });
 
-    /// <summary>Der Bestand der Beispiele E6 und E7.</summary>
+    /// <summary>Der Bestand der Beispiele P1-E6 und P1-E7.</summary>
     public static async Task SeedThreePickups(IServiceProvider services)
     {
         await AddPickup(services, "Lea Probe", Ahornweg, 3, "", 5, 1, 8, phone: "0151 0000 0003");
         await AddPickup(services, "Erika Beispiel", Ahornweg, 7, "b", 12, 2, 20);
         await AddPickup(services, "Karl Test", Birkenallee, 21, "", 10, 3, 30, phone: "0151 0000 0021");
     }
+
+    /// <summary>
+    /// Der vollständige Testbestand des freigegebenen Entwurfs (docs/specs/14/mockup.html, Bestand „laufend“): die Stammdaten,
+    /// dazu die Teams der Touren, Zettel West und Zettel Ost mit ihren Straßen und die vier Abholungen mit 6 Bäumen und 58 Euro.
+    /// </summary>
+    public static async Task SeedApprovedStock(IServiceProvider services)
+    {
+        await SeedMasterData(services);
+        await Store.Query(services, async db =>
+        {
+            var nord = await db.CollectionTours.SingleAsync(t => t.Id == NordId);
+            (nord.Vehicle, nord.Driver, nord.TeamLeader, nord.Staff) = ("Transporter 1", "Paul Fahrer", "Anna Leitung", "Ben Helfer, Clara Helferin");
+            var sued = await db.CollectionTours.SingleAsync(t => t.Id == SuedId);
+            (sued.Vehicle, sued.Driver, sued.TeamLeader, sued.Staff) = ("Transporter 2", "Tom Fahrer", "Sara Leitung", "David Helfer, Eva Helferin");
+            db.DistributionTours.Add(new DistributionTourEntity { Id = WestId, Name = WestName, Staff = "Jugendgruppe A" });
+            db.DistributionTours.Add(new DistributionTourEntity { Id = OstId, Name = OstName, Staff = "Jugendgruppe B" });
+            foreach (var (streetId, tourId, forms) in new[] { (Ahornweg, WestId, 40u), (Eichenstrasse, WestId, 35u), (Birkenallee, WestId, 25u), (Kastanienweg, OstId, 30u) })
+            {
+                var street = await db.Streets.SingleAsync(s => s.Id == streetId);
+                (street.DistributionTourId, street.DistributionTourFormCount) = (tourId, forms);
+            }
+            return await db.SaveChangesAsync();
+        });
+        await AddPickup(services, "Lea Probe", Ahornweg, 3, "", 5, 1, 8, phone: "0151 0000 0003");
+        await AddPickup(services, "Jonas Muster", Eichenstrasse, 12, "", 8, 1, 10, comment: "Baum liegt vor dem Gartentor", mail: "jonas@beispiel.de");
+        await AddPickup(services, "Karl Test", Birkenallee, 21, "", 10, 3, 30, phone: "0151 0000 0021");
+        await AddPickup(services, "Mia Platzhalter", Kastanienweg, 5, "a", 11, 1, 10, comment: "Hinterhaus, bitte klingeln");
+    }
+
+    /// <summary>
+    /// Die Abholungen des Bestands „laufend“, gelesen aus dem freigegebenen Entwurf: eine Zeile je Abholung mit Datum, Annahmestelle, Name,
+    /// Straße, Hausnummer, Bäumen, Betrag, Telefon, E-Mail und Kommentar. So belegt der Vergleich mit der Datenbank den Entwurf selbst, nicht eine Abschrift.
+    /// </summary>
+    public static List<string> ApprovedPickupsOfDesign()
+    {
+        var design = File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "docs", "specs", "14", "mockup.html"));
+        var point = Regex.Match(design, @"\{ id: 'p1', name: '([^']*)'").Groups[1].Value;
+        var streets = Regex.Matches(design, @"\{ id: '(s\d+)', zip: '[^']*', city: '[^']*', district: '[^']*', name: '([^']*)'").ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
+        return Regex.Matches(design, @"\{ id: 'a\d+', date: '([^']*)', pointId: 'p1', name: '([^']*)', streetId: '(s\d+)', housenumber: (\d+), postfix: '([^']*)', trees: (\d+), amount: (\d+), phone: '([^']*)', mail: '([^']*)', comment: '([^']*)' \}")
+            .Select(m => PickupLine(m.Groups[1].Value, point, m.Groups[2].Value, streets[m.Groups[3].Value], m.Groups[4].Value + m.Groups[5].Value, m.Groups[6].Value, m.Groups[7].Value, m.Groups[8].Value, m.Groups[9].Value, m.Groups[10].Value))
+            .ToList();
+    }
+
+    /// <summary>Die Abholungen der Datenbank in derselben Schreibweise wie <see cref="ApprovedPickupsOfDesign"/>, in der Reihenfolge des Anmeldedatums.</summary>
+    public static async Task<List<string>> StoredPickups(IServiceProvider services)
+    {
+        var rows = await Store.Query(services, db => db.Registrations.AsNoTracking().Include(r => r.Street).Include(r => r.RegistrationPoint).OrderBy(r => r.RegistrationDate).ToListAsync());
+        return rows
+            .Select(r => PickupLine(r.RegistrationDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), r.RegistrationPoint.Name, r.Customer, r.Street.Name, r.DisplayHousenumber,
+                r.TreeCount.ToString(CultureInfo.InvariantCulture), r.Donation.ToString(CultureInfo.InvariantCulture), r.Phone, r.Mail, r.Comment))
+            .ToList();
+    }
+
+    private static string PickupLine(string date, string point, string name, string street, string housenumber, string trees, string amount, string phone, string mail, string comment) =>
+        $"{date} {point}: {name}, {street} {housenumber}, {trees} Bäume, {amount} Euro, Telefon „{phone}“, E-Mail „{mail}“, Kommentar „{comment}“";
 
     /// <summary>
     /// Sechs Abholungen an zwei Annahmestellen, damit jeder Filter allein etwas anderes zeigt als beide zusammen:
@@ -669,7 +748,7 @@ static class Stock
     }
 }
 
-/// <summary>Erfassung auf der Seite „Abholung erfassen“: Beispiele E1 bis E5, P1-K2 und P1-K3.</summary>
+/// <summary>Erfassung auf der Seite „Abholung erfassen“: Beispiele P1-E1 bis P1-E5, P1-K2 und P1-K3.</summary>
 static class Capture
 {
     private static async Task<UiSession> OpenForm(IServiceProvider services) => await UiSession.Start<AddRegistration>(services, "registration/add");
@@ -686,7 +765,7 @@ static class Capture
         await session.Type("Donation", amount);
     }
 
-    public static async Task E1_SaveReportsTour(IServiceProvider services, Checks checks)
+    public static async Task P1_E1_SaveReportsTour(IServiceProvider services, Checks checks)
     {
         // Gegeben: Testhof, Ahornweg auf Tour Nord, Birkenallee auf Tour Süd, noch keine Abholung.
         var before = await Store.PickupCount(services);
@@ -731,7 +810,7 @@ static class Capture
         checks.That("P1-E1", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
     }
 
-    public static async Task E2_MissingStreetOnSave(IServiceProvider services, Checks checks)
+    public static async Task P1_E2_MissingStreetOnSave(IServiceProvider services, Checks checks)
     {
         var before = await Store.PickupCount(services);
         await using var session = await OpenForm(services);
@@ -761,7 +840,7 @@ static class Capture
         checks.That("P1-E2", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
     }
 
-    public static async Task E3_MissingHousenumberOnCtrlEnter(IServiceProvider services, Checks checks)
+    public static async Task P1_E3_MissingHousenumberOnCtrlEnter(IServiceProvider services, Checks checks)
     {
         var before = await Store.PickupCount(services);
         await using var session = await OpenForm(services);
@@ -786,7 +865,7 @@ static class Capture
         checks.That("P1-E3", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
     }
 
-    public static async Task E4_SaveAndNewKeepsDateAndPoint(IServiceProvider services, Checks checks)
+    public static async Task P1_E4_SaveAndNewKeepsDateAndPoint(IServiceProvider services, Checks checks)
     {
         var before = await Store.PickupCount(services);
         await using var session = await OpenForm(services);
@@ -820,7 +899,7 @@ static class Capture
         checks.That("P1-E4", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
     }
 
-    public static async Task E5_SaveWarnsWithoutTour(IServiceProvider services, Checks checks)
+    public static async Task P1_E5_SaveWarnsWithoutTour(IServiceProvider services, Checks checks)
     {
         // Gegeben: Lindenstraße ohne Sammeltour; das Paket für Straßen ist noch nicht umgesetzt.
         var linden = await Store.Query(services, db => db.Streets.AsNoTracking().SingleAsync(s => s.Id == Stock.Lindenstrasse));
@@ -1109,7 +1188,7 @@ static class Capture
     }
 }
 
-/// <summary>Abholungsliste: Beispiele E6 und E7 und P1-K4.</summary>
+/// <summary>Abholungsliste: Beispiele P1-E6 und P1-E7 und P1-K4.</summary>
 static class Listing
 {
     private static async Task<UiSession> OpenList(IServiceProvider services, string address = "registrations") => await UiSession.Start<Registrations>(services, address);
@@ -1136,7 +1215,7 @@ static class Listing
             && session.Tree().All(n => n.Name == "table").Count() == 0 && Count(session) is null && session.Errors.Count == 0, $"{empty?.Text()} {session.ErrorText}");
     }
 
-    public static async Task E6_SearchFindsOneRow(IServiceProvider services, Checks checks)
+    public static async Task P1_E6_SearchFindsOneRow(IServiceProvider services, Checks checks)
     {
         // Gegeben: „Lea Probe, Ahornweg 3“, „Erika Beispiel, Ahornweg 7b“ und „Karl Test, Birkenallee 21“.
         await using var session = await OpenList(services);
@@ -1156,7 +1235,7 @@ static class Listing
         checks.That("P1-E6", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
     }
 
-    public static async Task E7_SearchWithoutHit(IServiceProvider services, Checks checks)
+    public static async Task P1_E7_SearchWithoutHit(IServiceProvider services, Checks checks)
     {
         await using var session = await OpenList(services);
         await Search(session, "Zypressenhain");
@@ -1619,8 +1698,8 @@ static class Frame
             .Select(t => (Type: t, Routes: t.GetCustomAttributes<RouteAttribute>().Select(r => r.Template).ToList()))
             .Where(p => p.Routes.Count > 0).ToList();
         var open = pages.Where(p => !p.Type.GetCustomAttributes<AuthorizeAttribute>().Any()).SelectMany(p => p.Routes).Order(StringComparer.Ordinal).ToList();
-        checks.That("P1-K1", "Jede Seite mit Route außer /login und /unauthorized trägt das Authorize-Attribut, auch „Mehr“",
-            open.SequenceEqual(["/login", "/unauthorized"]) && typeof(More).GetCustomAttributes<AuthorizeAttribute>().Any(), string.Join(", ", open));
+        checks.That("P1-K1", "Jede Seite mit Route außer Anmeldung, Registrierung, „Passwort vergessen“ und /unauthorized trägt das Authorize-Attribut, auch „Mehr“",
+            open.SequenceEqual(AccountExamples.OpenAddresses) && typeof(More).GetCustomAttributes<AuthorizeAttribute>().Any(), string.Join(", ", open));
         var routes = pages.SelectMany(p => p.Routes).ToHashSet();
         var targets = new[] { "/", "/registrations", "/registration/add", "/collection-tours", "/collection-tours/{collectionTourId}/registrations", "/distribution-tours", "/streets", "/registration-points", "/profile", "/application-users", "/application-roles", "/more" };
         checks.That("P1-K1", "Alle Ziele der Menüs sind bestehende Routen der App", targets.All(routes.Contains), string.Join(", ", targets.Where(t => !routes.Contains(t))));
@@ -1944,7 +2023,7 @@ static class Users
     private static bool FrameStatus(UiSession session, string text, string kind = "ok") =>
         session.StatusLines().SequenceEqual([text]) && session.StatusKindShown() == kind && session.Tree().ById("status")?.Attr("role") == "status" && session.Tree().Component is MainLayout;
 
-    public static async Task E1_CreateUserWithRole(IServiceProvider services, AppBackend app, Checks checks)
+    public static async Task P6_E1_CreateUserWithRole(IServiceProvider services, AppBackend app, Checks checks)
     {
         // Gegeben: die Rollen „Orga“ und „Annahme“.
         var given = await RoleList.FreshRows(services);
@@ -1976,7 +2055,7 @@ static class Users
         checks.That("P6-E1", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
     }
 
-    public static async Task E2_EditRoles(IServiceProvider services, AppBackend app, Checks checks)
+    public static async Task P6_E2_EditRoles(IServiceProvider services, AppBackend app, Checks checks)
     {
         // Gegeben: der Benutzer annahme@beispiel.de mit der Rolle „Annahme“.
         var given = await FreshRows(services);
@@ -2003,7 +2082,7 @@ static class Users
         checks.That("P6-E2", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
     }
 
-    public static async Task E3_DeleteUser(IServiceProvider services, AppBackend app, Checks checks)
+    public static async Task P6_E3_DeleteUser(IServiceProvider services, AppBackend app, Checks checks)
     {
         // Gegeben: der Benutzer team-sued@beispiel.de. Er kann sich vor dem Löschen anmelden.
         var entry = Accounts.EntryOf(Accounts.TeamSued);
@@ -2367,7 +2446,7 @@ static class RoleList
     private static string Shown(UiSession session) =>
         $"Statusausgabe: [{string.Join(" | ", session.StatusLines())}] ({session.StatusKindShown()}), Meldungen: [{string.Join(" | ", session.VisibleErrors())}], Liste: [{string.Join(" | ", Rows(session))}] {session.ErrorText}";
 
-    public static async Task E4_CreateRole(IServiceProvider services, AppBackend app, Checks checks)
+    public static async Task P6_E4_CreateRole(IServiceProvider services, AppBackend app, Checks checks)
     {
         await using var session = await Open(services);
         // Gegeben: die Rollen „Orga“ und „Annahme“.
@@ -2396,7 +2475,7 @@ static class RoleList
         checks.That("P6-E4", "Keine Renderfehler", session.Errors.Count == 0 && form.Errors.Count == 0, session.ErrorText + form.ErrorText);
     }
 
-    public static async Task E5_DuplicateRole(IServiceProvider services, AppBackend app, Checks checks)
+    public static async Task P6_E5_DuplicateRole(IServiceProvider services, AppBackend app, Checks checks)
     {
         await using var session = await Open(services);
         // Gegeben: die Rollen „Orga“, „Annahme“ und „Fahrer“.
@@ -2454,7 +2533,7 @@ static class RoleList
             && (await FreshRows(services)).Select(r => r.Name).SequenceEqual(["Annahme", "Fahrer", "Helfer", "Orga"]) && own.Errors.Count == 0, $"abgewiesen={rejected}, Wechsel={went}, {Shown(own)}");
     }
 
-    public static async Task E6_DeleteRole(IServiceProvider services, AppBackend app, Checks checks)
+    public static async Task P6_E6_DeleteRole(IServiceProvider services, AppBackend app, Checks checks)
     {
         // Gegeben: die Rolle „Annahme“, die nur annahme@beispiel.de hat.
         var holders = await Accounts.Identity(app, async (users, _) => (await users.GetUsersInRoleAsync("Annahme")).Select(u => u.Email).ToList());
@@ -2747,7 +2826,8 @@ static class Access
                         using var login = await guest.GetAsync(loginPath.TrimStart('/'));
                         loginBody = await login.Content.ReadAsStringAsync();
                         way += $" -> {(int)login.StatusCode}";
-                        atLogin = login.StatusCode == HttpStatusCode.OK && loginBody.Contains("name=\"Username\"") && loginBody.Contains("name=\"Password\"");
+                        // Die Anmeldeseite aus Paket P5: Ihr Formular trägt die Feldnamen der Aktion Account/Login.
+                        atLogin = login.StatusCode == HttpStatusCode.OK && loginBody.Contains("name=\"userName\"") && loginBody.Contains("name=\"password\"");
                     }
                 }
                 if (!atLogin || new[] { body, loginBody }.Any(text => text.Contains("page-title") || text.Contains("ctm-row-title") || text.Contains("beispiel.de")))
@@ -3177,10 +3257,10 @@ static class Rules
         var low = targets.Where(t => MinHeight(t) < 44).Select(t => $"{t}: {MinHeight(t)}px").ToList();
         if (!Regex.IsMatch(Body(phoneRules, ".ctm-tabbar a"), @"min-height:\s*56px")) low.Add(".ctm-tabbar a");
         checks.That("P1-K8", "Stylesheet: Schaltflächen, Menüeinträge und Felder sind mindestens 44 Pixel hoch", low.Count == 0, string.Join(" | ", low));
-        // Das eigene Radzen-Thema gilt nur auf Seiten mit dem Arbeitsrahmen; alle anderen Regeln beginnen mit einer Klasse des Rahmens.
+        // Das eigene Radzen-Thema gilt nur auf Seiten mit der Klasse des Rahmens; alle anderen Regeln beginnen mit einer Klasse des Rahmens.
         const string ThemeScope = ":root:has(.ctm-app)";
         var unscoped = rules.Concat(phoneRules).Where(r => r.Selector != ThemeScope && !r.Selector.Split(',').All(s => s.Trim().StartsWith(".ctm-"))).Select(r => r.Selector).ToList();
-        checks.That("P1-K8", "Stylesheet: Die projektspezifischen Regeln sind auf den Rahmen begrenzt, die Anmeldung behält das Grundthema",
+        checks.That("P1-K8", "Stylesheet: Die projektspezifischen Regeln beginnen mit einer Klasse des Rahmens; das eigene Thema gilt nur auf Seiten mit der Rahmenklasse, seit P5 auch auf der Anmeldung",
             phone.Success && unscoped.Count == 0 && Body(rules, ThemeScope).Contains("--rz-primary: #0f5c46"), string.Join(" | ", unscoped));
 
         checks.That("P1-K1", "Stylesheet: Menü links am Desktop, am Smartphone ausgeblendet zugunsten der festen Navigation unten",
@@ -3202,6 +3282,26 @@ static class Rules
             Body(phoneRules, ".ctm-row-actions"));
         checks.That("P1-K8", "Stylesheet: Systemschrift in 16 Pixel, gleich breite Ziffern in Zahlenspalten und Feldern",
             Body(rules, ".ctm-app").Contains("font-size: 16px") && Body(rules, ":root:has(.ctm-app)").Contains("--rz-text-font-family: system-ui") && Body(rules, ".ctm-table .num").Contains("tabular-nums"), Body(rules, ".ctm-table .num"));
+    }
+
+    /// <summary>P5: Die Anmeldekarte erbt die Regeln des Rahmens; ihre Links sind hoch genug, und die Karte passt sich dem Smartphone an.</summary>
+    public static void AccountStylesheet(Checks checks)
+    {
+        var css = FrameStyles();
+        var phone = Regex.Match(css, @"@media \(max-width: 820px\) \{(.*?)\n\}", RegexOptions.Singleline);
+        var rules = StyleRules(css.Remove(phone.Index, phone.Length));
+        var phoneRules = StyleRules(phone.Groups[1].Value);
+        string Body(List<(string Selector, string Body)> list, string selector) => string.Join(" ", list.Where(r => r.Selector == selector).Select(r => r.Body));
+        var sizing = rules.Where(r => r.Body == "box-sizing: border-box;").Select(r => r.Selector).FirstOrDefault() ?? string.Empty;
+
+        checks.That("P5-K5", "Stylesheet: Die Regel zur Größenberechnung gilt auch für die Anmeldekarte; Farben, Schriftgröße und Fokusrahmen kommen von der Klasse des Rahmens",
+            sizing.Split(',').Select(x => x.Trim()).Intersect([".ctm-login", ".ctm-login [class*=\"ctm-\"]"]).Count() == 2 && Body(rules, ".ctm-app").Contains("font-size: 16px")
+            && Regex.IsMatch(Body(rules, ".ctm-app :focus-visible"), @"outline:\s*3px solid var\(--ctm-focus\)"), sizing);
+        checks.That("P5-K5", "Stylesheet: „Passwort vergessen?“, „Konto registrieren“ und „Zur Anmeldung“ sind mindestens 44 Pixel hoch",
+            Regex.Match(Body(rules, ".ctm-login-links a, .ctm-login-back"), @"min-height:\s*(\d+)px") is { Success: true } height && int.Parse(height.Groups[1].Value, CultureInfo.InvariantCulture) >= 44, Body(rules, ".ctm-login-links a, .ctm-login-back"));
+        checks.That("P5-K5", "Stylesheet: Die Anmeldekarte ist höchstens 440 Pixel breit und füllt schmale Flächen; am Smartphone rücken Rand und Innenabstand zusammen, das Profil zeigt E-Mail und Rollen untereinander",
+            Body(rules, ".ctm-login-card").Contains("width: min(440px, 100%)") && Body(rules, ".ctm-login").Contains("min-height: 100vh") && Body(phoneRules, ".ctm-login").Contains("padding: 16px 12px")
+            && Body(phoneRules, ".ctm-login-card").Contains("padding: 20px 16px") && Body(phoneRules, ".ctm-facts").Contains("grid-template-columns: minmax(0, 1fr)"), Body(phoneRules, ".ctm-login-card"));
     }
 }
 
@@ -3251,7 +3351,28 @@ sealed class TestMailbox : IAsyncDisposable
 {
     public const string Sender = "ctm-test@beispiel.de";
 
-    public sealed record Message(string From, IReadOnlyList<string> To, string Data);
+    public sealed record Message(string From, IReadOnlyList<string> To, string Data)
+    {
+        public string Subject => Regex.Match(Data, @"(?im)^Subject:[ \t]*(.*?)\r?$").Groups[1].Value;
+
+        /// <summary>Der Text der Nachricht, aus der Übertragungskodierung zurückgelesen.</summary>
+        public string Body
+        {
+            get
+            {
+                var gap = Regex.Match(Data, @"\r?\n\r?\n");
+                if (!gap.Success) return string.Empty;
+                var body = Data[(gap.Index + gap.Length)..];
+                var encoding = Regex.Match(Data[..gap.Index], @"(?im)^Content-Transfer-Encoding:[ \t]*(\S+)").Groups[1].Value.ToLowerInvariant();
+                return (encoding switch
+                {
+                    "base64" => Encoding.UTF8.GetString(Convert.FromBase64String(Regex.Replace(body, @"\s+", string.Empty))),
+                    "quoted-printable" => Encoding.UTF8.GetString(Regex.Replace(Regex.Replace(body, @"=\r?\n", string.Empty), "=([0-9A-Fa-f]{2})", m => ((char)Convert.ToByte(m.Groups[1].Value, 16)).ToString()).Select(c => (byte)c).ToArray()),
+                    _ => body
+                }).TrimEnd('\r', '\n');
+            }
+        }
+    }
 
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _stop = new();
@@ -5009,6 +5130,20 @@ sealed class UiSession : IAsyncDisposable
         return session;
     }
 
+    /// <summary>
+    /// Ein Seitenaufruf der P5-Suite: rendert die App über ihren Router (Routes.razor) samt Anmeldeprüfung und Layout
+    /// der Seite. <paramref name="prepare"/> richtet die Dienste der neuen Sitzung ein, bevor etwas rendert.
+    /// </summary>
+    public static async Task<UiSession> Open(IServiceProvider services, string address, Action<IServiceProvider> prepare)
+    {
+        var session = new UiSession(services.CreateAsyncScope());
+        prepare(session._scope.ServiceProvider);
+        session.Nav.Place(address);
+        session.Nav.Navigations.Clear();
+        session._rootId = await session._renderer.RenderRoot<Routes>([]);
+        return session;
+    }
+
     /// <summary>Zeigt nach einer Navigation die Zielseite in derselben Sitzung, wie es sonst der Router tut.</summary>
     public async Task Show<TPage>(Dictionary<string, object?>? parameters = null) where TPage : IComponent
     {
@@ -5169,6 +5304,35 @@ sealed class UiSession : IAsyncDisposable
     {
         var form = Tree().All(n => n.Name == "form" && n.HasClass(formClass)).Single();
         await _renderer.Dispatch(form, "onsubmit", EventArgs.Empty);
+    }
+
+    public List<string> Headings() => Tree().All(n => n.Name == "h1").Select(n => n.Text().Trim()).ToList();
+
+    /// <summary>Die Fehlerliste, wenn sie sich als Alarm meldet: ihre Absätze und Einträge, mit Leerzeichen verbunden.</summary>
+    public string? Alert() => Tree().ById("err-summary") is { } alert && alert.Attr("role") == "alert"
+        ? string.Join(" ", alert.All(n => n.Name is "p" or "button").Select(n => Regex.Replace(n.Text(), @"\s+", " ").Trim()))
+        : null;
+
+    /// <summary>
+    /// Klick auf die Submit-Schaltfläche des einzigen Formulars der Seite: Im Browser löst er das Absenden aus.
+    /// Eine gesperrte oder anders beschriftete Schaltfläche ist ein Fehler des Tests.
+    /// </summary>
+    public async Task SubmitForm(string buttonText)
+    {
+        var form = Tree().All(n => n.Name == "form").Single();
+        var button = form.All(n => n.Name == "button" && n.Attr("type") == "submit").Single();
+        if (button.Text().Trim() != buttonText || button.Attributes.ContainsKey("disabled"))
+            throw new InvalidOperationException($"Submit-Schaltfläche „{buttonText}“ fehlt oder ist gesperrt: „{button.Text().Trim()}“.");
+        await _renderer.Dispatch(form, "onsubmit", EventArgs.Empty);
+    }
+
+    /// <summary>Klick auf einen Link innerhalb der App: Die Sitzung bleibt, der Router zeigt die Zielseite.</summary>
+    public async Task FollowLink(string text)
+    {
+        var link = Tree().All(n => n.Name == "a" && Regex.Replace(n.Text(), @"\s+", " ").Trim() == text).SingleOrDefault()
+            ?? throw new InvalidOperationException($"Der Link „{text}“ fehlt auf {Nav.Uri}: [{string.Join(" | ", Tree().All(n => n.Name == "a").Select(a => $"{a.Text().Trim()} -> {a.Attr("href")}"))}] {ErrorText}");
+        await _renderer.Dispatcher.InvokeAsync(() => Nav.Place(link.Attr("href")!));
+        await _renderer.Settle();
     }
 
     public HotKeyEntry CtrlEnterEntry()
@@ -5460,16 +5624,24 @@ static partial class Markup
 
 sealed class Checks
 {
-    // Jede dieser IDs braucht mindestens eine Prüfung, sonst endet der Lauf mit Fehler.
-    // Die Beispiele der Pakete P1, P2, P3 und P6 tragen ihr Paketkennzeichen; die bloßen IDs gehören Issue #36 (Paket „P36“).
-    public static readonly string[] P36Ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8"];
+    // Jede Suite hat ihre eigene Pflichtliste: Jede dieser IDs braucht mindestens eine Prüfung, sonst endet der Lauf mit Fehler.
+    // Die Beispiele der Pakete P1, P2, P3, P5 und P6 tragen ihr Paketkennzeichen; die bloßen IDs gehören Issue #36 (Paket „P36“).
+    public static readonly string[] P36Ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "E10", "E11", "E12"];
     private static readonly string[] P6Ids = ["P6-E1", "P6-E2", "P6-E3", "P6-E4", "P6-E5", "P6-E6", "P6-K1", "P6-K2", "P6-K3", "P6-K4"];
-    private static readonly string[] RequiredIds =
-        ["P1-E1", "P1-E2", "P1-E3", "P1-E4", "P1-E5", "P1-E6", "P1-E7", "P1-K1", "P1-K2", "P1-K3", "P1-K4", "P1-K8", "I9-AC1", "I9-AC2", "I9-AC3",
-        "P2-K1", "P2-K2", "P2-K3", "P2-K4", "P2-K5",
-        "P2-E1", "P2-E2", "P2-E3", "P2-E4", "P2-E5", "P2-E6", "P2-E7", "P2-E8", "P2-E9", "P2-E10", "P2-E11", "P2-E12",
-        "P3-K3", "P3-K6", "P3-E6",
-        .. P6Ids, .. P36Ids];
+    private static readonly string[] P5Ids = ["P5-E1", "P5-E2", "P5-E3", "P5-E4", "P5-E5", "P5-E6", "P5-E7", "P5-E8", "P5-E9", "P5-K1", "P5-K2", "P5-K3", "P5-K4", "P5-K5"];
+    private static readonly (string Name, string[] Ids)[] Suites =
+    [
+        ("P1 und Pilot", ["P1-E1", "P1-E2", "P1-E3", "P1-E4", "P1-E5", "P1-E6", "P1-E7", "P1-K1", "P1-K2", "P1-K3", "P1-K4", "P1-K8", "I9-AC1", "I9-AC2", "I9-AC3"]),
+        ("P2", ["P2-K1", "P2-K2", "P2-K3", "P2-K4", "P2-K5",
+            "P2-E1", "P2-E2", "P2-E3", "P2-E4", "P2-E5", "P2-E6", "P2-E7", "P2-E8", "P2-E9", "P2-E10", "P2-E11", "P2-E12"]),
+        ("P3", ["P3-K3", "P3-K6", "P3-E6"]),
+        ("P6", P6Ids),
+        ("P5", P5Ids),
+        ("P36", P36Ids)
+    ];
+
+    // Unerwarteter Abbruch eines Abschnitts; gehört zu keiner Suite und ist immer ein Fehler.
+    private const string AbortId = "RUN";
 
     private readonly List<(string Id, string Check, bool Ok, string Detail, string Package)> _results = [];
 
@@ -5486,26 +5658,35 @@ sealed class Checks
 
     public int Report()
     {
-        foreach (var id in RequiredIds.Where(id => _results.All(r => r.Id != id)))
+        foreach (var id in Suites.SelectMany(s => s.Ids).Where(id => _results.All(r => r.Id != id)).ToList())
             That(id, "Mindestens eine Prüfung für diese ID", false, "keine Prüfung gelaufen");
+        foreach (var id in _results.Select(r => r.Id).Distinct().Where(id => id != AbortId && Suites.All(s => !s.Ids.Contains(id))).ToList())
+            That(id, "Die ID gehört zu einer Suite", false, "unbekannte ID");
 
-        // Die IDs des Pakets P6 sind nur mit seinen Fällen belegt, und kein Fall eines anderen Pakets läuft unter ihnen.
-        var foreign = _results.Where(r => P6Ids.Contains(r.Id) != (r.Package == "P6")).Select(r => $"[{r.Id}] {r.Check} ({r.Package})").ToList();
-        var unused = P6Ids.Where(id => !_results.Any(r => r.Id == id && r.Package == "P6")).ToList();
+        // Die IDs der Pakete P6 und P5 sind nur mit ihren Fällen belegt, und kein Fall eines anderen Pakets läuft unter ihnen.
+        (List<string> Foreign, List<string> Unused) Own(string[] ids, string package) =>
+            (_results.Where(r => r.Id != AbortId && ids.Contains(r.Id) != (r.Package == package)).Select(r => $"[{r.Id}] {r.Check} ({r.Package})").ToList(),
+            ids.Where(id => !_results.Any(r => r.Id == id && r.Package == package)).ToList());
+        var p6 = Own(P6Ids, "P6");
+        var p5 = Own(P5Ids, "P5");
         Package = "P6";
         That("P6-K4", "Jede der zehn IDs des Pakets P6 (P6-E1 bis P6-E6, P6-K1 bis P6-K4) ist mindestens einmal und nur mit Fällen des Pakets P6 belegt; die Beispiele des Pakets P1 laufen als P1-E1 bis P1-E7",
-            foreign.Count == 0 && unused.Count == 0 && P6Ids.Length == 10, $"fremd: {string.Join(" | ", foreign)}; ohne Prüfung: {string.Join(", ", unused)}");
-        var foreign36 = _results.Where(r => P36Ids.Contains(r.Id) != (r.Package == "P36")).Select(r => $"[{r.Id}] {r.Check} ({r.Package})").ToList();
+            p6.Foreign.Count == 0 && p6.Unused.Count == 0 && P6Ids.Length == 10, $"fremd: {string.Join(" | ", p6.Foreign)}; ohne Prüfung: {string.Join(", ", p6.Unused)}");
+        Package = "P5";
+        That("P5-K5", "Jede der vierzehn IDs des Pakets P5 (P5-E1 bis P5-E9, P5-K1 bis P5-K5) ist mindestens einmal und nur mit Fällen des Pakets P5 belegt; die gleichnamigen Beispiele der anderen Pakete laufen mit Paketkennzeichen",
+            p5.Foreign.Count == 0 && p5.Unused.Count == 0 && P5Ids.Length == 14, $"fremd: {string.Join(" | ", p5.Foreign)}; ohne Prüfung: {string.Join(", ", p5.Unused)}");
+        var p36 = Own(P36Ids, "P36");
         Package = "P36";
-        That("AC5", "Kennzeichen: Die bloßen IDs AC1 bis AC6 und E1 bis E8 sind nur mit Fällen von Issue #36 belegt",
-            foreign36.Count == 0, string.Join(" | ", foreign36));
+        That("AC5", "Kennzeichen: Die bloßen IDs AC1 bis AC6 und E1 bis E12 sind jede mindestens einmal und nur mit Fällen von Issue #36 belegt",
+            p36.Foreign.Count == 0 && p36.Unused.Count == 0 && P36Ids.Length == 18, $"fremd: {string.Join(" | ", p36.Foreign)}; ohne Prüfung: {string.Join(", ", p36.Unused)}");
 
         var failed = _results.Count(r => !r.Ok);
-        var perId = string.Join(", ", RequiredIds.Select(id => $"{id}: {_results.Count(r => r.Id == id)}"));
-        Console.WriteLine($"Prüfungen je ID: {perId}");
+        foreach (var suite in Suites)
+            Console.WriteLine($"Prüfungen je ID ({suite.Name}): {string.Join(", ", suite.Ids.Select(id => $"{id}: {_results.Count(r => r.Id == id)}"))}");
+        var perSuite = string.Join(", ", Suites.Select(s => $"{s.Name}: {_results.Count(r => s.Ids.Contains(r.Id))}"));
         Console.WriteLine(failed == 0
-            ? $"CTM-Durchlauf grün: {_results.Count} Prüfungen."
-            : $"CTM-Durchlauf rot: {failed} von {_results.Count} Prüfungen abweichend.");
+            ? $"CTM-Durchlauf grün: {_results.Count} Prüfungen ({perSuite})."
+            : $"CTM-Durchlauf rot: {failed} von {_results.Count} Prüfungen abweichend ({perSuite}).");
         if (failed != 0 || _results.Count == 0) return 1;
         if (Environment.GetEnvironmentVariable("CTM_EVIDENCE_DIRECTORY") is { Length: > 0 } directory)
             WriteEvidence(directory);
@@ -5531,7 +5712,7 @@ sealed class Checks
     /// <summary>
     /// Die Einträge des Nachweises: je Kennung des Laufs ein Kriterium mit eigener Datei und den Zeilen seiner Prüfungen.
     /// Die Beispiele heißen in jedem Paket E1, E2, …: Jede Kennung steht im Nachweis so wie im Lauf. Die Beispiele der
-    /// Pakete P1, P2 und P3 tragen die Kennung ihres Pakets, die bloßen E1 bis E6 gehören dem Paket P6 (Issue #21).
+    /// Pakete P1, P2, P3, P5 und P6 tragen die Kennung ihres Pakets, die bloßen E1 bis E12 gehören Issue #36.
     /// </summary>
     private List<(string Id, string Criterion, string File, List<string> Lines)> EvidenceItems() =>
         _results.GroupBy(result => result.Id).Select(group =>
@@ -5543,7 +5724,7 @@ sealed class Checks
 
     /// <summary>
     /// Belegt im Lauf selbst, auch ohne die Umgebungsvariablen der CI, was der Nachweis welchem Kriterium zuordnet:
-    /// „E6“ weist allein den Test des Pakets P6 aus, die gleichnamigen Beispiele aus P1, P2 und P3 bleiben getrennt.
+    /// „E6“ weist allein den Test von Issue #36 aus, die gleichnamigen Beispiele aus P1, P2, P3, P5 und P6 bleiben getrennt.
     /// </summary>
     public void EvidenceKeepsExamplesApart()
     {
@@ -5555,15 +5736,15 @@ sealed class Checks
             && entry.Id == criterion.ToLowerInvariant() && entry.File == criterion.ToLowerInvariant() + ".log";
 
         // Die Prüfungen der Zuordnung laufen unter P3-K6, damit unter „P3-E6“ nur die Zeilen des Beispiels selbst stehen.
-        var e6 = Holds("P6-E6", "P6") && Holds("E6", "P36");
+        var e6 = Holds("E6", "P36") && Holds("P5-E6", "P5") && Holds("P6-E6", "P6");
         var packages = Holds("P1-E6", "P1") && Holds("P2-E6", "P2") && Holds("P3-E6", "P3");
         var bare = items.Where(item => Regex.IsMatch(item.Criterion, @"^E\d+$")).Select(item => item.Criterion).Order(StringComparer.Ordinal).ToList();
         var unique = items.Select(item => item.Id).Distinct().Count() == items.Count
             && items.Select(item => item.File).Distinct(StringComparer.OrdinalIgnoreCase).Count() == items.Count
             && items.Select(item => item.Criterion).Distinct().Count() == items.Count;
-        That("P3-K6", "Nachweis: „P6-E6“ enthält ausschließlich die Zeilen des P6-Tests (p6-e6.log), „E6“ nur die von Issue #36; das Beispiel des Pakets P3 steht unter keinem davon", e6,
-            string.Join(" | ", items.Where(item => item.Criterion is "E6" or "P6-E6").SelectMany(item => item.Lines)));
-        That("P3-K6", "Nachweis: Die gleichnamigen Beispiele aus P1, P2, P3 und P6 stehen mit ihren eigenen Zeilen unter ihrem Paketkennzeichen; ohne Paket stehen allein die Beispiele von Issue #36",
+        That("P3-K6", "Nachweis: „E6“ enthält ausschließlich die Zeilen von Issue #36 (e6.log), „P5-E6“ nur die des P5-Tests, „P6-E6“ nur die des P6-Tests; das Beispiel des Pakets P3 steht unter keinem davon", e6,
+            string.Join(" | ", items.Where(item => item.Criterion is "E6" or "P5-E6" or "P6-E6").SelectMany(item => item.Lines)));
+        That("P3-K6", "Nachweis: Die gleichnamigen Beispiele aus P1, P2, P3, P5 und P6 stehen mit ihren eigenen Zeilen unter ihrem Paketkennzeichen; ohne Paket stehen allein E1 bis E12 von Issue #36",
             packages && bare.SequenceEqual(P36Ids.Where(id => id.StartsWith('E')).Order(StringComparer.Ordinal)), string.Join(", ", bare));
         That("P3-K6", "Nachweis: Kennung, Kriterium und Dateiname sind je Eintrag eindeutig", unique, string.Join(", ", items.Select(item => $"{item.Id}={item.File}")));
     }
@@ -5578,17 +5759,32 @@ sealed class PilotJsRuntime : IJSRuntime
     public List<string> FocusCalls => Calls.Where(c => c.Identifier == "ctmForm.focus").Select(c => c.Arguments.FirstOrDefault()?.ToString() ?? string.Empty).ToList();
     public string? LastFocus => FocusCalls.LastOrDefault();
 
-    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => new(Record<TValue>(identifier, args));
-    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => new(Record<TValue>(identifier, args));
+    /// <summary>
+    /// Steht in der P5-Suite für die Browserfunktion <c>ctmAccount.signIn</c>: bekommt die Formularfelder und liefert
+    /// Status und Endadresse der echten HTTP-Anfrage an den Testhost.
+    /// </summary>
+    public Func<Dictionary<string, string>, Task<object>>? SignIn { get; set; }
 
-    private TValue Record<TValue>(string identifier, object?[]? args)
+    public int SignInCalls => Calls.Count(c => c.Identifier == "ctmAccount.signIn");
+
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => Record<TValue>(identifier, args);
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => Record<TValue>(identifier, args);
+
+    private ValueTask<TValue> Record<TValue>(string identifier, object?[]? args)
     {
         Calls.Add((identifier, args ?? []));
+        if (identifier == "ctmAccount.signIn" && SignIn is not null) return new(Bridge<TValue>(SignIn, args![0]));
         // Radzen fragt bei der ersten Darstellung die Größe des Diagramms über JavaScript ab.
         if (identifier == "Radzen.createChart")
-            return System.Text.Json.JsonSerializer.Deserialize<TValue>("""{"width": 420, "height": 240}""",
-                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
-        return Result<TValue>();
+            return new(JsonSerializer.Deserialize<TValue>("""{"width": 420, "height": 240}""", JsonSerializerOptions.Web)!);
+        return new(Result<TValue>());
+    }
+
+    // Wie an der echten Grenze zum Browser gehen Argument und Ergebnis als JSON hinüber.
+    private static async Task<TValue> Bridge<TValue>(Func<Dictionary<string, string>, Task<object>> signIn, object? fields)
+    {
+        var result = await signIn(JsonSerializer.Deserialize<Dictionary<string, string>>(JsonSerializer.Serialize(fields, JsonSerializerOptions.Web), JsonSerializerOptions.Web)!);
+        return JsonSerializer.Deserialize<TValue>(JsonSerializer.Serialize(result, JsonSerializerOptions.Web), JsonSerializerOptions.Web)!;
     }
 
     internal static TValue Result<TValue>() =>
@@ -5607,7 +5803,15 @@ sealed class PilotNavigationManager : NavigationManager
 {
     public List<(string Uri, bool ForceLoad)> Navigations { get; } = [];
 
-    public PilotNavigationManager() => Initialize("http://localhost/", "http://localhost/");
+    public PilotNavigationManager() : this("http://localhost/") { }
+
+    public PilotNavigationManager(string baseUri) => Initialize(baseUri, baseUri);
+
+    /// <summary>
+    /// P5-Suite: Eine Navigation mit Neuladen verlässt die Seite. Die Sitzung merkt sie sich nur; der Test folgt ihr
+    /// mit einem neuen Seitenaufruf, wie es der Browser tut.
+    /// </summary>
+    public bool ForceLoadLeavesPage { get; init; }
 
     /// <summary>Setzt die Adresse, als hätte der Nutzer einen Menüpunkt gewählt.</summary>
     public void Place(string relativeAddress)
@@ -5618,6 +5822,12 @@ sealed class PilotNavigationManager : NavigationManager
 
     protected override void NavigateToCore(string uri, NavigationOptions options)
     {
+        if (options.ForceLoad && ForceLoadLeavesPage)
+        {
+            Navigations.Add((ToAbsoluteUri(uri).ToString(), true));
+            return;
+        }
+
         Uri = ToAbsoluteUri(uri).ToString();
         Navigations.Add((Uri, options.ForceLoad));
         NotifyLocationChanged(isInterceptedLink: false);
@@ -6497,4 +6707,1267 @@ static class RoleRights
             await Grants.RightCount(second, "Annahme") == 4 && await Grants.RightCount(second, "Orga") == 17 && await Grants.Snapshot(second) == given
             && second.Log.SequenceEqual(["Rollenrechte sind schon eingeschaltet. Nichts wurde geändert."]), string.Join(" | ", second.Log));
     });
+}
+
+/// <summary>
+/// Umgebung der P5-Suite: eine frische SQLite-Datei für App und Identity, ein Testhost an der Loopback-Adresse und
+/// ein eigenes Test-Postfach. Der Testhost baut den Kontoteil von Program.cs nach (Controller, Identity mit
+/// Cookie-Sitzungen, OData für Konten); die Seiten rendert weiter der Test, über den Router der App.
+/// </summary>
+sealed class AccountLab : IAsyncDisposable
+{
+    private readonly WebApplication _host;
+    private readonly SocketsHttpHandler _connection = new() { UseCookies = false };
+
+    public TestMailbox Mailbox { get; }
+    public Uri BaseAddress { get; }
+    public bool DatabaseWasNew { get; }
+    public IReadOnlyDictionary<string, string?> MailSettings { get; }
+
+    /// <summary>Dienste der gerenderten Seiten; jede Sitzung bekommt daraus einen eigenen Scope.</summary>
+    public ServiceProvider Ui { get; }
+
+    private AccountLab(WebApplication host, TestMailbox mailbox, Dictionary<string, string?> mailSettings, string connectionString, bool databaseWasNew)
+    {
+        _host = host;
+        Mailbox = mailbox;
+        MailSettings = mailSettings;
+        DatabaseWasNew = databaseWasNew;
+        BaseAddress = new Uri(host.Urls.Single().TrimEnd('/') + "/");
+        Ui = BuildUiServices(connectionString, mailSettings, BaseAddress, _connection);
+    }
+
+    /// <param name="mailAvailable">Ohne Versand zeigen die Mail-Einstellungen auf einen Port, an dem niemand annimmt.</param>
+    public static async Task Run(Checks checks, string title, Func<AccountLab, Task> body, bool mailAvailable = true)
+    {
+        Console.WriteLine($"--- {title} auf frischem Testhost mit eigenem Test-Postfach ---");
+        var workDir = Path.Combine(Path.GetTempPath(), "ctm-pilot-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(workDir);
+        var databaseFile = Path.Combine(workDir, "ctm-pilot-p5.db");
+        await using var mailbox = new TestMailbox();
+        // Belegt einen Port, ohne Verbindungen anzunehmen: Der Versand dorthin scheitert sofort.
+        using var closedPort = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        closedPort.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        try
+        {
+            var databaseWasNew = !File.Exists(databaseFile);
+            var mailSettings = mailbox.AppSettings();
+            if (!mailAvailable) mailSettings["Smtp:Port"] = ((IPEndPoint)closedPort.LocalEndPoint!).Port.ToString(CultureInfo.InvariantCulture);
+            var connectionString = $"Data Source={databaseFile};Pooling=False";
+            await using var lab = new AccountLab(await StartHost(connectionString, mailSettings), mailbox, mailSettings, connectionString, databaseWasNew);
+            await body(lab);
+        }
+        catch (Exception ex)
+        {
+            checks.Fail("RUN", $"{title}: Unerwarteter Abbruch: {ex}");
+        }
+        finally
+        {
+            try { Directory.Delete(workDir, recursive: true); } catch { /* temporäre Dateien best effort */ }
+        }
+    }
+
+    /// <summary>Der Kontoteil von Program.cs: dieselben Dienste und dieselbe Reihenfolge der Pipeline, ohne Seiten und statische Dateien.</summary>
+    private static async Task<WebApplication> StartHost(string connectionString, Dictionary<string, string?> mailSettings)
+    {
+        // Umgebung „Production“: Der lokale Entwicklungszugang admin/admin des AccountControllers ist abgeschaltet.
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
+        builder.Configuration.AddInMemoryCollection(mailSettings);
+        builder.Logging.ClearProviders();
+        builder.Logging.AddSimpleConsole().SetMinimumLevel(LogLevel.Error);
+        // Schlüssel der Anmelde-Cookies nur im Speicher; der Lauf legt nichts im Benutzerverzeichnis ab.
+        builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
+
+        builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly)));
+        builder.Services.AddDbContext<IdentityDbContext>(options => options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly)));
+        builder.Services.AddAuthentication();
+        builder.Services.AddAuthorization();
+        builder.Services.AddIdentity<ApplicationUser, ApplicationRole>()
+            .AddEntityFrameworkStores<IdentityDbContext>()
+            .AddDefaultTokenProviders();
+        // Wie in Program.cs: der Entscheider der Rollenrechte und die Verwaltung der Konten.
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<AccessService>().AddScoped<AccountAdministration>();
+        builder.Services
+            .AddControllers()
+            .AddApplicationPart(typeof(AccountController).Assembly)
+            .AddOData(o =>
+            {
+                var oDataBuilder = new ODataConventionModelBuilder();
+                oDataBuilder.EntitySet<ApplicationUser>("ApplicationUsers");
+                var usersType = oDataBuilder.StructuralTypes.First(x => x.ClrType == typeof(ApplicationUser));
+                usersType.AddProperty(typeof(ApplicationUser).GetProperty(nameof(ApplicationUser.Password)));
+                usersType.AddProperty(typeof(ApplicationUser).GetProperty(nameof(ApplicationUser.ConfirmPassword)));
+                usersType.AddCollectionProperty(typeof(ApplicationUser).GetProperty(nameof(ApplicationUser.CollectionTours)));
+                oDataBuilder.EntitySet<ApplicationRole>("ApplicationRoles");
+                o.AddRouteComponents("odata/Identity", oDataBuilder.GetEdmModel()).Count().Filter().OrderBy().Expand().Select().SetMaxTop(null).TimeZone = TimeZoneInfo.Utc;
+            });
+
+        var app = builder.Build();
+        app.Urls.Add("http://127.0.0.1:0");
+        app.MapControllers();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        // Steht für die Seiten der App: Der Testhost liefert keine Seiten aus, der Test rendert sie selbst.
+        app.MapFallback(() => Results.Content("<!DOCTYPE html><title>CTM-Testhost</title>", "text/html"));
+
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.MigrateAsync();
+            await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().Database.MigrateAsync();
+        }
+        await app.StartAsync();
+        return app;
+    }
+
+    private static ServiceProvider BuildUiServices(string connectionString, Dictionary<string, string?> mailSettings, Uri baseAddress, HttpMessageHandler connection)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(mailSettings).Build());
+        services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly)));
+        services.AddScoped<ApplicationDbService>();
+        services.AddScoped<WorkspaceSession>();
+        services.AddRadzenComponents();
+        services.AddHotKeys2();
+        // Anmeldezustand wie in der App: SecurityService fragt den Testhost mit den Cookies des Seitenaufrufs.
+        services.AddAuthorizationCore();
+        services.AddScoped<BrowserTab>();
+        services.AddScoped<IHttpClientFactory>(sp => new TabHttpClientFactory(sp.GetRequiredService<BrowserTab>(), baseAddress, connection));
+        services.AddScoped<SecurityService>();
+        services.AddScoped<AuthenticationStateProvider, ApplicationAuthenticationStateProvider>();
+        // Der Entscheider der Rollenrechte liest wie in der App frisch aus dem Identity-Speicher.
+        services.AddDbContext<IdentityDbContext>(options => options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly)));
+        services.AddScoped<AccessService>();
+        // Browserdienste ersetzen.
+        services.AddScoped<PilotJsRuntime>();
+        services.AddScoped<IJSRuntime>(sp => sp.GetRequiredService<PilotJsRuntime>());
+        services.AddScoped(_ => new PilotNavigationManager(baseAddress.AbsoluteUri) { ForceLoadLeavesPage = true });
+        services.AddScoped<NavigationManager>(sp => sp.GetRequiredService<PilotNavigationManager>());
+        services.AddSingleton<INavigationInterception, NoNavigationInterception>();
+        services.AddSingleton<IScrollToLocationHash, NoScrollToLocationHash>();
+        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+    }
+
+    /// <summary>Absolute Adresse, wie die Navigation der Sitzung sie schreibt.</summary>
+    public string Address(string relative) => new Uri(BaseAddress, relative).ToString();
+
+    /// <summary>Arbeitet mit den Diensten des Testhosts, zum Beispiel für Testbestand und Nachlesen der Konten.</summary>
+    public async Task<T> OnHost<T>(Func<IServiceProvider, Task<T>> work)
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        return await work(scope.ServiceProvider);
+    }
+
+    public Task<ApplicationUser?> Account(string userName) =>
+        OnHost(sp => sp.GetRequiredService<IdentityDbContext>().Users.AsNoTracking().SingleOrDefaultAsync(u => u.UserName == userName));
+
+    public async ValueTask DisposeAsync()
+    {
+        await Ui.DisposeAsync();
+        await _host.StopAsync();
+        await _host.DisposeAsync();
+        _connection.Dispose();
+    }
+}
+
+/// <summary>Die Cookies, mit denen ein Seitenaufruf begann. Wie in der App gelten sie für die ganze Sitzung.</summary>
+sealed class BrowserTab
+{
+    public string CookieHeader { get; set; } = string.Empty;
+}
+
+/// <summary>Ersetzt den HTTP-Client der App, der die Cookies der Browseranfrage weiterreicht (Program.cs, „ChristmasTreeManager“).</summary>
+sealed class TabHttpClientFactory(BrowserTab tab, Uri baseAddress, HttpMessageHandler connection) : IHttpClientFactory
+{
+    public HttpClient CreateClient(string name)
+    {
+        var client = new HttpClient(connection, disposeHandler: false) { BaseAddress = baseAddress };
+        if (tab.CookieHeader.Length > 0) client.DefaultRequestHeaders.Add("Cookie", tab.CookieHeader);
+        return client;
+    }
+}
+
+sealed class NoNavigationInterception : INavigationInterception
+{
+    public Task EnableNavigationInterceptionAsync() => Task.CompletedTask;
+}
+
+sealed class NoScrollToLocationHash : IScrollToLocationHash
+{
+    public Task RefreshScrollPositionForHash(string locationAbsolute) => Task.CompletedTask;
+}
+
+/// <summary>
+/// Ein Browser der P5-Suite mit eigenen Cookies. Jeder Seitenaufruf ist eine neue Sitzung über den Router der App;
+/// Adressen des Servers (Account/…) ruft er wirklich über HTTP ab und folgt den Weiterleitungen.
+/// </summary>
+sealed class Browser : IAsyncDisposable
+{
+    private readonly AccountLab _lab;
+    private readonly CookieContainer _cookies = new();
+    private readonly HttpClient _http;
+    private UiSession? _page;
+
+    public Browser(AccountLab lab)
+    {
+        _lab = lab;
+        _http = new HttpClient(new SocketsHttpHandler { CookieContainer = _cookies, UseCookies = true }) { BaseAddress = lab.BaseAddress };
+    }
+
+    /// <summary>Adressen der Seitenaufrufe in ihrer Reihenfolge, relativ zur App.</summary>
+    public List<string> History { get; } = [];
+
+    /// <summary>Die Seite, die gerade offen ist.</summary>
+    public UiSession Page => _page ?? throw new InvalidOperationException("Es ist noch keine Seite geladen.");
+
+    private string Relative(string address)
+    {
+        var uri = new Uri(_lab.BaseAddress, address);
+        if (uri.Authority != _lab.BaseAddress.Authority) throw new InvalidOperationException($"Die Adresse {uri} liegt außerhalb der App.");
+        return uri.PathAndQuery.TrimStart('/');
+    }
+
+    private static bool IsServerAddress(string relative) =>
+        relative.StartsWith("Account/", StringComparison.OrdinalIgnoreCase) || relative.StartsWith("odata/", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Ruft eine Adresse auf, wie es die Adresszeile oder ein vollständiger Seitenwechsel tut, und liefert die Seite, die am Ende steht.</summary>
+    public async Task<UiSession> Load(string address)
+    {
+        if (_page is not null) await _page.DisposeAsync();
+        _page = null;
+
+        var relative = Relative(address);
+        for (var hop = 0; hop < 6; hop++)
+        {
+            if (IsServerAddress(relative))
+            {
+                using var response = await _http.GetAsync(relative);
+                relative = Relative(response.RequestMessage!.RequestUri!.AbsoluteUri);
+                if (IsServerAddress(relative)) throw new InvalidOperationException($"Der Server hat von {address} nicht auf eine Seite geleitet: {relative} ({(int)response.StatusCode}).");
+                continue;
+            }
+
+            History.Add(relative);
+            var cookies = _cookies.GetCookieHeader(_lab.BaseAddress);
+            var session = await UiSession.Open(_lab.Ui, relative, services => services.GetRequiredService<BrowserTab>().CookieHeader = cookies);
+            session.Js.SignIn = PostSignIn;
+            await session.WaitFor(() => session.Errors.Count > 0 || session.Nav.Navigations.Any(n => n.ForceLoad) || session.Headings().Count > 0, $"Seite „{relative}“ ist geladen");
+            // Die Anmeldeprüfung des Routers schickt nicht angemeldete Besucher mit einem vollständigen Seitenwechsel weiter.
+            if (session.Headings().Count == 0 && session.Nav.Navigations.LastOrDefault(n => n.ForceLoad) is { Uri: not null } redirect)
+            {
+                await session.DisposeAsync();
+                relative = Relative(redirect.Uri);
+                continue;
+            }
+
+            return _page = session;
+        }
+
+        throw new InvalidOperationException($"Zu viele Weiterleitungen ab {address}: {string.Join(" -> ", History)}");
+    }
+
+    /// <summary>Folgt dem vollständigen Seitenwechsel, den die Seite zuletzt ausgelöst hat (nach Anmelden und Abmelden).</summary>
+    public Task<UiSession> Follow() => Load(Page.Nav.Navigations.Last(n => n.ForceLoad).Uri);
+
+    // Was die Browserfunktion ctmAccount.signIn tut: POST der Felder an Account/Login, Weiterleitungen folgen, Cookies behalten.
+    private async Task<object> PostSignIn(Dictionary<string, string> fields)
+    {
+        using var response = await _http.PostAsync("Account/Login", new FormUrlEncodedContent(fields));
+        return new { status = (int)response.StatusCode, url = response.RequestMessage!.RequestUri!.AbsoluteUri };
+    }
+
+    /// <summary>Fragt den Testhost mit den Cookies des Browsers, wer angemeldet ist; <c>null</c> heißt niemand.</summary>
+    public async Task<string?> SignedInAs()
+    {
+        using var response = await _http.PostAsync("Account/CurrentUser", null);
+        var state = JsonSerializer.Deserialize<ApplicationAuthenticationState>(await response.Content.ReadAsStringAsync(), JsonSerializerOptions.Web);
+        return state is { IsAuthenticated: true } ? state.Name : null;
+    }
+
+    /// <summary>Eine Anfrage an den Server ohne Seite, zum Beispiel an eine geschützte Schnittstelle.</summary>
+    public async Task<(int Status, string FinalAddress, string Body)> Request(HttpMethod method, string relative, Dictionary<string, string>? form = null)
+    {
+        using var request = new HttpRequestMessage(method, relative) { Content = form is null ? null : new FormUrlEncodedContent(form) };
+        using var response = await _http.SendAsync(request);
+        return ((int)response.StatusCode, Relative(response.RequestMessage!.RequestUri!.AbsoluteUri), await response.Content.ReadAsStringAsync());
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_page is not null) await _page.DisposeAsync();
+        _http.Dispose();
+    }
+}
+
+/// <summary>P5 (Issue #20): Anmeldung, Registrierung, „Passwort vergessen“, Profil und Abmelden. Beispiele P5-E1 bis P5-E9, P5-K1 bis P5-K5.</summary>
+static class AccountExamples
+{
+    public const string Orga = "orga@beispiel.de";
+    public const string Annahme = "annahme@beispiel.de";
+    public const string Neu = "neu@beispiel.de";
+    /// <summary>Bestätigtes Konto mit einem Benutzernamen ohne E-Mail-Form, wie das eingebaute Konto der App.</summary>
+    public const string Leitung = "testleitung";
+
+    // Synthetische Kennwörter des Testbestands. Bis auf das letzte erfüllen sie die Passwortregel der App.
+    public const string Tanne = "Tanne-2026";
+    public const string Fichte = "Fichte-2027";
+    public const string Linde = "Linde-2028";
+    /// <summary>Gehört zu keinem Konto: das „falsche Passwort“ der Beispiele.</summary>
+    public const string Kiefer = "Kiefer-1999";
+    public const string ZuEinfach = "tanne";
+
+    /// <summary>Die Namen der vier Abholungen des freigegebenen Testbestands.</summary>
+    private static readonly string[] StockNames = ["Lea Probe", "Jonas Muster", "Karl Test", "Mia Platzhalter"];
+
+    /// <summary>Die vier Adressen der App ohne Anmeldung, sortiert.</summary>
+    public static readonly string[] OpenAddresses = ["/application-user/register", "/forgot-password", "/login", "/unauthorized"];
+
+    private const string RegistrationSubject = "Confirm your registration";
+    private const string ResetSubject = "Confirm your password reset";
+
+    // Englische Texte des Servers, die auf keiner Seite stehen dürfen.
+    private static readonly string[] ServerWords = ["Invalid", "invalid", "Username", "already taken", "Passwords must", "Incorrect", "Exception", "refused", "Unable to", "Failure", "not confirmed"];
+
+    public static async Task RunAll(Checks checks)
+    {
+        await AccountLab.Run(checks, "P5 Anmeldung, Registrierung und Passwortanfrage: E1 bis E6, P5-K1, P5-K2", async lab =>
+        {
+            await Seed(lab);
+            await TestSetup(lab, checks);
+            await E1_SignInLeadsToRequestedPage(lab, checks);
+            await E2_WrongPasswordKeepsEmail(lab, checks);
+            await using (var browser = new Browser(lab))
+            {
+                await E3_RegistrationSendsConfirmation(lab, checks, browser);
+                await E4_UnconfirmedAccountIsRejected(lab, checks, browser);
+            }
+            await E5_PasswordRequestSendsLink(lab, checks);
+            await E6_PasswordRequestWithoutEmail(lab, checks);
+            await SignInRules(lab, checks);
+            await ReturnAddress(lab, checks);
+            await NativeSignInReturnAddress(lab, checks);
+            await ConfirmationLinks(lab, checks);
+            await RegistrationRejections(lab, checks);
+            await PasswordRequestForUnknownAddress(lab, checks);
+            await PasswordResetLink(lab, checks);
+        });
+
+        await AccountLab.Run(checks, "P5 Profil, Abmelden und Zugriffsschutz: E7 bis E9, P5-K3, P5-K4, P5-K5", async lab =>
+        {
+            await Seed(lab);
+            await E7_DifferentRepetitionKeepsPassword(lab, checks);
+            await E8_PasswordChange(lab, checks);
+            // Ab hier gilt für orga@beispiel.de das in E8 gesetzte Kennwort.
+            await E9_SignOutProtectsPages(lab, checks);
+            await ProfileRejections(lab, checks);
+            await SignOutFromMoreAndProfile(lab, checks);
+            await ProtectedPages(lab, checks);
+            await FormsAndOperation(lab, checks);
+        });
+
+        await AccountLab.Run(checks, "P5 Versandfehler: P5-K2", async lab =>
+        {
+            await Seed(lab);
+            await MailFailure(lab, checks);
+        }, mailAvailable: false);
+
+        Sources(checks);
+        Rules.AccountStylesheet(checks);
+    }
+
+    // ---- Testbestand und Hilfen ----
+
+    /// <summary>
+    /// Der vollständige Testbestand des freigegebenen Entwurfs: Stammdaten mit Teams und Zetteltouren, die vier Abholungen
+    /// und die vier Konten mit den Rollen Orga und Annahme.
+    /// </summary>
+    private static async Task Seed(AccountLab lab)
+    {
+        await Stock.SeedApprovedStock(lab.Ui);
+        await lab.OnHost(async services =>
+        {
+            var roles = services.GetRequiredService<RoleManager<ApplicationRole>>();
+            Ensure(await roles.CreateAsync(new ApplicationRole { Name = "Orga" }));
+            Ensure(await roles.CreateAsync(new ApplicationRole { Name = "Annahme" }));
+            var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+            foreach (var name in new[] { Orga, Annahme, "team-nord@beispiel.de", "team-sued@beispiel.de" })
+                Ensure(await users.CreateAsync(new ApplicationUser { UserName = name, Email = name, EmailConfirmed = true }, Tanne));
+            Ensure(await users.AddToRoleAsync((await users.FindByNameAsync(Orga))!, "Orga"));
+            Ensure(await users.AddToRoleAsync((await users.FindByNameAsync(Annahme))!, "Annahme"));
+            return 0;
+        });
+    }
+
+    private static void Ensure(IdentityResult result)
+    {
+        if (!result.Succeeded) throw new InvalidOperationException(string.Join(", ", result.Errors.Select(e => e.Description)));
+    }
+
+    private static string PageText(UiSession page) => Regex.Replace(page.Tree().Text(), @"\s+", " ");
+
+    private static List<string> ServerWordsOn(UiSession page) => ServerWords.Where(PageText(page).Contains).ToList();
+
+    private static string Show(IEnumerable<string> values) => $"[{string.Join(" | ", values)}]";
+
+    private static List<TestMailbox.Message> MailSince(AccountLab lab, int before) => lab.Mailbox.Messages.Skip(before).ToList();
+
+    private static bool IsMail(TestMailbox.Message mail, string to, string subject) => mail.To.SequenceEqual([to]) && mail.Subject == subject && mail.From == TestMailbox.Sender;
+
+    private static string Link(TestMailbox.Message mail) => Regex.Match(mail.Body, "href=\"([^\"]+)\"").Groups[1].Value;
+
+    private static async Task SubmitSignIn(UiSession page, string user, string kennwort)
+    {
+        await page.Type("userName", user);
+        await page.Type("password", kennwort);
+        await page.SubmitForm("Anmelden");
+    }
+
+    /// <summary>Meldet in diesem Browser über die Anmeldeseite an und liefert die Seite, die danach erscheint.</summary>
+    private static async Task<UiSession> SignIn(Browser browser, string address, string user, string kennwort)
+    {
+        var page = await browser.Load(address);
+        if (!page.PageShown<Login>()) throw new InvalidOperationException($"Erwartet war die Anmeldeseite, gezeigt wird {Show(page.Headings())}.");
+        await SubmitSignIn(page, user, kennwort);
+        if (!page.Nav.Navigations.Any(n => n.ForceLoad)) throw new InvalidOperationException($"Die Anmeldung von {user} ist gescheitert: {page.Alert()}");
+        return await browser.Follow();
+    }
+
+    /// <summary>Frische Sitzung ohne Cookies: Gelingt die Anmeldung über die Anmeldeseite?</summary>
+    private static async Task<(bool SignedIn, string? Error)> TrySignIn(AccountLab lab, string user, string kennwort)
+    {
+        await using var browser = new Browser(lab);
+        var page = await browser.Load("login");
+        await SubmitSignIn(page, user, kennwort);
+        return (page.Nav.Navigations.Any(n => n.ForceLoad) && await browser.SignedInAs() == user, page.Alert());
+    }
+
+    /// <summary>G5: frische SQLite-Datenbank mit dem Testbestand, Test-Postfach statt echtem Versand, Testhost nur an der Loopback-Adresse.</summary>
+    private static async Task TestSetup(AccountLab lab, Checks checks)
+    {
+        // Stammdaten wie im Entwurf: Testhof, Tour Nord und Süd mit Teams, Zettel West und Ost, fünf Straßen mit ihren Touren.
+        var points = await Store.Query(lab.Ui, db => db.RegistrationPoints.AsNoTracking().OrderBy(p => p.Name).Select(p => p.Name).ToListAsync());
+        var tours = (await Store.Query(lab.Ui, db => db.CollectionTours.AsNoTracking().OrderBy(t => t.Name).ToListAsync()))
+            .Select(t => $"{t.Name}: {t.Vehicle}, {t.Driver}, {t.TeamLeader}, {t.Staff}").ToList();
+        var leaflets = (await Store.Query(lab.Ui, db => db.DistributionTours.AsNoTracking().OrderByDescending(t => t.Name).ToListAsync())).Select(t => $"{t.Name}: {t.Staff}").ToList();
+        var streets = (await Store.Query(lab.Ui, db => db.Streets.AsNoTracking().Include(s => s.CollectionTour).Include(s => s.DistributionTour).OrderBy(s => s.Name).ToListAsync()))
+            .Select(s => $"{s.Name}: {s.CollectionTour?.Name ?? "ohne Tour"}, {s.DistributionTour?.Name ?? "ohne Zetteltour"}, {s.DistributionTourFormCount} Zettel").ToList();
+        checks.That("P5-K5", "Testumgebung: frische SQLite-Datenbank mit den Stammdaten des freigegebenen Testbestands: Testhof, Tour Nord und Süd mit Teams, Zettel West und Ost, fünf Straßen",
+            lab.DatabaseWasNew && points.SequenceEqual([Stock.PointName])
+            && tours.SequenceEqual(["Tour Nord: Transporter 1, Paul Fahrer, Anna Leitung, Ben Helfer, Clara Helferin", "Tour Süd: Transporter 2, Tom Fahrer, Sara Leitung, David Helfer, Eva Helferin"])
+            && leaflets.SequenceEqual(["Zettel West: Jugendgruppe A", "Zettel Ost: Jugendgruppe B"])
+            && streets.SequenceEqual(["Ahornweg: Tour Nord, Zettel West, 40 Zettel", "Birkenallee: Tour Süd, Zettel West, 25 Zettel", "Eichenstraße: Tour Nord, Zettel West, 35 Zettel", "Kastanienweg: Tour Süd, Zettel Ost, 30 Zettel", "Lindenstraße: ohne Tour, ohne Zetteltour, 0 Zettel"]),
+            $"neu={lab.DatabaseWasNew}, Annahmestellen={Show(points)}, Touren={Show(tours)}, Zetteltouren={Show(leaflets)}, Straßen={Show(streets)}");
+
+        // Die Abholungen stehen so in der Datenbank, wie sie der Entwurf als Bestand führt.
+        var approved = Stock.ApprovedPickupsOfDesign();
+        var stored = await Stock.StoredPickups(lab.Ui);
+        var sums = await Store.Query(lab.Ui, async db => (Trees: await db.Registrations.SumAsync(r => (long)r.TreeCount), Euro: await db.Registrations.SumAsync(r => r.Donation)));
+        checks.That("P5-K5", "Testumgebung: Die Datenbank enthält genau die vier Abholungen des freigegebenen Entwurfs (Lea Probe, Jonas Muster, Karl Test, Mia Platzhalter) mit 6 Bäumen und 58 Euro",
+            approved.Count == 4 && stored.SequenceEqual(approved) && sums.Trees == 6 && sums.Euro == 58.0
+            && approved.Select(a => a.Split(": ")[1].Split(", ")[0]).SequenceEqual(StockNames),
+            $"Bäume={sums.Trees}, Euro={sums.Euro.ToString(CultureInfo.InvariantCulture)}, Datenbank={Show(stored)}, Entwurf={Show(approved)}");
+
+        var accounts = await lab.OnHost(async services =>
+        {
+            var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+            var lines = new List<string>();
+            foreach (var user in await users.Users.AsNoTracking().OrderBy(u => u.UserName).ToListAsync())
+                lines.Add($"{user.UserName} ({(user.EmailConfirmed ? "bestätigt" : "nicht bestätigt")}; Rollen: {string.Join(", ", await users.GetRolesAsync(user))})");
+            return lines;
+        });
+        checks.That("P5-K5", "Testumgebung: genau die vier bestätigten Konten des Testbestands, orga@beispiel.de mit der Rolle Orga und annahme@beispiel.de mit der Rolle Annahme",
+            accounts.SequenceEqual([$"{Annahme} (bestätigt; Rollen: Annahme)", $"{Orga} (bestätigt; Rollen: Orga)", "team-nord@beispiel.de (bestätigt; Rollen: )", "team-sued@beispiel.de (bestätigt; Rollen: )"]),
+            Show(accounts));
+        checks.That("P5-K5", "Testumgebung: Der Testhost lauscht nur an der Loopback-Adresse, seine Mail-Einstellungen zeigen auf das eigene Test-Postfach",
+            IPAddress.IsLoopback(IPAddress.Parse(lab.BaseAddress.Host)) && lab.MailSettings["Smtp:Host"] == IPAddress.Loopback.ToString()
+            && lab.MailSettings["Smtp:Port"] == lab.Mailbox.Port.ToString(CultureInfo.InvariantCulture) && lab.Mailbox.Port != Store.Mailbox!.Port && lab.Mailbox.Messages.Count == 0,
+            $"Host={lab.BaseAddress}, Smtp={lab.MailSettings["Smtp:Host"]}:{lab.MailSettings["Smtp:Port"]}");
+        var password = await lab.OnHost(services => Task.FromResult(services.GetRequiredService<IOptions<IdentityOptions>>().Value.Password));
+        checks.That("P5-K2", "Die Passwortregel der Anzeige entspricht den Regeln, die Identity anwendet: 6 Zeichen, Groß- und Kleinbuchstabe, Ziffer, Sonderzeichen",
+            password is { RequiredLength: 6, RequireUppercase: true, RequireLowercase: true, RequireDigit: true, RequireNonAlphanumeric: true }
+            && AccountFeedback.PasswordRule == "Das Passwort braucht mindestens 6 Zeichen, je einen Groß- und Kleinbuchstaben, eine Ziffer und ein Sonderzeichen."
+            && !File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "src", "ChristmasTreeManager", "Program.cs")).Contains("IdentityOptions"),
+            $"Länge={password.RequiredLength}, Groß={password.RequireUppercase}, Klein={password.RequireLowercase}, Ziffer={password.RequireDigit}, Sonderzeichen={password.RequireNonAlphanumeric}");
+    }
+
+    // ---- Beispiele E1 bis E6 ----
+
+    public static async Task E1_SignInLeadsToRequestedPage(AccountLab lab, Checks checks)
+    {
+        await using var browser = new Browser(lab);
+        // Gegeben: Niemand ist angemeldet, das Konto orga@beispiel.de ist bestätigt.
+        var account = await lab.Account(Orga);
+        checks.That("P5-E1", "Gegeben: Niemand ist angemeldet, das Konto orga@beispiel.de ist bestätigt",
+            account is { EmailConfirmed: true } && await browser.SignedInAs() is null, $"bestätigt={account?.EmailConfirmed}");
+
+        // Wenn: Jemand ruft die Seite der Abholungen auf ...
+        var page = await browser.Load("registrations");
+        checks.That("P5-E1", "Zuerst erscheint die Anmeldeseite, nicht die Abholungen",
+            page.PageShown<Login>() && !page.PageShown<Registrations>() && page.Headings().SequenceEqual(["Anmelden"]) && browser.History.SequenceEqual(["registrations", "Login?redirectUrl=registrations"]),
+            $"Überschriften={Show(page.Headings())}, Seitenaufrufe={Show(browser.History)}");
+
+        // ... und meldet sich dort mit orga@beispiel.de und dem richtigen Passwort an.
+        await SubmitSignIn(page, Orga, Tanne);
+        checks.That("P5-E1", "Die Anmeldung gelingt und führt mit einem vollständigen Seitenwechsel zur gewünschten Seite",
+            page.Alert() is null && page.Nav.Navigations.SequenceEqual([(lab.Address("registrations"), true)]), $"Meldung={page.Alert()}, Navigationen={Show(page.Nav.Navigations.Select(n => n.ToString()))}");
+
+        page = await browser.Follow();
+        checks.That("P5-E1", "Nach der Anmeldung erscheint die Seite der Abholungen",
+            page.PageShown<Registrations>() && !page.PageShown<Login>() && page.Headings().SequenceEqual(["Abholungen"]) && PageText(page).Contains("4 Abholungen") && StockNames.All(PageText(page).Contains),
+            $"Überschriften={Show(page.Headings())}, Seitenaufrufe={Show(browser.History)}, gezeigte Namen des Testbestands={Show(StockNames.Where(PageText(page).Contains))}");
+        checks.That("P5-K1", "E1: Die Sitzung gehört dem angemeldeten Konto; im Rahmen steht sein Konto-Menü",
+            await browser.SignedInAs() == Orga && page.Tree().ById("account-toggle")?.Attr("aria-label") == $"Konto {Orga}", $"Konto={page.Tree().ById("account-toggle")?.Attr("aria-label")}");
+        checks.That("P5-K1", "E1: Weder E-Mail noch Passwort stehen in einer Adresse",
+            browser.History.All(a => !a.Contains("beispiel") && !a.Contains(Tanne)), Show(browser.History));
+        checks.That("P5-E1", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+    }
+
+    public static async Task E2_WrongPasswordKeepsEmail(AccountLab lab, Checks checks)
+    {
+        await using var browser = new Browser(lab);
+        // Gegeben: die Anmeldeseite.
+        var page = await browser.Load("login");
+        checks.That("P5-E2", "Gegeben: die Anmeldeseite", page.PageShown<Login>() && page.Headings().SequenceEqual(["Anmelden"]) && page.Alert() is null, Show(page.Headings()));
+
+        // Wenn: Jemand gibt orga@beispiel.de mit falschem Passwort ein und klickt „Anmelden“.
+        await SubmitSignIn(page, Orga, Kiefer);
+
+        checks.That("P5-E2", "Die Seite zeigt „E-Mail oder Passwort stimmt nicht.“", page.PageShown<Login>() && page.Alert() == "E-Mail oder Passwort stimmt nicht.", $"Meldung: {page.Alert() ?? "keine"}");
+        checks.That("P5-E2", "Die E-Mail steht noch im Feld", page.Value("userName") == Orga, $"E-Mail-Feld: „{page.Value("userName")}“");
+        checks.That("P5-K1", "E2: Das Passwortfeld ist geleert, der Fokus steht darin, und die Seite bleibt ohne Navigation",
+            page.Value("password") == "" && page.Js.LastFocus == "f-password" && page.Nav.Navigations.Count == 0, $"Fokus={page.Js.LastFocus}, Navigationen={page.Nav.Navigations.Count}");
+        checks.That("P5-K1", "E2: Niemand ist angemeldet, und die Seite zeigt keinen Text des Servers", await browser.SignedInAs() is null && ServerWordsOn(page).Count == 0, Show(ServerWordsOn(page)));
+        checks.That("P5-E2", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+    }
+
+    public static async Task E3_RegistrationSendsConfirmation(AccountLab lab, Checks checks, Browser browser)
+    {
+        // Gegeben: die Seite „Konto registrieren“, ein Test-Postfach statt echtem E-Mail-Versand, noch kein Konto neu@beispiel.de.
+        var page = await browser.Load("application-user/register");
+        var before = lab.Mailbox.Messages.Count;
+        checks.That("P5-E3", "Gegeben: die Seite „Konto registrieren“, das Test-Postfach und noch kein Konto neu@beispiel.de",
+            page.PageShown<RegisterApplicationUser>() && page.Headings().SequenceEqual(["Konto registrieren"]) && await lab.Account(Neu) is null, Show(page.Headings()));
+
+        // Wenn: Jemand registriert neu@beispiel.de mit zweimal demselben Passwort.
+        await page.Type("email", Neu);
+        await page.Type("password", Tanne);
+        await page.Type("confirm", Tanne);
+        await page.SubmitForm("Registrieren");
+
+        checks.That("P5-E3", "Die Anmeldeseite zeigt „Konto angelegt. Bitte bestätigen Sie es über den Link in der E-Mail, dann können Sie sich anmelden.“",
+            page.PageShown<Login>() && !page.PageShown<RegisterApplicationUser>()
+            && page.StatusLines().SequenceEqual(["Konto angelegt. Bitte bestätigen Sie es über den Link in der E-Mail, dann können Sie sich anmelden."]) && page.Tree().ById("status")?.Attr("role") == "status",
+            $"Überschriften={Show(page.Headings())}, Statusausgabe={Show(page.StatusLines())}, Meldung={page.Alert()}");
+        var sent = MailSince(lab, before);
+        checks.That("P5-E3", "Das Test-Postfach enthält genau eine E-Mail an neu@beispiel.de mit dem Betreff „Confirm your registration“",
+            sent.Count == 1 && IsMail(sent[0], Neu, RegistrationSubject), Show(sent.Select(m => $"{string.Join(", ", m.To)}: {m.Subject}")));
+        var account = await lab.Account(Neu);
+        checks.That("P5-E3", "Das Konto ist angelegt und noch nicht bestätigt", account is { EmailConfirmed: false, Email: Neu }, account is null ? "kein Konto" : $"bestätigt={account.EmailConfirmed}");
+        checks.That("P5-K2", "E3: Der Weg zur Anmeldeseite trägt nur den festen Hinweiswert in der Adresse, weder E-Mail noch Passwort",
+            page.Nav.Navigations.SequenceEqual([(lab.Address("login?info=registered"), false)]), Show(page.Nav.Navigations.Select(n => n.ToString())));
+        checks.That("P5-E3", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+    }
+
+    /// <summary>Setzt E3 in derselben Sitzung fort: Die Anmeldeseite steht nach der Registrierung offen.</summary>
+    public static async Task E4_UnconfirmedAccountIsRejected(AccountLab lab, Checks checks, Browser browser)
+    {
+        // Gegeben: das eben registrierte, noch nicht bestätigte Konto neu@beispiel.de.
+        var page = browser.Page;
+        var account = await lab.Account(Neu);
+        checks.That("P5-E4", "Gegeben: das eben registrierte, noch nicht bestätigte Konto neu@beispiel.de", account is { EmailConfirmed: false } && page.PageShown<Login>(), $"bestätigt={account?.EmailConfirmed}");
+
+        // Wenn: Jemand meldet sich mit neu@beispiel.de und dem bei der Registrierung gewählten Passwort an.
+        await SubmitSignIn(page, Neu, Tanne);
+
+        checks.That("P5-E4", "Die Anmeldeseite zeigt „Ihr Konto ist noch nicht bestätigt. Bitte öffnen Sie zuerst den Link in der E-Mail.“",
+            page.PageShown<Login>() && page.Alert() == "Ihr Konto ist noch nicht bestätigt. Bitte öffnen Sie zuerst den Link in der E-Mail.", $"Meldung: {page.Alert() ?? "keine"}");
+        checks.That("P5-E4", "Die E-Mail steht noch im Feld", page.Value("userName") == Neu && page.Value("password") == "", $"E-Mail-Feld: „{page.Value("userName")}“");
+        var noNavigation = !page.Nav.Navigations.Any(n => n.ForceLoad);
+        var nobody = await browser.SignedInAs() is null;
+        page = await browser.Load("registrations");
+        checks.That("P5-E4", "Niemand ist angemeldet: Die Abholungen führen weiter zur Anmeldeseite",
+            noNavigation && nobody && page.PageShown<Login>() && !page.PageShown<Registrations>(), $"Navigation={!noNavigation}, angemeldet={!nobody}, Überschriften={Show(page.Headings())}");
+        checks.That("P5-E4", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+    }
+
+    public static async Task E5_PasswordRequestSendsLink(AccountLab lab, Checks checks)
+    {
+        await using var browser = new Browser(lab);
+        // Gegeben: die Seite „Passwort vergessen“, das bestätigte Konto orga@beispiel.de, ein Test-Postfach.
+        var page = await browser.Load("forgot-password");
+        var before = lab.Mailbox.Messages.Count;
+        checks.That("P5-E5", "Gegeben: die Seite „Passwort vergessen“, das bestätigte Konto orga@beispiel.de und das Test-Postfach",
+            page.PageShown<ResetPassword>() && page.Headings().SequenceEqual(["Passwort vergessen"]) && await lab.Account(Orga) is { EmailConfirmed: true }, Show(page.Headings()));
+
+        // Wenn: Jemand gibt orga@beispiel.de ein und klickt „Neues Passwort anfordern“.
+        await page.Type("email", Orga);
+        await page.SubmitForm("Neues Passwort anfordern");
+
+        checks.That("P5-E5", "Die Anmeldeseite zeigt den neutralen Hinweis auf die E-Mail mit dem Bestätigungslink",
+            page.PageShown<Login>() && page.Tree().ById("status")?.Attr("role") == "status" && page.StatusLines().SequenceEqual(
+                ["Wenn es zu dieser E-Mail ein Konto gibt, kommt gleich eine E-Mail mit einem Bestätigungslink. Nach der Bestätigung bekommen Sie ein neues Passwort per E-Mail."]),
+            $"Überschriften={Show(page.Headings())}, Statusausgabe={Show(page.StatusLines())}, Meldung={page.Alert()}");
+        var sent = MailSince(lab, before);
+        checks.That("P5-E5", "Das Test-Postfach enthält genau eine E-Mail an orga@beispiel.de mit dem Betreff „Confirm your password reset“",
+            sent.Count == 1 && IsMail(sent[0], Orga, ResetSubject), Show(sent.Select(m => $"{string.Join(", ", m.To)}: {m.Subject}")));
+        var stillValid = await TrySignIn(lab, Orga, Tanne);
+        checks.That("P5-E5", "Das bisherige Passwort gilt weiter", stillValid.SignedIn, $"Meldung: {stillValid.Error}");
+        checks.That("P5-K2", "E5: Der Weg zur Anmeldeseite trägt nur den festen Hinweiswert in der Adresse, nicht die E-Mail",
+            page.Nav.Navigations.SequenceEqual([(lab.Address("login?info=reset-requested"), false)]), Show(page.Nav.Navigations.Select(n => n.ToString())));
+        checks.That("P5-E5", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+    }
+
+    public static async Task E6_PasswordRequestWithoutEmail(AccountLab lab, Checks checks)
+    {
+        await using var browser = new Browser(lab);
+        // Gegeben: die Seite „Passwort vergessen“.
+        var page = await browser.Load("forgot-password");
+        var before = lab.Mailbox.Messages.Count;
+        checks.That("P5-E6", "Gegeben: die Seite „Passwort vergessen“ mit leerem Feld", page.PageShown<ResetPassword>() && page.Value("email") == "", page.Value("email"));
+
+        // Wenn: Jemand klickt „Neues Passwort anfordern“ ohne E-Mail.
+        await page.SubmitForm("Neues Passwort anfordern");
+
+        var field = page.Field("email");
+        checks.That("P5-E6", "Am Feld steht „Bitte E-Mail angeben.“",
+            page.ErrorAt("email") == "Bitte E-Mail angeben." && page.LabelOf("f-email") == "E-Mail" && field.Attr("aria-invalid") == "true"
+            && (field.Attr("aria-describedby") ?? string.Empty).Split(' ').Contains("f-email-err"), $"Meldung: {page.ErrorAt("email") ?? "keine"}, Beschriftung: {page.LabelOf("f-email")}");
+        checks.That("P5-E6", "Es wird keine E-Mail verschickt, und die Seite bleibt stehen",
+            MailSince(lab, before).Count == 0 && page.PageShown<ResetPassword>() && page.Nav.Navigations.Count == 0, $"E-Mails={MailSince(lab, before).Count}, Navigationen={page.Nav.Navigations.Count}");
+        checks.That("P5-K5", "E6: Die Fehlerliste meldet sich als Alarm, und der Fokus geht ins fehlerhafte Feld",
+            page.Alert() == "Bitte eine Angabe prüfen. E-Mail: Bitte E-Mail angeben." && page.Js.LastFocus == "f-email", $"Alarm={page.Alert()}, Fokus={page.Js.LastFocus}");
+        checks.That("P5-E6", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+    }
+
+    // ---- P5-K1: Regeln der Anmeldung ----
+
+    private static async Task SignInRules(AccountLab lab, Checks checks)
+    {
+        // Ein Benutzername ohne E-Mail-Form meldet sich über denselben Weg an: Das Formular prüft nur „nicht leer“.
+        // Gegeben: Zum Testbestand kommt für diesen Fall ein bestätigtes Konto ohne „@“ hinzu.
+        await lab.OnHost(async services =>
+        {
+            Ensure(await services.GetRequiredService<UserManager<ApplicationUser>>().CreateAsync(new ApplicationUser { UserName = Leitung, Email = Leitung, EmailConfirmed = true }, Tanne));
+            return 0;
+        });
+        await using (var browser = new Browser(lab))
+        {
+            var page = await browser.Load("login");
+            var form = page.Tree().All(n => n.Name == "form").Single();
+            checks.That("P5-K1", "Das Anmeldeformular trägt novalidate; das E-Mail-Feld hat autocomplete username, das Passwortfeld current-password",
+                form.Attributes.ContainsKey("novalidate") && page.Field("userName").Attr("autocomplete") == "username" && page.Field("password").Attr("autocomplete") == "current-password",
+                $"novalidate={form.Attributes.ContainsKey("novalidate")}, autocomplete={page.Field("userName").Attr("autocomplete")}/{page.Field("password").Attr("autocomplete")}");
+            checks.That("P5-K5", "Beim Öffnen der Anmeldeseite geht der Fokus ins Feld E-Mail", page.Js.FocusCalls.SequenceEqual(["f-userName"]), Show(page.Js.FocusCalls));
+
+            await SubmitSignIn(page, Leitung, Tanne);
+            checks.That("P5-K1", "Ein bestätigtes Konto mit einem Benutzernamen ohne „@“ meldet sich über den echten Anmeldeweg an; ohne Rücksprungadresse führt die Anmeldung zum Start",
+                page.Alert() is null && page.Nav.Navigations.SequenceEqual([(lab.BaseAddress.ToString(), true)]) && await browser.SignedInAs() == Leitung,
+                $"Meldung={page.Alert()}, Navigationen={Show(page.Nav.Navigations.Select(n => n.ToString()))}");
+        }
+
+        await using (var browser = new Browser(lab))
+        {
+            // Leere Felder: Meldungen am Feld, keine Anfrage an den Server.
+            var page = await browser.Load("login");
+            await page.SubmitForm("Anmelden");
+            checks.That("P5-K1", "Ohne Angaben stehen „Bitte E-Mail angeben.“ und „Bitte Passwort angeben.“ am Feld, und es geht keine Anmeldeanfrage hinaus",
+                page.ErrorAt("userName") == "Bitte E-Mail angeben." && page.ErrorAt("password") == "Bitte Passwort angeben." && page.LabelOf("f-userName") == "E-Mail" && page.LabelOf("f-password") == "Passwort"
+                && page.Js.SignInCalls == 0 && page.Js.LastFocus == "f-userName", $"{page.ErrorAt("userName")} | {page.ErrorAt("password")} | Anfragen={page.Js.SignInCalls}");
+
+            await page.Type("userName", "ohne-at-und-ohne-konto");
+            await page.Type("password", Kiefer);
+            await page.SubmitForm("Anmelden");
+            checks.That("P5-K1", "Ein unbekannter Name ohne „@“ wird nicht am Format abgewiesen, sondern vom Server: „E-Mail oder Passwort stimmt nicht.“",
+                page.Js.SignInCalls == 1 && page.Alert() == AccountFeedback.WrongCredentials && page.ErrorAt("userName") is null, $"Anfragen={page.Js.SignInCalls}, Meldung={page.Alert()}");
+
+            // Antwortet die Browserfunktion nicht, steht die allgemeine Meldung da; das Passwort bleibt nicht im Formular.
+            page.Js.SignIn = null;
+            await SubmitSignIn(page, Orga, Tanne);
+            checks.That("P5-K1", "Ohne Antwort auf die Anmeldeanfrage steht „Die Anmeldung hat nicht geklappt. Bitte versuchen Sie es noch einmal.“; E-Mail bleibt, Passwort ist leer",
+                page.Alert() == "Die Anmeldung hat nicht geklappt. Bitte versuchen Sie es noch einmal." && page.Value("userName") == Orga && page.Value("password") == "" && page.Nav.Navigations.Count == 0, $"Meldung={page.Alert()}");
+
+            // Die Adresse ist Eingabe: bekannte Werte des Controllers werden deutsche Meldungen, alles andere erscheint nicht.
+            page = await browser.Load("login?error=" + Uri.EscapeDataString("Invalid user or password") + "&redirectUrl=registrations");
+            checks.That("P5-K1", "Die Rückmeldung des Controllers in der Adresse (Absenden ohne Verbindung) wird zur deutschen Meldung, die Rücksprungadresse bleibt",
+                page.Alert() == AccountFeedback.WrongCredentials && page.Value("redirectUrl") == "registrations" && ServerWordsOn(page).Count == 0, $"Meldung={page.Alert()}, Ziel={page.Value("redirectUrl")}");
+            page = await browser.Load("login?error=" + Uri.EscapeDataString("Frei gewählter Text 4711 <b>fett</b>"));
+            checks.That("P5-K1", "Ein unbekannter Fehlerwert zeigt die allgemeine Meldung; der frei gewählte Text aus der Adresse erscheint nicht auf der Seite",
+                page.Alert() == AccountFeedback.SignInFailed && !PageText(page).Contains("4711") && !PageText(page).Contains("fett"), $"Meldung={page.Alert()}");
+            page = await browser.Load("login?info=" + Uri.EscapeDataString("Frei gewählter Hinweis 4712"));
+            checks.That("P5-K1", "Ein unbekannter Hinweiswert zeigt nichts", page.Alert() is null && page.StatusLines().Count == 0 && !PageText(page).Contains("4712"), $"Statusausgabe={Show(page.StatusLines())}");
+        }
+    }
+
+    /// <summary>Die Rücksprungadresse mit Querystring bleibt über Fehlversuch und Seitenwechsel erhalten; fremde Ziele führen zum Start.</summary>
+    private static async Task ReturnAddress(AccountLab lab, Checks checks)
+    {
+        var pickupId = await Store.Query(lab.Ui, db => db.Registrations.Where(r => r.Customer == "Jonas Muster").Select(r => r.Id).SingleAsync());
+        var target = $"registrations?saved={pickupId}";
+        var escaped = Uri.EscapeDataString(target);
+
+        await using (var browser = new Browser(lab))
+        {
+            var page = await browser.Load(target);
+            var kept = new List<string> { page.Value("redirectUrl") };
+            await SubmitSignIn(page, Orga, Kiefer);
+            kept.Add(page.Value("redirectUrl"));
+            var links = page.Tree().All(n => n.Name == "a").Select(a => a.Attr("href")).ToList();
+            await page.FollowLink("Konto registrieren");
+            var onRegistration = page.PageShown<RegisterApplicationUser>() && page.Tree().All(n => n.Name == "a" && n.HasClass("ctm-login-back")).Single().Attr("href") == $"login?redirectUrl={escaped}";
+            await page.FollowLink("Zur Anmeldung");
+            kept.Add(page.Value("redirectUrl"));
+            await page.FollowLink("Passwort vergessen?");
+            var onRequest = page.PageShown<ResetPassword>() && page.Tree().All(n => n.Name == "a" && n.HasClass("ctm-login-back")).Single().Attr("href") == $"login?redirectUrl={escaped}";
+            await page.FollowLink("Zur Anmeldung");
+            kept.Add(page.Value("redirectUrl"));
+            checks.That("P5-K1", "Ein Ziel mit Querystring bleibt nach einem Fehlversuch und nach dem Wechsel zu Registrierung und Passwortanfrage und zurück erhalten",
+                browser.History.SequenceEqual([target, $"Login?redirectUrl={escaped}"]) && kept.All(k => k == target) && onRegistration && onRequest && page.PageShown<Login>()
+                && links.Contains($"application-user/register?redirectUrl={escaped}") && links.Contains($"forgot-password?redirectUrl={escaped}"),
+                $"Seitenaufrufe={Show(browser.History)}, Ziel im Formular={Show(kept)}, Registrierung={onRegistration}, Passwortanfrage={onRequest}");
+
+            await SubmitSignIn(page, Orga, Tanne);
+            var navigations = page.Nav.Navigations.Where(n => n.ForceLoad).ToList();
+            page = await browser.Follow();
+            checks.That("P5-K1", "Nach der Anmeldung wird genau dieses Ziel angesteuert; die Liste liest ihren Querystring und meldet die Abholung",
+                navigations.SequenceEqual([(lab.Address(target), true)]) && page.PageShown<Registrations>()
+                && page.StatusLines().FirstOrDefault() == "Abholung gespeichert: Jonas Muster, Eichenstraße 12. Sie steht auf Tour Nord.",
+                $"Navigationen={Show(navigations.Select(n => n.ToString()))}, Statusausgabe={Show(page.StatusLines())}");
+        }
+
+        await using (var browser = new Browser(lab))
+        {
+            var page = await browser.Load("login?redirectUrl=" + Uri.EscapeDataString("https://fremd.example/start"));
+            var offered = page.Value("redirectUrl");
+            await SubmitSignIn(page, Orga, Tanne);
+            checks.That("P5-K1", "Ein fremdes, absolutes Ziel wird nicht übernommen und nicht angesteuert: Die Anmeldung führt zum Start",
+                offered == "" && page.Nav.Navigations.SequenceEqual([(lab.BaseAddress.ToString(), true)]) && await browser.SignedInAs() == Orga
+                && page.Tree().All(n => n.Name == "a").All(a => !(a.Attr("href") ?? string.Empty).Contains("fremd")),
+                $"Ziel im Formular=„{offered}“, Navigationen={Show(page.Nav.Navigations.Select(n => n.ToString()))}");
+        }
+
+        var rejected = new[] { "https://fremd.example/start", "//fremd.example/start", "/\\fremd.example", "\\\\fremd.example", "javascript:alert(1)", "mailto:orga@beispiel.de", "/", "~/", "~//fremd.example", "~/\\fremd.example", "~/https://fremd.example/start", "", "  ", "registrations\r\nX: y" }
+            .Where(value => AccountFeedback.LocalTarget(value) is not null).ToList();
+        var accepted = new[] { ("registrations", "registrations"), ("/registrations", "registrations"), ("~/registrations?saved=a:b", "registrations?saved=a:b"), ("collection-tours/x1/registrations", "collection-tours/x1/registrations") }
+            .Where(pair => AccountFeedback.LocalTarget(pair.Item1) != pair.Item2).Select(pair => pair.Item1).ToList();
+        checks.That("P5-K1", "Rücksprungadresse: Nur Ziele innerhalb der App gelten; absolute Adressen, Schemata, Rückstriche und Steuerzeichen ergeben kein Ziel",
+            rejected.Count == 0 && accepted.Count == 0, $"fälschlich angenommen={Show(rejected)}, fälschlich abgelehnt={Show(accepted)}");
+    }
+
+    private static async Task NativeSignInReturnAddress(AccountLab lab, Checks checks)
+    {
+        foreach (var (target, heading) in new[] { ("registrations?filter=nord&saved=1", "Abholungen"), ("profile", "Profil"), ("more", "Mehr") })
+        {
+            await using var browser = new Browser(lab);
+            var page = await browser.Load(target);
+            var form = page.Tree().All(n => n.Name == "form").Single();
+            var action = form.Attr("action")!;
+
+            var fields = new Dictionary<string, string>
+            {
+                ["userName"] = Orga,
+                ["password"] = Kiefer,
+                ["redirectUrl"] = page.Value("redirectUrl")
+            };
+            checks.That("P5-K4", $"Ohne Anmeldung führt {target} zur Anmeldung mit dem Ziel im Formular",
+                page.PageShown<Login>() && fields["redirectUrl"] == target && await browser.SignedInAs() is null, Show(browser.History));
+
+            // Nativer POST: Der Browser lädt nach der Antwort ein neues Dokument, ohne Blazor-Interop.
+            var rejected = await browser.Request(HttpMethod.Post, action, fields);
+            page = await browser.Load(rejected.FinalAddress);
+            checks.That("P5-K1", $"Nach nativem Fehlversuch bleibt {target} im Anmeldeformular",
+                page.PageShown<Login>() && page.Alert() == "E-Mail oder Passwort stimmt nicht." && page.Value("redirectUrl") == target
+                && page.Value("password") == "" && await browser.SignedInAs() is null,
+                $"Ziel im Formular=„{page.Value("redirectUrl")}“, Meldung={page.Alert()}");
+
+            fields["password"] = Tanne;
+            fields["redirectUrl"] = page.Value("redirectUrl");
+            var signedIn = await browser.Request(HttpMethod.Post, action, fields);
+            page = await browser.Load(signedIn.FinalAddress);
+            checks.That("P5-K1", $"Nach richtigem Passwort öffnet der native Versand genau {target}",
+                signedIn.FinalAddress == target && await browser.SignedInAs() == Orga && page.Headings().SequenceEqual([heading]),
+                $"Ziel={signedIn.FinalAddress}, Überschriften={Show(page.Headings())}");
+        }
+    }
+
+    /// <summary>Die Bestätigungslinks der E-Mails führen wie bisher über den AccountController zur Anmeldeseite, jetzt mit deutscher Anzeige.</summary>
+    private static async Task ConfirmationLinks(AccountLab lab, Checks checks)
+    {
+        await using var browser = new Browser(lab);
+        var mail = lab.Mailbox.Messages.Single(m => IsMail(m, Neu, RegistrationSubject));
+        var account = (await lab.Account(Neu))!;
+        var link = Link(mail);
+        checks.That("P5-K2", "Die Bestätigungsmail der Registrierung ist unverändert: Absender, Text und Link auf Account/ConfirmEmail mit Konto und Code",
+            mail.Body == $"<a href=\"{link}\">Please confirm your registration</a>" && link.StartsWith(lab.Address("Account/ConfirmEmail") + $"?userId={account.Id}&code=", StringComparison.Ordinal), mail.Body.Length > 200 ? mail.Body[..200] : mail.Body);
+
+        var page = await browser.Load($"Account/ConfirmEmail?userId={account.Id}&code=falsch");
+        checks.That("P5-K1", "Ein ungültiger Bestätigungslink zeigt auf der Anmeldeseite „Der Bestätigungslink ist ungültig oder wurde schon verwendet.“",
+            page.PageShown<Login>() && page.Alert() == "Der Bestätigungslink ist ungültig oder wurde schon verwendet." && ServerWordsOn(page).Count == 0 && await lab.Account(Neu) is { EmailConfirmed: false },
+            $"Meldung={page.Alert()}, Serverwörter={Show(ServerWordsOn(page))}");
+        page = await browser.Load("Account/ConfirmPasswordReset?userId=unbekannt&code=falsch");
+        checks.That("P5-K1", "Ein Link zum Zurücksetzen mit unbekanntem Konto zeigt dieselbe deutsche Meldung",
+            page.PageShown<Login>() && page.Alert() == AccountFeedback.ConfirmationLinkInvalid && ServerWordsOn(page).Count == 0, $"Meldung={page.Alert()}");
+
+        page = await browser.Load(link);
+        checks.That("P5-K1", "Der Bestätigungslink aus der E-Mail bestätigt das Konto; die Anmeldeseite zeigt „Ihr Konto ist bestätigt. Sie können sich jetzt anmelden.“",
+            page.PageShown<Login>() && page.StatusLines().SequenceEqual(["Ihr Konto ist bestätigt. Sie können sich jetzt anmelden."]) && page.Alert() is null
+            && ServerWordsOn(page).Count == 0 && !PageText(page).Contains("registration") && await lab.Account(Neu) is { EmailConfirmed: true },
+            $"Statusausgabe={Show(page.StatusLines())}, Meldung={page.Alert()}");
+        await SubmitSignIn(page, Neu, Tanne);
+        checks.That("P5-K1", "Nach der Bestätigung gelingt die Anmeldung mit dem bei der Registrierung gewählten Passwort",
+            page.Alert() is null && page.Nav.Navigations.Any(n => n.ForceLoad) && await browser.SignedInAs() == Neu, $"Meldung={page.Alert()}");
+    }
+
+    /// <summary>Ablehnungen der Registrierung: deutsche Meldung am Feld, kein Text des Servers, E-Mail bleibt, Passwortfelder leer.</summary>
+    private static async Task RegistrationRejections(AccountLab lab, Checks checks)
+    {
+        await using var browser = new Browser(lab);
+        var before = lab.Mailbox.Messages.Count;
+
+        async Task<UiSession> Register(string email, string kennwort, string wiederholung)
+        {
+            var page = await browser.Load("application-user/register");
+            await page.Type("email", email);
+            await page.Type("password", kennwort);
+            await page.Type("confirm", wiederholung);
+            await page.SubmitForm("Registrieren");
+            return page;
+        }
+
+        bool Stays(UiSession page, string email) =>
+            page.PageShown<RegisterApplicationUser>() && page.Nav.Navigations.Count == 0 && page.Value("email") == email && page.Value("password") == "" && page.Value("confirm") == "" && ServerWordsOn(page).Count == 0;
+
+        var page = await Register(Orga, Tanne, Tanne);
+        checks.That("P5-K2", "Registrierung mit vorhandenem Konto: am Feld E-Mail steht „Diese E-Mail hat schon ein Konto.“, kein Text des Servers, E-Mail bleibt, Passwortfelder leer",
+            page.ErrorAt("email") == "Diese E-Mail hat schon ein Konto." && page.Field("email").Attr("aria-invalid") == "true" && Stays(page, Orga) && page.Js.LastFocus == "f-email",
+            $"Meldung={page.ErrorAt("email")}, Serverwörter={Show(ServerWordsOn(page))}, Felder=„{page.Value("email")}“/„{page.Value("password")}“/„{page.Value("confirm")}“");
+
+        page = await Register("schwach@beispiel.de", ZuEinfach, ZuEinfach);
+        checks.That("P5-K2", "Registrierung mit zu einfachem Passwort: am Passwortfeld steht die Passwortregel, kein Text des Servers, kein Konto",
+            page.ErrorAt("password") == AccountFeedback.PasswordRule && page.Field("password").Attr("aria-invalid") == "true" && Stays(page, "schwach@beispiel.de") && await lab.Account("schwach@beispiel.de") is null,
+            $"Meldung={page.ErrorAt("password")}, Serverwörter={Show(ServerWordsOn(page))}");
+
+        page = await Register("ohne-at", Tanne, Tanne);
+        checks.That("P5-K2", "Registrierung ohne gültige E-Mail: am Feld steht „Bitte eine gültige E-Mail angeben.“, kein Konto",
+            page.ErrorAt("email") == "Bitte eine gültige E-Mail angeben." && Stays(page, "ohne-at") && await lab.Account("ohne-at") is null, $"Meldung={page.ErrorAt("email")}");
+
+        page = await Register("anders@beispiel.de", Tanne, Fichte);
+        checks.That("P5-K2", "Registrierung mit abweichender Wiederholung: an „Passwort wiederholen“ steht „Die Passwörter stimmen nicht überein.“, kein Konto",
+            page.ErrorAt("confirm") == "Die Passwörter stimmen nicht überein." && page.LabelOf("f-confirm") == "Passwort wiederholen" && Stays(page, "anders@beispiel.de") && await lab.Account("anders@beispiel.de") is null,
+            $"Meldung={page.ErrorAt("confirm")}");
+
+        page = await browser.Load("application-user/register");
+        await page.SubmitForm("Registrieren");
+        checks.That("P5-K2", "Registrierung ohne Angaben: drei Pflichtmeldungen am Feld, die Fehlerliste nennt sie als Alarm",
+            page.ErrorAt("email") == "Bitte E-Mail angeben." && page.ErrorAt("password") == "Bitte Passwort angeben." && page.ErrorAt("confirm") == "Bitte Passwort wiederholen."
+            && page.Alert() == "Bitte 3 Angaben prüfen. E-Mail: Bitte E-Mail angeben. Passwort: Bitte Passwort angeben. Passwort wiederholen: Bitte Passwort wiederholen.",
+            $"{page.ErrorAt("email")} | {page.ErrorAt("password")} | {page.ErrorAt("confirm")} | {page.Alert()}");
+
+        checks.That("P5-K2", "Keine abgelehnte Registrierung verschickt eine E-Mail", MailSince(lab, before).Count == 0, $"E-Mails={MailSince(lab, before).Count}");
+    }
+
+    private static async Task PasswordRequestForUnknownAddress(AccountLab lab, Checks checks)
+    {
+        await using var browser = new Browser(lab);
+        var before = lab.Mailbox.Messages.Count;
+        var page = await browser.Load("forgot-password");
+        await page.Type("email", "niemand@beispiel.de");
+        await page.SubmitForm("Neues Passwort anfordern");
+        checks.That("P5-K2", "Passwortanfrage mit unbekannter Adresse: dieselbe neutrale Anzeige wie bei einem vorhandenen Konto, und das Postfach bleibt leer",
+            page.PageShown<Login>() && page.StatusLines().SequenceEqual([AccountFeedback.ResetRequested]) && page.Alert() is null && ServerWordsOn(page).Count == 0
+            && page.Nav.Navigations.SequenceEqual([(lab.Address("login?info=reset-requested"), false)]) && MailSince(lab, before).Count == 0,
+            $"Statusausgabe={Show(page.StatusLines())}, Meldung={page.Alert()}, E-Mails={MailSince(lab, before).Count}");
+    }
+
+    /// <summary>Der Link der Passwortanfrage setzt wie bisher zurück und löst die Folge-E-Mail mit dem neuen Passwort aus.</summary>
+    private static async Task PasswordResetLink(AccountLab lab, Checks checks)
+    {
+        await using var browser = new Browser(lab);
+        var before = lab.Mailbox.Messages.Count;
+        var page = await browser.Load("forgot-password");
+        await page.Type("email", Annahme);
+        await page.SubmitForm("Neues Passwort anfordern");
+        var request = MailSince(lab, before).SingleOrDefault(m => IsMail(m, Annahme, ResetSubject));
+        var link = request is null ? string.Empty : Link(request);
+        var account = (await lab.Account(Annahme))!;
+        checks.That("P5-K2", "Die E-Mail der Passwortanfrage ist unverändert: Text und Link auf Account/ConfirmPasswordReset mit Konto und Code",
+            request is not null && request.Body == $"<a href=\"{link}\">Please confirm your password reset.</a>" && link.StartsWith(lab.Address("Account/ConfirmPasswordReset") + $"?userId={account.Id}&code=", StringComparison.Ordinal),
+            request is null ? "keine E-Mail" : request.Body.Length > 200 ? request.Body[..200] : request.Body);
+        if (request is null) return;
+
+        before = lab.Mailbox.Messages.Count;
+        page = await browser.Load(link);
+        var followUp = MailSince(lab, before);
+        var sentPassword = followUp.Count == 1 ? Regex.Match(followUp[0].Body, "^<p>Your new password is: (.+)</p><p>Please change it after login.</p>$").Groups[1].Value : string.Empty;
+        checks.That("P5-K2", "Nach dem Bestätigungslink zeigt die Anmeldeseite „Ihr Passwort wurde zurückgesetzt. Sie bekommen gleich eine E-Mail mit dem neuen Passwort.“",
+            page.PageShown<Login>() && page.StatusLines().SequenceEqual(["Ihr Passwort wurde zurückgesetzt. Sie bekommen gleich eine E-Mail mit dem neuen Passwort."]) && page.Alert() is null && ServerWordsOn(page).Count == 0 && !PageText(page).Contains("successful"),
+            $"Statusausgabe={Show(page.StatusLines())}, Meldung={page.Alert()}");
+        checks.That("P5-K2", "Die Folge-E-Mail „New password“ geht wie bisher an das Konto und nennt das neue Passwort",
+            followUp.Count == 1 && IsMail(followUp[0], Annahme, "New password") && sentPassword.Length >= 8, Show(followUp.Select(m => $"{string.Join(", ", m.To)}: {m.Subject}")));
+        var withNew = await TrySignIn(lab, Annahme, sentPassword);
+        var withOld = await TrySignIn(lab, Annahme, Tanne);
+        checks.That("P5-K2", "Danach gelingt die Anmeldung mit dem Passwort aus der E-Mail und nicht mehr mit dem bisherigen",
+            withNew.SignedIn && !withOld.SignedIn && withOld.Error == AccountFeedback.WrongCredentials, $"neu={withNew.SignedIn} ({withNew.Error}), bisher={withOld.SignedIn} ({withOld.Error})");
+    }
+
+    /// <summary>Scheitert der Versand, steht die deutsche Meldung als Alarm da; der Text des Servers erscheint nicht.</summary>
+    private static async Task MailFailure(AccountLab lab, Checks checks)
+    {
+        await using var browser = new Browser(lab);
+        var page = await browser.Load("application-user/register");
+        await page.Type("email", "versand@beispiel.de");
+        await page.Type("password", Tanne);
+        await page.Type("confirm", Tanne);
+        await page.SubmitForm("Registrieren");
+        checks.That("P5-K2", "Versandfehler bei der Registrierung: Alarm „Das hat nicht geklappt. Bitte versuchen Sie es später noch einmal oder wenden Sie sich an die Orga.“, kein Text des Servers, E-Mail bleibt, Passwortfelder leer",
+            page.PageShown<RegisterApplicationUser>() && page.Alert() == "Das hat nicht geklappt. Bitte versuchen Sie es später noch einmal oder wenden Sie sich an die Orga." && ServerWordsOn(page).Count == 0
+            && page.Value("email") == "versand@beispiel.de" && page.Value("password") == "" && page.Value("confirm") == "" && page.Nav.Navigations.Count == 0 && page.Js.LastFocus == "err-summary",
+            $"Alarm={page.Alert()}, Serverwörter={Show(ServerWordsOn(page))}, Navigationen={page.Nav.Navigations.Count}");
+
+        page = await browser.Load("forgot-password");
+        await page.Type("email", Orga);
+        await page.SubmitForm("Neues Passwort anfordern");
+        checks.That("P5-K2", "Versandfehler bei der Passwortanfrage: derselbe Alarm, kein Text des Servers, die Seite bleibt mit der E-Mail stehen",
+            page.PageShown<ResetPassword>() && page.Alert() == AccountFeedback.RequestFailed && ServerWordsOn(page).Count == 0 && page.Value("email") == Orga && page.Nav.Navigations.Count == 0,
+            $"Alarm={page.Alert()}, Serverwörter={Show(ServerWordsOn(page))}");
+        checks.That("P5-K2", "Versandfehler: Im Test-Postfach ist nichts angekommen", lab.Mailbox.Messages.Count == 0 && lab.MailSettings["Smtp:Port"] != lab.Mailbox.Port.ToString(CultureInfo.InvariantCulture), $"E-Mails={lab.Mailbox.Messages.Count}");
+    }
+
+    // ---- Beispiele E7 bis E9 ----
+
+    public static async Task E7_DifferentRepetitionKeepsPassword(AccountLab lab, Checks checks)
+    {
+        await using var browser = new Browser(lab);
+        // Gegeben: die Profilseite von orga@beispiel.de.
+        var page = await SignIn(browser, "profile", Orga, Tanne);
+        checks.That("P5-E7", "Gegeben: die Profilseite von orga@beispiel.de",
+            page.PageShown<Profile>() && page.Headings().SequenceEqual(["Profil"]) && page.Tree().ById("profile-email")?.Text().Trim() == Orga, $"Überschriften={Show(page.Headings())}");
+
+        // Wenn: Die Orga gibt ein neues Passwort und eine abweichende Wiederholung ein und klickt „Passwort ändern“.
+        await page.Type("newPassword", Fichte);
+        await page.Type("confirmPassword", Linde);
+        await page.SubmitForm("Passwort ändern");
+
+        var field = page.Field("confirmPassword");
+        checks.That("P5-E7", "An „Neues Passwort wiederholen“ steht „Die Passwörter stimmen nicht überein.“",
+            page.ErrorAt("confirmPassword") == "Die Passwörter stimmen nicht überein." && page.LabelOf("f-confirmPassword") == "Neues Passwort wiederholen" && field.Attr("aria-invalid") == "true"
+            && (field.Attr("aria-describedby") ?? string.Empty).Split(' ').Contains("f-confirmPassword-err"), $"Meldung: {page.ErrorAt("confirmPassword") ?? "keine"}");
+        var withOld = await TrySignIn(lab, Orga, Tanne);
+        var withNew = await TrySignIn(lab, Orga, Fichte);
+        checks.That("P5-E7", "Das Passwort ist unverändert: Die Anmeldung gelingt mit dem bisherigen und nicht mit dem eingegebenen neuen",
+            withOld.SignedIn && !withNew.SignedIn && page.StatusLines().Count == 0, $"bisher={withOld.SignedIn}, neu={withNew.SignedIn}, Statusausgabe={Show(page.StatusLines())}");
+        checks.That("P5-E7", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+    }
+
+    public static async Task E8_PasswordChange(AccountLab lab, Checks checks)
+    {
+        await using var browser = new Browser(lab);
+        // Gegeben: die Profilseite von orga@beispiel.de.
+        var page = await SignIn(browser, "profile", Orga, Tanne);
+        checks.That("P5-E8", "Gegeben: die Profilseite von orga@beispiel.de", page.PageShown<Profile>() && page.Tree().ById("profile-email")?.Text().Trim() == Orga, Show(page.Headings()));
+
+        // Wenn: Die Orga gibt das richtige bisherige Passwort und zweimal dasselbe neue ein und klickt „Passwort ändern“.
+        await page.Type("oldPassword", Tanne);
+        await page.Type("newPassword", Fichte);
+        await page.Type("confirmPassword", Fichte);
+        await page.SubmitForm("Passwort ändern");
+
+        var status = page.Tree().ById("status");
+        checks.That("P5-E8", "Die Statusausgabe zeigt „Passwort geändert.“",
+            page.StatusLines().SequenceEqual(["Passwort geändert."]) && status?.Attr("role") == "status" && page.Alert() is null && page.VisibleErrors().Count == 0,
+            $"Statusausgabe={Show(page.StatusLines())}, Meldung={page.Alert()}, Feldmeldungen={Show(page.VisibleErrors())}");
+        // Frische Sitzungen ohne Cookies: nur das neue Passwort meldet an.
+        var withNew = await TrySignIn(lab, Orga, Fichte);
+        var withOld = await TrySignIn(lab, Orga, Tanne);
+        checks.That("P5-E8", "Die Anmeldung gelingt danach nur mit dem neuen Passwort",
+            withNew.SignedIn && !withOld.SignedIn && withOld.Error == "E-Mail oder Passwort stimmt nicht.", $"neu={withNew.SignedIn} ({withNew.Error}), bisher={withOld.SignedIn} ({withOld.Error})");
+        checks.That("P5-K3", "E8: Nach der Änderung sind die drei Passwortfelder leer, und die Seite bleibt das Profil",
+            page.PageShown<Profile>() && page.Value("oldPassword") == "" && page.Value("newPassword") == "" && page.Value("confirmPassword") == "" && page.Nav.Navigations.Count == 0, $"Navigationen={page.Nav.Navigations.Count}");
+        checks.That("P5-E8", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+    }
+
+    public static async Task E9_SignOutProtectsPages(AccountLab lab, Checks checks)
+    {
+        await using var browser = new Browser(lab);
+        // Gegeben: orga@beispiel.de ist angemeldet.
+        var page = await SignIn(browser, "registrations", Orga, Fichte);
+        checks.That("P5-E9", "Gegeben: orga@beispiel.de ist angemeldet und sieht die Abholungen", page.PageShown<Registrations>() && await browser.SignedInAs() == Orga, Show(page.Headings()));
+
+        // Wenn: Die Orga wählt im Konto-Menü „Abmelden“ ...
+        await page.Click(page.Tree().ById("account-toggle")!);
+        var signOut = page.Tree().ById("account-menu")!.All(n => n.Name == "button").Single();
+        var menuOpen = !page.Tree().ById("account-menu")!.Attributes.ContainsKey("hidden");
+        await page.Click(signOut);
+        checks.That("P5-E9", "Im Konto-Menü steht „Abmelden“ und löst den vorhandenen Abmeldevorgang aus",
+            menuOpen && signOut.Text().Trim() == "Abmelden" && page.Nav.Navigations.SequenceEqual([(lab.Address("Account/Logout"), true)]), Show(page.Nav.Navigations.Select(n => n.ToString())));
+        page = await browser.Follow();
+        var afterSignOut = (Login: page.PageShown<Login>(), Nobody: await browser.SignedInAs() is null);
+
+        // ... und ruft danach die Seite der Abholungen auf.
+        var calls = browser.History.Count;
+        page = await browser.Load("registrations");
+        checks.That("P5-E9", "Es erscheint die Anmeldeseite statt der Abholungen",
+            afterSignOut.Login && afterSignOut.Nobody && page.PageShown<Login>() && !page.PageShown<Registrations>() && page.Headings().SequenceEqual(["Anmelden"])
+            && browser.History.Skip(calls).SequenceEqual(["registrations", "Login?redirectUrl=registrations"]) && !StockNames.Any(PageText(page).Contains),
+            $"nach dem Abmelden: Anmeldeseite={afterSignOut.Login}, niemand angemeldet={afterSignOut.Nobody}; Überschriften={Show(page.Headings())}, Seitenaufrufe={Show(browser.History.Skip(calls))}");
+        checks.That("P5-E9", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+    }
+
+    // ---- P5-K3: Profil und Abmelden ----
+
+    private static async Task ProfileRejections(AccountLab lab, Checks checks)
+    {
+        await using var browser = new Browser(lab);
+        var page = await SignIn(browser, "profile", Orga, Fichte);
+        checks.That("P5-K3", "Das Profil zeigt über dem Formular E-Mail und Rollen des angemeldeten Kontos",
+            page.Tree().ById("profile-email")?.Text().Trim() == Orga && page.Tree().ById("profile-roles")?.Text().Trim() == "Orga"
+            && page.PageNode<Profile>().All(n => n.Name == "legend").Single().Text().Trim() == "Passwort ändern", $"{page.Tree().ById("profile-email")?.Text()} | {page.Tree().ById("profile-roles")?.Text()}");
+
+        bool Cleared() => page.Value("oldPassword") == "" && page.Value("newPassword") == "" && page.Value("confirmPassword") == "";
+
+        await page.SubmitForm("Passwort ändern");
+        checks.That("P5-K3", "Profil ohne Angaben: drei Pflichtmeldungen am Feld, die Fehlerliste meldet sich als Alarm, der Fokus geht ins erste Feld",
+            page.ErrorAt("oldPassword") == "Bitte bisheriges Passwort angeben." && page.ErrorAt("newPassword") == "Bitte neues Passwort angeben." && page.ErrorAt("confirmPassword") == "Bitte neues Passwort wiederholen."
+            && page.Alert()?.StartsWith("Bitte 3 Angaben prüfen.", StringComparison.Ordinal) == true && page.Js.LastFocus == "f-oldPassword" && page.StatusLines().Count == 0,
+            $"{page.ErrorAt("oldPassword")} | {page.ErrorAt("newPassword")} | {page.ErrorAt("confirmPassword")} | Fokus={page.Js.LastFocus}");
+
+        await page.Type("oldPassword", Kiefer);
+        await page.Type("newPassword", Linde);
+        await page.Type("confirmPassword", Linde);
+        await page.SubmitForm("Passwort ändern");
+        checks.That("P5-K3", "Falsches bisheriges Passwort: am Feld „Bisheriges Passwort“ steht „Das bisherige Passwort stimmt nicht.“, kein Text des Servers, Passwortfelder leer",
+            page.ErrorAt("oldPassword") == "Das bisherige Passwort stimmt nicht." && page.LabelOf("f-oldPassword") == "Bisheriges Passwort" && page.Field("oldPassword").Attr("aria-invalid") == "true"
+            && ServerWordsOn(page).Count == 0 && Cleared() && page.StatusLines().Count == 0, $"Meldung={page.ErrorAt("oldPassword")}, Serverwörter={Show(ServerWordsOn(page))}");
+
+        await page.Type("oldPassword", Fichte);
+        await page.Type("newPassword", ZuEinfach);
+        await page.Type("confirmPassword", ZuEinfach);
+        await page.SubmitForm("Passwort ändern");
+        checks.That("P5-K3", "Zu einfaches neues Passwort: am Feld „Neues Passwort“ steht die Passwortregel, kein Text des Servers, Passwortfelder leer",
+            page.ErrorAt("newPassword") == AccountFeedback.PasswordRule && page.LabelOf("f-newPassword") == "Neues Passwort" && ServerWordsOn(page).Count == 0 && Cleared() && page.StatusLines().Count == 0,
+            $"Meldung={page.ErrorAt("newPassword")}, Serverwörter={Show(ServerWordsOn(page))}");
+
+        var unchanged = await TrySignIn(lab, Orga, Fichte);
+        var rejected = new[] { await TrySignIn(lab, Orga, Linde), await TrySignIn(lab, Orga, ZuEinfach) };
+        checks.That("P5-K3", "Nach den abgelehnten Änderungen gilt weiter das bisherige Passwort", unchanged.SignedIn && rejected.All(r => !r.SignedIn), $"bisher={unchanged.SignedIn}, abgelehnte={Show(rejected.Select(r => r.SignedIn.ToString()))}");
+        checks.That("P5-K3", "Profil: Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+    }
+
+    private static async Task SignOutFromMoreAndProfile(AccountLab lab, Checks checks)
+    {
+        await using var browser = new Browser(lab);
+        var page = await SignIn(browser, "more", Orga, Fichte);
+        var more = page.PageNode<More>();
+        await page.Click(more.All(n => n.Name == "button" && n.Text().Trim() == "Abmelden").Single());
+        var navigations = page.Nav.Navigations.ToList();
+        page = await browser.Follow();
+        checks.That("P5-K3", "„Abmelden“ unter „Mehr“ nutzt denselben Abmeldevorgang: Danach ist niemand angemeldet, und es erscheint die Anmeldeseite",
+            navigations.SequenceEqual([(lab.Address("Account/Logout"), true)]) && page.PageShown<Login>() && await browser.SignedInAs() is null, Show(navigations.Select(n => n.ToString())));
+
+        page = await SignIn(browser, "profile", Orga, Fichte);
+        var button = page.PageNode<Profile>().All(n => n.Name == "button" && n.Text().Trim() == "Abmelden").Single();
+        await page.Click(button);
+        navigations = page.Nav.Navigations.ToList();
+        page = await browser.Follow();
+        var afterProfile = page.PageShown<Login>() && await browser.SignedInAs() is null;
+        page = await browser.Load("profile");
+        checks.That("P5-K3", "„Abmelden“ im Profil nutzt denselben Abmeldevorgang; das Profil verlangt danach wieder die Anmeldung",
+            button.Attr("type") == "button" && navigations.SequenceEqual([(lab.Address("Account/Logout"), true)]) && afterProfile && page.PageShown<Login>() && !page.PageShown<Profile>(),
+            Show(navigations.Select(n => n.ToString())));
+    }
+
+    // ---- P5-K4: Berechtigungen und Passwortfelder ----
+
+    private static async Task ProtectedPages(AccountLab lab, Checks checks)
+    {
+        var pages = typeof(MainLayout).Assembly.GetTypes()
+            .Select(t => (Type: t, Routes: t.GetCustomAttributes<RouteAttribute>().Select(r => r.Template).ToList()))
+            .Where(p => p.Routes.Count > 0).ToList();
+        var open = pages.Where(p => !p.Type.GetCustomAttributes<AuthorizeAttribute>().Any()).SelectMany(p => p.Routes).Order(StringComparer.Ordinal).ToList();
+        checks.That("P5-K4", "Ohne Anmeldung erreichbar sind genau vier Adressen: Anmeldung, Registrierung, „Passwort vergessen“ und /unauthorized; die Registrierung behält ihre Adresse",
+            open.SequenceEqual(OpenAddresses) && typeof(RegisterApplicationUser).GetCustomAttributes<RouteAttribute>().Single().Template == "/application-user/register"
+            && typeof(ResetPassword).GetCustomAttributes<RouteAttribute>().Single().Template == "/forgot-password" && typeof(Profile).GetCustomAttributes<AuthorizeAttribute>().Any(), Show(open));
+        checks.That("P5-K4", "Anmeldung, Registrierung und „Passwort vergessen“ nutzen das Layout der Anmeldung, nicht den Arbeitsrahmen",
+            new[] { typeof(Login), typeof(RegisterApplicationUser), typeof(ResetPassword) }.All(t => t.GetCustomAttribute<LayoutAttribute>()?.LayoutType == typeof(LoginLayout)), "LayoutAttribute weicht ab");
+
+        // Jede geschützte Seite der App, ohne Anmeldung über den Router aufgerufen, führt zur Anmeldeseite.
+        var protectedRoutes = pages.Where(p => p.Type.GetCustomAttributes<AuthorizeAttribute>().Any()).SelectMany(p => p.Routes).Order(StringComparer.Ordinal).ToList();
+        var reachable = new List<string>();
+        await using (var anonymous = new Browser(lab))
+        {
+            foreach (var route in protectedRoutes)
+            {
+                var address = Regex.Replace(route.TrimStart('/'), @"\{[^}]+\}", "x1");
+                var page = await anonymous.Load(address);
+                var last = anonymous.History[^1];
+                if (!page.PageShown<Login>() || !last.StartsWith("Login", StringComparison.Ordinal) || page.Tree().ById("account-menu") is not null || page.Errors.Count > 0)
+                    reachable.Add($"{route} -> {last} {Show(page.Headings())}");
+            }
+            checks.That("P5-K4", $"Alle {protectedRoutes.Count} geschützten Adressen der App führen ohne Anmeldung zur Anmeldeseite", reachable.Count == 0 && protectedRoutes.Count >= 24, Show(reachable));
+
+            var users = await anonymous.Request(HttpMethod.Get, "odata/Identity/ApplicationUsers");
+            var change = await anonymous.Request(HttpMethod.Post, "Account/ChangePassword", new() { ["oldPassword"] = Fichte, ["newPassword"] = Linde });
+            var stillValid = await TrySignIn(lab, Orga, Fichte);
+            checks.That("P5-K4", "Die Schnittstellen bleiben geschützt: Kontenliste und Passwortänderung leiten ohne Anmeldung zur Anmeldeseite und tun nichts",
+                users.FinalAddress.StartsWith("Login?redirectUrl=", StringComparison.Ordinal) && !users.Body.Contains("beispiel.de") && change.FinalAddress.StartsWith("Login?redirectUrl=", StringComparison.Ordinal) && stillValid.SignedIn,
+                $"Konten -> {users.FinalAddress}, Passwortänderung -> {change.FinalAddress}, Passwort unverändert={stillValid.SignedIn}");
+        }
+
+        await using var browser = new Browser(lab);
+        var shown = new List<string>();
+        var start = await SignIn(browser, "registrations", Orga, Fichte);
+        if (start.PageShown<Registrations>()) shown.Add("registrations");
+        if ((await browser.Load("registration/add")).PageShown<AddRegistration>()) shown.Add("registration/add");
+        if ((await browser.Load("more")).PageShown<More>()) shown.Add("more");
+        if ((await browser.Load("profile")).PageShown<Profile>()) shown.Add("profile");
+        var list = await browser.Request(HttpMethod.Get, "odata/Identity/ApplicationUsers");
+        checks.That("P5-K4", "Angemeldet öffnen sich die geschützten Seiten wie bisher, und die Kontenliste der Schnittstelle antwortet",
+            shown.SequenceEqual(["registrations", "registration/add", "more", "profile"]) && browser.History.Count(a => a.StartsWith("Login", StringComparison.Ordinal)) == 1 && list.Status == 200 && list.Body.Contains(Orga),
+            $"gezeigt={Show(shown)}, Seitenaufrufe={Show(browser.History)}, Kontenliste={list.Status}");
+
+        var actions = typeof(AccountController).GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+            .Select(m => (m.Name, Protected: m.GetCustomAttributes<AuthorizeAttribute>().Any(), Post: m.GetCustomAttributes<Microsoft.AspNetCore.Mvc.HttpPostAttribute>().Any())).ToList();
+        checks.That("P5-K4", "Der AccountController behält seine Aktionen und deren Schutz: nur die Passwortänderung verlangt die Anmeldung",
+            actions.Where(a => a.Protected).Select(a => a.Name).SequenceEqual(["ChangePassword"])
+            && actions.Select(a => a.Name).Distinct().Order(StringComparer.Ordinal).SequenceEqual(["ChangePassword", "ConfirmEmail", "ConfirmPasswordReset", "CurrentUser", "Login", "Logout", "Register", "ResetPassword"])
+            && typeof(AccountController).GetCustomAttribute<Microsoft.AspNetCore.Mvc.RouteAttribute>()?.Template == "Account/[action]",
+            Show(actions.Select(a => $"{a.Name}{(a.Protected ? " [Authorize]" : string.Empty)}")));
+    }
+
+    // ---- P5-K4 und P5-K5: Formulare, Passwortfelder und Bedienung ----
+
+    private static async Task FormsAndOperation(AccountLab lab, Checks checks)
+    {
+        var problems = new List<string>();
+        var passwordFields = new List<string>();
+        var used = new HashSet<string>();
+        var titles = new List<string>();
+
+        void Inspect(UiSession page, string name, Node scope, string[] expectedPasswords)
+        {
+            var form = scope.All(n => n.Name == "form").Single();
+            if (form.Attr("method") != "post") problems.Add($"{name}: Formular ohne method post");
+            if (!form.Attributes.ContainsKey("novalidate")) problems.Add($"{name}: Formular ohne novalidate");
+            if (!form.Events.ContainsKey("onsubmit") || form.All(n => n.Name == "button" && n.Attr("type") == "submit").Count() != 1) problems.Add($"{name}: Absenden nicht über genau eine Submit-Schaltfläche");
+            if (scope.All(n => n.Name == "h1").Count() != 1) problems.Add($"{name}: nicht genau eine Überschrift erster Ebene");
+            titles.Add(scope.All(n => n.Name == "h1").Select(n => n.Text().Trim()).FirstOrDefault() ?? string.Empty);
+
+            var visible = new Node("#scope");
+            visible.Children.AddRange(scope.All(n => n.Name is "input" or "select" or "textarea" or "label").Where(n => n.Attr("type") != "hidden"));
+            problems.AddRange(Markup.FieldsWithoutLabel(visible).Select(f => $"{name}: Feld {f} ohne Beschriftung"));
+            problems.AddRange(Markup.PositiveTabIndexes(scope).Select(t => $"{name}: {t}"));
+            // Alles Bedienbare ist ein natives Element: Schaltfläche, Link oder Formularfeld. Damit geht es per Tastatur.
+            problems.AddRange(scope.All(n => n.Events.ContainsKey("onclick") && n.Name != "button").Select(n => $"{name}: Klick auf <{n.Name}>"));
+            problems.AddRange(scope.All(n => n.Events.Keys.Any(e => e is "ondblclick")).Select(n => $"{name}: Doppelklick auf <{n.Name}>"));
+            foreach (var input in scope.All(n => n.Name == "input" && n.Attr("type") != "hidden"))
+            {
+                var described = (input.Attr("aria-describedby") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (!described.Contains($"{input.Attr("id")}-err") || scope.ById($"{input.Attr("id")}-err") is null || described.Any(id => scope.ById(id) is null))
+                    problems.Add($"{name}: Feld {input.Attr("name")} ist nicht mit seiner Meldung verknüpft");
+                if (input.Attr("aria-required") != "true") problems.Add($"{name}: Feld {input.Attr("name")} ohne aria-required");
+            }
+            foreach (var control in scope.All(n => n.Name == "button"))
+            {
+                var classes = (control.Attr("class") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal).ToArray();
+                if (classes.Contains("ctm-btn") || classes.Contains("ctm-link-btn")) used.Add(string.Join(" ", classes));
+                else problems.Add($"{name}: Schaltfläche „{control.Text().Trim()}“ ohne Klasse mit Mindesthöhe");
+            }
+
+            var passwords = scope.All(n => n.Name == "input" && n.Attr("type") == "password").ToList();
+            passwordFields.AddRange(passwords.Select(p => $"{name}.{p.Attr("name")}={p.Attr("autocomplete")}"));
+            if (!passwords.Select(p => $"{p.Attr("name")}={p.Attr("autocomplete")}").SequenceEqual(expectedPasswords)) problems.Add($"{name}: Passwortfelder {Show(passwords.Select(p => $"{p.Attr("name")}={p.Attr("autocomplete")}"))}");
+            foreach (var password in passwords)
+            {
+                // Nichts sperrt Einfügen, Ziehen oder den Passwortmanager: keine Handler und Attribute für diese Ereignisse, kein readonly, kein autocomplete off.
+                var blocked = password.Events.Keys.Concat(password.Attributes.Keys).Where(k => k is "onpaste" or "oncopy" or "oncut" or "ondrop" or "ondragover" or "oncontextmenu" or "onkeydown" or "onkeypress" or "onkeyup" or "onbeforeinput" or "readonly" or "disabled" or "maxlength" or "inputmode").ToList();
+                if (blocked.Count > 0) problems.Add($"{name}: Passwortfeld {password.Attr("name")} mit {Show(blocked)}");
+                if (page.LabelOf(password.Attr("id")!) is not { Length: > 0 }) problems.Add($"{name}: Passwortfeld {password.Attr("name")} ohne Beschriftung");
+            }
+        }
+
+        await using var browser = new Browser(lab);
+        var layoutProblems = new List<string>();
+        Node? loginForm = null;
+        foreach (var (address, name, expected) in new (string, string, string[])[]
+                 {
+                     ("login", "Anmeldung", ["password=current-password"]),
+                     ("application-user/register", "Registrierung", ["password=new-password", "confirm=new-password"]),
+                     ("forgot-password", "Passwort vergessen", [])
+                 })
+        {
+            var page = await browser.Load(address);
+            var layout = page.Tree().All(n => n.Component is LoginLayout).Single();
+            Inspect(page, name, layout, expected);
+            if (address == "login") loginForm = layout.All(n => n.Name == "form").Single();
+
+            var root = layout.Children.First(c => c.Name == "div");
+            var main = layout.All(n => n.Name == "main").Single();
+            var elements = main.Children.Where(c => c.Name != "#text").ToList();
+            var status = page.Tree().ById("status");
+            var statusIndex = elements.FindIndex(e => e.Attr("id") == "status");
+            var contentIndex = elements.FindIndex(e => e.All(n => n.Name == "h1").Any());
+            if (!root.HasClass("ctm-app") || !root.HasClass("ctm-login")) layoutProblems.Add($"{name}: Klasse des Rahmens fehlt");
+            if (!main.HasClass("ctm-login-card")) layoutProblems.Add($"{name}: Karte fehlt");
+            if (status?.Attr("role") != "status" || status.Attr("aria-live") != "polite" || statusIndex < 0 || contentIndex <= statusIndex) layoutProblems.Add($"{name}: Statusausgabe steht nicht vor dem Inhalt");
+            if (page.Tree().All(n => n.Component is MainLayout).Any() || page.Tree().All(n => n.Name == "nav").Any()) layoutProblems.Add($"{name}: Arbeitsrahmen oder Menü gerendert");
+            if (PageText(page).Contains("Willkommen") || page.Tree().All(n => n.Name == "img").Any() || page.Tree().All(n => (n.Attr("style") ?? string.Empty).Contains("url(")).Any()) layoutProblems.Add($"{name}: altes Bild, Logo oder „Willkommen!“");
+            if (address != "login" && (page.Field("email").Attr("autocomplete") != "email" || page.Tree().All(n => n.Name == "a" && n.HasClass("ctm-login-back") && n.Text().Trim() == "Zur Anmeldung").Count() != 1))
+                layoutProblems.Add($"{name}: autocomplete email oder „Zur Anmeldung“ fehlt");
+            if (page.Errors.Count > 0) layoutProblems.Add($"{name}: {page.ErrorText}");
+        }
+
+        var profile = await SignIn(browser, "profile", Orga, Fichte);
+        Inspect(profile, "Profil", profile.PageNode<Profile>(), ["oldPassword=current-password", "newPassword=new-password", "confirmPassword=new-password"]);
+        var frame = profile.Tree().All(n => n.Component is MainLayout).Any() && profile.Tree().ById("status")?.Attr("role") == "status";
+
+        checks.That("P5-K4", "Passwortfelder: beschriftet, mit current-password beziehungsweise new-password, ohne Sperre für Einfügen und Passwortmanager",
+            passwordFields.Count == 6 && !problems.Any(p => p.Contains("Passwortfeld")), Show(problems.Where(p => p.Contains("Passwortfeld")).Concat(passwordFields)));
+        checks.That("P5-K4", "Jedes Formular mit Passwortfeld trägt method post; die Anmeldung behält die Zieladresse Account/Login mit den Feldnamen userName, password und redirectUrl",
+            !problems.Any(p => p.Contains("method post")) && loginForm?.Attr("action") == "Account/Login"
+            && loginForm.All(n => n.Name == "input").Select(n => n.Attr("name")).Order(StringComparer.Ordinal).SequenceEqual(["password", "redirectUrl", "userName"]), $"action={loginForm?.Attr("action")} {Show(problems.Where(p => p.Contains("method post")))}");
+        checks.That("P5-K5", "Bedienung: je Seite eine Überschrift erster Ebene, verknüpfte Beschriftungen und Feldmeldungen, Absenden über Enter und Schaltfläche, nur native Bedienelemente, kein Doppelklick, kein positives tabindex",
+            problems.Count == 0 && titles.SequenceEqual(["Anmelden", "Konto registrieren", "Passwort vergessen", "Profil"]), Show(problems.Concat(titles)));
+        checks.That("P5-K5", "Anmeldung, Registrierung und „Passwort vergessen“ stehen als Karte mit der Klasse des Rahmens da; die Statusausgabe mit Statusrolle steht vor dem Inhalt; Bild, Logo und „Willkommen!“ sind entfallen",
+            layoutProblems.Count == 0, Show(layoutProblems));
+        checks.That("P5-K5", "Das Profil steht im Arbeitsrahmen mit dessen Statusausgabe", frame, "MainLayout oder Statusausgabe fehlt");
+        var small = Rules.ButtonClassesBelow44(used);
+        checks.That("P5-K5", $"Alle {used.Count} Schaltflächen-Klassen der vier Seiten sind mindestens 44 Pixel hoch", small.Count == 0 && used.Contains("block ctm-btn primary") && used.Contains("ctm-btn primary"), Show(small.Concat(used)));
+    }
+
+    // ---- Prüfungen an Quelltext und Regeln ----
+
+    private static void Sources(Checks checks)
+    {
+        var app = Path.Combine(Rules.RepositoryRoot, "src", "ChristmasTreeManager");
+        var script = File.ReadAllText(Path.Combine(app, "wwwroot", "js", "account-form.js"));
+        var code = Regex.Replace(script, @"(?m)^\s*//.*$", string.Empty);
+        checks.That("P5-K4", "Die Browserfunktion der Anmeldung sendet per POST an Account/Login der eigenen App und nutzt weder Browserspeicher noch Protokollausgaben",
+            code.Contains("new URL('Account/Login', document.baseURI)") && code.Contains("method: 'POST'") && code.Contains("mode: 'same-origin'") && code.Contains("credentials: 'same-origin'")
+            && !Regex.IsMatch(code, @"localStorage|sessionStorage|indexedDB|document\.cookie|console\.|https?:|//|\bif\b|\?|switch|location"), "account-form.js weicht ab");
+        checks.That("P5-K1", "Die Browserfunktion liefert nur Status und Endadresse zurück; App.razor bindet sie ein",
+            Regex.IsMatch(code, @"return \{ status: response\.status, url: response\.url \};") && Regex.Matches(code, @"\breturn\b").Count == 1
+            && File.ReadAllText(Path.Combine(app, "Components", "App.razor")).Contains("<script src=\"js/account-form.js\"></script>"), "account-form.js oder App.razor weicht ab");
+
+        var pages = Path.Combine(app, "Components", "Pages");
+        var titles = new[] { ("Login.razor", "Anmelden"), ("RegisterApplicationUser.razor", "Konto registrieren"), ("ResetPassword.razor", "Passwort vergessen"), ("Profile.razor", "Profil") }
+            .Where(p => !File.ReadAllText(Path.Combine(pages, p.Item1)).Contains($"<PageTitle>{p.Item2} – Christbaum Manager</PageTitle>")).Select(p => p.Item1).ToList();
+        checks.That("P5-K1", "Die Seitentitel folgen dem Muster von „Mehr“, zum Beispiel „Anmelden – Christbaum Manager“", titles.Count == 0, Show(titles));
+
+        string? Signed(int status, string url) => AccountFeedback.SignInError(new SignInResponse(status, url), "https://ctm.example/");
+        checks.That("P5-K1", "Auswertung der Anmeldeantwort: angemeldet ist nur, wen der Server von der Anmeldeaktion weg auf eine andere Seite als die Anmeldung geleitet hat",
+            Signed(200, "https://ctm.example/registrations?saved=1") is null && Signed(200, "https://ctm.example/") is null && Signed(404, "https://ctm.example/gibt-es-nicht") is null
+            && Signed(200, "https://ctm.example/Login?error=Invalid%20user%20or%20password&redirectUrl=registrations") == AccountFeedback.WrongCredentials
+            && Signed(200, "https://ctm.example/Login?error=User%20email%20not%20confirmed") == AccountFeedback.NotConfirmed
+            && Signed(200, "https://ctm.example/Login?error=Etwas%20anderes") == AccountFeedback.SignInFailed && Signed(200, "https://ctm.example/login") == AccountFeedback.SignInFailed
+            && Signed(500, "https://ctm.example/Account/Login") == AccountFeedback.SignInFailed && Signed(200, "https://fremd.example/registrations") == AccountFeedback.SignInFailed
+            && Signed(0, "") == AccountFeedback.SignInFailed && AccountFeedback.SignInError(null, "https://ctm.example/") == AccountFeedback.SignInFailed
+            && AccountFeedback.SignInError(new SignInResponse(200, "https://ctm.example/ctm/Login?error=Invalid%20user%20or%20password"), "https://ctm.example/ctm/") == AccountFeedback.WrongCredentials
+            && AccountFeedback.SignInError(new SignInResponse(200, "https://ctm.example/ctm/registrations"), "https://ctm.example/ctm/") is null, "SignInError weicht ab");
+        checks.That("P5-K2", "Einordnung der Antworttexte des Servers: vorhandenes Konto, ungültige E-Mail, Passwortregel, falsches bisheriges Passwort, unbekanntes Konto, alles Übrige",
+            AccountFeedback.Classify("Username 'orga@beispiel.de' is already taken.") == AccountProblem.DuplicateAccount
+            && AccountFeedback.Classify("Username 'a b' is invalid, can only contain letters or digits.") == AccountProblem.InvalidEmail
+            && AccountFeedback.Classify("Passwords must be at least 6 characters., Passwords must have at least one digit ('0'-'9').") == AccountProblem.WeakPassword
+            && AccountFeedback.Classify("Incorrect password.") == AccountProblem.WrongCurrentPassword && AccountFeedback.Classify("Invalid user name.") == AccountProblem.UnknownAccount
+            && AccountFeedback.Classify("Failure sending mail.") == AccountProblem.Other && AccountFeedback.Classify(null) == AccountProblem.Other && AccountFeedback.Classify("") == AccountProblem.Other, "Classify weicht ab");
+    }
 }

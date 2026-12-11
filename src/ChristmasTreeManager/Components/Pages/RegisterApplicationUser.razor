@@ -1,36 +1,125 @@
-@page "/application-user/register"@attribute [Authorize]@inject IJSRuntime JSRuntime@inject NavigationManager NavigationManager@inject DialogService DialogService@inject ContextMenuService ContextMenuService@inject TooltipService TooltipService@inject NotificationService NotificationService<RadzenRow>    <RadzenColumn SizeMD="12">        <RadzenTemplateForm Data="@user" TItem="ApplicationUser" Visible="@(user != null)" Submit="@FormSubmit">            <RadzenAlert Shade="Shade.Lighter" Variant="Variant.Flat" Size="AlertSize.Small" AlertStyle="AlertStyle.Danger" Visible="@errorVisible">@error</RadzenAlert>                <RadzenRow style="margin-bottom: 1rem">                    <RadzenColumn SizeMD="4">                        <RadzenLabel Component="userName" style="width: 100%" Text="E-Mail" />                    </RadzenColumn>                    <RadzenColumn SizeMD="8">                        <RadzenTextBox style="display: block; width: 100%" @bind-Value="@(user!.Email)" Name="UserName" />                        <RadzenRequiredValidator Component="UserName" Text="Email is required" />                    </RadzenColumn>                </RadzenRow>                <RadzenRow style="margin-bottom: 1rem">                    <RadzenColumn SizeMD="4">                        <RadzenLabel Component="Password" style="width: 100%" Text="Passwort" />                    </RadzenColumn>                    <RadzenColumn SizeMD="8">                        <RadzenPassword style="display: block; width: 100%" @bind-Value="@(user!.Password)" Name="Password" />                        <RadzenRequiredValidator Component="Password" Text="Password is required" />                    </RadzenColumn>                </RadzenRow>                <RadzenRow style="margin-bottom: 1rem">                    <RadzenColumn SizeMD="4">                        <RadzenLabel Component="ConfirmPassword" style="width: 100%" Text="Passwort wiederholen" />                    </RadzenColumn>                    <RadzenColumn SizeMD="8">                        <RadzenPassword style="display: block; width: 100%" @bind-Value="@(user!.ConfirmPassword)" Name="ConfirmPassword" />                        <RadzenRequiredValidator Component="ConfirmPassword" Text="ConfirmPassword is required" />                    </RadzenColumn>                </RadzenRow>                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">                    <RadzenButton ButtonType="ButtonType.Submit" Icon="save" Text="Register" IsBusy="@isBusy" BusyText="Registering ..." Variant="Variant.Flat" />                    <RadzenButton ButtonStyle="ButtonStyle.Light" Text="Abbruch" Click="@CancelClick" Variant="Variant.Flat" />                </RadzenStack>            </RadzenTemplateForm>        </RadzenColumn>    </RadzenRow>    @code {    [Inject]
+@layout LoginLayout
+@page "/application-user/register"
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject WorkspaceSession Session
+
+<PageTitle>Konto registrieren – Christbaum Manager</PageTitle>
+<div class="ctm-page ctm-stack">
+    <a class="ctm-login-back" href="@AccountFeedback.PageAddress(AccountFeedback.LoginPage, target)"><CtmIcon Name="back" />Zur Anmeldung</a>
+    <h1>Konto registrieren</h1>
+    <p class="ctm-muted">Nach der Registrierung bestätigen Sie Ihr Konto über den Link in der E-Mail.</p>
+    <form class="ctm-form" method="post" novalidate @onsubmit="RegisterAsync">
+        <CtmFormErrors FormError="@formError" Errors="@errors" OnFocus="FocusAsync" />
+        <div class="ctm-field">
+            <label for="f-email">E-Mail <span class="ctm-req" aria-hidden="true">*</span></label>
+            <input id="f-email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" aria-required="true" aria-invalid="@Invalid("email")" aria-describedby="f-email-err" @bind="email" />
+            <p class="ctm-err" id="f-email-err" hidden="@(ErrorFor("email") is null)">@ErrorFor("email")</p>
+        </div>
+        <div class="ctm-field">
+            <label for="f-password">Passwort <span class="ctm-req" aria-hidden="true">*</span></label>
+            <input id="f-password" name="password" type="password" autocomplete="new-password" aria-required="true" aria-invalid="@Invalid("password")" aria-describedby="f-password-hint f-password-err" @bind="password" />
+            <p class="ctm-hint" id="f-password-hint">@AccountFeedback.PasswordRule</p>
+            <p class="ctm-err" id="f-password-err" hidden="@(ErrorFor("password") is null)">@ErrorFor("password")</p>
+        </div>
+        <div class="ctm-field">
+            <label for="f-confirm">Passwort wiederholen <span class="ctm-req" aria-hidden="true">*</span></label>
+            <input id="f-confirm" name="confirm" type="password" autocomplete="new-password" aria-required="true" aria-invalid="@Invalid("confirm")" aria-describedby="f-confirm-err" @bind="confirm" />
+            <p class="ctm-err" id="f-confirm-err" hidden="@(ErrorFor("confirm") is null)">@ErrorFor("confirm")</p>
+        </div>
+        @* Solange die Seite nur vorgerendert ist, ist die Schaltfläche gesperrt: Erst die Verbindung kann die Anfrage senden. *@
+        <button type="submit" class="ctm-btn primary block" disabled="@(busy || !RendererInfo.IsInteractive)">Registrieren</button>
+    </form>
+</div>
+
+@code {
+    [Inject]
     protected SecurityService Security { get; set; } = null!;
 
-    protected bool errorVisible;
-    protected string error = string.Empty;
-    protected ApplicationUser user = null!;
-    protected bool isBusy;
+    private string email = string.Empty;
+    private string password = string.Empty;
+    private string confirm = string.Empty;
+    private string? target;
+    private string? formError;
+    private IReadOnlyList<AccountFieldError> errors = [];
+    private bool busy;
+    private string? focusAfterRender;
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
-        user = new ApplicationUser();
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(NavigationManager.ToAbsoluteUri(NavigationManager.Uri).Query);
+        target = AccountFeedback.LocalTarget(query.TryGetValue("redirectUrl", out var redirectUrl) ? redirectUrl.ToString() : null);
     }
 
-    protected async Task FormSubmit()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender) focusAfterRender ??= CtmFormErrors.FieldId("email");
+
+        if (focusAfterRender is { } field)
+        {
+            focusAfterRender = null;
+            await FocusAsync(field);
+        }
+    }
+
+    private async Task RegisterAsync()
+    {
+        if (busy) return;
+        busy = true;
         try
         {
-            isBusy = true;
+            Session.ClearStatus();
+            formError = null;
 
-            await Security.Register(user!.Email, user!.Password);
+            // Nach jedem Fehlversuch bleibt nur die E-Mail im Formular; die Passwörter gibt man neu ein.
+            var (address, chosen, repeated) = (email.Trim(), password, confirm);
+            password = confirm = string.Empty;
 
-            DialogService.Close(true);
+            var found = new List<AccountFieldError>();
+            var at = address.IndexOf('@');
+            if (address.Length == 0) found.Add(new("email", "E-Mail", AccountFeedback.EmailRequired));
+            else if (at < 1 || at == address.Length - 1) found.Add(new("email", "E-Mail", AccountFeedback.EmailInvalid));
+            if (chosen.Length == 0) found.Add(new("password", "Passwort", AccountFeedback.PasswordRequired));
+            if (repeated.Length == 0) found.Add(new("confirm", "Passwort wiederholen", AccountFeedback.PasswordRepeatRequired));
+            else if (chosen.Length > 0 && repeated != chosen) found.Add(new("confirm", "Passwort wiederholen", AccountFeedback.PasswordsDiffer));
+
+            if (found.Count == 0)
+            {
+                try
+                {
+                    await Security.Register(address, chosen);
+                }
+                catch (Exception ex)
+                {
+                    // Der Antworttext des Servers wird nur eingeordnet, nie angezeigt.
+                    switch (AccountFeedback.Classify(ex.Message))
+                    {
+                        case AccountProblem.DuplicateAccount: found.Add(new("email", "E-Mail", AccountFeedback.EmailTaken)); break;
+                        case AccountProblem.InvalidEmail: found.Add(new("email", "E-Mail", AccountFeedback.EmailInvalid)); break;
+                        case AccountProblem.WeakPassword: found.Add(new("password", "Passwort", AccountFeedback.PasswordRule)); break;
+                        default: formError = AccountFeedback.RequestFailed; break;
+                    }
+                }
+            }
+
+            errors = found;
+            if (errors.Count > 0 || formError is not null)
+            {
+                focusAfterRender = errors.Count > 0 ? CtmFormErrors.FieldId(errors[0].Field) : "err-summary";
+                return;
+            }
+
+            NavigationManager.NavigateTo(AccountFeedback.PageAddress(AccountFeedback.LoginPage, target, AccountFeedback.RegisteredInfo));
         }
-        catch (Exception ex)
+        finally
         {
-            errorVisible = true;
-            error = ex.Message;
+            busy = false;
         }
-
-        isBusy = false;
     }
 
-    protected async Task CancelClick()
-    {
-        DialogService.Close(false);
-    }}
+    private string? ErrorFor(string field) => errors.FirstOrDefault(e => e.Field == field)?.Message;
+
+    private string? Invalid(string field) => ErrorFor(field) is null ? null : "true";
+
+    private async Task FocusAsync(string elementId) => await JSRuntime.InvokeVoidAsync("ctmForm.focus", elementId);
+}
