@@ -332,6 +332,11 @@ await Store.RunWithApp(checks, "Offene Tourliste: AC2", async (services, app) =>
     await Accounts.Seed(app);
     await Enforcement.AC2_OpenTourListSearch(services, app, checks);
 });
+await Store.RunWithApp(checks, "Offene Tour- und Straßenlisten, nächste Tabellenaktion: AC2", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC2_OpenListsNextAction(services, app, checks);
+});
 await Store.RunWithApp(checks, "Vorschau gleich Datei: AC3", async (services, app) =>
 {
     await Accounts.Seed(app);
@@ -7470,6 +7475,104 @@ static class Enforcement
             $"vorher [{string.Join(", ", before)}], ohne Zuordnung [{string.Join(", ", afterUnassign)}], danach {DeniedText(list)} {list.ErrorText}");
     }
 
+    /// <summary>
+    /// Blättern, Seitenlänge und Filter der offenen Sammeltourenliste und der allgemeinen Straßenliste sind Fachaktionen:
+    /// Nach einem gespeicherten Entzug zeigen sie den neuen Stand, keine Zeile aus dem vorher geladenen Umfang.
+    /// </summary>
+    public static async Task AC2_OpenListsNextAction(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        await Store.Query(services, async db =>
+        {
+            for (var i = 0; i < 10; i++)
+                db.CollectionTours.Add(new CollectionTourEntity { Id = $"ex-tour-west-{i}", Name = $"Tour West {i}" });
+            return await db.SaveChangesAsync();
+        });
+        const string blaettern = "blaettern@beispiel.de", laenge = "seitenlaenge@beispiel.de", strassen = "strassen@beispiel.de";
+        var all = Rights.ClaimValue(Rights.ToursRead, Rights.AllTours);
+        await Grants.Role(app, "Touren blättern", all);
+        await Grants.Role(app, "Touren Seitenlänge", all);
+        await Grants.Role(app, "Straßen lesen", Rights.StreetsRead);
+        await Grants.Account(app, blaettern, ["Touren blättern"]);
+        await Grants.Account(app, laenge, ["Touren Seitenlänge"], [Stock.NordId]);
+        await Grants.Account(app, strassen, ["Straßen lesen"]);
+        Task<bool> Change(string role, string? remove, string? add) => Accounts.Identity(app, async (_, roles) =>
+        {
+            var found = (await roles.FindByNameAsync(role))!;
+            if (remove is not null && !(await roles.RemoveClaimAsync(found, new Claim(Rights.ClaimType, remove))).Succeeded) return false;
+            return add is null || (await roles.AddClaimAsync(found, new Claim(Rights.ClaimType, add))).Succeeded;
+        });
+
+        // Blättern nach dem Entzug von „Sammeltouren lesen“: die Zugriffsmeldung statt der zweiten Seite.
+        await using (var list = await Open<CollectionTours>(services, app, blaettern, "collection-tours"))
+        {
+            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            var revoked = await Change("Touren blättern", all, null);
+            await list.Click(list.NativeButton("Weiter"));
+            checks.That("AC2", "Offene Sammeltourenliste: Nach dem Entzug von „Sammeltouren lesen“ zeigt „Weiter“ „Kein Zugriff …“ und keine Tour",
+                revoked && DeniedText(list) == Rights.Denied(Rights.Missing(Rights.ToursRead)) && TourRows(list).Count == 0
+                && !Text(list).Contains("Tour West", StringComparison.Ordinal) && list.Errors.Count == 0,
+                $"{DeniedText(list)} [{string.Join(", ", TourRows(list))}] {list.ErrorText}");
+        }
+
+        // Größere Seitenlänge nach dem Wechsel auf „Zugeordnete Touren“: nur die zugeordnete Tour Nord.
+        await using (var list = await Open<CollectionTours>(services, app, laenge, "collection-tours"))
+        {
+            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            var narrowed = await Change("Touren Seitenlänge", all, Rights.ClaimValue(Rights.ToursRead, Rights.AssignedTours));
+            await list.Dispatch(list.Tree().ById("tour-page-size")!, "onchange", new ChangeEventArgs { Value = "50" });
+            checks.That("AC2", "Offene Sammeltourenliste: Nach dem Wechsel auf „Zugeordnete Touren“ zeigt die größere Seitenlänge nur Tour Nord",
+                narrowed && TourRows(list).SequenceEqual([Stock.NordId]) && !Text(list).Contains("Tour West", StringComparison.Ordinal) && list.Errors.Count == 0,
+                $"[{string.Join(", ", TourRows(list))}] {list.ErrorText}");
+        }
+
+        // Filter der allgemeinen Straßenliste: frisch gelesen, nach dem Entzug von „Straßen lesen und ausgeben“ keine Zeile.
+        await using (var streets = await Open<ChristmasTreeManager.Components.Pages.Streets>(services, app, strassen, "streets"))
+        {
+            await streets.WaitFor(() => Text(streets).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßenliste ist geladen");
+            await FilterColumn<Street>(streets, "Name", "Eichen");
+            var filtered = Text(streets);
+            var revoked = await Change("Straßen lesen", Rights.StreetsRead, null);
+            await FilterColumn<Street>(streets, "Name", "weg");
+            checks.That("AC2", "Offene Straßenliste: Der Filter liest frisch (nur Eichenstraße); nach dem Entzug von „Straßen lesen und ausgeben“ zeigt der nächste Filter „Kein Zugriff …“ ohne Zeile",
+                filtered.Contains("Eichenstraße", StringComparison.Ordinal) && !filtered.Contains("Ahornweg", StringComparison.Ordinal)
+                && revoked && DeniedText(streets) == Rights.Denied(Rights.Missing(Rights.StreetsRead))
+                && !Text(streets).Contains("Ahornweg", StringComparison.Ordinal) && !Text(streets).Contains("Eichenstraße", StringComparison.Ordinal) && streets.Errors.Count == 0,
+                $"gefiltert: {filtered.Contains("Ahornweg", StringComparison.Ordinal)}; danach {DeniedText(streets)} {streets.ErrorText}");
+        }
+
+        // Der Filter auf die Spalte einer Verknüpfung wirkt weiter, auch für Straßen ohne Sammeltour (Lindenstraße).
+        await using (var streets = await Open<ChristmasTreeManager.Components.Pages.Streets>(services, app, Accounts.Orga, "streets"))
+        {
+            await streets.WaitFor(() => Text(streets).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßenliste der Orga ist geladen");
+            await streets.Run(() =>
+            {
+                ((RadzenDataGrid<Street>)streets.Tree().All(n => n.Component is RadzenDataGrid<Street>).Single().Component!).OrderBy("CollectionTour.Name");
+                return Task.CompletedTask;
+            });
+            var sorted = Text(streets);
+            await FilterColumn<Street>(streets, "CollectionTour.Name", "Süd");
+            var shown = Text(streets);
+            checks.That("AC2", "Straßenliste: Sortieren nach „Sammlungstour“ und der Filter darauf zeigen ohne Fehler bei einer Straße ohne Tour nur die Straßen von Tour Süd",
+                sorted.Contains("Lindenstraße", StringComparison.Ordinal) && shown.Contains("Birkenallee", StringComparison.Ordinal) && shown.Contains("Kastanienweg", StringComparison.Ordinal)
+                && !shown.Contains("Ahornweg", StringComparison.Ordinal) && !shown.Contains("Lindenstraße", StringComparison.Ordinal) && streets.Errors.Count == 0,
+                $"{shown} {streets.ErrorText}");
+        }
+
+        // Der Filter auf eine Datumsspalte wie bisher: Erstelldatum enthält die Jahreszahl.
+        await using (var streets = await Open<ChristmasTreeManager.Components.Pages.Streets>(services, app, Accounts.Orga, "streets"))
+        {
+            await streets.WaitFor(() => Text(streets).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßenliste der Orga ist geladen");
+            var year = await Store.Query(services, db => db.Streets.Where(s => s.Id == Stock.Ahornweg).Select(s => s.CreatedAt.Year).SingleAsync());
+            await FilterColumn<Street>(streets, "CreatedAt", year.ToString(CultureInfo.InvariantCulture));
+            var shown = Text(streets);
+            checks.That("AC2", "Straßenliste: Der Filter auf „Erstelldatum“ zeigt die Straßen weiter ohne Fehler",
+                shown.Contains("Ahornweg", StringComparison.Ordinal) && shown.Contains("Lindenstraße", StringComparison.Ordinal) && streets.Errors.Count == 0,
+                $"{shown} {streets.ErrorText}");
+        }
+    }
+
     private static async Task<Node> OpenExport(UiSession session)
     {
         await session.ClickWithoutWaiting(session.NativeButton("Exportieren"));
@@ -7573,6 +7676,33 @@ static class Enforcement
             bad.Count == 0 && good.Count == 0 && await Totals(services) == given
             && byStreet.Status == HttpStatusCode.OK && byStreet.Body.Contains("Anna Ahorn", StringComparison.Ordinal) && !byStreet.Body.Contains("Erik Eiche", StringComparison.Ordinal),
             $"{string.Join(" | ", bad)} || {string.Join(" | ", good)} || Straße: {(int)byStreet.Status}");
+
+        // Die Schreibweise der Pilotanleitung liefert die Datei: Filter als Ausdruck mit Parameter, Sortierung als Pfad mit
+        // Punkt. Die OData-Schreibweise mit Schrägstrich werten die Dateiadressen nicht aus: 400 ohne Datei statt eines Fehlers.
+        var documented = new List<string>();
+        foreach (var (path, expect) in new[]
+        {
+            ($"export/registrations/csv?$filter={Q("x => x.Street.Name == \"Ahornweg\"")}", "Anna Ahorn"),
+            ($"export/registrations/excel?$orderby=RegistrationPoint.Name", ""),
+            ($"export/registrations/csv?$filter={Q($"x => x.RegistrationPoint.Name == \"{Stock.PointName}\"")}&$orderby=Street.Name", "Anna Ahorn"),
+            ($"export/streets/csv?$filter={Q($"x => x.CollectionTour.Name == \"{Stock.NordName}\"")}", "Eichenstraße"),
+            ($"export/streets/excel?$filter={Q($"x => x.DistributionTour.Name == \"{Stock.WestName}\"")}&$orderby=CollectionTour.Name", "")
+        })
+        {
+            var response = await Get(orga, path);
+            if (response.Status != HttpStatusCode.OK || !response.File || !response.Body.Contains(expect, StringComparison.Ordinal)) documented.Add($"{path}: {(int)response.Status}");
+        }
+        foreach (var path in new[]
+        {
+            $"export/registrations/csv?$filter={Q("Street/Name eq 'Ahornweg'")}", "export/registrations/excel?$orderby=RegistrationPoint/Name",
+            $"export/streets/csv?$filter={Q($"CollectionTour/Name eq '{Stock.NordName}'")}", "export/streets/csv?$orderby=DistributionTour/Name"
+        })
+        {
+            var response = await Get(orga, path);
+            if (response.Status != HttpStatusCode.BadRequest || response.File) documented.Add($"{path}: {(int)response.Status}");
+        }
+        checks.That("AC3", "Filter und Sortierung über Straße, Annahmestelle und Touren in der Schreibweise der Pilotanleitung (x => x.Street.Name == …, $orderby=RegistrationPoint.Name, CollectionTour.Name, DistributionTour.Name) liefern die Datei; die OData-Schreibweise mit Schrägstrich antwortet 400 ohne Datei",
+            documented.Count == 0, string.Join(" | ", documented));
 
         // Zettelverteilung nur lesen: keine Schreibaktionen und keine Straßendateien.
         await Grants.Role(app, "Zettel lesen", Rights.FlyersRead);

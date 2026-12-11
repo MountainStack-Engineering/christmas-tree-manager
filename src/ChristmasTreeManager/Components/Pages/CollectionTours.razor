@@ -41,6 +41,7 @@ else
         var query = search.Trim();
         var matches = tours.Where(summary => Matches(summary.Tour, query)).ToList();
         var pageCount = Math.Max(1, (matches.Count + pageSize - 1) / pageSize);
+        var current = Math.Min(page, pageCount - 1);
         <div class="ctm-searchbar">
             <div class="ctm-field">
                 <label for="tour-search">Sammeltouren suchen</label>
@@ -75,7 +76,7 @@ else
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var summary in matches.Skip(page * pageSize).Take(pageSize))
+                        @foreach (var summary in matches.Skip(current * pageSize).Take(pageSize))
                         {
                             var tour = summary.Tour;
                             var id = Uri.EscapeDataString(tour.Id!);
@@ -103,9 +104,9 @@ else
         @if (pageCount > 1)
         {
             <nav class="ctm-actions" aria-label="Seiten der Sammeltouren">
-                <button type="button" class="ctm-btn small" @onclick="() => page--" disabled="@(page == 0)">Zurück</button>
-                <span role="status">Seite @(page + 1) von @pageCount</span>
-                <button type="button" class="ctm-btn small" @onclick="() => page++" disabled="@(page + 1 == pageCount)">Weiter</button>
+                <button type="button" class="ctm-btn small" @onclick="() => GoTo(current - 1)" disabled="@(current == 0)">Zurück</button>
+                <span role="status">Seite @(current + 1) von @pageCount</span>
+                <button type="button" class="ctm-btn small" @onclick="() => GoTo(current + 1)" disabled="@(current + 1 == pageCount)">Weiter</button>
             </nav>
         }
     }
@@ -119,7 +120,10 @@ else
     private int page;
     private string? denied;
 
-    /// <summary>Die Suche ist eine Fachaktion: Sie liest Touren und Rechte frisch, nach einem Entzug also den neuen Stand.</summary>
+    /// <summary>
+    /// Suchen, Blättern und die Seitenlänge sind Fachaktionen: Sie lesen Touren und Rechte frisch, nach einem Entzug
+    /// also den neuen Stand. Ist die Seite danach leer, zeigt die Liste die letzte vorhandene Seite.
+    /// </summary>
     private async Task SetSearch(string? value)
     {
         search = value ?? "";
@@ -127,10 +131,17 @@ else
         await LoadAsync();
     }
 
-    private void SetPageSize(int value)
+    private async Task SetPageSize(int value)
     {
         pageSize = value;
         page = 0;
+        await LoadAsync();
+    }
+
+    private async Task GoTo(int value)
+    {
+        page = Math.Max(0, value);
+        await LoadAsync();
     }
 
     private static bool Matches(CollectionTour tour, string query) =>
