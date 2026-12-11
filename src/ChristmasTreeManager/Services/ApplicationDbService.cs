@@ -762,13 +762,26 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
             var choices = await _context.Streets.AsNoTracking().OrderBy(street => street.Name).ThenBy(street => street.Id)
                 .Select(street => new
                 {
-                    street.Id, street.Name, street.City, street.ZipCode, street.District, street.LowestHouseNumber, street.HighestHouseNumber,
-                    street.CollectionTourId, TourName = street.CollectionTour == null ? null : street.CollectionTour.Name
+                    street.Id,
+                    street.Name,
+                    street.City,
+                    street.ZipCode,
+                    street.District,
+                    street.LowestHouseNumber,
+                    street.HighestHouseNumber,
+                    street.CollectionTourId,
+                    TourName = street.CollectionTour == null ? null : street.CollectionTour.Name
                 }).ToListAsync();
             return choices.Select(street => Street.FromEntity(new StreetEntity
             {
-                Id = street.Id, Name = street.Name, City = street.City, ZipCode = street.ZipCode, District = street.District,
-                LowestHouseNumber = street.LowestHouseNumber, HighestHouseNumber = street.HighestHouseNumber, CollectionTourId = street.CollectionTourId,
+                Id = street.Id,
+                Name = street.Name,
+                City = street.City,
+                ZipCode = street.ZipCode,
+                District = street.District,
+                LowestHouseNumber = street.LowestHouseNumber,
+                HighestHouseNumber = street.HighestHouseNumber,
+                CollectionTourId = street.CollectionTourId,
                 CollectionTour = street.CollectionTourId is null ? null : new CollectionTourEntity { Id = street.CollectionTourId, Name = street.TourName ?? string.Empty }
             })).AsQueryable();
         }
