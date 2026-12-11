@@ -248,6 +248,7 @@ a:focus {
 .ctm-table thead th { border-top: 0; background: var(--ctm-surface-2); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--ctm-muted); }
 .ctm-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .ctm-table tr.hl td { background: #fff8e1; }
+.ctm-table tfoot td { font-weight: 700; background: var(--ctm-surface-2); }
 .ctm-row-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .ctm-row-title { font-weight: 650; }
 .ctm-cell-sub { display: block; color: var(--ctm-muted); font-size: 14px; }
@@ -384,6 +385,9 @@ a:focus {
     .ctm-table td.num { text-align: left; }
     .ctm-table td[data-label]::before { content: attr(data-label); color: var(--ctm-muted); font-size: 13px; font-weight: 600; }
     .ctm-table td.title-cell { display: block; font-size: 1.05rem; }
+    /* Die Summenzeile wird zur letzten Karte: „Summe“ als Titel, darunter die beschriftete Zahl. */
+    .ctm-table tfoot { display: block; width: 100%; }
+    .ctm-table td.title-cell::before { content: none; }
     /* In der Karte stehen „Bearbeiten“ und „Löschen“ klar getrennt untereinander. */
     .ctm-table td.action-cell { display: block; margin-top: 8px; }
     .ctm-row-actions { flex-direction: column; gap: 12px; }

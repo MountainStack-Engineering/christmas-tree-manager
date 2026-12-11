@@ -160,7 +160,9 @@ public class ExportService
 
     public FileStreamResult DistributionToursToPDF(DistributionTourExport? data, string? fileName = null)
     {
-        // code in your main method
+        // Wie der Sammel-Ausdruck: Das Hintergrundbild kommt aus der eingebetteten Ressource, nicht aus dem Arbeitsverzeichnis.
+        using var background = typeof(ExportService).Assembly.GetManifestResourceStream("CollectionTourPdfBackground")
+            ?? throw new InvalidOperationException("PDF-Hintergrund fehlt.");
         var document = QuestPDF.Fluent.Document.Create(container =>
         {
             container.Page(page =>
@@ -173,7 +175,7 @@ public class ExportService
                 page.Background()
                     .AlignTop()
                     .ExtendHorizontal()
-                    .Image(Path.Combine(Environment.CurrentDirectory, "wwwroot", "images", "pdf-background.png"));
+                    .Image(background);
 
                 if (data is not null)
                 {
@@ -208,7 +210,7 @@ public class ExportService
                                     columns.ConstantColumn(1.0f, Unit.Centimetre);
                                 });
 
-                                uint formCount = 0;
+                                long formCount = 0;
                                 foreach (var item in data.Streets)
                                 {
                                     table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.City}".Trim()).FontSize(10);
