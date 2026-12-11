@@ -1,0 +1,129 @@
+@inject DialogService Dialogs
+
+@{
+    var isPdf = Detail is not null && format == Pdf;
+    var extension = format == Excel ? "xlsx" : format;
+    var filename = Detail is null ? DistributionTourFiles.ListName : DistributionTourFiles.DetailName(Detail.Tour.Name);
+    var streets = Detail?.Streets ?? [];
+    var count = Detail is null ? Tours.Count : streets.Count;
+    var sum = Detail?.FormCount ?? 0;
+}
+<div class="ctm-tour-export">
+    <div class="ctm-field">
+        <label for="tour-export-format">Format</label>
+        <select id="tour-export-format" name="TourExportFormat" @bind="format">
+            @if (Detail is not null)
+            {
+                <option value="@Pdf">PDF zum Ausdrucken</option>
+            }
+            <option value="@Csv">CSV</option>
+            <option value="@Excel">Excel</option>
+        </select>
+    </div>
+
+    <dl class="ctm-tour-team">
+        <div><dt>Umfang</dt><dd id="tour-export-scope">@Scope(count, sum)</dd></div>
+        <div><dt>Reihenfolge</dt><dd>@(Detail is null ? "Nach Namen" : "Nach Straßennamen")</dd></div>
+        <div><dt>Dateiname</dt><dd id="tour-export-filename">@filename.@extension</dd></div>
+        <div><dt>Zeilen</dt><dd id="tour-export-count">@count</dd></div>
+    </dl>
+
+    @if (isPdf)
+    {
+        var tour = Detail!.Tour;
+        <section id="tour-export-preview" aria-label="Vorschau">
+            <h2>Zetteltour: @tour.Name</h2>
+            <p>Team: @tour.Staff</p>
+            @if (count == 0)
+            {
+                <p>Keine Zeilen. Der Ausdruck enthält nur Kopf, Team und die Summe 0.</p>
+            }
+            else
+            {
+                <p>Jede Zeile steht zweimal nebeneinander, zum Auseinanderschneiden.</p>
+            }
+            @foreach (var street in streets.Take(PreviewRows))
+            {
+                <p class="ctm-tour-export-row"><span>@street.City, @street.Name, @street.DistributionTourFormCount</span> · <span>@street.City, @street.Name, @street.DistributionTourFormCount</span></p>
+            }
+            <p><span>Summe Zettel: @sum</span> · <span>Summe Zettel: @sum</span></p>
+        </section>
+    }
+    else
+    {
+        var columns = ExportService.GetProperties(Detail is null ? typeof(DistributionTour) : typeof(Street)).ToList();
+        var rows = Detail is null ? Tours.Take(PreviewRows).Cast<object>() : streets.Take(PreviewRows).Cast<object>();
+        @if (count == 0)
+        {
+            <p>Keine Zeilen. Die Datei enthält nur die Spaltenköpfe.</p>
+        }
+        <div class="ctm-tour-export-preview" id="tour-export-preview" tabindex="0" role="region" aria-label="Vorschau der Datei">
+            <table>
+                <caption class="ctm-sr-only">Vorschau</caption>
+                <thead>
+                    <tr>@foreach (var column in columns) { <th scope="col">@column.Key</th> }</tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in rows)
+                    {
+                        <tr class="ctm-tour-export-row">
+                            @foreach (var column in columns)
+                            {
+                                <td>@ExportService.FormatCell(ExportService.GetValue(row, column.Key))</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (count > PreviewRows)
+    {
+        <p class="ctm-muted" id="tour-export-more">… und @(count - PreviewRows) weitere @(count - PreviewRows == 1 ? "Zeile" : "Zeilen").</p>
+    }
+    <div class="ctm-actions">
+        <a class="ctm-btn primary" href="@Href()" download><CtmIcon Name="download" />Datei herunterladen</a>
+        <button type="button" class="ctm-btn" @onclick="@(() => Dialogs.Close())">Schließen</button>
+    </div>
+</div>
+
+@code {
+    private const string Pdf = "pdf";
+    private const string Csv = "csv";
+    private const string Excel = "excel";
+    private const int PreviewRows = 3;
+
+    /// <summary>Alle Zetteltouren nach Namen, bei gleichem Namen nach ID.</summary>
+    [Parameter] public IReadOnlyList<DistributionTour> Tours { get; set; } = [];
+
+    /// <summary>Die Zetteltour mit ihren Straßen in der Reihenfolge des Tourdetails.</summary>
+    [Parameter] public DistributionTourDetail? Detail { get; set; }
+
+    private string format = Csv;
+
+    protected override void OnInitialized()
+    {
+        if (Detail is not null) format = Pdf;
+    }
+
+    private string Scope(int count, long sum) => Detail is null
+        ? $"{(count == 1 ? "1 Zetteltour" : $"Alle {count} Zetteltouren")}, nach Namen sortiert"
+        : $"{Detail.Tour.Name}: {count} {(count == 1 ? "Straße" : "Straßen")}, {sum} Zettel insgesamt, nach Straßennamen sortiert";
+
+    /// <summary>
+    /// Die bisherigen Adressen. Die Tourliste kommt ohne weitere Angabe nach Namen. Die Straßendateien des Tourdetails
+    /// binden Tour, Reihenfolge und Dateiname über die Angaben, die die Straßenadressen schon bisher auswerten.
+    /// </summary>
+    private string Href()
+    {
+        if (Detail is null) return $"export/distributiontours/{format}";
+
+        var id = Detail.Tour.Id!;
+        if (format == Pdf) return $"export/distributiontours/{Uri.EscapeDataString(id)}/streets/pdf";
+
+        // Die ID steht als Zeichenkette im Filterausdruck; Rückstrich und Anführungszeichen sind maskiert.
+        var literal = $"\"{id.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"";
+        var filter = Uri.EscapeDataString($"x => x.DistributionTourId == {literal}");
+        return $"export/streets/{format}(fileName='{DistributionTourFiles.DetailName(Detail.Tour.Name)}')?$filter={filter}&$orderby=Name,Id&$expand=CollectionTour,DistributionTour";
+    }
+}

@@ -1,107 +1,107 @@
 @page "/distribution-tours/{distributionTourId}/streets"
-
 @attribute [Authorize]
-@inject IJSRuntime JSRuntime
-@inject NavigationManager NavigationManager
-@inject DialogService DialogService
-@inject ContextMenuService ContextMenuService
-@inject TooltipService TooltipService
-@inject NotificationService NotificationService
 @inject ApplicationDbService ApplicationDbService
 
-<RadzenStack>
-    <RadzenRow AlignItems="AlignItems.Center">
-        <RadzenColumn Size="12" SizeMD="6">
-            <RadzenText Text="@title" TextStyle="TextStyle.H3" TagName="TagName.H1" style="margin: 0" />
-        </RadzenColumn>
-        <RadzenColumn Size="12" SizeMD="6">
-            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">
-                <RadzenSplitButton Icon="get_app" Text="Export" Click="@ExportClick" Variant="Variant.Flat" Shade="Shade.Lighter">
-                    <RadzenSplitButtonItem Text="Excel" Value="xlsx" />
-                    <RadzenSplitButtonItem Text="CSV" Value="csv" />
-                    <RadzenSplitButtonItem Text="PDF" Value="pdf" />
-                </RadzenSplitButton>
-            </RadzenStack>
-        </RadzenColumn>
-    </RadzenRow>
-    <RadzenRow>
-        <RadzenColumn SizeMD=12>
-            <RadzenDataGrid @ref="dataGrid" ColumnWidth="200px" AllowFiltering="true" FilterMode="FilterMode.Advanced" AllowPaging="true" AllowSorting="true" ShowPagingSummary="true" PageSizeOptions=@(new int[]{10, 50, 100, 500}) PageSize=10 Data="@data" TItem="Street" RowDoubleClick="@EditRow">
-                <Columns>
-                    <RadzenDataGridColumn TItem="Street" Property="ZipCode" Title="Postleitzahl">
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="Street" Property="City" Title="Ort">
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="Street" Property="District" Title="Ortsteil">
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="Street" Property="Name" Title="Name">
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="Street" Property="DistributionTourFormCount" Title="Zetteltour Anzahl">
-                    </RadzenDataGridColumn>
-                </Columns>
-            </RadzenDataGrid>
-        </RadzenColumn>
-    </RadzenRow>
-</RadzenStack>
+@if (loading)
+{
+    <p role="status">Tour wird geladen …</p>
+}
+else if (detail is null)
+{
+    <PageTitle>Tour nicht gefunden – Christbaum Manager</PageTitle>
+    <div class="ctm-page">
+        <div class="ctm-page-head">
+            <div>
+                <h1 id="page-title" tabindex="-1">Tour nicht gefunden</h1>
+            </div>
+        </div>
+        <div class="ctm-empty">
+            <h2>Diese Tour gibt es nicht (mehr)</h2>
+            <p>Wählen Sie eine Tour aus der Liste.</p>
+            <a class="ctm-btn" href="distribution-tours">Alle Zetteltouren</a>
+        </div>
+    </div>
+}
+else
+{
+    var tour = detail.Tour;
+    var streets = detail.Streets;
+    <PageTitle>@tour.Name – Christbaum Manager</PageTitle>
+    <div class="ctm-page">
+        <div class="ctm-page-head">
+            <div>
+                <h1 id="page-title" tabindex="-1">@tour.Name</h1>
+                <p class="ctm-lead"><span id="tour-staff">Mitarbeiter @(string.IsNullOrWhiteSpace(tour.Staff) ? "offen" : tour.Staff)</span> · <span id="tour-street-count">@streets.Count @(streets.Count == 1 ? "Straße" : "Straßen")</span> · <span id="tour-form-count">@detail.FormCount Zettel</span></p>
+            </div>
+            <div class="ctm-actions">
+                <DistributionTourExportAction Detail="detail" />
+                <a class="ctm-btn" href="distribution-tour/edit/@Uri.EscapeDataString(DistributionTourId)" aria-label="@($"{tour.Name} bearbeiten")"><CtmIcon Name="edit" />Bearbeiten</a>
+            </div>
+        </div>
+
+        @if (streets.Count == 0)
+        {
+            <div class="ctm-empty">
+                <h2>Dieser Tour ist noch keine Straße zugeordnet</h2>
+                <p>Die Zuordnung machen Sie bei den Straßen.</p>
+                <a class="ctm-btn" href="streets">Straßen öffnen</a>
+            </div>
+        }
+        else
+        {
+            <div class="ctm-table-wrap">
+                <table class="ctm-table">
+                    <caption class="ctm-sr-only">Straßen der Tour</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Straße</th>
+                            <th scope="col">Ortsteil</th>
+                            <th scope="col">Hausnummern</th>
+                            <th scope="col" class="num">Zettel</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var street in streets)
+                        {
+                            <tr @key="street.Id" data-street-id="@street.Id">
+                                <td class="title-cell"><span class="ctm-row-title">@street.Name</span></td>
+                                <td data-label="Ortsteil">@street.District</td>
+                                <td data-label="Nummern">@Range(street)</td>
+                                <td class="num" data-label="Zettel">@street.DistributionTourFormCount</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="3" class="title-cell" data-label="Summe">Summe</td>
+                            <td class="num" data-label="Zettel" id="tour-form-sum">@detail.FormCount</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        }
+    </div>
+}
 
 @code {
-    [Inject]
-    protected SecurityService Security { get; set; } = null!;
+    [Parameter] public required string DistributionTourId { get; set; }
 
-    [Parameter]
-    public required string DistributionTourId { get; set; }
-    protected DistributionTour distributionTour = null!;
+    private DistributionTourDetail? detail;
+    private bool loading = true;
 
-    protected string title = null!;
-    protected IEnumerable<Street> data = null!;
-    protected RadzenDataGrid<Street> dataGrid = null!;
+    /// <summary>Hausnummernbereich wie im Entwurf: „alle“, „ab 3“ oder „1–30“.</summary>
+    private static string Range(Street street) => street.HighestHouseNumber == uint.MaxValue
+        ? street.LowestHouseNumber > 1 ? $"ab {street.LowestHouseNumber}" : "alle"
+        : $"{street.LowestHouseNumber}–{street.HighestHouseNumber}";
 
-    protected override async Task OnInitializedAsync()
+    // Die Tour und ihre Straßen kommen aus derselben Auswahl wie Vorschau und Ausdruck: nach Namen, dann nach ID.
+    protected override async Task OnParametersSetAsync()
     {
-        await base.OnInitializedAsync();
-
-        data = await ApplicationDbService.GetStreets(new Query
-        {
-            Filter = $"x => x.DistributionTourId == \"{DistributionTourId}\"",
-            Expand = "CollectionTour,DistributionTour"
-        });
-        distributionTour = await ApplicationDbService.GetDistributionTourById(DistributionTourId) ?? throw new InvalidOperationException("Failed to query Entity!");
-        title = $"Zetteltour: {distributionTour.Name}";
-    }
-
-    protected async Task EditRow(DataGridRowMouseEventArgs<Street> args)
-    {
-        await DialogService.OpenAsync<EditStreet>("Stra&szlig;e bearbeiten", new Dictionary<string, object> { { "Id", args.Data.Id! } });
-        await dataGrid.Reload();
-    }
-
-    protected async Task ExportClick(RadzenSplitButtonItem args)
-    {
-        var filename = $"Distributions_{distributionTour.Name}";
-        var idStrings = string.Join(",", data.Select(x => "\"" + x.Id + "\""));
-        var query = new Query
-        {
-            Filter = $"x => x.DistributionTourId == \"{DistributionTourId}\"",
-            OrderBy = $"{dataGrid.Query.OrderBy}",
-            Expand = "CollectionTour,DistributionTour",
-            Select = string.Join(",", dataGrid.ColumnsCollection.Where(c => c.GetVisible() && !string.IsNullOrEmpty(c.Property)).Select(c => c.Property.Contains(".") ? c.Property + " as " + c.Property.Replace(".", "") : c.Property))
-        };
-
-        if (args?.Value == "csv")
-        {
-            var uri = query.ToUrl($"export/streets/csv(fileName='{UrlEncoder.Default.Encode(filename)}')");
-            NavigationManager.NavigateTo(uri, true);
-        }
-
-        if (args?.Value == "xls")
-        {
-            var uri = query.ToUrl($"export/streets/excel(fileName='{UrlEncoder.Default.Encode(filename)}')");
-            NavigationManager.NavigateTo(uri, true);
-        }
-        if (args == null || args.Value == "pdf")
-        {
-            var uri = query.ToUrl($"export/distributiontours/{DistributionTourId}/streets/pdf(fileName='{UrlEncoder.Default.Encode(filename)}')");
-            NavigationManager.NavigateTo(uri, true);
-        }
+        loading = true;
+        var id = DistributionTourId;
+        var loaded = await ApplicationDbService.GetDistributionTourDetail(id);
+        if (id != DistributionTourId) return;
+        detail = loaded;
+        loading = false;
     }
 }

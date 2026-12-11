@@ -1,136 +1,62 @@
 @page "/distribution-tours"
-
 @attribute [Authorize]
-@inject IJSRuntime JSRuntime
-@inject NavigationManager NavigationManager
-@inject DialogService DialogService
-@inject ContextMenuService ContextMenuService
-@inject TooltipService TooltipService
-@inject NotificationService NotificationService
-
 @inject ApplicationDbService ApplicationDbService
 
-<RadzenStack>
-    <RadzenRow AlignItems="AlignItems.Center">
-        <RadzenColumn Size="12" SizeMD="6">
-            <RadzenText Text="Zetteltouren" TextStyle="TextStyle.H3" TagName="TagName.H1" style="margin: 0" />
-        </RadzenColumn>
-        <RadzenColumn Size="12" SizeMD="6">
-            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">
-                <RadzenSplitButton Icon="get_app" Text="Export" Click="@ExportClick" Variant="Variant.Flat" Shade="Shade.Lighter">
-                    <RadzenSplitButtonItem Text="Excel" Value="xlsx" />
-                    <RadzenSplitButtonItem Text="CSV" Value="csv" />
-                </RadzenSplitButton>
-                <RadzenButton Icon="add_circle_outline" Text="Add" Click="@AddButtonClick" Variant="Variant.Flat" />
-            </RadzenStack>
-        </RadzenColumn>
-    </RadzenRow>
-    <RadzenRow>
-        <RadzenColumn SizeMD=12>
-            <RadzenDataGrid @ref="dataGrid" ColumnWidth="200px" AllowFiltering="true" FilterMode="FilterMode.Advanced" AllowPaging="true" AllowSorting="true" ShowPagingSummary="true" PageSizeOptions=@(new int[]{10, 50, 100, 500}) PageSize=10 Data="@data" TItem="DistributionTour" RowDoubleClick="@EditRow">
-                <Columns>
-                    <RadzenDataGridColumn TItem="DistributionTour" Filterable="false" Sortable="false" Width="70px" TextAlign="TextAlign.Center">
-                        <Template Context="distributionTour">
-                            <RadzenButton ButtonStyle="ButtonStyle.Success" Icon="assignment" Size="ButtonSize.Medium" Shade="Shade.Lighter" Variant="Variant.Flat" Click=@(args => GridStreetsButtonClick(args, distributionTour)) />
-                        </Template>
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="DistributionTour" Property="Name" Title="Name">
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="DistributionTour" Property="Staff" Title="Mitarbeiter">
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="DistributionTour" Property="CreatedAt" Title="Erstelldatum">
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="DistributionTour" Property="CreatedBy" Title="Ersteller">
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="DistributionTour" Property="UpdatedAt" Title="&Auml;nderungsdatum">
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="DistributionTour" Property="UpdatedBy" Title="Bearbeiter">
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="DistributionTour" Filterable="false" Sortable="false" Width="70px" TextAlign="TextAlign.Center">
-                        <Template Context="distributionTour">
-                            <RadzenButton ButtonStyle="ButtonStyle.Danger" Icon="delete" Size="ButtonSize.Medium" Shade="Shade.Lighter" Variant="Variant.Flat" Click=@(args => GridDeleteButtonClick(args, distributionTour)) @onclick:stopPropagation="true" />
-                        </Template>
-                    </RadzenDataGridColumn>
-                </Columns>
-
-            </RadzenDataGrid>
-
-        </RadzenColumn>
-    </RadzenRow>
-</RadzenStack>
-@code {
-    [Inject]
-    protected SecurityService Security { get; set; } = null!;
-
-    protected IEnumerable<DistributionTour> data = null!;
-    protected RadzenDataGrid<DistributionTour> dataGrid = null!;
-
-    protected override async Task OnInitializedAsync()
-    {
-        await base.OnInitializedAsync();
-        data = await ApplicationDbService.GetDistributionTours(new Query { Expand = "Streets" });
-    }
-
-    protected async Task AddButtonClick(MouseEventArgs args)
-    {
-        await DialogService.OpenAsync<AddDistributionTour>("Neue Zetteltour", null);
-        await dataGrid.Reload();
-    }
-
-    protected async Task EditRow(DataGridRowMouseEventArgs<DistributionTour> args)
-    {
-        await DialogService.OpenAsync<EditDistributionTour>("Zetteltour bearbeiten", new Dictionary<string, object> { { "Id", args.Data.Id! } });
-        await dataGrid.Reload();
-    }
-    protected async Task GridStreetsButtonClick(MouseEventArgs args, DistributionTour distributionTour)
-    {
-        NavigationManager.NavigateTo($"/distribution-tours/{distributionTour.Id}/streets");
-    }
-
-    protected async Task GridDeleteButtonClick(MouseEventArgs args, DistributionTour distributionTour)
-    {
-        try
-        {
-            if (await DialogService.Confirm("Sind Sie sicher, dass Sie diese Zetteltour l&ouml;schen wollen?", "Best&auml;tigung") == true)
+<PageTitle>Zettelverteilung – Christbaum Manager</PageTitle>
+<div class="ctm-page">
+    <div class="ctm-page-head">
+        <div>
+            <h1 id="page-title" tabindex="-1">Zetteltouren</h1>
+            <p class="ctm-lead">Zetteltouren verteilen die Info-Zettel vor der Aktion.</p>
+        </div>
+        <div class="ctm-actions">
+            @if (tours is not null)
             {
-                var deleteResult = await ApplicationDbService.DeleteDistributionTour(distributionTour.Id!);
-                if (deleteResult != null)
-                {
-                    await dataGrid.Reload();
-                }
+                <DistributionTourExportAction Tours="@tours.Select(summary => summary.Tour).ToList()" />
             }
-        }
-        catch (Exception ex)
-        {
-            NotificationService.Notify(new NotificationMessage
-                {
-                    Severity = NotificationSeverity.Error,
-                    Summary = $"Error",
-                    Detail = $"Sammlungstour kann nicht gel&ouml;scht werden"
-                });
-        }
-    }
+            <a class="ctm-btn primary" href="distribution-tour/add"><CtmIcon Name="plus" />Neue Zetteltour</a>
+        </div>
+    </div>
 
-    protected async Task ExportClick(RadzenSplitButtonItem args)
+    @if (tours is null)
     {
-        var query = new Query
-        {
-            Filter = $@"{(string.IsNullOrEmpty(dataGrid.Query.Filter) ? "true" : dataGrid.Query.Filter)}",
-            OrderBy = $"{dataGrid.Query.OrderBy}",
-            Expand = "",
-            Select = string.Join(",", dataGrid.ColumnsCollection.Where(c => c.GetVisible() && !string.IsNullOrEmpty(c.Property)).Select(c => c.Property.Contains(".") ? c.Property + " as " + c.Property.Replace(".", "") : c.Property))
-        };
-
-        if (args?.Value == "csv")
-        {
-            var uri = query.ToUrl($"export/distributiontours/csv(fileName='{UrlEncoder.Default.Encode("DistributionTours")}')");
-            NavigationManager.NavigateTo(uri, true);
-        }
-
-        if (args == null || args.Value == "xlsx")
-        {
-            var uri = query.ToUrl($"export/distributiontours/excel(fileName='{UrlEncoder.Default.Encode("DistributionTours")}')");
-            NavigationManager.NavigateTo(uri, true);
-        }
+        <p role="status">Zetteltouren werden geladen …</p>
     }
+    else if (tours.Count == 0)
+    {
+        <div class="ctm-empty">
+            <h2>Noch keine Zetteltour</h2>
+            <p>Legen Sie Touren für das Verteilen der Zettel an.</p>
+            <a class="ctm-btn primary" href="distribution-tour/add">Neue Zetteltour</a>
+        </div>
+    }
+    else
+    {
+        <div class="ctm-tour-grid">
+            @foreach (var summary in tours)
+            {
+                var tour = summary.Tour;
+                var id = Uri.EscapeDataString(tour.Id!);
+                <article @key="tour.Id" class="ctm-card ctm-stack" data-tour-id="@tour.Id">
+                    <h2>@tour.Name</h2>
+                    <p class="ctm-muted">Mitarbeiter @(string.IsNullOrWhiteSpace(tour.Staff) ? "offen" : tour.Staff)</p>
+                    <p class="ctm-tour-counts">
+                        <span class="ctm-badge @(summary.StreetCount == 0 ? "warn" : null)">@summary.StreetCount @(summary.StreetCount == 1 ? "Straße" : "Straßen")</span>
+                        <span class="ctm-badge">@summary.FormCount Zettel</span>
+                    </p>
+                    <div class="ctm-actions">
+                        <a class="ctm-btn primary" href="distribution-tours/@id/streets" aria-label="@($"Straßen öffnen: {tour.Name}")">Straßen öffnen</a>
+                        <a class="ctm-btn" href="distribution-tour/edit/@id" aria-label="@($"{tour.Name} bearbeiten")"><CtmIcon Name="edit" />Bearbeiten</a>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<DistributionTourSummary>? tours;
+
+    // Frisch gelesen, nach Namen und bei gleichem Namen nach ID; die Zahlen zählt die Datenbank.
+    protected override async Task OnInitializedAsync() => tours = await ApplicationDbService.GetDistributionTourSummaries();
 }
