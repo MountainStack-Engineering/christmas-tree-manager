@@ -5861,6 +5861,16 @@ static class DistributionExamples
             unlabelled.Count == 0 && forms.All(form => form.Page.All(node => node.Name is "input" or "select" or "textarea").Select(field => form.Session.LabelOf(field.Attr("id")!)).SequenceEqual(["Name der Tour", "Mitarbeiter"])
                 && form.Session.Field("Name").Attr("aria-required") == "true" && form.Session.Field("Staff").Attr("aria-describedby") == "f-Staff-hint")
             && detail.LabelOf("tour-export-format") == "Format", Shown(unlabelled));
+
+        // Eine Straße darf ohne Zetteltour bleiben (E5: „einer anderen Tour oder keiner Tour“). Hinweis und Anleitung sagen das.
+        const string streetHint = "Straßen ordnen Sie bei den Straßen zu. Dort heben Sie die Zuordnung auch wieder auf. Jede Straße gehört zu höchstens einer Zetteltour.";
+        var streetHints = forms.Select(form => (form.Name, Texts: form.Page.All(node => node.Name == "p" && node.HasClass("ctm-hint") && node.Attr("id") is null).Select(Plain).ToList())).ToList();
+        var guide = File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "docs", "product", "ctm-pilot.md"));
+        var guideSection = Regex.Match(guide, @"^## Zettelverteilung planen und drucken\s*$(.*?)(?=^## |\z)", RegexOptions.Multiline | RegexOptions.Singleline).Groups[1].Value;
+        checks.That("P4-K4", "Der Hinweis unter den Feldern jedes Tourformulars und die Anleitung nennen das Aufheben der Zuordnung; keiner sagt, jede Straße sei genau einer Tour zugeordnet",
+            streetHints.All(form => form.Texts.SequenceEqual([streetHint])) && guideSection.Contains("darf auch ohne Zetteltour bleiben") && guideSection.Contains("hebt die Zuordnung auf")
+            && !guideSection.Contains("genau einer Tour"),
+            $"{Shown(streetHints.Select(form => $"{form.Name}: {string.Join(" | ", form.Texts)}"))}; Anleitung nennt „genau einer Tour“: {guideSection.Contains("genau einer Tour")}");
         var tabIndexes = views.SelectMany(view => Markup.PositiveTabIndexes(view.Session.Tree())).ToList();
         checks.That("P4-K4", "G1: Kein positives tabindex im Rahmen, auf den Seiten der Zettelverteilung und im Exportdialog; der blaue Fokusrahmen gilt im ganzen Rahmen",
             tabIndexes.Count == 0 && Regex.IsMatch(Rules.StyleBody(".ctm-app :focus-visible"), @"outline:\s*3px solid var\(--ctm-focus\)"), Shown(tabIndexes));
