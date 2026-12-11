@@ -6605,16 +6605,6 @@ static class RoleRights
         await Grants.AddRoles(app, Accounts.SuperUser, "Orga");
         using var orga = await Grants.ClientOf(app, Accounts.Orga);
 
-        // Das eingebaute Konto behält seinen Anmeldenamen, auch wenn seine E-Mail geändert wird, und bekommt so kein Fachrecht.
-        var superUserId = (await Accounts.Find(app, Accounts.SuperUser))!.Id;
-        using var email = await orga.PatchAsync($"{UsersPath}('{superUserId}')", Grants.Json(new { Email = "super@beispiel.de", Roles = new[] { new { Name = "Orga" } } }));
-        var stored = await Accounts.Identity(app, async (users, _) => await users.FindByIdAsync(superUserId));
-        var superAccess = await Grants.AccessOf(app, Accounts.SuperUser);
-        checks.That("AC4", "SuperUser ohne Fachrecht auch nach einer Änderung seiner E-Mail: Der Anmeldename bleibt „SuperUser“, die Rolle Orga bleibt, kein Recht wirkt",
-            email.StatusCode == HttpStatusCode.NoContent && stored is { UserName: Accounts.SuperUser, Email: "super@beispiel.de" }
-            && (await Accounts.RolesOf(app, Accounts.SuperUser)).SequenceEqual(["Orga"]) && superAccess is { Active: true, HasAnyRight: false },
-            $"{(int)email.StatusCode} {await Grants.MessageOf(email)} Name={stored?.UserName} Rechte={superAccess.Grants.Count}");
-
         // Rollenanlage: ohne Verwaltungsrecht 403 ohne Rolle; mit Recht wartet sie auf die gemeinsame Sperre der Verwaltungsänderungen.
         using var annahme = await Grants.ClientOf(app, Accounts.Annahme);
         using var refused = await annahme.PostAsync(RolesPath, Grants.Json(new { Name = "Ohne Recht angelegt" }));
@@ -6661,6 +6651,19 @@ static class RoleRights
         checks.That("AC3", "Entwickleranmeldung: technische Adressen vor dem Einschalten und nach einem Abbruch gesperrt, danach erlaubt",
             !ChristmasTreeManager.Services.Access.Of(false, true, null, "admin", none, tours).MayUseTechnical
             && ChristmasTreeManager.Services.Access.Of(true, true, null, "admin", none, tours).MayUseTechnical, "MayUseTechnical");
+
+        // Das eingebaute Konto behält seinen Anmeldenamen, auch wenn seine E-Mail geändert wird, und bekommt so kein Fachrecht.
+        var superUserId = (await Accounts.Find(app, Accounts.SuperUser))!.Id;
+        using var email = await orga.PatchAsync($"{UsersPath}('{superUserId}')", Grants.Json(new { Email = "super@beispiel.de", Roles = new[] { new { Name = "Orga" } } }));
+        var stored = await Accounts.Identity(app, async (users, _) => await users.FindByIdAsync(superUserId));
+        var superRoles = await Accounts.Identity(app, async (users, _) => (await users.GetRolesAsync((await users.FindByIdAsync(superUserId))!)).ToList());
+        await using var accessScope = app.Services.CreateAsyncScope();
+        var superAccess = await accessScope.ServiceProvider.GetRequiredService<AccessService>().ForAsync(
+            new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, superUserId), new Claim(ClaimTypes.Name, stored?.UserName ?? string.Empty)], "Pilot")));
+        checks.That("AC4", "SuperUser ohne Fachrecht auch nach einer Änderung seiner E-Mail: Der Anmeldename bleibt „SuperUser“, die Rolle Orga bleibt, kein Recht wirkt",
+            email.StatusCode == HttpStatusCode.NoContent && stored is { UserName: Accounts.SuperUser, Email: "super@beispiel.de" }
+            && superRoles.SequenceEqual(["Orga"]) && superAccess is { Active: true, HasAnyRight: false },
+            $"{(int)email.StatusCode} {await Grants.MessageOf(email)} Name={stored?.UserName} Rechte={superAccess.Grants.Count}");
     }
 
     /// <summary>AC5: der Katalog genau wie spezifiziert.</summary>
