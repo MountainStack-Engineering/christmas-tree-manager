@@ -7219,6 +7219,18 @@ static class Enforcement
         checks.That("AC3", "Jede Seite des Inventars verlangt genau ihr Recht; Start, Mehr, Profil, Anmeldung und Registrieren nur die Anmeldung",
             routes.Count(r => r.Method == "SEITE") > 25 && pages.Count == 0, string.Join(", ", pages));
 
+        // Umgekehrt: Jede Seite des Quelltexts steht im Inventar. Zwei Adressen kamen nach dem Entwurf mit #18 und #20
+        // hinzu; sie folgen dem Recht ihrer Schwesteradresse im Inventar.
+        var later = new Dictionary<string, string?> { ["/registration-point/edit/{Id}"] = Rights.PointsMaintain, ["/forgot-password"] = null };
+        var listed = routes.Where(r => r.Method == "SEITE").Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var sourcePages = typeof(App).Assembly.GetTypes().SelectMany(t => t.GetCustomAttributes<RouteAttribute>()).Select(a => a.Template).Distinct().ToList();
+        var unlisted = sourcePages.Where(p => !listed.Contains(p)).Select(p =>
+            !later.TryGetValue(p, out var right) ? $"{p}: nicht im Inventar"
+            : PageRights.For(Regex.Replace(p, @"\{[^}]+\}", "x1").TrimStart('/'))?.Right == right ? null
+            : $"{p}: {PageRights.For(p.TrimStart('/'))?.Right ?? "-"} statt {right ?? "-"}").OfType<string>().ToList();
+        checks.That("AC3", "Jede Seite des Quelltexts steht im Inventar; /registration-point/edit/{Id} verlangt „Annahmestellen pflegen“, /forgot-password nur die Anmeldeseite",
+            sourcePages.Count > 25 && unlisted.Count == 0 && later.Keys.All(sourcePages.Contains), string.Join(", ", unlisted));
+
         // Dateiadressen: ohne ihr Recht 403 ohne Datei, mit ihrem Recht die Datei; Namens- und Parametervarianten gleich.
         var files = routes.Where(r => r.Method == "GET" && r.Path.StartsWith("/export/", StringComparison.Ordinal)).ToList();
         var wrong = new List<string>();
