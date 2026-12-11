@@ -91,21 +91,7 @@ builder.Services.AddIdentity<ApplicationUser, ApplicationRole>()
 
 // Seiten führen ohne Anmeldung wie heute zur Anmeldung. Die HTTP-Adressen für Dateien, Konten, Berichte und Uploads
 // antworten dagegen mit 401 ohne Anmeldung und 403 ohne Recht, ohne Weiterleitung.
-builder.Services.ConfigureApplicationCookie(options =>
-{
-    options.Events.OnRedirectToLogin = context =>
-    {
-        if (ProtectedAddresses.IsAddress(context.Request.Path)) context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        else context.Response.Redirect(context.RedirectUri);
-        return Task.CompletedTask;
-    };
-    options.Events.OnRedirectToAccessDenied = context =>
-    {
-        if (ProtectedAddresses.IsAddress(context.Request.Path)) context.Response.StatusCode = StatusCodes.Status403Forbidden;
-        else context.Response.Redirect(context.RedirectUri);
-        return Task.CompletedTask;
-    };
-});
+builder.Services.ConfigureApplicationCookie(ProtectedAddresses.UseStatusCodes);
 
 builder.Services.AddHttpContextAccessor();
 

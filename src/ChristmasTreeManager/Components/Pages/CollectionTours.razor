@@ -1,13 +1,17 @@
 @page "/collection-tours"
 @attribute [Authorize]
 @inject ApplicationDbService ApplicationDbService
+@inject AccessService AccessService
 
 <section class="ctm-page">
     <header class="ctm-page-head">
         <h1 id="page-title">Sammeltouren</h1>
         <div class="ctm-actions">
+            @if (Shows(Rights.ToursMaintain))
+            {
             <a class="ctm-btn primary" href="collection-tour/add">Neue Sammeltour</a>
-            @if (tours is not null)
+            }
+            @if (tours is not null && Shows(Rights.ToursExport))
             {
                 <CollectionTourExportAction Tours="@tours.Select(summary => summary.Tour).ToList()" />
             }
@@ -74,7 +78,10 @@
                                 <td class="action-cell">
                                     <div class="ctm-row-actions">
                                         <a class="ctm-btn small" href="collection-tours/@id/registrations">Tour öffnen</a>
+                                        @if (Shows(Rights.ToursMaintain))
+                                        {
                                         <a class="ctm-btn small" href="collection-tour/edit/@id">Team bearbeiten</a>
+                                        }
                                     </div>
                                 </td>
                             </tr>
@@ -117,5 +124,15 @@
             tour.CreatedBy, tour.CreatedAt, tour.UpdatedBy, tour.UpdatedAt }
             .Any(value => value?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true);
 
-    protected override async Task OnInitializedAsync() => tours = await ApplicationDbService.GetCollectionTourSummaries();
+    // Anlegen und „Team bearbeiten“ nur mit „Sammeltouren pflegen“, der Export nur mit „Sammellisten als Datei ausgeben“.
+    private Access? access;
+
+    private bool Shows(string right) => access is null || access.Has(right);
+
+    protected override async Task OnInitializedAsync()
+    {
+        access = await AccessService.CurrentAsync();
+        // Nur Touren im Umfang des Kontos.
+        tours = await ApplicationDbService.GetCollectionTourSummaries();
+    }
 }

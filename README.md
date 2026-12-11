@@ -33,7 +33,9 @@ Role rights are switched on once at start-up. Until then every signed-in account
 | `Rechte__Rollen__Annahme` | Role that gets *Abholungen erfassen*, *suchen und lesen* and *korrigieren* |
 | `Rechte__Rollen__Tourteam` | Role that gets *Sammeltouren lesen* and *Tour als PDF ausdrucken* for its assigned tours; created empty if it does not exist |
 
-If anything is missing, the app writes nothing and names every reason in the log and on the role page ("Rollenrechte sind nicht eingeschaltet: …"). Once a role right is stored, the settings no longer have an effect. File downloads under `/export` always need a sign-in; the report and upload addresses need the administration right. Details: [Rollenrechte](docs/product/ctm-pilot.md#rollenrechte).
+If anything is missing, the app writes nothing and names every reason in the log and on the role page ("Rollenrechte sind nicht eingeschaltet: …"). Once a role right is stored, the settings no longer have an effect. File downloads under `/export` always need a sign-in; the report and upload addresses need the administration right.
+
+Once switched on, every page, button, export format and section of *Start* appears only with its right, and the server checks the right again on every action, also in a page that is already open: without it a page shows "Kein Zugriff. …", a file address answers 403 without a file, and nothing is changed. With the scope *Zugeordnete Touren* an account sees only its assigned collection tours, without e-mail addresses; other tours show "Kein Zugriff. Diese Tour ist Ihrem Konto nicht zugeordnet. …". Deleting a street or registration point that still has pickups also needs *Abholungen löschen*. Query parameters on a field that an output does not contain answer 400. Details: [Rollenrechte](docs/product/ctm-pilot.md#rollenrechte) and [Was die Rechte auf den Fachseiten bewirken](docs/product/ctm-pilot.md#was-die-rechte-auf-den-fachseiten-bewirken).
 
 ## Hosting app with docker
 1. enable ssh root login

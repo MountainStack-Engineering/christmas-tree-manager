@@ -290,9 +290,32 @@ Fehlt etwas, schreibt die App nichts und nennt alle Gründe im Log und als Hinwe
 
 Eingeschaltet ist, sobald ein Rollenrecht gespeichert ist. Danach wirken die vier Werte nicht mehr; ein weiterer Start meldet „Rollenrechte sind schon eingeschaltet. Nichts wurde geändert.“ Die Entwickleranmeldung „admin“ hat nur in der Entwicklungsumgebung alle Rechte.
 
+### Was die Rechte auf den Fachseiten bewirken
+
+Nach dem Einschalten zeigen die Seiten nur Knöpfe, Formate und Abschnitte, für die das Konto ein Recht hat. Geschützt wird aber im Server: Jede Aktion des Fachdienstes prüft ihr Recht selbst, bevor sie liest oder schreibt. Fehlt es, ändert sich nichts in der Datenbank.
+
+- **Abholungen.** „Bearbeiten“ braucht „Abholungen korrigieren“, „Löschen“ braucht „Abholungen löschen“, die Exportknöpfe brauchen „Abholungen als Datei ausgeben“. Jede Suche liest die Abholungen neu beim Server. Fehlt das Leserecht inzwischen, zeigt die offene Seite „Kein Zugriff. Ihrem Konto fehlt das Recht „Abholungen suchen und lesen“. Bitte wenden Sie sich an die Orga.“ und keine Zeile.
+- **Abholung erfassen ohne Leserecht.** „Speichern“ wirkt dann wie „Speichern & neu“: Das Formular bleibt offen und meldet die gespeicherte Abholung, zum Beispiel „Abholung gespeichert: Clara Ceder, Ahornweg 7. Sie steht auf Tour Nord.“ Den Link zur Tour gibt es nur mit „Sammeltouren lesen“ für diese Tour, den Link zu den Straßen nur mit „Straßen pflegen“. Die Auswahllisten der Erfassung liefern nur Id und Name der Annahmestellen und Name, Ort, Hausnummernbereich und Tour der Straßen.
+- **Start.** Tourkarten brauchen „Sammeltouren lesen“, „Zu klären“ braucht „Straßen lesen und ausgeben“, die Bäume brauchen „Abholungen suchen und lesen“, „Einnahmen“ und „Spenden“ brauchen „Einnahmen und Spenden sehen“. „Mehr“ zeigt nur Einträge mit Recht.
+- **Sammlung.** Mit „Zugeordnete Touren“ zeigen Start und Tourliste nur die zugeordneten Touren. Das Tourdetail zeigt dann Kopf, Adresse, Name, Bäume, Kommentar und Telefon, aber keine E-Mail. Eine andere Tour zeigt „Kein Zugriff. Diese Tour ist Ihrem Konto nicht zugeordnet. Bitte wenden Sie sich an die Orga.“ und keine Abholung. „Team bearbeiten“ und „Neue Sammeltour“ brauchen „Sammeltouren pflegen“, „Korrigieren“ braucht „Abholungen korrigieren“. Die Suche im Tourdetail liest die Tour neu und prüft dabei das Recht.
+- **Ausgabe einer Tour.** Der Dialog bietet nur erlaubte Formate an: PDF mit „Tour als PDF ausdrucken“, CSV und Excel mit „Sammellisten als Datei ausgeben“. Vorschau und Datei haben dieselben Felder. Das PDF enthält Kopf, Adresse, Name, Bäume, Kommentar und die Summe der Bäume, kein Telefon und keine E-Mail. CSV und Excel einer Tour enthalten Id, Address, Customer, TreeCount, Comment, Phone und Mail, beim Umfang „Zugeordnete Touren“ ohne Mail. Den Betrag enthält keine Tourausgabe.
+- **Straßen und Annahmestellen löschen.** Hängen Abholungen daran, löscht das Löschen sie mit und braucht deshalb zusätzlich „Abholungen löschen“. Fehlt es, zeigt der Dialog ohne Namen nur zum Beispiel „Diese Straße hat 1 Abholung. Zum Löschen fehlt Ihnen das Recht „Abholungen löschen“. Nichts wurde gelöscht.“ und **Schließen**. Anlegen, Bearbeiten und Löschen sind nur mit dem Pflegerecht des Bereichs sichtbar.
+
 ### Dateien, Berichte und Uploads
 
-Jede Dateiadresse unter `/export` verlangt eine Anmeldung, auch vor dem Einschalten; ohne Anmeldung antwortet sie 401. Die technischen Adressen `/__ssrsreport`, `/ssrsproxy/…` und `/upload/…` nutzt die Oberfläche nicht. Sie brauchen „Benutzer, Rollen und Rechte verwalten“ und antworten vor dem Einschalten und nach einem Abbruch jedem Konto 403.
+Jede Dateiadresse unter `/export` verlangt eine Anmeldung, auch vor dem Einschalten; ohne Anmeldung antwortet sie 401. Nach dem Einschalten braucht jede Datei ihr Recht; ohne Recht antwortet sie 403 ohne Datei, auch mit Dateinamen oder Abfrageparametern:
+
+| Adresse | Recht |
+| --- | --- |
+| `/export/registrations/…` | Abholungen als Datei ausgeben |
+| `/export/collectiontours/csv`, `…/excel` | Sammellisten als Datei ausgeben, nur Touren im Umfang |
+| `/export/collectiontours/{Tour}/registrations/csv`, `…/excel` | Sammellisten als Datei ausgeben, nur für eine Tour im Umfang |
+| `/export/collectiontours/{Tour}/registrations/pdf` | Tour als PDF ausdrucken, nur für eine Tour im Umfang |
+| `/export/distributiontours/…` | Zettelverteilung lesen und ausgeben |
+| `/export/streets/…` | Straßen lesen und ausgeben |
+| `/export/registrationpoints/…` | Annahmestellen lesen und ausgeben |
+
+Abfrageparameter erweitern nie Umfang oder Spalten. Ein Filter, eine Sortierung oder eine Auswahl auf ein Feld, das die Ausgabe für das Konto nicht enthält, antwortet 400; beim PDF einer Tour etwa ein Filter auf `Mail`, `Phone` oder `Donation`. Die technischen Adressen `/__ssrsreport`, `/ssrsproxy/…` und `/upload/…` nutzt die Oberfläche nicht. Sie brauchen „Benutzer, Rollen und Rechte verwalten“ und antworten vor dem Einschalten und nach einem Abbruch jedem Konto 403.
 
 ## Automatisierter Durchlauftest
 
@@ -371,16 +394,16 @@ Die Abschnitte von Issue #36 starten die App wie die Abschnitte von P6 im selben
 | ID | Was der Test prüft |
 | --- | --- |
 | AC1 | Rollenliste mit Benutzer- und Rechtezahl und **Rechte**; Rechteseite mit allen 17 Rechten in sieben Gruppen, Bezeichnung, Wirkung und Kennung; mitgesetzte und gesperrte Leserechte; Umfang der Sammlungsrechte; Zusammenfassung; neue Rolle ohne Recht; Gruppe „Sammeltouren“ im Benutzerformular, ohne verwaiste Zuordnung nach dem Löschen einer Tour. |
-| AC2 | Ein über zwei Rollen vergebenes Verwaltungsrecht: Nach dem ersten Entzug liefert die Benutzerliste mit demselben Cookie weiter Daten, nach dem letzten 403. Der Entzug einer Rolle wirkt ebenso bei der nächsten Anfrage. |
-| AC3 | Ohne Anmeldung antwortet jede Dateiadresse unter `/export` samt Dateinamen- und Parametervarianten 401 ohne Datei. Berichte und Uploads antworten einem Konto ohne Verwaltungsrecht 403, mit Verwaltungsrecht gehen sie weiter. |
+| AC2 | Ein über zwei Rollen vergebenes Verwaltungsrecht: Nach dem ersten Entzug liefert die Benutzerliste mit demselben Cookie weiter Daten, nach dem letzten 403. Der Entzug einer Rolle wirkt ebenso bei der nächsten Anfrage. Dazu die Zeilen der Tabelle „Entzug wirkt ab der nächsten Fachaktion“ in derselben gerenderten Seite und mit demselben Cookie: Suche in der offenen Liste und im offenen Tourdetail, Datei- und Seitenaufruf per HTTP, neues Löschrecht ab dem nächsten Laden. |
+| AC3 | Ohne Anmeldung antwortet jede Dateiadresse unter `/export` samt Dateinamen- und Parametervarianten 401 ohne Datei. Berichte und Uploads antworten einem Konto ohne Verwaltungsrecht 403, mit Verwaltungsrecht gehen sie weiter. Das Inventar des Entwurfs (`ROUTES` und `SERVICE` in `openspec/changes/issue-32-rechte-je-rolle/mockup.html`) gegen den Quelltext: jede öffentliche Methode des Fachdienstes steht darin und weist ein Konto ohne Recht ab, lässt aber jedes ihrer Rechte zu; jede Seite verlangt ihr Recht; jede Dateiadresse samt Varianten antwortet ohne ihr Recht 403 ohne Datei und mit ihrem Recht mit der Datei; Parameter auf nicht enthaltene Felder 400; Auswahllisten nur mit den Feldern des Formulars; Löschen mit Abholungen ohne „Abholungen löschen“ abgewiesen, Bestand unverändert. |
 | AC4 | Vor dem Einschalten: Hinweis der Rollenseite, keine Rechteseite, kein Speichern von Rollenrechten, Technikadressen 403. Jeder Abbruchgrund des Übergangs einzeln und zusammen mit Log und unverändertem Bestand. Die Regeln 1 bis 5 an beiden Schreibweisen der Identity-Adressen, Löschen der letzten Verwaltungsrolle und zwei gleichzeitige Entzüge. |
 | AC5 | Rechtekatalog und Profilaktionen; eigenes Konto mit den festgelegten Feldern in beiden Schreibweisen; fremde Konten, Benutzerliste und Rollenliste nur mit Verwaltungsrecht; andere Felder und Erweiterungen 400. |
-| AC6 | Startbelegung der drei Vorlagen und je Konto des Testbestands jede Zelle, mit Rollen und Anmeldung mit dem bisherigen Passwort. |
-| E1 bis E8 | Die Beispiele der Spezifikation 32 mit ihren Gegebenheiten, Aktionen und Ergebnissen wörtlich: Rechteseite mit Abbrechen und Speichern (E1), Konto ohne Fachrecht (E2), Vergabegrenze (E3), eigenes Konto über die Identity-Adresse (E4), letzter Verwaltungszugang (E5), Einschalten (E6), Abbruch und Wiederanlauf (E7), zweiter Start (E8). |
+| AC6 | Startbelegung der drei Vorlagen und je Konto des Testbestands jede Zelle, mit Rollen und Anmeldung mit dem bisherigen Passwort. Zusätzlich jede Zelle über Fachdienst, Startseite und Dateiadressen für orga@beispiel.de, annahme@beispiel.de, team-nord@beispiel.de (Tourteam, Tour Nord), team-sued@beispiel.de (Tourteam ohne Tour) und ein Konto ohne Rolle. |
+| E1 bis E12 | Die Beispiele der Spezifikation 32 mit ihren Gegebenheiten, Aktionen und Ergebnissen wörtlich: Rechteseite mit Abbrechen und Speichern (E1), Konto ohne Fachrecht (E2), Vergabegrenze (E3), eigenes Konto über die Identity-Adresse (E4), letzter Verwaltungszugang (E5), Einschalten (E6), Abbruch und Wiederanlauf (E7), zweiter Start (E8), Entzug einer von zwei Rollen in der offenen Seite (E9), erster und letzter Entzug eines doppelt vergebenen Rechts (E10), Tourteam mit eigener und fremder Tour samt PDF, Vorschau und Parametern (E11), abgewiesenes Löschen einer Straße mit Abholung (E12). |
 
 ### Prüfungen des Pilots aus Issue #9
 
-Die Prüfungen des Pilots laufen einzeln weiter. Weil die Erfassung keine Dialogschleife mehr ist, heißen drei davon anders:
+Die Prüfungen des Pilots laufen einzeln weiter, im Lauf und im Nachweis als I9-AC1 bis I9-AC3. Weil die Erfassung keine Dialogschleife mehr ist, heißen drei davon anders:
 
 | Bisher | Jetzt |
 | --- | --- |
@@ -392,10 +415,10 @@ Die Pilotfälle tragen Baumanzahl und Betrag ausdrücklich ein. Sie hängen dami
 
 | ID | Was der Test prüft |
 | --- | --- |
-| AC3 (Einrichtung) | Beide Straßen, über **Straßen → Add** mit Sammlungstour angelegt: Der Dialog schließt, und die gespeicherte Straße ist über einen neuen Datenkontext der gewählten Tour zugeordnet. |
-| AC2 | Vier Fälle: fehlende Straße mit **Speichern**, fehlende Hausnummer mit **Speichern & neu**, fehlende Straße mit **Strg+Enter** und fehlende Hausnummer mit **Strg+Enter**. In jedem Fall: Die deutsche Meldung steht am leeren Feld, und dessen Beschriftung verweist auf dieses Feld. Annahmestelle, Name, Hausnummer oder Straße, Zusatz, Baumanzahl und Betrag bleiben erhalten. Die Seite bleibt stehen, es öffnet sich kein Dialog, und es erscheint kein Speicherfehler. Über einen neuen Datenkontext bleiben die Datenbank und beide Touren leer. |
-| AC1 | Eine gültige Abholung *Ahornweg 7b* mit zwei Bäumen, über **Speichern** erfasst: kein Fehlerhinweis, die Seite wechselt zur Liste, und die Statusausgabe meldet die Abholung mit ihrer Tour. Nach erneutem Laden gibt es genau eine Abholung. Die Pilot-Tour Nord zeigt genau eine Karte in der Gruppe *Ahornweg* mit der Adresse `Musterstadt \| Ahornweg 7b` und der Anzahl `2`. |
-| AC3 | Beide Touren werden getrennt über ihre IDs geöffnet. Die ID der gespeicherten Abholung steht genau einmal auf einer Karte der Pilot-Tour Nord. In der Pilot-Tour Süd fehlt sowohl die Abhol-ID als auch die Adresse. Beide Durchläufe beginnen auf einem neuen, leeren Store und erzeugen je eine eigene Abholung. |
+| I9-AC3 (Einrichtung) | Beide Straßen, über **Straßen → Add** mit Sammlungstour angelegt: Der Dialog schließt, und die gespeicherte Straße ist über einen neuen Datenkontext der gewählten Tour zugeordnet. |
+| I9-AC2 | Vier Fälle: fehlende Straße mit **Speichern**, fehlende Hausnummer mit **Speichern & neu**, fehlende Straße mit **Strg+Enter** und fehlende Hausnummer mit **Strg+Enter**. In jedem Fall: Die deutsche Meldung steht am leeren Feld, und dessen Beschriftung verweist auf dieses Feld. Annahmestelle, Name, Hausnummer oder Straße, Zusatz, Baumanzahl und Betrag bleiben erhalten. Die Seite bleibt stehen, es öffnet sich kein Dialog, und es erscheint kein Speicherfehler. Über einen neuen Datenkontext bleiben die Datenbank und beide Touren leer. |
+| I9-AC1 | Eine gültige Abholung *Ahornweg 7b* mit zwei Bäumen, über **Speichern** erfasst: kein Fehlerhinweis, die Seite wechselt zur Liste, und die Statusausgabe meldet die Abholung mit ihrer Tour. Nach erneutem Laden gibt es genau eine Abholung. Die Pilot-Tour Nord zeigt genau eine Karte in der Gruppe *Ahornweg* mit der Adresse `Musterstadt \| Ahornweg 7b` und der Anzahl `2`. |
+| I9-AC3 | Beide Touren werden getrennt über ihre IDs geöffnet. Die ID der gespeicherten Abholung steht genau einmal auf einer Karte der Pilot-Tour Nord. In der Pilot-Tour Süd fehlt sowohl die Abhol-ID als auch die Adresse. Beide Durchläufe beginnen auf einem neuen, leeren Store und erzeugen je eine eigene Abholung. |
 
 ### Anmeldung und Profil, Paket P5
 

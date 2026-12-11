@@ -56,8 +56,8 @@ else
     @if (Shows(Rights.StreetsRead))
     {
     <h2>Zu klären</h2>
-    <p>@streetsWithoutCollectionTour Straßen ohne Sammeltour <a class="ctm-btn small" href="streets">Straßen zuordnen</a></p>
-    <p>@streetsWithoutDistributionTour Straßen ohne Zetteltour <a class="ctm-btn small" href="streets">Straßen zuordnen</a></p>
+    <p>@streetsWithoutCollectionTour Straßen ohne Sammeltour @if (Shows(Rights.StreetsMaintain)) { <a class="ctm-btn small" href="streets">Straßen zuordnen</a> }</p>
+    <p>@streetsWithoutDistributionTour Straßen ohne Zetteltour @if (Shows(Rights.StreetsMaintain)) { <a class="ctm-btn small" href="streets">Straßen zuordnen</a> }</p>
     }
 
     @if (Shows(Rights.PickupsRead) || Shows(Rights.Money))
@@ -133,15 +133,19 @@ else
     private Access? access;
 
     /// <summary>Vor dem Einschalten zeigt Start alles wie heute; danach je Abschnitt nur mit Recht.</summary>
-    private bool Shows(string right) => access is null || !access.Active || access.Has(right);
+    private bool Shows(string right) => access?.Has(right) == true;
 
     protected override async Task OnInitializedAsync()
     {
         access = await AccessService.CurrentAsync();
         if (access is { Active: true, HasAnyRight: false }) return;
-        tours = await ApplicationDbService.GetCollectionTourSummaries();
-        registrations = await ApplicationDbService.GetRegistrationEntities().AsNoTracking()
-            .Include(item => item.RegistrationPoint).ToListAsync();
+        // Jeder Abschnitt liest nur mit seinem Recht; der Fachdienst prüft es selbst noch einmal.
+        if (Shows(Rights.ToursRead)) tours = await ApplicationDbService.GetCollectionTourSummaries();
+        if (Shows(Rights.PickupsRead) || Shows(Rights.Money))
+        {
+            registrations = await (await ApplicationDbService.GetRegistrationEntities()).AsNoTracking()
+                .Include(item => item.RegistrationPoint).ToListAsync();
+        }
         registrationsByDate = registrations.GroupBy(item => item.RegistrationDate.Date)
             .Select(group => new RegistrationDateGroup(group.Key, group.Sum(item => item.TreeCount))).ToList();
         registrationsByPoint = registrations.GroupBy(item => item.RegistrationPoint.Name)
@@ -149,8 +153,12 @@ else
         donationByDate = registrations.GroupBy(item => item.RegistrationDate.Date)
             .Select(group => new DonationGroup(group.Key, group.Sum(item => item.Donation))).ToList();
         profit = registrations.Sum(item => item.Donation) - registrations.Sum(item => item.TreeCount) * 3;
-        streetsWithoutCollectionTour = await ApplicationDbService.GetStreetEntities().CountAsync(item => string.IsNullOrEmpty(item.CollectionTourId));
-        streetsWithoutDistributionTour = await ApplicationDbService.GetStreetEntities().CountAsync(item => string.IsNullOrEmpty(item.DistributionTourId));
+        if (Shows(Rights.StreetsRead))
+        {
+            var streets = await ApplicationDbService.GetStreetEntities();
+            streetsWithoutCollectionTour = await streets.CountAsync(item => string.IsNullOrEmpty(item.CollectionTourId));
+            streetsWithoutDistributionTour = await streets.CountAsync(item => string.IsNullOrEmpty(item.DistributionTourId));
+        }
         loading = false;
     }
 }

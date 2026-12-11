@@ -3,6 +3,7 @@
 
 @attribute [Authorize]
 @inject ApplicationDbService ApplicationDbService
+@inject AccessService AccessService
 
 <PageTitle>Annahmestellen – Christbaum Manager</PageTitle>
 <div class="ctm-page">
@@ -22,7 +23,10 @@
                     <span class="ctm-hint" id="export-hint">@ExportHint</span>
                 }
             </div>
+            @if (Shows(Rights.PointsMaintain))
+            {
             <a class="ctm-btn primary" href="registration-point/add"><CtmIcon Name="plus" />Neue Annahmestelle</a>
+            }
         </div>
     </div>
 
@@ -35,7 +39,10 @@
         <div class="ctm-empty">
             <h2>Noch keine Annahmestelle</h2>
             <p>Ohne Annahmestelle lässt sich keine Abholung erfassen. Legen Sie zuerst eine an.</p>
+            @if (Shows(Rights.PointsMaintain))
+            {
             <a class="ctm-btn primary" href="registration-point/add">Neue Annahmestelle</a>
+            }
         </div>
     }
     else
@@ -87,7 +94,10 @@
                             <td class="num" data-label="Abholungen">@point.PickupCount</td>
                             <td class="action-cell">
                                 <div class="ctm-row-actions">
+                                    @if (Shows(Rights.PointsMaintain))
+                                    {
                                     <a class="ctm-btn small" href="@($"registration-point/edit/{Uri.EscapeDataString(point.Id)}")" aria-label="@($"{point.Name} bearbeiten")"><CtmIcon Name="edit" />Bearbeiten</a>
+                                    }
                                 </div>
                             </td>
                         </tr>
@@ -105,6 +115,11 @@
     private const string Descending = "desc";
 
     // Die Reihenfolge folgt ausdrücklich den deutschen Namensregeln, nicht der Kultur des Servers.
+    // Anlegen und Bearbeiten nur mit „Annahmestellen pflegen“; vor dem Einschalten wie heute.
+    private Access? access;
+
+    private bool Shows(string right) => access is null || access.Has(right);
+
     private static readonly System.Globalization.CompareInfo German = System.Globalization.CultureInfo.GetCultureInfo("de-DE").CompareInfo;
 
     // Die Spalten der bisherigen Liste, nach denen sich die Datei sortieren lässt.
@@ -143,7 +158,8 @@
     protected override async Task OnInitializedAsync()
     {
         // Frisch gelesen, ohne Änderungsverfolgung; die Zahl der Abholungen zählt die Datenbank.
-        var rows = await ApplicationDbService.GetRegistrationPointEntities().AsNoTracking()
+        access = await AccessService.CurrentAsync();
+        var rows = await (await ApplicationDbService.GetRegistrationPointEntities()).AsNoTracking()
             .Select(point => new PointRow(point.Id, point.Name, point.Address, point.Registrations.Count, point.CreatedBy, point.UpdatedBy))
             .ToListAsync();
         rows.Sort((a, b) =>

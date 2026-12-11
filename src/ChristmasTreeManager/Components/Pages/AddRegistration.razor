@@ -9,6 +9,7 @@
 @inject WorkspaceSession Session
 @inject HotKeys HotKeys
 @inject ILogger<AddRegistration> Logger
+@inject AccessService AccessService
 
 <PageTitle>Abholung erfassen – Christbaum Manager</PageTitle>
 <div class="ctm-page">
@@ -256,12 +257,14 @@
             var saved = await ApplicationDbService.GetPickupRowById(created.Id!);
             if (saved is not null) Session.RememberPickup(saved);
 
-            if (continueWithNext)
+            // Ohne „Abholungen suchen und lesen“ wirkt „Speichern“ wie „Speichern & neu“: Die Liste wäre gesperrt.
+            var access = await AccessService.CurrentAsync();
+            if (continueWithNext || !access.Has(Rights.PickupsRead))
             {
                 form = form.NextEntry();
                 if (saved is not null)
                 {
-                    Session.ShowStatus(StatusMessage.ForSavedPickup(saved, "Datum und Annahmestelle sind übernommen."), NavigationManager.Uri);
+                    Session.ShowStatus(StatusMessage.ForSavedPickup(saved, continueWithNext ? "Datum und Annahmestelle sind übernommen." : null, access), NavigationManager.Uri);
                 }
                 focusAfterRender = FieldId(nameof(PickupForm.Customer));
                 return;
