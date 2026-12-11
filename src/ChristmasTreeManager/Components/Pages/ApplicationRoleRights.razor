@@ -1,0 +1,244 @@
+@page "/application-role/{Id}/rights"
+
+@attribute [Authorize]
+@inject AccountAdministration Administration
+@inject AccessService AccessService
+@inject NavigationManager NavigationManager
+@inject WorkspaceSession Session
+@inject IJSRuntime JSRuntime
+
+<PageTitle>@(view is null ? "Rechte" : $"Rechte der Rolle {view.Name}") – Christbaum Manager</PageTitle>
+<div class="ctm-page">
+    @if (denied is not null)
+    {
+        <div class="ctm-page-head">
+            <div>
+                <h1 id="page-title" tabindex="-1">Rechte</h1>
+            </div>
+        </div>
+        <div class="ctm-denied" id="denied" role="alert">
+            <h2>Kein Zugriff</h2>
+            <p>@denied</p>
+        </div>
+    }
+    else if (notFound)
+    {
+        <div class="ctm-page-head">
+            <div>
+                <h1 id="page-title" tabindex="-1">Rolle nicht gefunden</h1>
+            </div>
+        </div>
+        <div class="ctm-empty">
+            <h2>@AccountTexts.RoleGone</h2>
+            <a class="ctm-btn" href="application-roles">Alle Rollen</a>
+        </div>
+    }
+    else if (view is not null)
+    {
+        <div class="ctm-page-head">
+            <div>
+                <h1 id="page-title" tabindex="-1">Rechte der Rolle @view.Name</h1>
+                <p class="ctm-lead" id="members">Konten mit dieser Rolle: @(view.Members.Count == 0 ? "keine" : string.Join(", ", view.Members)).</p>
+            </div>
+        </div>
+        @if (error is not null)
+        {
+            <div class="ctm-err-summary" id="editor-errors" role="alert" tabindex="-1">
+                <p><strong>@error</strong></p>
+            </div>
+        }
+        <div class="ctm-rights-layout">
+            <form class="ctm-form" id="rights-form" novalidate @onsubmit="SaveAsync">
+                @foreach (var (groupId, groupLabel) in Rights.Groups)
+                {
+                    <fieldset class="ctm-group" data-group="@groupId">
+                        <legend>@groupLabel</legend>
+                        @foreach (var right in Rights.Catalog.Where(r => r.Group == groupId))
+                        {
+                            var on = grants.ContainsKey(right.Id);
+                            var lockReason = LockReason(right.Id);
+                            var boxId = $"r-{right.Id}";
+                            var hintId = $"hint-{right.Id}";
+                            <div class="ctm-right" @key="right.Id">
+                                <input type="checkbox" id="@boxId" name="Rights" value="@right.Id" checked="@on" disabled="@(lockReason is not null)"
+                                       aria-describedby="@(lockReason is null ? null : hintId)" @onchange="change => Toggle(right.Id, change.Value is true)" />
+                                <label for="@boxId">
+                                    <span>
+                                        <strong>@right.Label</strong>
+                                        @if (right.Privileged)
+                                        {
+                                            <span class="ctm-badge">privilegiert</span>
+                                        }
+                                    </span>
+                                    <span class="ctm-effect">@right.Effect</span>
+                                    <code>@right.Id</code>
+                                </label>
+                                @if (lockReason is not null)
+                                {
+                                    <p class="ctm-hint" id="@hintId">@lockReason</p>
+                                }
+                            </div>
+                        }
+                        @if (groupId == "sammlung")
+                        {
+                            <div class="ctm-scope" role="radiogroup" aria-label="Umfang der Sammlungsrechte">
+                                <strong>Umfang:</strong>
+                                @foreach (var option in new[] { Rights.AllTours, Rights.AssignedTours })
+                                {
+                                    <label>
+                                        <input type="radio" name="scope" value="@option" checked="@(scope == option)"
+                                               disabled="@(option == Rights.AssignedTours && grants.ContainsKey(Rights.ToursMaintain))" @onchange="() => SetScope(option)" />
+                                        @Rights.ScopeLabel(option)
+                                    </label>
+                                }
+                            </div>
+                        }
+                    </fieldset>
+                }
+                <div class="ctm-form-actions sticky">
+                    @* Solange die Seite nur vorgerendert ist, sind die Schaltflächen gesperrt. *@
+                    <button type="submit" class="ctm-btn primary" id="save-rights" disabled="@(!RendererInfo.IsInteractive)"><CtmIcon Name="check" />Speichern</button>
+                    <button type="button" class="ctm-btn ghost" id="cancel-rights" disabled="@(!RendererInfo.IsInteractive)" @onclick="Cancel">Abbrechen</button>
+                </div>
+            </form>
+            <aside class="ctm-summary" aria-labelledby="summary-title">
+                <h2 id="summary-title">Was Konten mit dieser Rolle können</h2>
+                <h3>Erlaubt</h3>
+                @if (grants.Count == 0)
+                {
+                    <p id="summary-granted">@Rights.NoRightYet</p>
+                }
+                else
+                {
+                    <ul id="summary-granted">
+                        @foreach (var right in Rights.Catalog.Where(r => grants.ContainsKey(r.Id)))
+                        {
+                            <li>@right.Label@(right.Scoped ? $" ({Rights.ScopeLabel(grants[right.Id])})" : string.Empty)</li>
+                        }
+                    </ul>
+                }
+                <h3>Gesperrt</h3>
+                <ul id="summary-blocked">
+                    @foreach (var right in Rights.Catalog.Where(r => !grants.ContainsKey(r.Id)))
+                    {
+                        <li>@right.Label</li>
+                    }
+                </ul>
+                <p>Jedes Konto darf außerdem sein Profil lesen, sein Passwort ändern und sich abmelden. Änderungen wirken nach dem Speichern ab der nächsten Aktion, auch in schon geöffneten Seiten.</p>
+            </aside>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public required string Id { get; set; }
+
+    private RoleRightsView? view;
+    private Dictionary<string, string> grants = new(StringComparer.Ordinal);
+    private string scope = Rights.AllTours;
+    private string? denied;
+    private string? error;
+    private bool notFound;
+    private bool busy;
+    private bool focusErrors;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var access = await AccessService.CurrentAsync();
+        if (!access.MayEditRights)
+        {
+            // Vor dem Einschalten und nach einem Abbruch gibt es keinen Rechte-Editor; ohne Verwaltungsrecht keinen Zugang.
+            denied = access.Active ? access.DeniedText(Rights.Admin) : (await Administration.NoteAsync()).Note;
+            return;
+        }
+
+        view = await Administration.RoleRightsAsync(Id);
+        if (view is null)
+        {
+            notFound = true;
+            return;
+        }
+
+        grants = new(view.Grants, StringComparer.Ordinal);
+        scope = grants.Any(g => Rights.Find(g.Key)?.Scoped == true && g.Value == Rights.AssignedTours) ? Rights.AssignedTours : Rights.AllTours;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusErrors)
+        {
+            focusErrors = false;
+            await JSRuntime.InvokeVoidAsync("ctmForm.focus", "editor-errors");
+        }
+    }
+
+    /// <summary>Warum sich ein Haken gerade nicht ändern lässt; <c>null</c>, wenn er sich ändern lässt.</summary>
+    private string? LockReason(string rightId)
+    {
+        if (grants.ContainsKey(rightId))
+        {
+            var dependent = Rights.Catalog.FirstOrDefault(r => grants.ContainsKey(r.Id) && r.Needs.Contains(rightId));
+            return dependent is null ? null : Rights.LockHint(dependent.Id);
+        }
+
+        return rightId == Rights.ToursMaintain && scope == Rights.AssignedTours ? Rights.OnlyAllTours : null;
+    }
+
+    /// <summary>Ein Haken vergibt sein Recht und das Leserecht, das es braucht; ein entfernter Haken entzieht nur sein Recht.</summary>
+    private void Toggle(string rightId, bool on)
+    {
+        if (LockReason(rightId) is not null) return;
+        var right = Rights.Find(rightId)!;
+        if (on)
+        {
+            grants[rightId] = right.Scoped ? scope : Rights.AllTours;
+            foreach (var need in right.Needs)
+                if (!grants.ContainsKey(need)) grants[need] = Rights.Find(need)!.Scoped ? scope : Rights.AllTours;
+        }
+        else
+        {
+            grants.Remove(rightId);
+        }
+    }
+
+    private void SetScope(string option)
+    {
+        if (option == Rights.AssignedTours && grants.ContainsKey(Rights.ToursMaintain)) return;
+        scope = option;
+        foreach (var right in Rights.Catalog.Where(r => r.Scoped && grants.ContainsKey(r.Id))) grants[right.Id] = option;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (busy || view is null) return;
+        busy = true;
+        try
+        {
+            error = null;
+            Session.ClearStatus();
+            var outcome = await Administration.SaveRoleRightsAsync(view.Id, grants);
+            if (!outcome.Ok)
+            {
+                // Die Meldung des Servers steht oben, die Haken bleiben, nichts ist gespeichert.
+                error = outcome.Message;
+                focusErrors = true;
+                return;
+            }
+
+            Session.ShowStatus(new StatusMessage(StatusKind.Ok, outcome.Message), NavigationManager.ToAbsoluteUri("application-roles").ToString());
+            NavigationManager.NavigateTo("application-roles");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    /// <summary>„Abbrechen“ verwirft alle nicht gespeicherten Haken und führt zur Rollenliste.</summary>
+    private void Cancel()
+    {
+        Session.ClearStatus();
+        NavigationManager.NavigateTo("application-roles");
+    }
+}

@@ -42,6 +42,8 @@ Ein neuer Nutzer findet Erfassung, Korrektur, Suche und Tourarbeit ohne Einweisu
 
 Die Gruppen beschreiben Aufgaben, keine Rechte. Heute sieht jedes angemeldete Konto alles, und das bleibt so.
 
+> Nachtrag: Diese Gleichbehandlung galt bis zur Spezifikation #32 (Rechte je Rolle). Seit Issue #36 gilt sie nur noch, bis Rollenrechte beim Start eingeschaltet sind; danach bestimmen die Rechte der Rollen, was ein Konto sieht und tut. Siehe [Rollenrechte](../../product/ctm-pilot.md#rollenrechte).
+
 Betrieb laut README und Hosting-Dateien: Container-Web-App hinter einem HTTPS-Proxy mit der bestehenden Anmeldung. Instanz und Nutzerzahl sind nicht belegt; ich plane für eine Organisation, einen saisonalen Einsatz und wenige gleichzeitige Nutzer. Das Beispiel mit einem Orga-Platz, einer Annahmestelle und zwei Sammelteams begrenzt die Nutzung nicht.
 
 ## Umfang

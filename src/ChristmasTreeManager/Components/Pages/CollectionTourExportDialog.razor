@@ -1,22 +1,47 @@
 @inject DialogService Dialogs
+@inject AccessService AccessService
+@inject ApplicationDbService ApplicationDbService
 
-@{
-    var filename = Detail is null ? CollectionTourFiles.ListName : CollectionTourFiles.DetailName(Detail.Tour.Name);
+@*
+    Vorschau und Datei lesen dieselben Zeilen: Der Dialog lädt sie beim Öffnen und bei jedem Formatwechsel frisch über
+    den Fachdienst, mit dem Recht des Formats und nur für Touren in dessen Umfang. Fehlt das Recht inzwischen, zeigt er
+    die Zugriffsmeldung und keine Daten.
+*@
+@if (denied is not null)
+{
+    <div class="ctm-tour-export">
+        <div class="ctm-denied" id="tour-export-denied" role="alert">
+            <p>@denied</p>
+        </div>
+        <div class="ctm-actions">
+            <button type="button" class="ctm-btn" @onclick="@(() => Dialogs.Close())">Schließen</button>
+        </div>
+    </div>
+}
+else if (loading)
+{
+    <p role="status">Vorschau wird geladen …</p>
+}
+else
+{
+    var filename = Detail is null ? CollectionTourFiles.ListName : CollectionTourFiles.DetailName(export?.Name ?? Detail.Tour.Name);
     var isPdf = format == "pdf";
     var extension = format == "excel" ? "xlsx" : format;
-    var pickups = Detail?.Pickups.ToList() ?? [];
-    var count = Detail is null ? Tours.Count : pickups.Count;
+    var count = rows.Count;
     var path = Detail is null
         ? $"export/collectiontours/{format}"
         : $"export/collectiontours/{Uri.EscapeDataString(Detail.Tour.Id!)}/registrations/{format}";
-}
 <div class="ctm-tour-export">
     <div class="ctm-field">
         <label for="tour-export-format">Format</label>
-        <select id="tour-export-format" name="TourExportFormat" @bind="format">
-            <option value="csv">CSV</option>
-            <option value="excel">Excel</option>
-            @if (Detail is not null)
+        <select id="tour-export-format" name="TourExportFormat" @bind="format" @bind:after="LoadAsync">
+            @* Nur Formate mit Recht: CSV und Excel mit „Sammellisten als Datei ausgeben“, PDF mit „Tour als PDF ausdrucken“. *@
+            @if (MayFile)
+            {
+                <option value="csv">CSV</option>
+                <option value="excel">Excel</option>
+            }
+            @if (Detail is not null && MayPrint)
             {
                 <option value="pdf">PDF</option>
             }
@@ -24,22 +49,22 @@
     </div>
 
     <dl class="ctm-tour-team">
-        <div><dt>Umfang</dt><dd>@(Detail is null ? "Alle Sammeltouren" : Detail.Tour.Name)</dd></div>
+        <div><dt>Umfang</dt><dd>@(Detail is null ? "Alle Sammeltouren" : export?.Name)</dd></div>
         <div><dt>Reihenfolge</dt><dd>@(Detail is null ? "Nach Namen" : "In Tourreihenfolge")</dd></div>
         <div><dt>Dateiname</dt><dd id="tour-export-filename">@filename.@extension</dd></div>
         <div><dt>Zeilen</dt><dd id="tour-export-count">@count</dd></div>
     </dl>
 
-    @if (isPdf && Detail is not null)
+    @if (isPdf && export is not null)
     {
-        var tour = Detail.Tour;
+        var pickups = export.Registrations;
         var treeCount = pickups.Sum(pickup => (long)pickup.TreeCount);
         <section id="tour-export-preview" aria-label="Vorschau">
-            <h2>Sammeltour: @tour.Name</h2>
-            <p>Fahrzeug: @tour.Vehicle</p>
-            <p>Fahrer: @tour.Driver</p>
-            <p>Teamleiter: @tour.TeamLeader</p>
-            <p>Team: @tour.Staff</p>
+            <h2>Sammeltour: @export.Name</h2>
+            <p>Fahrzeug: @export.Vehicle</p>
+            <p>Fahrer: @export.Driver</p>
+            <p>Teamleiter: @export.TeamLeader</p>
+            <p>Team: @export.Staff</p>
             <p>Anzahl: @treeCount</p>
             @foreach (var pickup in pickups.Take(3))
             {
@@ -50,8 +75,8 @@
     }
     else
     {
-        var columns = ExportService.GetProperties(Detail is null ? typeof(CollectionTour) : typeof(RegistrationExport)).ToList();
-        var rows = Detail is null ? Tours.Take(3).Cast<object>() : pickups.Take(3).Cast<object>();
+        // Dieselben Spalten wie die Datei: beim Umfang „Zugeordnete Touren“ ohne Mail.
+        var columns = ExportService.GetProperties(rowType).ToList();
         @if (count == 0)
         {
             <p>Keine Zeilen. Die Datei enthält nur die Spaltenköpfe.</p>
@@ -62,7 +87,7 @@
                     <tr>@foreach (var column in columns) { <th scope="col">@column.Key</th> }</tr>
                 </thead>
                 <tbody>
-                    @foreach (var row in rows)
+                    @foreach (var row in rows.Take(3))
                     {
                         <tr class="ctm-tour-export-row">
                             @foreach (var column in columns)
@@ -80,15 +105,78 @@
         <button type="button" class="ctm-btn" @onclick="@(() => Dialogs.Close())">Schließen</button>
     </div>
 </div>
+}
 
 @code {
-    [Parameter] public IReadOnlyList<CollectionTour> Tours { get; set; } = [];
+    /// <summary>Die Tour des Tourdetails; ohne Tour gibt der Dialog die Tourliste aus.</summary>
     [Parameter] public CollectionTourDetail? Detail { get; set; }
 
     private string format = "csv";
+    private Access? access;
+    private bool loading = true;
+    private string? denied;
+    private CollectionTourExport? export;
+    private List<object> rows = [];
+    private Type rowType = typeof(CollectionTour);
 
-    protected override void OnInitialized()
+    private bool MayFile => access is not null && (Detail is null ? access.Has(Rights.ToursExport) : access.CoversTour(Rights.ToursExport, Detail.Tour.Id));
+
+    private bool MayPrint => access is not null && Detail is not null && access.CoversTour(Rights.ToursPrint, Detail.Tour.Id);
+
+    protected override async Task OnInitializedAsync()
     {
-        if (Detail is not null) format = "pdf";
+        access = await AccessService.CurrentAsync();
+        if (Detail is not null && MayPrint) format = "pdf";
+        await LoadAsync();
+    }
+
+    /// <summary>Liest die Zeilen des gewählten Formats frisch, mit dessen Recht und Umfang.</summary>
+    private async Task LoadAsync()
+    {
+        try
+        {
+            access = await AccessService.CurrentAsync();
+            if (!MayFile && !MayPrint)
+            {
+                throw new AccessDeniedException(Detail is null || !access.Has(Rights.ToursExport) && !access.Has(Rights.ToursPrint)
+                    ? access.DeniedText(Detail is null ? Rights.ToursExport : Rights.ToursPrint)
+                    : Rights.Denied(Rights.TourNotAssigned));
+            }
+
+            if (format == "pdf" && !MayPrint) format = "csv";
+            if (format != "pdf" && !MayFile) format = "pdf";
+
+            if (Detail is null)
+            {
+                export = null;
+                rows = (await CollectionTourFiles.ListAsync(ApplicationDbService, access)).Cast<object>().ToList();
+                rowType = typeof(CollectionTour);
+            }
+            else if (format == "pdf")
+            {
+                export = await ApplicationDbService.GetCollectionTourExport(Detail.Tour.Id!, CollectionTourOutput.Pdf);
+                rows = (export?.Registrations ?? []).Cast<object>().ToList();
+                rowType = typeof(RegistrationExport);
+            }
+            else
+            {
+                export = await ApplicationDbService.GetCollectionTourExport(Detail.Tour.Id!, CollectionTourOutput.File);
+                var fileRows = CollectionTourFiles.FileRows(export, CollectionTourFiles.FileWithMail(access));
+                rows = fileRows.Cast<object>().ToList();
+                rowType = fileRows.ElementType;
+            }
+
+            denied = null;
+        }
+        catch (AccessDeniedException ex)
+        {
+            export = null;
+            rows = [];
+            denied = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
     }
 }

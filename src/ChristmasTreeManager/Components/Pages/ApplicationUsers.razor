@@ -5,6 +5,7 @@
 @inject NavigationManager NavigationManager
 @inject WorkspaceSession Session
 @inject ILogger<ApplicationUsers> Logger
+@inject AccountAdministration Administration
 
 <PageTitle>Benutzer – Christbaum Manager</PageTitle>
 <div class="ctm-page">
@@ -33,6 +34,7 @@
                     <tr>
                         <th scope="col">E-Mail</th>
                         <th scope="col">Rollen</th>
+                        <th scope="col">Sammeltouren</th>
                         <th scope="col"><span class="ctm-sr-only">Aktion</span></th>
                     </tr>
                 </thead>
@@ -47,6 +49,19 @@
                                 @if (roles.Count > 0)
                                 {
                                     @string.Join(", ", roles)
+                                }
+                                else
+                                {
+                                    <span class="ctm-muted">keine</span>
+                                }
+                            </td>
+                            <td data-label="Sammeltouren">
+                                @{
+                                    var assigned = tourNames.Where(t => (user.CollectionTours ?? []).Contains(t.Key)).Select(t => t.Value).Order(AccountTexts.GermanOrder).ToList();
+                                }
+                                @if (assigned.Count > 0)
+                                {
+                                    @string.Join(", ", assigned)
                                 }
                                 else
                                 {
@@ -72,12 +87,14 @@
 
     private List<ApplicationUser>? users;
     private bool loadFailed;
+    private Dictionary<string, string> tourNames = [];
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
             // Jedes Öffnen der Liste liest Konten und Rollen frisch.
+            tourNames = (await Administration.TourChoicesAsync()).ToDictionary(t => t.Id, t => t.Name);
             users = (await Security.GetUsers()).OrderBy(AccountTexts.NameOf, AccountTexts.GermanOrder).ThenBy(user => user.Id, StringComparer.Ordinal).ToList();
         }
         catch (Exception ex)

@@ -4,6 +4,7 @@
 @inject DialogService DialogService
 @inject WorkspaceSession Session
 @inject ILogger<ApplicationUserForm> Logger
+@inject AccountAdministration Administration
 
 @if (notFound)
 {
@@ -45,7 +46,15 @@ else
                     @if (saveError is not null)
                     {
                         <div class="ctm-err-summary" id="save-error" role="alert" tabindex="-1">
-                            <p><strong>@saveError</strong> Es wurde nichts gespeichert.</p>
+                            @if (Rights.IsRuleMessage(saveError))
+                            {
+                                @* Die Meldung einer Verwaltungsregel sagt selbst, dass nichts gespeichert wurde. *@
+                                <p><strong>@saveError</strong></p>
+                            }
+                            else
+                            {
+                                <p><strong>@saveError</strong> Es wurde nichts gespeichert.</p>
+                            }
                         </div>
                     }
                     @if (errors.Count > 0)
@@ -84,6 +93,25 @@ else
                                     var role = roles[i];
                                     var boxId = $"f-role-{i}";
                                     <label for="@boxId" @key="role.Id"><input type="checkbox" id="@boxId" name="Roles" value="@role.Name" checked="@chosen.Contains(role.Id)" @onchange="change => Choose(role.Id, change.Value is true)" />@role.Name</label>
+                                }
+                            </div>
+                        }
+                    </fieldset>
+                    <fieldset class="ctm-group" data-group="sammeltouren">
+                        <legend>Sammeltouren</legend>
+                        <p class="ctm-hint" id="tours-hint">Die Touren wirken nur bei Rollen mit dem Umfang „Zugeordnete Touren“.</p>
+                        @if (tours.Count == 0)
+                        {
+                            <p class="ctm-muted">Noch keine Sammeltouren angelegt.</p>
+                        }
+                        else
+                        {
+                            <div class="ctm-check-list">
+                                @for (var i = 0; i < tours.Count; i++)
+                                {
+                                    var tour = tours[i];
+                                    var boxId = $"f-tour-{i}";
+                                    <label for="@boxId" @key="tour.Id"><input type="checkbox" id="@boxId" name="CollectionTours" value="@tour.Id" checked="@chosenTours.Contains(tour.Id)" aria-describedby="tours-hint" @onchange="change => ChooseTour(tour.Id, change.Value is true)" />@tour.Name</label>
                                 }
                             </div>
                         }
@@ -136,6 +164,8 @@ else
 
     private List<ApplicationRole> roles = [];
     private readonly HashSet<string> chosen = new(StringComparer.Ordinal);
+    private List<(string Id, string Name)> tours = [];
+    private readonly HashSet<string> chosenTours = new(StringComparer.Ordinal);
     private List<FieldError> errors = [];
     private string email = string.Empty;
     private string password = string.Empty;
@@ -174,7 +204,12 @@ else
                 storedName = AccountTexts.NameOf(user);
                 email = storedName;
                 foreach (var role in user.Roles ?? []) chosen.Add(role.Id);
+                foreach (var tour in user.CollectionTours ?? []) chosenTours.Add(tour);
             }
+
+            // Nur vorhandene Sammeltouren stehen zur Wahl; eine Zuordnung zu einer gelöschten Tour erscheint nicht.
+            tours = await Administration.TourChoicesAsync();
+            chosenTours.IntersectWith(tours.Select(t => t.Id));
 
             roles = (await Security.GetRoles()).OrderBy(role => role.Name, AccountTexts.GermanOrder).ToList();
             loaded = true;
@@ -199,6 +234,12 @@ else
     {
         if (selected) chosen.Add(roleId);
         else chosen.Remove(roleId);
+    }
+
+    private void ChooseTour(string tourId, bool selected)
+    {
+        if (selected) chosenTours.Add(tourId);
+        else chosenTours.Remove(tourId);
     }
 
     private List<FieldError> Validate(string address)
@@ -254,6 +295,7 @@ else
             {
                 Email = address,
                 Roles = roles.Where(role => chosen.Contains(role.Id)).ToList(),
+                CollectionTours = tours.Where(tour => chosenTours.Contains(tour.Id)).Select(tour => tour.Id).ToList(),
                 Password = password.Length == 0 ? null : password
             };
 
@@ -282,7 +324,7 @@ else
 
                 // Die Meldung nennt weder Kennung noch Passwort.
                 Logger.LogWarning("Benutzer konnte nicht gespeichert werden: {Reason}", ex.GetType().Name);
-                saveError = Id is not null && ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } ? AccountTexts.UserGone : "Der Benutzer konnte nicht gespeichert werden.";
+                saveError = Rights.IsRuleMessage(ex.Message) ? ex.Message : Id is not null && ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } ? AccountTexts.UserGone : "Der Benutzer konnte nicht gespeichert werden.";
                 focusAfterRender = "save-error";
                 return;
             }

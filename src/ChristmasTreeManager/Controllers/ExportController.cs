@@ -1,127 +1,203 @@
+using ChristmasTreeManager.Models;
 using ChristmasTreeManager.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ChristmasTreeManager.Controllers;
 
+/// <summary>
+/// Die Dateiadressen. Jede verlangt eine Anmeldung und das Recht ihrer Ausgabe nach dem Inventar; ohne Recht antwortet sie
+/// 403 ohne Datei. Abfrageparameter erweitern nie Umfang oder Spalten: Ein Parameter auf ein Feld, das die Ausgabe für das
+/// Konto nicht enthält, antwortet 400. Abgewiesene Aufrufe beantwortet <see cref="ProtectedAddresses"/>.
+/// </summary>
+[Authorize]
 public partial class ExportController : Controller
 {
     private readonly ApplicationDbService _applicationDbService;
     private readonly ExportService _exportService;
+    private readonly AccessService _access;
 
-    public ExportController(ApplicationDbService service, ExportService exportService)
+    public ExportController(ApplicationDbService service, ExportService exportService, AccessService access)
     {
         _applicationDbService = service;
         _exportService = exportService;
+        _access = access;
     }
 
-    [Authorize]
     [HttpGet("/export/collectiontours/csv")]
     [HttpGet("/export/collectiontours/csv(fileName='{fileName}')")]
-    public async Task<FileStreamResult> ExportCollectionToursToCSV(string? fileName = null)
+    public async Task<IActionResult> ExportCollectionToursToCSV(string? fileName = null)
     {
-        var query = _exportService.ExtractQuery(Request.Query);
-        if (string.IsNullOrEmpty(query.OrderBy)) query.OrderBy = "Name, Id";
-        return _exportService.ToCSV(await _applicationDbService.GetCollectionTours(query), fileName ?? CollectionTourFiles.ListName);
+        var tours = await CollectionToursInScope();
+        return tours is null ? BadRequest() : _exportService.ToCSV(tours, fileName ?? CollectionTourFiles.ListName);
     }
 
-    [Authorize]
     [HttpGet("export/collectiontours/{collectionTourId}/registrations/csv")]
     [HttpGet("export/collectiontours/{collectionTourId}/registrations/csv(fileName='{fileName}')")]
-    public async Task<FileStreamResult> ExportCollectionToursToCSV(string collectionTourId, string? fileName = null)
+    public async Task<IActionResult> ExportCollectionToursToCSV(string collectionTourId, string? fileName = null)
     {
-        var tour = await _applicationDbService.GetCollectionTourExport(collectionTourId);
-        return _exportService.ToCSV((tour?.Registrations ?? []).AsQueryable(), fileName ?? CollectionTourFiles.DetailName(tour?.Name));
+        var (tour, rows) = await CollectionTourFile(collectionTourId);
+        return rows is null ? BadRequest() : _exportService.ToCSV(rows, fileName ?? CollectionTourFiles.DetailName(tour?.Name));
     }
 
-    [Authorize]
     [HttpGet("export/collectiontours/{collectionTourId}/registrations/pdf")]
     [HttpGet("export/collectiontours/{collectionTourId}/registrations/pdf(fileName='{fileName}')")]
-    public async Task<FileStreamResult> ExportCollectionToursToPDF(string collectionTourId, string? fileName = null)
+    public async Task<IActionResult> ExportCollectionToursToPDF(string collectionTourId, string? fileName = null)
     {
-        var tour = await _applicationDbService.GetCollectionTourExport(collectionTourId);
+        var tour = await _applicationDbService.GetCollectionTourExport(collectionTourId, CollectionTourOutput.Pdf);
+        if (!ExportFields.Allows(Request.Query, ExportFields.Pdf)) return BadRequest();
         return _exportService.CollectionToursToPDF(tour, fileName ?? CollectionTourFiles.DetailName(tour?.Name));
     }
 
-    [Authorize]
     [HttpGet("/export/collectiontours/excel")]
     [HttpGet("/export/collectiontours/excel(fileName='{fileName}')")]
-    public async Task<FileStreamResult> ExportCollectionToursToExcel(string? fileName = null)
+    public async Task<IActionResult> ExportCollectionToursToExcel(string? fileName = null)
     {
-        var query = _exportService.ExtractQuery(Request.Query);
-        if (string.IsNullOrEmpty(query.OrderBy)) query.OrderBy = "Name, Id";
-        return _exportService.ToExcel(await _applicationDbService.GetCollectionTours(query), fileName ?? CollectionTourFiles.ListName);
+        var tours = await CollectionToursInScope();
+        return tours is null ? BadRequest() : _exportService.ToExcel(tours, fileName ?? CollectionTourFiles.ListName);
     }
 
-    [Authorize]
     [HttpGet("export/collectiontours/{collectionTourId}/registrations/excel")]
     [HttpGet("export/collectiontours/{collectionTourId}/registrations/excel(fileName='{fileName}')")]
-    public async Task<FileStreamResult> ExportCollectionToursToExcel(string collectionTourId, string? fileName = null)
+    public async Task<IActionResult> ExportCollectionToursToExcel(string collectionTourId, string? fileName = null)
     {
-        var tour = await _applicationDbService.GetCollectionTourExport(collectionTourId);
-        return _exportService.ToExcel((tour?.Registrations ?? []).AsQueryable(), fileName ?? CollectionTourFiles.DetailName(tour?.Name));
+        var (tour, rows) = await CollectionTourFile(collectionTourId);
+        return rows is null ? BadRequest() : _exportService.ToExcel(rows, fileName ?? CollectionTourFiles.DetailName(tour?.Name));
     }
 
     [HttpGet("/export/distributiontours/csv")]
     [HttpGet("/export/distributiontours/csv(fileName='{fileName}')")]
-    public async Task<FileStreamResult> ExportDistributionToursToCSV(string? fileName = null)
+    public async Task<IActionResult> ExportDistributionToursToCSV(string? fileName = null)
     {
-        return _exportService.ToCSV(await _applicationDbService.GetDistributionTours(_exportService.ExtractQuery(Request.Query)), fileName);
+        await Require(Rights.FlyersRead);
+        return await Listed(typeof(DistributionTour), [], async query => _exportService.ToCSV(await _applicationDbService.GetDistributionTours(query), fileName));
     }
 
     [HttpGet("/export/distributiontours/excel")]
     [HttpGet("/export/distributiontours/excel(fileName='{fileName}')")]
-    public async Task<FileStreamResult> ExportDistributionToursToExcel(string? fileName = null)
+    public async Task<IActionResult> ExportDistributionToursToExcel(string? fileName = null)
     {
-        return _exportService.ToExcel(await _applicationDbService.GetDistributionTours(_exportService.ExtractQuery(Request.Query)), fileName);
+        await Require(Rights.FlyersRead);
+        return await Listed(typeof(DistributionTour), [], async query => _exportService.ToExcel(await _applicationDbService.GetDistributionTours(query), fileName));
     }
 
     [HttpGet("export/distributiontours/{distributionTourId}/streets/pdf")]
     [HttpGet("export/distributiontours/{distributionTourId}/streets/pdf(fileName='{fileName}')")]
-    public async Task<FileStreamResult> ExportDistributionToursToPDF(string distributionTourId, string? fileName = null)
+    public async Task<IActionResult> ExportDistributionToursToPDF(string distributionTourId, string? fileName = null)
     {
-        return _exportService.DistributionToursToPDF(await _applicationDbService.GetDistributionTourExport(distributionTourId), fileName);
+        var tour = await _applicationDbService.GetDistributionTourExport(distributionTourId);
+        if (!ExportFields.Allows(Request.Query, ExportFields.FlyerPdf)) return BadRequest();
+        return _exportService.DistributionToursToPDF(tour, fileName);
     }
 
     [HttpGet("/export/registrationpoints/csv")]
     [HttpGet("/export/registrationpoints/csv(fileName='{fileName}')")]
-    public async Task<FileStreamResult> ExportRegistrationPointsToCSV(string? fileName = null)
+    public async Task<IActionResult> ExportRegistrationPointsToCSV(string? fileName = null)
     {
-        return _exportService.ToCSV(await _applicationDbService.GetRegistrationPoints(_exportService.ExtractQuery(Request.Query)), fileName);
+        await Require(Rights.PointsRead);
+        return await Listed(typeof(RegistrationPoint), [], async query => _exportService.ToCSV(await _applicationDbService.GetRegistrationPoints(query), fileName));
     }
 
     [HttpGet("/export/registrationpoints/excel")]
     [HttpGet("/export/registrationpoints/excel(fileName='{fileName}')")]
-    public async Task<FileStreamResult> ExportRegistrationPointsToExcel(string? fileName = null)
+    public async Task<IActionResult> ExportRegistrationPointsToExcel(string? fileName = null)
     {
-        return _exportService.ToExcel(await _applicationDbService.GetRegistrationPoints(_exportService.ExtractQuery(Request.Query)), fileName);
+        await Require(Rights.PointsRead);
+        return await Listed(typeof(RegistrationPoint), [], async query => _exportService.ToExcel(await _applicationDbService.GetRegistrationPoints(query), fileName));
     }
 
     [HttpGet("/export/registrations/csv")]
     [HttpGet("/export/registrations/csv(fileName='{fileName}')")]
-    public async Task<FileStreamResult> ExportRegistrationsToCSV(string? fileName = null)
+    public async Task<IActionResult> ExportRegistrationsToCSV(string? fileName = null)
     {
-        return _exportService.ToCSV(await _applicationDbService.GetRegistrations(_exportService.ExtractQuery(Request.Query)), fileName);
+        await Require(Rights.PickupsExport);
+        return await Listed(typeof(Registration), RegistrationPaths, async query => _exportService.ToCSV(await _applicationDbService.GetRegistrations(query), fileName));
     }
 
     [HttpGet("/export/registrations/excel")]
     [HttpGet("/export/registrations/excel(fileName='{fileName}')")]
-    public async Task<FileStreamResult> ExportRegistrationsToExcel(string? fileName = null)
+    public async Task<IActionResult> ExportRegistrationsToExcel(string? fileName = null)
     {
-        return _exportService.ToExcel(await _applicationDbService.GetRegistrations(_exportService.ExtractQuery(Request.Query)), fileName);
+        await Require(Rights.PickupsExport);
+        return await Listed(typeof(Registration), RegistrationPaths, async query => _exportService.ToExcel(await _applicationDbService.GetRegistrations(query), fileName));
     }
 
     [HttpGet("/export/streets/csv")]
     [HttpGet("/export/streets/csv(fileName='{fileName}')")]
-    public async Task<FileStreamResult> ExportStreetsToCSV(string? fileName = null)
+    public async Task<IActionResult> ExportStreetsToCSV(string? fileName = null)
     {
-        return _exportService.ToCSV(await _applicationDbService.GetStreets(_exportService.ExtractQuery(Request.Query)), fileName);
+        await Require(Rights.StreetsRead);
+        return await Listed(typeof(Street), StreetPaths, async query => _exportService.ToCSV(await _applicationDbService.GetStreets(query), fileName));
     }
 
     [HttpGet("/export/streets/excel")]
     [HttpGet("/export/streets/excel(fileName='{fileName}')")]
-    public async Task<FileStreamResult> ExportStreetsToExcel(string? fileName = null)
+    public async Task<IActionResult> ExportStreetsToExcel(string? fileName = null)
     {
-        return _exportService.ToExcel(await _applicationDbService.GetStreets(_exportService.ExtractQuery(Request.Query)), fileName);
+        await Require(Rights.StreetsRead);
+        return await Listed(typeof(Street), StreetPaths, async query => _exportService.ToExcel(await _applicationDbService.GetStreets(query), fileName));
+    }
+
+    /// <summary>
+    /// Filter und Sortierung einer Abholungsliste über ihre Verknüpfungen: nur der Name der Annahmestelle (Spalte
+    /// „RegistrationPointName“) und der Name der Straße, mit dem die Spalte „Street“ beginnt; sonst kein Feld der Straße.
+    /// </summary>
+    private static readonly string[] RegistrationPaths = ["RegistrationPoint/Name", "Street/Name"];
+
+    /// <summary>Filter und Sortierung einer Straßenliste über ihre Touren: nur deren Namen, wie die Straßenliste sie zeigt.</summary>
+    private static readonly string[] StreetPaths = ["CollectionTour/Name", "DistributionTour/Name"];
+
+    /// <summary>Prüft das Recht der Adresse; ohne Recht wird der Aufruf mit 403 und ohne Datei abgewiesen.</summary>
+    private async Task<Access> Require(string right)
+    {
+        var current = await _access.CurrentAsync(HttpContext.RequestAborted);
+        if (!current.Has(right)) throw new AccessDeniedException(current.DeniedText(right));
+        return current;
+    }
+
+    /// <summary>
+    /// Eine Liste mit den Abfrageparametern der Adresse. Ein Parameter auf ein Feld, das die Datei nicht enthält, oder
+    /// einer, den die Ausgabe nicht auswerten kann, antwortet 400 ohne Datei statt mit einer Datei oder einem Serverfehler.
+    /// </summary>
+    private async Task<IActionResult> Listed(Type row, string[] paths, Func<Radzen.Query, Task<FileStreamResult>> file)
+    {
+        if (!ExportFields.Allows(Request.Query, ExportFields.Columns(row), paths)) return BadRequest();
+        try
+        {
+            return await file(_exportService.ExtractQuery(Request.Query));
+        }
+        catch (Exception ex) when (IsQueryError(ex))
+        {
+            return BadRequest();
+        }
+    }
+
+    /// <summary>Ein Abfrageparameter, den die Ausgabe nicht auswerten kann: unbekanntes Feld, falsche Schreibweise oder Zahl.</summary>
+    private static bool IsQueryError(Exception ex) =>
+        ex.GetType().Name == "ParseException" || ex is InvalidOperationException or FormatException or ArgumentException;
+
+    /// <summary>Die Tourliste mit „Sammellisten als Datei ausgeben“, nur Touren im Umfang; <c>null</c> bei unzulässigen Parametern.</summary>
+    private async Task<IQueryable<CollectionTour>?> CollectionToursInScope()
+    {
+        var current = await Require(Rights.ToursExport);
+        if (!ExportFields.Allows(Request.Query, ExportFields.Columns(typeof(CollectionTour)))) return null;
+        try
+        {
+            return (await CollectionTourFiles.ListAsync(_applicationDbService, current, _exportService.ExtractQuery(Request.Query))).AsQueryable();
+        }
+        catch (Exception ex) when (IsQueryError(ex))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>CSV und Excel einer Tour: Id, Address, Customer, TreeCount, Comment, Phone und Mail; beim Umfang „Zugeordnete Touren“ ohne Mail.</summary>
+    private async Task<(CollectionTourExport? Tour, IQueryable? Rows)> CollectionTourFile(string collectionTourId)
+    {
+        var current = await Require(Rights.ToursExport);
+        var tour = await _applicationDbService.GetCollectionTourExport(collectionTourId, CollectionTourOutput.File);
+        var withMail = CollectionTourFiles.FileWithMail(current);
+        if (!ExportFields.Allows(Request.Query, withMail ? ExportFields.TourFile : ExportFields.TourFileWithoutMail)) return (tour, null);
+        return (tour, CollectionTourFiles.FileRows(tour, withMail));
     }
 }

@@ -187,6 +187,17 @@
             failure = null;
             Session.ClearStatus();
 
+            // Hängen Abholungen daran und fehlt „Abholungen löschen“, nennt die Rückfrage nur die Zahl und das Recht.
+            try
+            {
+                await ApplicationDbService.DeleteRegistrationPoint(Id, checkOnly: true);
+            }
+            catch (AccessDeniedException denied)
+            {
+                await Dialogs.Alert(denied.Message, "Annahmestelle löschen", new AlertOptions { OkButtonText = "Schließen", ShowClose = false, CloseDialogOnEsc = true });
+                return;
+            }
+
             var confirmed = await Dialogs.Confirm("Sind Sie sicher, dass Sie diese Annahmestelle löschen wollen?", "Annahmestelle löschen",
                 new ConfirmOptions { OkButtonText = "Löschen", CancelButtonText = "Abbrechen", ShowClose = false, CloseDialogOnEsc = true });
             if (confirmed == true)

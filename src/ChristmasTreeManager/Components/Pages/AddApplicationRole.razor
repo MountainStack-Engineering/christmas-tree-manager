@@ -3,13 +3,14 @@
 @attribute [Authorize]
 @inject NavigationManager NavigationManager
 @inject WorkspaceSession Session
+@inject AccountAdministration Administration
 
 <PageTitle>Neue Rolle – Christbaum Manager</PageTitle>
 <div class="ctm-page">
     <div class="ctm-page-head">
         <div>
             <h1 id="page-title" tabindex="-1">Neue Rolle</h1>
-            <p class="ctm-lead">@ApplicationRoles.PermissionNote</p>
+            <p class="ctm-lead">@note</p>
         </div>
     </div>
     <div class="ctm-form-layout single">
@@ -18,6 +19,10 @@
 </div>
 
 @code {
+    private string note = string.Empty;
+
+    protected override async Task OnInitializedAsync() => (_, note) = await Administration.NoteAsync();
+
     /// <summary>Nach dem Anlegen zur Rollenliste; dieselbe Meldung wie beim Anlegen in der Liste steht dort in der Statusausgabe.</summary>
     private void ShowInList(string roleName)
     {

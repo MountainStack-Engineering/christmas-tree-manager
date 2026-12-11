@@ -1,15 +1,29 @@
 @page "/collection-tours"
 @attribute [Authorize]
 @inject ApplicationDbService ApplicationDbService
+@inject AccessService AccessService
 
+@if (denied is not null)
+{
+    @* Das Recht fehlt seit dem Öffnen der Seite: die Zugriffsmeldung statt der Touren. *@
+    <div class="ctm-denied" id="denied" role="alert">
+        <h1 id="page-title" tabindex="-1">Kein Zugriff</h1>
+        <p>@denied</p>
+    </div>
+}
+else
+{
 <section class="ctm-page">
     <header class="ctm-page-head">
         <h1 id="page-title">Sammeltouren</h1>
         <div class="ctm-actions">
-            <a class="ctm-btn primary" href="collection-tour/add">Neue Sammeltour</a>
-            @if (tours is not null)
+            @if (Shows(Rights.ToursMaintain))
             {
-                <CollectionTourExportAction Tours="@tours.Select(summary => summary.Tour).ToList()" />
+            <a class="ctm-btn primary" href="collection-tour/add">Neue Sammeltour</a>
+            }
+            @if (tours is not null && Shows(Rights.ToursExport))
+            {
+                <CollectionTourExportAction />
             }
         </div>
     </header>
@@ -27,14 +41,15 @@
         var query = search.Trim();
         var matches = tours.Where(summary => Matches(summary.Tour, query)).ToList();
         var pageCount = Math.Max(1, (matches.Count + pageSize - 1) / pageSize);
+        var current = Math.Min(page, pageCount - 1);
         <div class="ctm-searchbar">
             <div class="ctm-field">
                 <label for="tour-search">Sammeltouren suchen</label>
-                <input type="search" id="tour-search" name="TourSearch" @bind:get="search" @bind:set="SetSearch" @bind:event="oninput" />
+                <input type="search" id="tour-search" name="TourSearch" @bind:get="pendingSearch" @bind:set="SetSearch" @bind:event="oninput" />
             </div>
             <div class="ctm-field">
                 <label for="tour-page-size">Touren pro Seite</label>
-                <select id="tour-page-size" @bind:get="pageSize" @bind:set="SetPageSize">
+                <select id="tour-page-size" @bind:get="pendingPageSize" @bind:set="SetPageSize">
                     <option value="10">10</option>
                     <option value="50">50</option>
                     <option value="100">100</option>
@@ -61,7 +76,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var summary in matches.Skip(page * pageSize).Take(pageSize))
+                        @foreach (var summary in matches.Skip(current * pageSize).Take(pageSize))
                         {
                             var tour = summary.Tour;
                             var id = Uri.EscapeDataString(tour.Id!);
@@ -74,7 +89,10 @@
                                 <td class="action-cell">
                                     <div class="ctm-row-actions">
                                         <a class="ctm-btn small" href="collection-tours/@id/registrations">Tour öffnen</a>
+                                        @if (Shows(Rights.ToursMaintain))
+                                        {
                                         <a class="ctm-btn small" href="collection-tour/edit/@id">Team bearbeiten</a>
+                                        }
                                     </div>
                                 </td>
                             </tr>
@@ -86,30 +104,51 @@
         @if (pageCount > 1)
         {
             <nav class="ctm-actions" aria-label="Seiten der Sammeltouren">
-                <button type="button" class="ctm-btn small" @onclick="() => page--" disabled="@(page == 0)">Zurück</button>
-                <span role="status">Seite @(page + 1) von @pageCount</span>
-                <button type="button" class="ctm-btn small" @onclick="() => page++" disabled="@(page + 1 == pageCount)">Weiter</button>
+                <button type="button" class="ctm-btn small" @onclick="() => GoTo(current - 1)" disabled="@(current == 0)">Zurück</button>
+                <span role="status">Seite @(current + 1) von @pageCount</span>
+                <button type="button" class="ctm-btn small" @onclick="() => GoTo(current + 1)" disabled="@(current + 1 == pageCount)">Weiter</button>
             </nav>
         }
     }
 </section>
+}
 
 @code {
     private List<CollectionTourSummary>? tours;
     private string search = "";
     private int pageSize = 10;
     private int page;
+    private string? denied;
 
-    private void SetSearch(string? value)
+    // Die gewünschte Suche, Seite und Seitenlänge. Die Tabelle übernimmt sie erst zusammen mit den frisch gelesenen
+    // Touren: Ein Zwischenrender während der Prüfung zeigt so nur die schon gezeigten Zeilen, nie neue aus dem alten Stand.
+    private string pendingSearch = "";
+    private int pendingPageSize = 10;
+    private int pendingPage;
+    private int loads;
+
+    /// <summary>
+    /// Suchen, Blättern und die Seitenlänge sind Fachaktionen: Sie lesen Touren und Rechte frisch, nach einem Entzug
+    /// also den neuen Stand. Ist die Seite danach leer, zeigt die Liste die letzte vorhandene Seite.
+    /// </summary>
+    private async Task SetSearch(string? value)
     {
-        search = value ?? "";
-        page = 0;
+        pendingSearch = value ?? "";
+        pendingPage = 0;
+        await LoadAsync();
     }
 
-    private void SetPageSize(int value)
+    private async Task SetPageSize(int value)
     {
-        pageSize = value;
-        page = 0;
+        pendingPageSize = value;
+        pendingPage = 0;
+        await LoadAsync();
+    }
+
+    private async Task GoTo(int value)
+    {
+        pendingPage = Math.Max(0, value);
+        await LoadAsync();
     }
 
     private static bool Matches(CollectionTour tour, string query) =>
@@ -117,5 +156,37 @@
             tour.CreatedBy, tour.CreatedAt, tour.UpdatedBy, tour.UpdatedAt }
             .Any(value => value?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true);
 
-    protected override async Task OnInitializedAsync() => tours = await ApplicationDbService.GetCollectionTourSummaries();
+    // Anlegen und „Team bearbeiten“ nur mit „Sammeltouren pflegen“, der Export nur mit „Sammellisten als Datei ausgeben“.
+    private Access? access;
+
+    private bool Shows(string right) => access is null || access.Has(right);
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var load = ++loads;
+        var fresh = access;
+        List<CollectionTourSummary>? loaded = null;
+        string? refusal = null;
+        try
+        {
+            fresh = await AccessService.CurrentAsync();
+            // Nur Touren im Umfang des Kontos.
+            loaded = await ApplicationDbService.GetCollectionTourSummaries();
+        }
+        catch (AccessDeniedException ex)
+        {
+            refusal = ex.Message;
+        }
+
+        // Eine spätere Aktion hat schon neu gelesen: Ihr Stand gilt, nicht dieser ältere.
+        if (load != loads) return;
+        access = fresh;
+        tours = loaded;
+        denied = refusal;
+        search = pendingSearch;
+        pageSize = pendingPageSize;
+        page = pendingPage;
+    }
 }

@@ -7,6 +7,7 @@
 @inject ApplicationDbService ApplicationDbService
 @inject WorkspaceSession Session
 @inject ILogger<Registrations> Logger
+@inject AccessService AccessService
 
 <PageTitle>Abholungen – Christbaum Manager</PageTitle>
 <div class="ctm-page">
@@ -15,6 +16,8 @@
             <h1 id="page-title" tabindex="-1">Abholungen</h1>
         </div>
         <div class="ctm-actions">
+            @if (Shows(Rights.PickupsExport))
+            {
             @* Vorläufig bis zum Export-Paket: Die Dateien enthalten immer alle Abholungen. *@
             <div class="ctm-export" role="group" aria-labelledby="export-label" aria-describedby="export-hint">
                 <span id="export-label">Alle Abholungen exportieren</span>
@@ -22,7 +25,11 @@
                 <button type="button" class="ctm-btn small" aria-label="Alle Abholungen exportieren als Excel" @onclick="@(() => Export("excel"))"><CtmIcon Name="download" />Excel</button>
                 <span class="ctm-hint" id="export-hint">Suche und Filter werden noch nicht in die Datei übernommen.</span>
             </div>
+            }
+            @if (Shows(Rights.PickupsCreate))
+            {
             <a class="ctm-btn primary" href="registration/add"><CtmIcon Name="plus" />Abholung erfassen</a>
+            }
         </div>
     </div>
 
@@ -65,7 +72,15 @@
         <button type="submit" class="ctm-btn primary" disabled="@(!RendererInfo.IsInteractive)"><CtmIcon Name="search" />Suchen</button>
     </form>
 
-    @if (rows is not null)
+    @if (denied is not null)
+    {
+        @* Das Recht fehlt seit dem Öffnen der Seite: die Zugriffsmeldung statt der Zeilen. *@
+        <div class="ctm-denied" id="denied" role="alert">
+            <h2>Kein Zugriff</h2>
+            <p>@denied</p>
+        </div>
+    }
+    else if (rows is not null)
     {
         @if (rows.Count > 0)
         {
@@ -83,7 +98,10 @@
             <div class="ctm-empty">
                 <h2>Noch keine Abholungen erfasst</h2>
                 <p>Sobald jemand eine Abholung erfasst, steht sie hier. Suchen und Exportieren geht dann auch.</p>
+                @if (Shows(Rights.PickupsCreate))
+                {
                 <a class="ctm-btn primary" href="registration/add"><CtmIcon Name="plus" />Abholung erfassen</a>
+                }
             </div>
         }
         else if (view.Count == 0)
@@ -125,7 +143,11 @@
                                 <td class="num" data-label="Bäume">@row.TreeCount</td>
                                 <td class="num" data-label="Betrag">@row.Donation.ToString("C", German)</td>
                                 <td data-label="Tour">
-                                    @if (row.CollectionTourId is not null)
+                                    @if (row.CollectionTourId is not null && access?.CoversTour(Rights.ToursRead, row.CollectionTourId) == false)
+                                    {
+                                        <span>@row.CollectionTourName</span>
+                                    }
+                                    else if (row.CollectionTourId is not null)
                                     {
                                         <a href="@($"collection-tours/{Uri.EscapeDataString(row.CollectionTourId)}/registrations")">@row.CollectionTourName</a>
                                     }
@@ -137,8 +159,14 @@
                                 <td data-label="Annahme">@row.RegistrationPointName<span class="ctm-cell-sub">@row.RegistrationDate.ToString("dd.MM.yyyy", German)</span></td>
                                 <td class="action-cell">
                                     <div class="ctm-row-actions">
+                                        @if (Shows(Rights.PickupsEdit))
+                                        {
                                         <button type="button" class="ctm-btn small" id="@($"edit-{row.Id}")" aria-label="@($"{row.Customer} bearbeiten")" @onclick="@(() => EditAsync(row))"><CtmIcon Name="edit" />Bearbeiten</button>
+                                        }
+                                        @if (Shows(Rights.PickupsDelete))
+                                        {
                                         <button type="button" class="ctm-btn small danger" id="@($"delete-{row.Id}")" aria-label="@($"{row.Customer} löschen")" @onclick="@(() => DeleteAsync(row))">Löschen</button>
+                                        }
                                     </div>
                                 </td>
                             </tr>
@@ -169,6 +197,12 @@
     private string? highlightId;
     // Eine Zeilenaktion zur Zeit: Dialog und Neuladen teilen sich den Datenkontext der Sitzung.
     private bool busy;
+    // Der Stand der Rechte beim letzten Laden; jede Suche prüft ihn beim Server neu.
+    private Access? access;
+    private string? denied;
+
+    /// <summary>Knöpfe erscheinen nur mit Recht; vor dem Einschalten wie heute.</summary>
+    private bool Shows(string right) => access is null || access.Has(right);
 
     private string CountText => applied.IsFiltered
         ? $"{view.Count} von {rows!.Count} Abholungen"
@@ -176,6 +210,13 @@
 
     protected override async Task OnInitializedAsync()
     {
+        access = await AccessService.CurrentAsync();
+        if (!access.Has(Rights.PickupsRead))
+        {
+            denied = access.DeniedText(Rights.PickupsRead);
+            return;
+        }
+
         points = (await ApplicationDbService.GetRegistrationPoints()).ToList();
         points.Sort((a, b) => German.CompareInfo.Compare(a.Name, b.Name, System.Globalization.CompareOptions.IgnoreCase));
         tours = (await ApplicationDbService.GetCollectionTours()).ToList();
@@ -188,18 +229,33 @@
         if (query.TryGetValue("saved", out var savedId) && rows!.FirstOrDefault(r => r.Id == savedId.ToString()) is { } saved)
         {
             highlightId = saved.Id;
-            Session.ShowStatus(StatusMessage.ForSavedPickup(saved), NavigationManager.Uri);
+            Session.ShowStatus(StatusMessage.ForSavedPickup(saved, access: access), NavigationManager.Uri);
         }
     }
 
+    /// <summary>Liest die Abholungen frisch beim Server; ohne das Recht zeigt die Seite die Zugriffsmeldung und keine Zeile.</summary>
     private async Task ReloadAsync()
     {
-        rows = await ApplicationDbService.GetPickupRows();
+        try
+        {
+            access = await AccessService.CurrentAsync();
+            rows = await ApplicationDbService.GetPickupRows();
+            denied = null;
+        }
+        catch (AccessDeniedException ex)
+        {
+            denied = ex.Message;
+            rows = [];
+        }
+
         view = PickupListSelection.Apply(rows, applied);
     }
 
-    /// <summary>Übernimmt Suchtext, Filter und Sortierung als typisierte Kriterien. Nichts davon gelangt in die Adresse.</summary>
-    private void ApplySearch()
+    /// <summary>
+    /// Übernimmt Suchtext, Filter und Sortierung als typisierte Kriterien. Nichts davon gelangt in die Adresse. Jede
+    /// Suche ist eine Fachaktion: Sie liest die Abholungen neu und prüft dabei das Recht.
+    /// </summary>
+    private async Task ApplySearch()
     {
         Session.ClearStatus();
         highlightId = null;
@@ -211,15 +267,15 @@
             CollectionTourId = tourFilter.StartsWith(TourPrefix, StringComparison.Ordinal) ? tourFilter[TourPrefix.Length..] : null,
             Sort = sort
         };
-        view = PickupListSelection.Apply(rows ?? [], applied);
+        await ReloadAsync();
     }
 
-    private void ResetSearch()
+    private async Task ResetSearch()
     {
         searchText = string.Empty;
         pointFilter = string.Empty;
         tourFilter = string.Empty;
-        ApplySearch();
+        await ApplySearch();
     }
 
     // Vorläufig bis zum Paket für Korrektur und Löschen: der bestehende Dialog, erreichbar über eine sichtbare Schaltfläche.

@@ -8,18 +8,34 @@ The German pages *Anmelden*, *Konto registrieren*, *Passwort vergessen* and *Pro
 
 ## Sammeltouren
 
-Auf **Start** zeigt jede Tourkarte Teamleitung, Fahrzeug und die Zahl der Straßen, Abholungen und Bäume. **Tour öffnen** führt zu den nach Straße gruppierten Abholungen in Fahrreihenfolge. Über **Korrigieren** lässt sich eine Abholung öffnen und speichern. Die Tour ergibt sich aus der Straße.
+Auf **Start** zeigt jede Tourkarte Teamleitung, Fahrzeug und die Zahl der Straßen, Abholungen und Bäume. **Tour öffnen** führt zu den nach Straße gruppierten Abholungen in Fahrreihenfolge. Über **Korrigieren** lässt sich eine Abholung öffnen und speichern; der Knopf erscheint nur mit dem Recht *Abholungen korrigieren*. Die Tour ergibt sich aus der Straße.
 
-Unter **Sammlung** lassen sich Touren suchen, anlegen und bearbeiten. Freie Touren lassen sich löschen. Im Tourdetail lassen sich die Karten samt Kontaktdaten durchsuchen. **Exportieren** zeigt eine Vorschau und bietet nach Anmeldung CSV und Excel für Liste und Detail sowie PDF für das Tourdetail. Einzelheiten und der Ablauf für die Abnahme stehen in der [Pilotanleitung](docs/product/ctm-pilot.md).
+Unter **Sammlung** lassen sich Touren suchen. Mit *Sammeltouren lesen* im Umfang *Alle Touren* sieht ein Konto alle Touren, mit *Zugeordnete Touren* nur die ihm zugeordneten, im Tourdetail dann ohne E-Mail. Anlegen, Bearbeiten (**Team bearbeiten**) und das Löschen freier Touren gibt es nur mit *Sammeltouren pflegen*. Im Tourdetail lassen sich die Karten samt Kontaktdaten durchsuchen. **Exportieren** zeigt eine Vorschau und erscheint nur, wenn ein Ausgaberecht die Liste oder die geöffnete Tour erreicht: CSV und Excel für Liste und Detail mit *Sammellisten als Datei ausgeben*, PDF für das Tourdetail mit *Tour als PDF ausdrucken*. Jede Datei verlangt eine Anmeldung. Vor dem Einschalten der Rollenrechte hat jedes angemeldete Konto alle diese Aktionen (siehe [Role rights](#role-rights)). Einzelheiten und der Ablauf für die Abnahme stehen in der [Pilotanleitung](docs/product/ctm-pilot.md).
 
 ## Annahmestellen
 
-Unter **Annahmestellen** stehen alle Stellen nach Namen mit Adresse und der Zahl ihrer Abholungen. **Neue Annahmestelle** und **Bearbeiten** öffnen eine eigene Seite mit den Pflichtfeldern Name und Adresse. Nach dem Speichern steht die Stelle sofort in **Abholung erfassen** zur Auswahl. **Löschen** steht auf der Bearbeiten-Seite, **Exportieren** mit CSV und Excel im Kopf der Liste.
+Unter **Annahmestellen** stehen alle Stellen nach Namen mit Adresse und der Zahl ihrer Abholungen. **Neue Annahmestelle** und **Bearbeiten** (nach dem Einschalten der Rollenrechte nur mit *Annahmestellen pflegen*) öffnen eine eigene Seite mit den Pflichtfeldern Name und Adresse. Nach dem Speichern steht die Stelle sofort in **Abholung erfassen** zur Auswahl. **Löschen** steht auf der Bearbeiten-Seite, **Exportieren** mit CSV und Excel im Kopf der Liste.
 
 Die Liste hat keine Spaltenfilter, keine Spaltensortierung und keine Seitenauswahl mehr und zeigt Erstelldatum, Ersteller, Änderungsdatum und Bearbeiter nicht mehr an. Diese vier Angaben stehen weiter in jeder CSV- und Excel-Datei. Wer nur einen Teil der Annahmestellen oder eine andere Reihenfolge in der Datei braucht, stellt das unter **Auswahl exportieren** ein. Einzelheiten stehen in der [Pilotanleitung](docs/product/ctm-pilot.md#annahmestellen-pflegen).
 
 ## Manage users and roles
-The pages *Benutzer* and *Rollen* (account menu, on a phone under *Mehr*): the user list with roles, the user form as its own page with role checkboxes and password, the role list with *Neue Rolle*, and the delete confirmations that name the affected accounts. Roles do not control permissions today. See [Benutzer und Rollen](docs/product/ctm-pilot.md#benutzer-und-rollen).
+The pages *Benutzer* and *Rollen* (account menu, on a phone under *Mehr*): the user list with roles, the user form as its own page with role checkboxes and password, the role list with *Neue Rolle*, and the delete confirmations that name the affected accounts. The user form also has the group *Sammeltouren* for assigning collection tours to an account. See [Benutzer und Rollen](docs/product/ctm-pilot.md#benutzer-und-rollen).
+
+## Role rights
+Each role grants rights from a fixed catalogue of 17 rights in seven groups (pickups, money, collection, flyer distribution, streets, registration points, administration). An account has the rights of all its roles. The button *Rechte* in the role list opens the page *Rechte der Rolle …* where the Orga ticks rights and saves them. Accounts without any right only see the hint on *Start*, *Profil* and *Abmelden*. The administration of accounts, roles and rights needs the right *Benutzer, Rollen und Rechte verwalten*, and nobody can grant more than they have themselves.
+
+Role rights are switched on once at start-up. Until then every signed-in account is treated alike, as before. Set these four values in the container configuration, then restart the app:
+
+| Setting | Meaning |
+| --- | --- |
+| `Rechte__Verwaltungskonto` | E-mail of a usable account with the Orga role; it keeps the administration right |
+| `Rechte__Rollen__Orga` | Role that gets all 17 rights |
+| `Rechte__Rollen__Annahme` | Role that gets *Abholungen erfassen*, *suchen und lesen* and *korrigieren* |
+| `Rechte__Rollen__Tourteam` | Role that gets *Sammeltouren lesen* and *Tour als PDF ausdrucken* for its assigned tours; created empty if it does not exist |
+
+If anything is missing, the app writes nothing and names every reason in the log and on the role page ("Rollenrechte sind nicht eingeschaltet: …"). Once a role right is stored, the settings no longer have an effect. File downloads under `/export` always need a sign-in; the report and upload addresses need the administration right.
+
+Once switched on, every page, button, export format and section of *Start* appears only with its right, and the server checks the right again on every action, also in a page that is already open: without it a page shows "Kein Zugriff. …", a file address answers 403 without a file, and nothing is changed. With the scope *Zugeordnete Touren* an account sees only its assigned collection tours, without e-mail addresses; other tours show "Kein Zugriff. Diese Tour ist Ihrem Konto nicht zugeordnet. …". Deleting a street or registration point that still has pickups also needs *Abholungen löschen*. Query parameters (`$filter`, `$orderby`, `$select`, `$expand`) on a field that an output does not contain answer 400 without a file. A collection tour detail offers *Exportieren* only when an output right reaches that tour. The tables of *Zetteltouren* and of the streets of a flyer tour read rights and rows fresh on every filter, sort or page change. The export dialog reads its preview fresh from the server with the right and scope of the chosen format, so preview and file always show the same tours and fields. *Start* shows the five most recently recorded pickups with *Abholungen suchen und lesen*; with only *Einnahmen und Spenden sehen* it reads only the sums per day. The built-in account "SuperUser" keeps its sign-in name and never has a right. Details: [Rollenrechte](docs/product/ctm-pilot.md#rollenrechte) and [Was die Rechte auf den Fachseiten bewirken](docs/product/ctm-pilot.md#was-die-rechte-auf-den-fachseiten-bewirken).
 
 ## Hosting app with docker
 1. enable ssh root login

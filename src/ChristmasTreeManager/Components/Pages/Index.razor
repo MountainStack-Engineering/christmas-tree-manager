@@ -3,20 +3,37 @@
 @attribute [Authorize]
 @using Microsoft.EntityFrameworkCore
 @inject ApplicationDbService ApplicationDbService
+@inject AccessService AccessService
 
 <h1>Start</h1>
-<div class="ctm-actions">
-    <a class="ctm-btn primary" href="registration/add">Abholung erfassen</a>
-    <a class="ctm-btn" href="registrations">Abholungen suchen</a>
-    <a class="ctm-btn" href="collection-tours">Sammeltouren öffnen</a>
-</div>
-
-@if (loading)
+@if (access is { Active: true, HasAnyRight: false })
+{
+    @* Ohne Fachrecht zeigt Start nur den Hinweis; das Konto hat Profil und Abmelden. *@
+    <p class="ctm-lead" id="no-rights">@Rights.NoRights</p>
+}
+else if (loading)
 {
     <p role="status">Übersicht wird geladen …</p>
 }
 else
 {
+<div class="ctm-actions">
+    @if (Shows(Rights.PickupsCreate))
+    {
+        <a class="ctm-btn primary" href="registration/add">Abholung erfassen</a>
+    }
+    @if (Shows(Rights.PickupsRead))
+    {
+        <a class="ctm-btn" href="registrations">Abholungen suchen</a>
+    }
+    @if (Shows(Rights.ToursRead))
+    {
+        <a class="ctm-btn" href="collection-tours">Sammeltouren öffnen</a>
+    }
+</div>
+
+    @if (Shows(Rights.ToursRead))
+    {
     <h2>Sammeltouren</h2>
     @if (tours.Count == 0)
     {
@@ -34,13 +51,21 @@ else
             </article>
         }
     </div>
+    }
 
+    @if (Shows(Rights.StreetsRead))
+    {
     <h2>Zu klären</h2>
-    <p>@streetsWithoutCollectionTour Straßen ohne Sammeltour <a class="ctm-btn small" href="streets">Straßen zuordnen</a></p>
-    <p>@streetsWithoutDistributionTour Straßen ohne Zetteltour <a class="ctm-btn small" href="streets">Straßen zuordnen</a></p>
+    <p>@streetsWithoutCollectionTour Straßen ohne Sammeltour @if (Shows(Rights.StreetsMaintain)) { <a class="ctm-btn small" href="streets">Straßen zuordnen</a> }</p>
+    <p>@streetsWithoutDistributionTour Straßen ohne Zetteltour @if (Shows(Rights.StreetsMaintain)) { <a class="ctm-btn small" href="streets">Straßen zuordnen</a> }</p>
+    }
 
+    @if (Shows(Rights.PickupsRead) || Shows(Rights.Money))
+    {
     <h2>Übersicht</h2>
     <RadzenRow>
+        @if (Shows(Rights.PickupsRead))
+        {
         <RadzenColumn Size="12" SizeMD="8" SizeLG="4">
             <RadzenCard Style="position: relative;">
                 <RadzenText TextStyle="TextStyle.H5">B&auml;ume</RadzenText>
@@ -54,6 +79,9 @@ else
                 </RadzenChart>
             </RadzenCard>
         </RadzenColumn>
+        }
+        @if (Shows(Rights.Money))
+        {
         <RadzenColumn Size="12" SizeMD="8" SizeLG="4">
             <RadzenCard Style="position: relative;">
                 <RadzenText TextStyle="TextStyle.H5">Einnahmen</RadzenText>
@@ -69,6 +97,9 @@ else
                 </RadzenChart>
             </RadzenCard>
         </RadzenColumn>
+        }
+        @if (Shows(Rights.PickupsRead))
+        {
         <RadzenColumn Size="12" SizeMD="8" SizeLG="4">
             <RadzenCard Style="position: relative;">
                 <RadzenText TextStyle="TextStyle.H5">Annahmestellen</RadzenText>
@@ -80,7 +111,47 @@ else
                 </RadzenChart>
             </RadzenCard>
         </RadzenColumn>
+        }
     </RadzenRow>
+    }
+
+    @if (Shows(Rights.PickupsRead))
+    {
+    <section aria-labelledby="h-recent">
+        <h2 id="h-recent">Zuletzt erfasst</h2>
+        @if (recent.Count == 0)
+        {
+            <p>Noch keine Abholungen.</p>
+        }
+        else
+        {
+            <div class="ctm-table-wrap">
+                <table class="ctm-table" id="recent-pickups">
+                    <caption>Die fünf zuletzt erfassten</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Name</th>
+                            <th scope="col">Adresse</th>
+                            <th scope="col">Bäume</th>
+                            <th scope="col">Tour</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in recent)
+                        {
+                            <tr class="ctm-recent-pickup">
+                                <td data-label="Name">@row.Customer</td>
+                                <td data-label="Adresse">@row.Address</td>
+                                <td data-label="Bäume">@row.TreeCount</td>
+                                <td data-label="Tour">@if (row.CollectionTourName is null) { <span class="ctm-badge warn">keine Tour</span> } else { @row.CollectionTourName }</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+    }
 }
 
 @code {
@@ -92,26 +163,46 @@ else
     private List<RegistrationDateGroup> registrationsByDate = [];
     private List<RegistrationPointGroup> registrationsByPoint = [];
     private List<DonationGroup> donationByDate = [];
+    private List<PickupRow> recent = [];
     private List<CollectionTourSummary> tours = [];
     private double profit;
     private int streetsWithoutCollectionTour;
     private int streetsWithoutDistributionTour;
     private bool loading = true;
+    private Access? access;
+
+    /// <summary>Vor dem Einschalten zeigt Start alles wie heute; danach je Abschnitt nur mit Recht.</summary>
+    private bool Shows(string right) => access?.Has(right) == true;
 
     protected override async Task OnInitializedAsync()
     {
-        tours = await ApplicationDbService.GetCollectionTourSummaries();
-        registrations = await ApplicationDbService.GetRegistrationEntities().AsNoTracking()
-            .Include(item => item.RegistrationPoint).ToListAsync();
+        access = await AccessService.CurrentAsync();
+        if (access is { Active: true, HasAnyRight: false }) return;
+        // Jeder Abschnitt liest nur mit seinem Recht; der Fachdienst prüft es selbst noch einmal.
+        if (Shows(Rights.ToursRead)) tours = await ApplicationDbService.GetCollectionTourSummaries();
+        if (Shows(Rights.PickupsRead) || Shows(Rights.Money))
+        {
+            // Mit dem Geldrecht allein liefert der Fachdienst nur Summen je Tag.
+            registrations = await ApplicationDbService.GetRegistrationEntities();
+        }
         registrationsByDate = registrations.GroupBy(item => item.RegistrationDate.Date)
             .Select(group => new RegistrationDateGroup(group.Key, group.Sum(item => item.TreeCount))).ToList();
-        registrationsByPoint = registrations.GroupBy(item => item.RegistrationPoint.Name)
-            .Select(group => new RegistrationPointGroup(group.Key, group.Sum(item => item.TreeCount))).ToList();
+        if (Shows(Rights.PickupsRead))
+        {
+            registrationsByPoint = registrations.GroupBy(item => item.RegistrationPoint.Name)
+                .Select(group => new RegistrationPointGroup(group.Key, group.Sum(item => item.TreeCount))).ToList();
+            recent = registrations.OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id, StringComparer.Ordinal)
+                .Take(5).Select(PickupRow.FromEntity).ToList();
+        }
         donationByDate = registrations.GroupBy(item => item.RegistrationDate.Date)
             .Select(group => new DonationGroup(group.Key, group.Sum(item => item.Donation))).ToList();
         profit = registrations.Sum(item => item.Donation) - registrations.Sum(item => item.TreeCount) * 3;
-        streetsWithoutCollectionTour = await ApplicationDbService.GetStreetEntities().CountAsync(item => string.IsNullOrEmpty(item.CollectionTourId));
-        streetsWithoutDistributionTour = await ApplicationDbService.GetStreetEntities().CountAsync(item => string.IsNullOrEmpty(item.DistributionTourId));
+        if (Shows(Rights.StreetsRead))
+        {
+            var streets = await ApplicationDbService.GetStreetEntities();
+            streetsWithoutCollectionTour = await streets.CountAsync(item => string.IsNullOrEmpty(item.CollectionTourId));
+            streetsWithoutDistributionTour = await streets.CountAsync(item => string.IsNullOrEmpty(item.DistributionTourId));
+        }
         loading = false;
     }
 }

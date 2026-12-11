@@ -79,13 +79,19 @@ builder.Services
         }
     })
     .AddScoped<SecurityService>()
-    .AddScoped<AuthenticationStateProvider, ApplicationAuthenticationStateProvider>();
+    .AddScoped<AuthenticationStateProvider, ApplicationAuthenticationStateProvider>()
+    .AddScoped<AccessService>()
+    .AddScoped<AccountAdministration>();
 
 builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
 builder.Services.AddIdentity<ApplicationUser, ApplicationRole>()
     .AddEntityFrameworkStores<IdentityDbContext>()
     .AddDefaultTokenProviders();
+
+// Seiten führen ohne Anmeldung wie heute zur Anmeldung. Die HTTP-Adressen für Dateien, Konten, Berichte und Uploads
+// antworten dagegen mit 401 ohne Anmeldung und 403 ohne Recht, ohne Weiterleitung.
+builder.Services.ConfigureApplicationCookie(ProtectedAddresses.UseStatusCodes);
 
 builder.Services.AddHttpContextAccessor();
 
@@ -130,6 +136,7 @@ builder.Services
         var usersType = oDataBuilder.StructuralTypes.First(x => x.ClrType == typeof(ApplicationUser));
         usersType.AddProperty(typeof(ApplicationUser).GetProperty(nameof(ApplicationUser.Password)));
         usersType.AddProperty(typeof(ApplicationUser).GetProperty(nameof(ApplicationUser.ConfirmPassword)));
+        usersType.AddCollectionProperty(typeof(ApplicationUser).GetProperty(nameof(ApplicationUser.CollectionTours)));
 
         oDataBuilder.EntitySet<ApplicationRole>("ApplicationRoles");
 
@@ -153,6 +160,8 @@ app.UseHeaderPropagation();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
+// Dateiadressen verlangen immer eine Anmeldung; Berichte und Uploads dazu das Verwaltungsrecht, das vor dem Einschalten niemand hat.
+app.UseMiddleware<ProtectedAddresses>();
 app.UseAntiforgery();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
@@ -166,6 +175,17 @@ try
 catch
 {
     //NOP
+}
+
+// Der Übergang zu Rollenrechten hat eine eigene Fehlerbehandlung: Ein Fehler bricht ihn ohne Teilzustand ab und steht im Log.
+var transitionLogger = app.Services.GetRequiredService<ILogger<RightsTransition>>();
+try
+{
+    await RightsTransition.RunAsync(app.Services, RightsSettings.From(app.Configuration), transitionLogger);
+}
+catch (Exception ex)
+{
+    transitionLogger.LogError(ex, "{Message}", $"{Rights.NotActivePrefix}: Der Übergang ist mit einem Fehler abgebrochen. Nichts wurde geändert.");
 }
 
 await app.RunAsync();

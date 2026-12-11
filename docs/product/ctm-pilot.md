@@ -163,30 +163,33 @@ Scheitert etwas anderes, zum Beispiel der Versand der E-Mail, steht über dem Fo
 
 ## Sammeltouren planen und abfahren
 
-1. **Start** zeigt die Aufgaben **Abholung erfassen**, **Abholungen suchen** und **Sammeltouren öffnen**. Auf jeder Tourkarte stehen Name, Teamleitung, Fahrzeug und die Zahl der Straßen, Abholungen und Bäume. **Zu klären** führt zur Straßenseite. Die Übersicht enthält weiterhin Bäume, Einnahmen, Spenden und Annahmestellen.
-2. Unter **Sammlung** stehen alle Sammeltouren nach Namen. **Sammeltouren suchen** findet Touren nach Name, Team, Fahrzeug und Erstellungs- oder Änderungsangaben. Diese Angaben stehen in **Erstellt** und **Geändert**. Über **Touren pro Seite**, **Zurück** und **Weiter** lässt sich die Liste durchblättern. **Neue Sammeltour** öffnet das Formular mit Name, Teamleitung, Fahrer, Fahrzeug und Mitarbeitern. **Team bearbeiten** führt aus der Liste oder aus dem Detail zum gleichen Formular. **Speichern** öffnet das Detail und meldet, dass die Tour gespeichert wurde.
-3. Das Detail zeigt Team und Zähler und gruppiert die Abholungen nach Straße. Straßen stehen nach Tourposition und Name, Abholungen darin nach Hausnummer und Zusatz. Auf jeder Karte stehen Adresse, Baumzahl, Name und gegebenenfalls Telefon, E-Mail und Kommentar. **Abholungen dieser Tour suchen** findet Karten über diese Angaben, auch über die Baumzahl. Die Treffer bleiben nach Straßen in Fahrreihenfolge gruppiert. Ohne zugeordnete Straßen führt **Straßen zuordnen** zur Straßenseite. Bei zugeordneten Straßen ohne Abholungen führt **Abholung erfassen** zur Erfassung.
+Die Schritte beschreiben ein Konto mit allen Rechten, etwa der Orga. Nach dem Einschalten der Rollenrechte sieht jedes Konto nur die Touren, Knöpfe, Formate und Felder seiner Rechte; was sich dann ändert, steht bei den Schritten und unter [Was die Rechte auf den Fachseiten bewirken](#was-die-rechte-auf-den-fachseiten-bewirken).
+
+1. **Start** zeigt die Aufgaben **Abholung erfassen**, **Abholungen suchen** und **Sammeltouren öffnen**. Auf jeder Tourkarte stehen Name, Teamleitung, Fahrzeug und die Zahl der Straßen, Abholungen und Bäume. **Zu klären** führt zur Straßenseite. Die Übersicht enthält weiterhin Bäume, Einnahmen, Spenden und Annahmestellen, darunter **Zuletzt erfasst** mit den fünf zuletzt erfassten Abholungen. Nach dem Einschalten zeigt Start jeden dieser Teile nur mit seinem Recht.
+2. Unter **Sammlung** stehen die Sammeltouren nach Namen: alle Touren oder, beim Umfang „Zugeordnete Touren“, nur die dem Konto zugeordneten. **Sammeltouren suchen** findet Touren nach Name, Team, Fahrzeug und Erstellungs- oder Änderungsangaben. Diese Angaben stehen in **Erstellt** und **Geändert**. Über **Touren pro Seite**, **Zurück** und **Weiter** lässt sich die Liste durchblättern. Jede Suche liest die Touren neu beim Server, nach einem Entzug also nur noch die erlaubten. **Neue Sammeltour** öffnet das Formular mit Name, Teamleitung, Fahrer, Fahrzeug und Mitarbeitern; sie und **Team bearbeiten** gibt es nur mit „Sammeltouren pflegen“. **Team bearbeiten** führt aus der Liste oder aus dem Detail zum gleichen Formular. **Speichern** öffnet das Detail und meldet, dass die Tour gespeichert wurde.
+3. Das Detail zeigt Team und Zähler und gruppiert die Abholungen nach Straße. Straßen stehen nach Tourposition und Name, Abholungen darin nach Hausnummer und Zusatz. Auf jeder Karte stehen Adresse, Baumzahl, Name und gegebenenfalls Telefon, E-Mail und Kommentar; beim Umfang „Zugeordnete Touren“ ohne E-Mail. **Abholungen dieser Tour suchen** findet Karten über diese Angaben, auch über die Baumzahl. Die Treffer bleiben nach Straßen in Fahrreihenfolge gruppiert. Ohne zugeordnete Straßen führt **Straßen zuordnen** zur Straßenseite. Bei zugeordneten Straßen ohne Abholungen führt **Abholung erfassen** zur Erfassung.
 4. Über **Korrigieren** auf einer Karte öffnet sich **Abholung bearbeiten** mit einem Link zur aktuellen Tour. Wird eine Straße einer anderen Tour gewählt, öffnet **Speichern** das neue Tourdetail und die Meldung nennt die alte und die neue Zuordnung.
 5. Unter **Team bearbeiten** öffnet **Löschen** eine Rückfrage. Sind Straßen zugeordnet, nennt der Dialog die zugeordneten Straßen. Ordnen Sie die Straßen zuerst einer anderen Tour oder keiner Tour zu. Eine freie Tour wird mit **Tour löschen** endgültig gelöscht.
-6. **Exportieren** in Liste und Detail öffnet die Formatwahl mit Umfang, Reihenfolge, Dateiname, Gesamtzeilenzahl und den ersten Zeilen. Downloads setzen eine Anmeldung voraus. Die Liste bietet CSV und Excel nach Tournamen und umfasst alle Seiten. Im Detail sind CSV, Excel und PDF in Fahrreihenfolge verfügbar. Suchtexte dienen zum Auffinden in der Ansicht. Vorschau und Datei zeigen weiterhin alle Touren beziehungsweise alle Abholungen der geöffneten Tour. Die Tabellenvorschau zeigt Zeilenumbrüche innerhalb eines Felds. Dateinamen schreiben Umlaute als ae, oe und ue und ß als ss, etwa `sammeltour-tour-sued.pdf`. CSV und Excel des Details enthalten Telefon und E-Mail. Der PDF-Ausdruck enthält den Tour- und Teamkopf, Adresse, Name, Baumzahl, Kommentar und die Baumsumme. Tabellen einer leeren Tour enthalten nur die Spaltenköpfe. Der leere Ausdruck zeigt Tourkopf, Team und Summe 0.
+6. **Exportieren** in Liste und Detail öffnet die Formatwahl mit Umfang, Reihenfolge, Dateiname, Gesamtzeilenzahl und den ersten Zeilen. Downloads setzen eine Anmeldung voraus. Die Liste bietet CSV und Excel nach Tournamen und umfasst alle Seiten. Im Detail sind CSV, Excel und PDF in Fahrreihenfolge verfügbar. Angeboten werden nur die Formate, für die das Konto ein Recht hat: CSV und Excel mit „Sammellisten als Datei ausgeben“, PDF mit „Tour als PDF ausdrucken“. Suchtexte dienen zum Auffinden in der Ansicht. Vorschau und Datei zeigen alle Touren beziehungsweise alle Abholungen der geöffneten Tour, die das Konto mit dem Recht des gewählten Formats erreicht; mit „Zugeordnete Touren“ also nur die zugeordneten. Der Dialog liest die Zeilen beim Öffnen und bei jedem Formatwechsel neu; fehlt das Recht inzwischen, zeigt er „Kein Zugriff. …“ und keine Daten. Die Tabellenvorschau zeigt Zeilenumbrüche innerhalb eines Felds. Dateinamen schreiben Umlaute als ae, oe und ue und ß als ss, etwa `sammeltour-tour-sued.pdf`. CSV und Excel des Details enthalten Telefon und E-Mail, beim Umfang „Zugeordnete Touren“ ohne E-Mail. Der PDF-Ausdruck enthält den Tour- und Teamkopf, Adresse, Name, Baumzahl, Kommentar und die Baumsumme. Tabellen einer leeren Tour enthalten nur die Spaltenköpfe. Der leere Ausdruck zeigt Tourkopf, Team und Summe 0.
 
 ## Benutzer und Rollen
 
 Die Orga verwaltet Konten und Rollen über **Benutzer** und **Rollen** im Konto-Menü oben rechts, am Smartphone unter **Mehr**. Beide Seiten haben die neue Gestaltung: Tabellen mit sichtbaren Aktionen, am Smartphone Karten, eigene Formularseiten statt Dialogen. Ein Doppelklick ist nirgends nötig.
 
-**Rollen steuern heute keine Rechte.** Jedes angemeldete Konto sieht und bearbeitet alles, mit und ohne Rolle. Rollen ordnen die Konten nur. Das steht auch als Hinweis auf der Rollenseite.
+**Rollen tragen Rechte.** Was ein Konto sehen und tun darf, bestimmen die Rechte seiner Rollen, sobald Rollenrechte eingeschaltet sind. Bis dahin sieht und bearbeitet jedes angemeldete Konto alles, wie bisher. Einzelheiten stehen unter [Rollenrechte](#rollenrechte).
 
 ### Benutzer
 
 Die Liste *Benutzer* zeigt alle Konten nach E-Mail von A bis Z, je Konto seine Rollen oder „keine“. **Neuer Benutzer** und **Bearbeiten** in jeder Zeile öffnen das Formular als eigene Seite. Die Adressen bleiben `/application-users`, `/application-user/add` und `/application-user/{Id}/edit`.
 
-Das Formular hat drei Gruppen:
+Das Formular hat vier Gruppen:
 
 - **Konto** mit der E-Mail. Die E-Mail ist zugleich der Anmeldename. **Neu:** Wer die E-Mail eines Kontos ändert, ändert damit seinen Anmeldenamen. Das Konto meldet sich danach mit der neuen Adresse und dem bisherigen Passwort an, mit der alten Adresse nicht mehr. Bisher blieb eine geänderte E-Mail ohne Wirkung.
 - **Rollen** als Checkboxen, nach Namen von A bis Z. Haken setzen weist die Rolle zu, Haken entfernen entzieht sie. Ohne Rollen steht dort „Noch keine Rollen angelegt.“
+- **Sammeltouren** mit einem Haken je Sammeltour. Die Zuordnung wirkt nur bei Rechten mit dem Umfang „Zugeordnete Touren“, zum Beispiel für ein Tourteam. Wird eine Tour gelöscht, entfällt ihre Zuordnung; Formular und Benutzerliste zeigen sie nicht mehr.
 - **Passwort** mit „Passwort“ und „Passwort wiederholen“. Beim Anlegen sind beide Pflicht. Beim Bearbeiten heißt die Gruppe „Neues Passwort setzen (freiwillig)“: Bleiben die Felder leer, bleibt das Passwort, wie es ist. Unter dem Feld steht die Regel: mindestens 6 Zeichen, mit Groß- und Kleinbuchstaben, Ziffer und Sonderzeichen.
 
-**Speichern** wechselt zur Liste. Dort steht die Meldung, zum Beispiel „Benutzer gespeichert: team-west@beispiel.de (Orga).“ oder „Benutzer gespeichert: team-ost@beispiel.de, ohne Rolle.“ **Abbrechen** führt ohne Speichern zur Liste. Konto, Rollen und Passwort werden zusammen gespeichert oder gar nicht.
+**Speichern** wechselt zur Liste. Dort steht die Meldung, zum Beispiel „Benutzer gespeichert: team-west@beispiel.de (Orga).“ oder „Benutzer gespeichert: team-ost@beispiel.de, ohne Rolle.“ **Abbrechen** führt ohne Speichern zur Liste. Konto, Rollen, Sammeltouren und Passwort werden zusammen gespeichert oder gar nicht.
 
 | Eingabe | Meldung am Feld |
 | --- | --- |
@@ -220,9 +223,102 @@ Die Seite *Rollen* zeigt die Rollen nach Namen von A bis Z und zählt je Rolle d
 | eins | Die Rolle „Annahme“ wird gelöscht und 1 Konto entzogen: annahme@beispiel.de. Die Konten bleiben bestehen und können sich weiter anmelden. Das lässt sich nicht rückgängig machen. |
 | mehrere | Die Rolle „Orga“ wird gelöscht und 2 Konten entzogen: orga@beispiel.de, team-west@beispiel.de. Die Konten bleiben bestehen und können sich weiter anmelden. Das lässt sich nicht rückgängig machen. |
 
-Nach **Rolle löschen** meldet die Seite „Rolle gelöscht: Annahme.“ Die Konten bleiben bestehen und verlieren nur die Rolle.
+Nach **Rolle löschen** meldet die Seite „Rolle gelöscht: Annahme.“ Die Konten bleiben bestehen und verlieren nur die Rolle. Lehnt eine Regel der Verwaltung das Löschen ab, nennt die Seite deren Meldung, zum Beispiel „Danach hätte kein nutzbares Konto mehr das Recht „Benutzer, Rollen und Rechte verwalten“. Nichts wurde gespeichert.“; die Rolle bleibt.
 
 Gibt es ein Konto oder eine Rolle beim Bestätigen nicht mehr, etwa weil jemand anderes schneller war, steht in der Meldung „Dieses Konto gibt es nicht mehr.“ beziehungsweise „Diese Rolle gibt es nicht mehr.“
+
+## Rollenrechte
+
+Rollenrechte legen je Rolle fest, was ihre Konten sehen und tun dürfen. Ein Konto hat die Rechte aller seiner Rollen. Ein Recht gilt, solange mindestens eine Rolle es gewährt. Der Server liest Rollen, Rechte und Tourzuordnungen bei jeder Aktion neu, nicht aus der Anmeldung: Ein gespeicherter Entzug wirkt ab der nächsten Aktion, auch in einer schon offenen Seite und mit weiter gültiger Anmeldung. Als Aktion zählen in den Listen auch Suchen, Filtern, Sortieren, Blättern und das Ändern der Seitenlänge: Sie lesen Rechte und Zeilen neu, zeigen also keine Zeile mehr, die das Konto inzwischen nicht mehr sehen darf.
+
+### Rechtekatalog
+
+| Bereich | Rechte |
+| --- | --- |
+| Abholungen | Abholungen erfassen; Abholungen suchen und lesen; Abholungen korrigieren; Abholungen löschen; Abholungen als Datei ausgeben |
+| Geld | Einnahmen und Spenden sehen |
+| Sammlung | Sammeltouren lesen; Tour als PDF ausdrucken; Sammellisten als Datei ausgeben; Sammeltouren pflegen |
+| Zettelverteilung | Zettelverteilung lesen und ausgeben; Zettelverteilung pflegen |
+| Straßen | Straßen lesen und ausgeben; Straßen pflegen |
+| Annahmestellen | Annahmestellen lesen und ausgeben; Annahmestellen pflegen |
+| Verwaltung | Benutzer, Rollen und Rechte verwalten (privilegiert) |
+
+Die Rechteseite nennt zu jedem Recht seine Wirkung und seine feste Kennung, zum Beispiel `abholungen.lesen`. Die drei Sammlungsrechte „Sammeltouren lesen“, „Tour als PDF ausdrucken“ und „Sammellisten als Datei ausgeben“ haben einen gemeinsamen Umfang: „Alle Touren“ oder „Zugeordnete Touren“. Mit „Zugeordnete Touren“ zählen die Sammeltouren, die dem Konto im Benutzerformular zugeordnet sind. Hat ein Konto über zwei Rollen beide Umfänge, gilt „Alle Touren“.
+
+Jedes angemeldete Konto darf ohne Rolle sein Profil lesen, sein Passwort ändern und sich abmelden. Ein Konto ohne Fachrecht sieht auf Start nur „Ihr Konto hat noch keine Fachrechte. Bitte wenden Sie sich an die Orga.“ und im Menü nur **Profil** und **Abmelden**. Eine Seite ohne passendes Recht zeigt „Kein Zugriff. Ihrem Konto fehlt das Recht „…“. Bitte wenden Sie sich an die Orga.“ Menüpunkte und Startabschnitte ohne Recht sind ausgeblendet.
+
+### Rechte einer Rolle bearbeiten
+
+Die Rollenliste zeigt je Rolle die Zahl der Benutzer und der Rechte und den Knopf **Rechte**. Er öffnet die Seite „Rechte der Rolle …“ unter `/application-role/{Id}/rights`. Oben stehen die Konten mit dieser Rolle, darunter die 17 Rechte in sieben Gruppen.
+
+- Ein Haken vergibt ein Recht, ein entfernter Haken entzieht es.
+- Korrigieren, Löschen, Dateien, PDF und Pflegen brauchen das Leserecht ihres Bereichs. Der Haken setzt es mit und sperrt es mit dem Hinweis „Wird für „…“ gebraucht.“, solange es gebraucht wird.
+- „Sammeltouren pflegen“ geht nur mit dem Umfang „Alle Touren“.
+- Rechts fasst „Was Konten mit dieser Rolle können“ zusammen, was erlaubt und was gesperrt ist. Eine Rolle ohne Recht zeigt „Noch kein Fachrecht. Konten sehen nur ihr Profil.“
+
+**Speichern** speichert die ganze Auswahl und führt zur Rollenliste mit der Meldung, zum Beispiel „Rechte gespeichert: Annahme, 5 Rechte.“ **Abbrechen** verwirft alle nicht gespeicherten Haken. Lehnt der Server ab, steht seine Meldung oben, die Haken bleiben, und nichts ist gespeichert. Neue Rollen haben kein Recht.
+
+### Regeln der Verwaltung
+
+Konten, Rollen, Rechte und Tourzuordnungen ändert nur, wer „Benutzer, Rollen und Rechte verwalten“ hat. Jede Änderung wird ganz oder gar nicht gespeichert, auf den Seiten wie an den Identity-Adressen. Eine Ablehnung nennt ihren Grund:
+
+| Regel | Meldung |
+| --- | --- |
+| Ohne Verwaltungsrecht | Ihrem Konto fehlt das Recht „Benutzer, Rollen und Rechte verwalten“. |
+| Rollen, Touren, E-Mail, Passwort oder Löschen des eigenen Kontos in der Benutzerverwaltung | Ihr eigenes Konto ändert ein anderes Konto mit Verwaltungsrecht. |
+| Ein Konto bekäme ein Recht oder eine Tour, die die handelnde Person selbst nicht erreicht | Sie können nur Rechte vergeben, die Sie selbst haben: … |
+| Passwort, E-Mail oder Löschen eines Kontos mit Rechten, die die handelnde Person nicht hat | Passwort, E-Mail und Löschen eines fremden Kontos gehen nur, wenn Sie jedes seiner Rechte selbst haben. |
+| Passwort oder E-Mail eines anderen Kontos mit Verwaltungsrecht | Passwort und E-Mail eines Kontos mit Verwaltungsrecht ändert nur die Person selbst oder „Passwort vergessen“. |
+| Danach hätte kein nutzbares Konto mehr das Verwaltungsrecht | Danach hätte kein nutzbares Konto mehr das Recht „Benutzer, Rollen und Rechte verwalten“. Nichts wurde gespeichert. |
+
+Nutzbar ist ein Konto mit bestätigter E-Mail und Passwort, ohne laufende Sperre und nicht „SuperUser“. Das eingebaute Konto „SuperUser“ hat nie ein Fachrecht, auch mit Rolle. Es behält seinen Anmeldenamen „SuperUser“, auch wenn seine E-Mail geändert wird. Auch das Anlegen einer Rolle prüft das Verwaltungsrecht zusammen mit dem Speichern. Das eigene Passwort ändert jede Person im Profil. Entziehen geht ohne Grenze.
+
+Die Identity-Adresse `odata/Identity/ApplicationUsers` liefert das eigene Konto jedem Konto, nur mit Id, UserName, Email, EmailConfirmed und den Rollen mit Id und Name. Fremde Konten und die Liste liest nur die Verwaltung, dazu je Konto die Sperre (LockoutEnd) und die Sammeltouren. Andere Felder oder Erweiterungen in `$select` oder `$expand` antworten 400. Die Rollenliste `odata/Identity/ApplicationRoles` liefert je Rolle nur Id und Name. Der Anmeldestatus `Account/CurrentUser` nennt Name, Konto-Id und Rollen, aber nicht den Sicherheitsstempel der Anmeldung.
+
+### Einschalten beim Start
+
+Rollenrechte schaltet die App einmal beim Start ein. Bis dahin sieht und bearbeitet jedes angemeldete Konto alles, wie bisher, nur ohne Rechteseite. Dafür trägt der Betrieb in der Konfiguration des Containers vier Werte ein und startet die App neu:
+
+| Wert | Bedeutung |
+| --- | --- |
+| `Rechte__Verwaltungskonto` | Die E-Mail eines nutzbaren Kontos mit der Orga-Rolle. Es behält das Verwaltungsrecht. |
+| `Rechte__Rollen__Orga` | Die Rolle für die Vorlage Orga: alle 17 Rechte mit „Alle Touren“. |
+| `Rechte__Rollen__Annahme` | Die Rolle für die Vorlage Annahme: Abholungen erfassen, suchen und lesen, korrigieren. |
+| `Rechte__Rollen__Tourteam` | Die Rolle für die Vorlage Tourteam: Sammeltouren lesen und Tour als PDF ausdrucken mit „Zugeordnete Touren“. |
+
+Gibt es eine eingetragene Rolle noch nicht, legt die App sie ohne Konten an. Andere Rollen bekommen kein Recht. Konten, Passwörter und Rollenzuordnungen bleiben unverändert. Das Log zeigt dann zum Beispiel „Rollenrechte eingeschaltet: Orga 17 Rechte, Annahme 3 Rechte, Tourteam 2 Rechte.“
+
+Fehlt etwas, schreibt die App nichts und nennt alle Gründe im Log und als Hinweis auf der Rollenseite, zum Beispiel „Rollenrechte sind nicht eingeschaltet: Für die Vorlage Annahme ist keine Rolle eingetragen.“ Gründe sind: kein Verwaltungskonto eingetragen, das Konto gibt es nicht, es ist „SuperUser“, es hat keine bestätigte E-Mail, kein Passwort oder eine laufende Sperre, es hat die Orga-Rolle nicht, für eine Vorlage ist keine Rolle eingetragen, eine Rolle steht bei mehreren Vorlagen. Nach der Korrektur genügt ein Neustart.
+
+Eingeschaltet ist, sobald ein Rollenrecht gespeichert ist. Danach wirken die vier Werte nicht mehr; ein weiterer Start meldet „Rollenrechte sind schon eingeschaltet. Nichts wurde geändert.“ Die Entwickleranmeldung „admin“ hat nur in der Entwicklungsumgebung alle Rechte.
+
+### Was die Rechte auf den Fachseiten bewirken
+
+Nach dem Einschalten zeigen die Seiten nur Knöpfe, Formate und Abschnitte, für die das Konto ein Recht hat. Geschützt wird aber im Server: Jede Aktion des Fachdienstes prüft ihr Recht selbst, bevor sie liest oder schreibt. Fehlt es, ändert sich nichts in der Datenbank.
+
+- **Abholungen.** „Bearbeiten“ braucht „Abholungen korrigieren“, „Löschen“ braucht „Abholungen löschen“, die Exportknöpfe brauchen „Abholungen als Datei ausgeben“. Jede Suche liest die Abholungen neu beim Server. Fehlt das Leserecht inzwischen, zeigt die offene Seite „Kein Zugriff. Ihrem Konto fehlt das Recht „Abholungen suchen und lesen“. Bitte wenden Sie sich an die Orga.“ und keine Zeile.
+- **Abholung erfassen ohne Leserecht.** „Speichern“ wirkt dann wie „Speichern & neu“: Das Formular bleibt offen und meldet die gespeicherte Abholung, zum Beispiel „Abholung gespeichert: Clara Ceder, Ahornweg 7. Sie steht auf Tour Nord.“ Den Link zur Tour gibt es nur mit „Sammeltouren lesen“ für diese Tour, den Link zu den Straßen nur mit „Straßen pflegen“. Die Auswahllisten der Erfassung liefern nur Id und Name der Annahmestellen und Name, Ort, Hausnummernbereich und Tour der Straßen.
+- **Start.** Tourkarten brauchen „Sammeltouren lesen“, „Zu klären“ braucht „Straßen lesen und ausgeben“, die Bäume je Tag und Annahmestelle und **Zuletzt erfasst** brauchen „Abholungen suchen und lesen“, „Einnahmen“ und „Spenden“ brauchen „Einnahmen und Spenden sehen“. Mit dem Geldrecht allein liefert der Fachdienst nur die Summen der Beträge und Bäume je Tag, keine einzelne Abholung, keine Namen, Adressen oder Kontakte. „Mehr“ zeigt nur Einträge mit Recht.
+- **Sammlung.** Mit „Zugeordnete Touren“ zeigen Start und Tourliste nur die zugeordneten Touren. Das Tourdetail zeigt dann Kopf, Adresse, Name, Bäume, Kommentar und Telefon, aber keine E-Mail. Eine andere Tour zeigt „Kein Zugriff. Diese Tour ist Ihrem Konto nicht zugeordnet. Bitte wenden Sie sich an die Orga.“ und keine Abholung. „Team bearbeiten“ und „Neue Sammeltour“ brauchen „Sammeltouren pflegen“, „Korrigieren“ braucht „Abholungen korrigieren“. **Exportieren** im Tourdetail erscheint nur, wenn „Tour als PDF ausdrucken“ oder „Sammellisten als Datei ausgeben“ diese Tour erreicht; mit dem Umfang „Zugeordnete Touren“ also nur bei zugeordneten Touren. Die Suche im Tourdetail liest die Tour neu und prüft dabei das Recht; in der Tourliste tun das Suchen, Blättern und die Seitenlänge.
+- **Ausgabe einer Tour.** Der Dialog bietet nur erlaubte Formate an: PDF mit „Tour als PDF ausdrucken“, CSV und Excel mit „Sammellisten als Datei ausgeben“. Vorschau und Datei haben dieselben Felder. Das PDF enthält Kopf, Adresse, Name, Bäume, Kommentar und die Summe der Bäume, kein Telefon und keine E-Mail. CSV und Excel einer Tour enthalten Id, Address, Customer, TreeCount, Comment, Phone und Mail, beim Umfang „Zugeordnete Touren“ ohne Mail. Den Betrag enthält keine Tourausgabe.
+- **Zettelverteilung.** Anlegen, Bearbeiten und Löschen von Zetteltouren gibt es nur mit „Zettelverteilung pflegen“. Die Straßen einer Zetteltour gibt es als CSV und Excel nur mit „Straßen lesen und ausgeben“, bearbeiten lassen sie sich nur mit „Straßen pflegen“; das PDF der Zetteltour hat jedes Konto mit „Zettelverteilung lesen und ausgeben“. Das Detail einer Zetteltour zeigt nur deren Straßen mit Zettelzahl, auch für ein Konto, das zusätzlich Abholungen erfasst. Beide Tabellen lesen Rechte und Zeilen bei jedem Filtern, Sortieren und Blättern neu; fehlt „Zettelverteilung lesen und ausgeben“ inzwischen, zeigen sie „Kein Zugriff. …“ und keine Zeile.
+- **Straßen und Annahmestellen löschen.** Hängen Abholungen daran, löscht das Löschen sie mit und braucht deshalb zusätzlich „Abholungen löschen“. Fehlt es, zeigt der Dialog ohne Namen nur zum Beispiel „Diese Straße hat 1 Abholung. Zum Löschen fehlt Ihnen das Recht „Abholungen löschen“. Nichts wurde gelöscht.“ und **Schließen**. Anlegen, Bearbeiten und Löschen sind nur mit dem Pflegerecht des Bereichs sichtbar.
+
+### Dateien, Berichte und Uploads
+
+Jede Dateiadresse unter `/export` verlangt eine Anmeldung, auch vor dem Einschalten; ohne Anmeldung antwortet sie 401. Nach dem Einschalten braucht jede Datei ihr Recht; ohne Recht antwortet sie 403 ohne Datei, auch mit Dateinamen oder Abfrageparametern:
+
+| Adresse | Recht |
+| --- | --- |
+| `/export/registrations/…` | Abholungen als Datei ausgeben |
+| `/export/collectiontours/csv`, `…/excel` | Sammellisten als Datei ausgeben, nur Touren im Umfang |
+| `/export/collectiontours/{Tour}/registrations/csv`, `…/excel` | Sammellisten als Datei ausgeben, nur für eine Tour im Umfang |
+| `/export/collectiontours/{Tour}/registrations/pdf` | Tour als PDF ausdrucken, nur für eine Tour im Umfang |
+| `/export/distributiontours/…` | Zettelverteilung lesen und ausgeben |
+| `/export/streets/…` | Straßen lesen und ausgeben |
+| `/export/registrationpoints/…` | Annahmestellen lesen und ausgeben |
+
+Abfrageparameter erweitern nie Umfang oder Spalten. Ein Filter, eine Sortierung, eine Auswahl (`$select`) oder eine Erweiterung (`$expand`) auf ein Feld, das die Ausgabe für das Konto nicht enthält, antwortet an jeder Dateiadresse 400 ohne Datei; beim PDF einer Tour etwa ein Filter auf `Mail`, `Phone` oder `Donation`, beim PDF einer Zetteltour alles außer Ort, Name und Zettelzahl der Straßen. Filter und Sortierung der Listen dürfen über die Straße und Annahmestelle einer Abholung und über die Touren einer Straße gehen, aber nur auf deren Namen, wie die Liste sie zeigt: `Street.Name` und `RegistrationPoint.Name` bei Abholungen, `CollectionTour.Name` und `DistributionTour.Name` bei Straßen. Ein Filter wird wie in den Tabellen der App als Ausdruck mit Parameter geschrieben, zum Beispiel `$filter=x => x.Street.Name == "Ahornweg"` oder `$filter=x => x.CollectionTour.Name.Contains("Nord")`, eine Sortierung als Pfad, zum Beispiel `$orderby=RegistrationPoint.Name`. Ein anderes Feld dort, etwa `x.Street.CreatedBy`, antwortet 400; ebenso die OData-Schreibweise mit Schrägstrich und `eq` (`Street/Name eq 'Ahornweg'`), die die Dateiadressen nicht auswerten. `$skip` und `$top` der Tourliste gelten erst nach der Begrenzung auf die Touren im Umfang. Die technischen Adressen `/__ssrsreport`, `/ssrsproxy/…` und `/upload/…` nutzt die Oberfläche nicht. Sie brauchen „Benutzer, Rollen und Rechte verwalten“ und antworten vor dem Einschalten und nach einem Abbruch jedem Konto 403.
 
 ## Automatisierter Durchlauftest
 
@@ -249,13 +345,13 @@ Der Test arbeitet so:
 - Für Benutzer und Rollen startet der Lauf zusätzlich die App selbst im selben Prozess, an der Loopback-Adresse mit freiem Port und auf der SQLite-Datei des Abschnitts. Die Seiten sprechen wie im Betrieb über den `SecurityService` mit den Identity-Endpunkten der App. Der Testbestand hat die Konten orga@beispiel.de (Rolle Orga), annahme@beispiel.de (Rolle Annahme), team-nord@beispiel.de und team-sued@beispiel.de; ihre Passwörter erzeugt jeder Lauf neu. An- und Abmelden prüft der Test über den Anmeldeweg der App (`Account/Login`).
 - Statt echtem E-Mail-Versand hat der Lauf ein Test-Postfach: einen kleinen Empfänger an der Loopback-Adresse, der Nachrichten nur sammelt. Die Mail-Einstellungen (`Smtp`) jedes Stores zeigen darauf. Zu Beginn sendet der Test eine Probenachricht mit denselben Einstellungen und demselben Client wie die App und findet sie im Test-Postfach. Am Ende prüft er, dass kein Ablauf der Abholungen, der Sammlung, der Annahmestellen und der Benutzer- und Rollenverwaltung eine E-Mail ausgelöst hat. Die Prüfungen zu Anmeldung und Profil haben je Abschnitt ein eigenes Test-Postfach, siehe unten.
 - Der Lauf stellt die Kultur des Rechners auf die invariante Kultur. Betrag, Datum und Sortierung müssen also aus der App selbst deutsch sein.
-- Jede Prüfung steht als `PASS` oder `FAIL` mit ihrer ID in der Ausgabe. Am Anfang steht die verwendete Version von Radzen.Blazor, am Ende die Zahl der Prüfungen je ID, getrennt nach den fünf Suiten „P1 und Pilot“, „P2“, „P3“, „P6“ und „P5“. Exitcode `0` heißt alles grün, `1` heißt mindestens eine Abweichung, eine ID ohne Prüfung oder eine Prüfung mit unbekannter ID.
+- Jede Prüfung steht als `PASS` oder `FAIL` mit ihrer ID in der Ausgabe. Am Anfang steht die verwendete Version von Radzen.Blazor, am Ende die Zahl der Prüfungen je ID, getrennt nach den sechs Suiten „P1 und Pilot“, „P2“, „P3“, „P6“, „P5“ und „P36“. Exitcode `0` heißt alles grün, `1` heißt mindestens eine Abweichung, eine ID ohne Prüfung oder eine Prüfung mit unbekannter ID.
 
-**Fünf Suiten, getrennte IDs.** Die Spezifikation zählt die Beispiele je Paket von E1 an. Damit ein Beispiel aus einem anderen Paket nie als Nachweis für P5 gilt, tragen die Beispiele der Pakete P1, P2, P3 und P6 im Test ihr Paketkennzeichen: `P1-E1` bis `P1-E7`, `P2-E1` bis `P2-E12`, `P3-E6` und `P6-E1` bis `P6-E6`. Die IDs `E1` bis `E9` und `P5-K1` bis `P5-K5` gehören allein den Prüfungen zu Anmeldung und Profil. Jede Suite hat ihre eigene Pflichtliste.
+**Sechs Suiten, getrennte IDs.** Die Spezifikationen zählen die Beispiele je Paket von E1 an. Damit ein Beispiel aus einem anderen Paket nie als Nachweis für Issue #36 gilt, tragen die Beispiele der Pakete P1, P2, P3, P5 und P6 im Test ihr Paketkennzeichen: `P1-E1` bis `P1-E7`, `P2-E1` bis `P2-E12`, `P3-E6`, `P5-E1` bis `P5-E9` und `P6-E1` bis `P6-E6`; die Kriterien des Pilots aus Issue #9 heißen `I9-AC1` bis `I9-AC3`. Die bloßen IDs `AC1` bis `AC6` und `E1` bis `E12` gehören allein den Prüfungen der Rollenrechte (Issue #36). Jede Suite hat ihre eigene Pflichtliste.
 
 ### Beispiele des Pakets P1
 
-Die Beispiele des Pakets P1 tragen im Lauf das Kennzeichen `P1-`. Die bloßen IDs E1 bis E9 gehören dem Paket P5 (siehe [Anmeldung und Profil, Paket P5](#anmeldung-und-profil-paket-p5)).
+Die Beispiele des Pakets P1 tragen im Lauf das Kennzeichen `P1-`. Bis Issue #21 liefen sie als E1 bis E7. Die Beispiele des Pakets P6 heißen P6-E1 bis P6-E6 (siehe [Benutzer und Rollen im Test](#benutzer-und-rollen-im-test)), die des Pakets P5 P5-E1 bis P5-E9 (siehe [Anmeldung und Profil, Paket P5](#anmeldung-und-profil-paket-p5)); die bloßen IDs AC1 bis AC6 und E1 bis E12 gehören Issue #36 (siehe [Rollenrechte im Test](#rollenrechte-im-test)).
 
 | ID | Was der Test prüft |
 | --- | --- |
@@ -279,7 +375,7 @@ Die Beispiele des Pakets P1 tragen im Lauf das Kennzeichen `P1-`. Die bloßen ID
 
 ### Benutzer und Rollen im Test
 
-Jeder Abschnitt hat einen frischen Bestand mit den vier Konten und den Rollen Orga und Annahme. Listen und Zähler liest der Test nach dem Speichern aus einer neu geöffneten Seite, nicht aus dem Formular. Die Beispiele E1 bis E6 des Pakets P6 laufen im Test und im Nachweis als **P6-E1** bis **P6-E6**. Der Lauf prüft am Ende, dass unter P6-E1 bis P6-E6 und P6-K1 bis P6-K4 nur Fälle dieses Pakets laufen.
+Jeder Abschnitt hat einen frischen Bestand mit den vier Konten und den Rollen Orga und Annahme. Listen und Zähler liest der Test nach dem Speichern aus einer neu geöffneten Seite, nicht aus dem Formular. Die Beispiele E1 bis E6 des Pakets P6 laufen im Test und im Nachweis als **P6-E1** bis **P6-E6**. Der Lauf prüft am Ende, dass unter P6-E1 bis P6-E6 und P6-K1 bis P6-K4 nur Fälle dieses Pakets laufen. Diese Abschnitte laufen ohne eingetragene Konfiguration, Rollenrechte sind dort also nicht eingeschaltet.
 
 | ID | Was der Test prüft |
 | --- | --- |
@@ -290,13 +386,27 @@ Jeder Abschnitt hat einen frischen Bestand mit den vier Konten und den Rollen Or
 | P6-E5 | Noch einmal „Fahrer“: Am Feld steht „Diese Rolle gibt es schon.“, der Name bleibt im Feld, die Rollenliste zeigt „Fahrer“ weiter genau einmal. Dasselbe gilt für „fahrer“, „ Fahrer “ und „FAHRER“. |
 | P6-E6 | Bei der Rolle „Annahme“, die nur annahme@beispiel.de hat, **Löschen** und bestätigen: Die Rückfrage lautet wörtlich wie in der Tabelle oben, danach zeigt die Rollenliste nur „Orga“, die Benutzerliste bei annahme@beispiel.de „keine“, und das Konto meldet sich weiter an. |
 | P6-K1 | Aufbau von Liste und Formular nach dem Entwurf. Jede Meldung des Formulars einmal, darunter ein zu schwaches Passwort und eine schon vergebene E-Mail, die der Server ablehnt: Meldung am Feld, Fehlerliste, Fokus, E-Mail und Rollenhaken bleiben, nichts gespeichert. E-Mail ändern: Der Anmeldename folgt, das Konto bleibt bestätigt, die Anmeldung gelingt mit der neuen Adresse und scheitert mit der alten. Das Konto „SuperUser“ bleibt mit unveränderter Kennung speicherbar. Ein beim Bearbeiten gesetztes Passwort gilt, ein leeres Feld lässt das Passwort. Rückfrage: Abbrechen und Esc ohne Änderung mit Fokus zurück auf „Löschen“; danach zeigt die neu geöffnete Benutzerliste das Konto weiter mit seiner Rolle und alle Konten wie vorher, und die Anmeldung mit dem bisherigen Passwort gelingt. Ein inzwischen gelöschtes Konto ergibt eine Fehlermeldung. Unbekannte Id, Meldung „ohne Rolle“, Leerzustand der Rollen. |
-| P6-K2 | Hinweis, dass Rollen keine Rechte steuern, mit seinem Text. Leerer Name. Anlegen über die eigene Seite. Rollenliste nach Namen mit den tatsächlichen Zuordnungen. Rückfrage ohne Konto, mit einem und mit zwei Konten, Abbrechen und Esc, eine inzwischen gelöschte Rolle. Rollen mit den Namen `<b>Fahrer</b>` und „Müller & Söhne“ erscheinen in Liste, Statusausgabe, Checkbox und Rückfrage wörtlich als Text. Leerzustand „Noch keine Rollen“. |
+| P6-K2 | Hinweis der Rollenseite mit seinem Text (seit Issue #36: „Rollenrechte sind nicht eingeschaltet: …“, solange sie nicht eingeschaltet sind). Leerer Name. Anlegen über die eigene Seite. Rollenliste nach Namen mit den tatsächlichen Zuordnungen. Rückfrage ohne Konto, mit einem und mit zwei Konten, Abbrechen und Esc, eine inzwischen gelöschte Rolle. Rollen mit den Namen `<b>Fahrer</b>` und „Müller & Söhne“ erscheinen in Liste, Statusausgabe, Checkbox und Rückfrage wörtlich als Text. Leerzustand „Noch keine Rollen“. |
 | P6-K3 | Ohne Anmeldung weist jeder Identity-Endpunkt für Benutzer und Rollen ab, lesend wie schreibend, und der Bestand bleibt. Ein angemeldetes Konto ohne Rolle und eines mit Rolle sind an den Endpunkten gleich zugelassen: Benutzer und Rollen lesen, Rolle anlegen und löschen, Konto anlegen, ändern und löschen. **Seitenaufrufe über den Router der App** (`Access.Pages`): Als Gast leitet jede der fünf Verwaltungsadressen zur Anmeldeseite und liefert weder Seite noch Konto noch Rolle. Ein angemeldetes Konto ohne Rolle und eines mit Rolle bekommen dieselben fünf Seiten mit denselben Inhalten: Benutzerliste mit allen Konten, beide Benutzerformulare mit den Rollenhaken, Rollenliste und „Neue Rolle“. **Kontoänderungen mit beiden Konten** (`Access.Changes`): Jedes der beiden legt über die Seiten der Verwaltung eine Rolle und einen Benutzer mit Rolle an, ändert dessen Rollen und Passwort und löscht beide wieder, mit denselben Meldungen und demselben Ergebnis im Bestand und bei der Anmeldung. Seiten und Endpunkte behalten Adressen und Schutzattribut, ohne Rollenprüfung. Die Seiten arbeiten über den `SecurityService`. Keine neue Migration. Lehnt der Identity-Speicher einen Schritt ab, bleibt nichts halb gespeichert: weder Rollen noch Passwort beim Bearbeiten, kein Konto beim Anlegen. |
 | P6-K4 | Die vier Seiten in der Prüfung der Schaltflächen-Klassen (mindestens 44 Pixel) und des tabindex. Jedes Feld und jede Checkbox hat eine verknüpfte Beschriftung, die Checkboxen stehen in der Gruppe „Rollen“, ihre Zeile ist mindestens 44 Pixel hoch. Beide Listen sind Tabellen mit Überschriftzeile, unsichtbarer Beschriftung und `data-label`; die Zahl der Benutzer steht in einer Zahlenspalte. Die Formulare nutzen die klebende Speicherleiste. Kein Datengitter, kein Zeilenklick, kein Doppelklick. Kein Ablauf löst eine E-Mail aus. |
 
+### Rollenrechte im Test
+
+Die Abschnitte von Issue #36 starten die App wie die Abschnitte von P6 im selben Prozess. Zum Einschalten ruft der Test den Übergang der App mit Verwaltungskonto orga@beispiel.de und den Rollen Orga, Annahme und Tourteam auf. E6 bis E8 starten die App selbst auf einer vorher angelegten Datenbank, mit den vier Konfigurationswerten als Startargumenten und erneut auf derselben Datei, und lesen dabei das Log mit.
+
+| ID | Was der Test prüft |
+| --- | --- |
+| AC1 | Rollenliste mit Benutzer- und Rechtezahl und **Rechte**; Rechteseite mit allen 17 Rechten in sieben Gruppen, Bezeichnung, Wirkung und Kennung; mitgesetzte und gesperrte Leserechte; Umfang der Sammlungsrechte; Zusammenfassung; neue Rolle ohne Recht; Gruppe „Sammeltouren“ im Benutzerformular, ohne verwaiste Zuordnung nach dem Löschen einer Tour. |
+| AC2 | Ein über zwei Rollen vergebenes Verwaltungsrecht: Nach dem ersten Entzug liefert die Benutzerliste mit demselben Cookie weiter Daten, nach dem letzten 403. Der Entzug einer Rolle wirkt ebenso bei der nächsten Anfrage. Dazu die Zeilen der Tabelle „Entzug wirkt ab der nächsten Fachaktion“ in derselben gerenderten Seite und mit demselben Cookie: Suche in der offenen Abholungsliste, in der offenen Sammeltourenliste nach Entzug einer Tourzuordnung und des Leserechts, Blättern und größere Seitenlänge dort, Filter in der offenen Straßenliste und im offenen Tourdetail, Datei- und Seitenaufruf per HTTP, neues Löschrecht ab dem nächsten Laden. |
+| AC3 | Ohne Anmeldung antwortet jede Dateiadresse unter `/export` samt Dateinamen- und Parametervarianten 401 ohne Datei. Berichte und Uploads antworten einem Konto ohne Verwaltungsrecht 403, mit Verwaltungsrecht gehen sie weiter. Das Inventar des Entwurfs (`ROUTES` und `SERVICE` in `openspec/changes/issue-32-rechte-je-rolle/mockup.html`) gegen den Quelltext: jede öffentliche Methode des Fachdienstes steht darin und weist ein Konto ohne Recht ab, lässt aber jedes ihrer Rechte zu; jede Seite verlangt ihr Recht; jede Dateiadresse samt Varianten antwortet ohne ihr Recht 403 ohne Datei und mit ihrem Recht mit der Datei; Parameter auf nicht enthaltene Felder 400, auch `$select` und `$expand` und beim PDF einer Zetteltour, während die Abfragen der Seiten gültig bleiben; Vorschau gleich Datei bei Leserecht für alle und Dateirecht für zugeordnete Touren, auch mit `$top`, und die Zugriffsmeldung im neu geöffneten Exportdialog nach dem Entzug; Zetteltouren ohne Schreibaktionen und ohne Straßendateien für ein Konto, das sie nur liest; Start mit „Zuletzt erfasst“ und mit dem Geldrecht allein ohne Daten einzelner Abholungen; Entwickleranmeldung vor dem Einschalten ohne technische Adressen; Auswahllisten nur mit den Feldern des Formulars; Löschen mit Abholungen ohne „Abholungen löschen“ abgewiesen, Bestand unverändert. |
+| AC4 | Vor dem Einschalten: Hinweis der Rollenseite, keine Rechteseite, kein Speichern von Rollenrechten, Technikadressen 403. Jeder Abbruchgrund des Übergangs einzeln und zusammen mit Log und unverändertem Bestand. Die Regeln 1 bis 5 an beiden Schreibweisen der Identity-Adressen, Löschen der letzten Verwaltungsrolle über die Adresse und auf der Rollenseite mit ihrer Meldung, Rollenanlage unter der gemeinsamen Sperre, „SuperUser“ ohne Fachrecht auch nach einer Änderung seiner E-Mail und zwei gleichzeitige Entzüge. |
+| AC5 | Rechtekatalog und Profilaktionen; eigenes Konto mit den festgelegten Feldern in beiden Schreibweisen; fremde Konten, Benutzerliste und Rollenliste nur mit Verwaltungsrecht; andere Felder und Erweiterungen 400; der Anmeldestatus ohne Sicherheitsstempel. |
+| AC6 | Startbelegung der drei Vorlagen und je Konto des Testbestands jede Zelle, mit Rollen und Anmeldung mit dem bisherigen Passwort. Zusätzlich jede Zelle über Fachdienst, Startseite und Dateiadressen für orga@beispiel.de, annahme@beispiel.de, team-nord@beispiel.de (Tourteam, Tour Nord), team-sued@beispiel.de (Tourteam ohne Tour) und ein Konto ohne Rolle. |
+| E1 bis E12 | Die Beispiele der Spezifikation 32 mit ihren Gegebenheiten, Aktionen und Ergebnissen wörtlich: Rechteseite mit Abbrechen und Speichern (E1), selbst registriertes Konto ohne Fachrecht mit Passwortwechsel über das Profil (E2), Vergabegrenze (E3), eigenes Konto über die Identity-Adresse (E4), letzter Verwaltungszugang (E5), Einschalten (E6), Abbruch und Wiederanlauf (E7), zweiter Start (E8), Entzug einer von zwei Rollen in der offenen Seite (E9), erster und letzter Entzug eines doppelt vergebenen Rechts (E10), Tourteam mit eigener und fremder Tour samt PDF, Vorschau und Parametern (E11), abgewiesenes Löschen einer Straße mit Abholung (E12). |
+
 ### Prüfungen des Pilots aus Issue #9
 
-Die Prüfungen des Pilots laufen einzeln weiter. Weil die Erfassung keine Dialogschleife mehr ist, heißen drei davon anders:
+Die Prüfungen des Pilots laufen einzeln weiter, im Lauf und im Nachweis als I9-AC1 bis I9-AC3. Weil die Erfassung keine Dialogschleife mehr ist, heißen drei davon anders:
 
 | Bisher | Jetzt |
 | --- | --- |
@@ -308,10 +418,10 @@ Die Pilotfälle tragen Baumanzahl und Betrag ausdrücklich ein. Sie hängen dami
 
 | ID | Was der Test prüft |
 | --- | --- |
-| AC3 (Einrichtung) | Beide Straßen, über **Straßen → Add** mit Sammlungstour angelegt: Der Dialog schließt, und die gespeicherte Straße ist über einen neuen Datenkontext der gewählten Tour zugeordnet. |
-| AC2 | Vier Fälle: fehlende Straße mit **Speichern**, fehlende Hausnummer mit **Speichern & neu**, fehlende Straße mit **Strg+Enter** und fehlende Hausnummer mit **Strg+Enter**. In jedem Fall: Die deutsche Meldung steht am leeren Feld, und dessen Beschriftung verweist auf dieses Feld. Annahmestelle, Name, Hausnummer oder Straße, Zusatz, Baumanzahl und Betrag bleiben erhalten. Die Seite bleibt stehen, es öffnet sich kein Dialog, und es erscheint kein Speicherfehler. Über einen neuen Datenkontext bleiben die Datenbank und beide Touren leer. |
-| AC1 | Eine gültige Abholung *Ahornweg 7b* mit zwei Bäumen, über **Speichern** erfasst: kein Fehlerhinweis, die Seite wechselt zur Liste, und die Statusausgabe meldet die Abholung mit ihrer Tour. Nach erneutem Laden gibt es genau eine Abholung. Die Pilot-Tour Nord zeigt genau eine Karte in der Gruppe *Ahornweg* mit der Adresse `Musterstadt \| Ahornweg 7b` und der Anzahl `2`. |
-| AC3 | Beide Touren werden getrennt über ihre IDs geöffnet. Die ID der gespeicherten Abholung steht genau einmal auf einer Karte der Pilot-Tour Nord. In der Pilot-Tour Süd fehlt sowohl die Abhol-ID als auch die Adresse. Beide Durchläufe beginnen auf einem neuen, leeren Store und erzeugen je eine eigene Abholung. |
+| I9-AC3 (Einrichtung) | Beide Straßen, über **Straßen → Add** mit Sammlungstour angelegt: Der Dialog schließt, und die gespeicherte Straße ist über einen neuen Datenkontext der gewählten Tour zugeordnet. |
+| I9-AC2 | Vier Fälle: fehlende Straße mit **Speichern**, fehlende Hausnummer mit **Speichern & neu**, fehlende Straße mit **Strg+Enter** und fehlende Hausnummer mit **Strg+Enter**. In jedem Fall: Die deutsche Meldung steht am leeren Feld, und dessen Beschriftung verweist auf dieses Feld. Annahmestelle, Name, Hausnummer oder Straße, Zusatz, Baumanzahl und Betrag bleiben erhalten. Die Seite bleibt stehen, es öffnet sich kein Dialog, und es erscheint kein Speicherfehler. Über einen neuen Datenkontext bleiben die Datenbank und beide Touren leer. |
+| I9-AC1 | Eine gültige Abholung *Ahornweg 7b* mit zwei Bäumen, über **Speichern** erfasst: kein Fehlerhinweis, die Seite wechselt zur Liste, und die Statusausgabe meldet die Abholung mit ihrer Tour. Nach erneutem Laden gibt es genau eine Abholung. Die Pilot-Tour Nord zeigt genau eine Karte in der Gruppe *Ahornweg* mit der Adresse `Musterstadt \| Ahornweg 7b` und der Anzahl `2`. |
+| I9-AC3 | Beide Touren werden getrennt über ihre IDs geöffnet. Die ID der gespeicherten Abholung steht genau einmal auf einer Karte der Pilot-Tour Nord. In der Pilot-Tour Süd fehlt sowohl die Abhol-ID als auch die Adresse. Beide Durchläufe beginnen auf einem neuen, leeren Store und erzeugen je eine eigene Abholung. |
 
 ### Anmeldung und Profil, Paket P5
 
@@ -325,15 +435,15 @@ Diese Suite arbeitet anders als die Prüfungen der Abholungen, weil Anmeldung, R
 
 | ID | Was der Test prüft |
 | --- | --- |
-| E1 | Niemand ist angemeldet, `orga@beispiel.de` ist bestätigt. Der Aufruf der Abholungen zeigt zuerst die Anmeldeseite. Nach der Anmeldung mit dem richtigen Passwort folgt ein vollständiger Seitenwechsel zur Seite der Abholungen, die dann erscheint. |
-| E2 | Auf der Anmeldeseite `orga@beispiel.de` mit falschem Passwort und **Anmelden**: Die Seite zeigt „E-Mail oder Passwort stimmt nicht.“, und die E-Mail steht noch im Feld. |
-| E3 | Auf „Konto registrieren“ wird `neu@beispiel.de` mit zweimal demselben Passwort registriert: Die Anmeldeseite zeigt „Konto angelegt. Bitte bestätigen Sie es über den Link in der E-Mail, dann können Sie sich anmelden.“, das Test-Postfach enthält genau eine E-Mail an `neu@beispiel.de` mit dem Betreff „Confirm your registration“, und das Konto ist noch nicht bestätigt. |
-| E4 | Direkt danach die Anmeldung mit `neu@beispiel.de` und dem gewählten Passwort: Die Anmeldeseite zeigt „Ihr Konto ist noch nicht bestätigt. Bitte öffnen Sie zuerst den Link in der E-Mail.“, die E-Mail steht noch im Feld, und niemand ist angemeldet. |
-| E5 | Auf „Passwort vergessen“ `orga@beispiel.de` und **Neues Passwort anfordern**: Die Anmeldeseite zeigt den neutralen Hinweis, das Test-Postfach enthält genau eine E-Mail an `orga@beispiel.de` mit dem Betreff „Confirm your password reset“, und die Anmeldung mit dem bisherigen Passwort gelingt weiter. |
-| E6 | **Neues Passwort anfordern** ohne E-Mail: Am Feld steht „Bitte E-Mail angeben.“, und es wird keine E-Mail verschickt. |
-| E7 | Im Profil von `orga@beispiel.de` ein neues Passwort mit abweichender Wiederholung und **Passwort ändern**: An „Neues Passwort wiederholen“ steht „Die Passwörter stimmen nicht überein.“, und die Anmeldung gelingt weiter nur mit dem bisherigen Passwort. |
-| E8 | Im Profil das richtige bisherige Passwort und zweimal dasselbe neue: Die Statusausgabe zeigt „Passwort geändert.“, und in frischen Sitzungen gelingt die Anmeldung nur mit dem neuen Passwort. |
-| E9 | `orga@beispiel.de` ist angemeldet und wählt im Konto-Menü **Abmelden**: Der Aufruf der Abholungen zeigt danach die Anmeldeseite statt der Abholungen. |
+| P5-E1 | Niemand ist angemeldet, `orga@beispiel.de` ist bestätigt. Der Aufruf der Abholungen zeigt zuerst die Anmeldeseite. Nach der Anmeldung mit dem richtigen Passwort folgt ein vollständiger Seitenwechsel zur Seite der Abholungen, die dann erscheint. |
+| P5-E2 | Auf der Anmeldeseite `orga@beispiel.de` mit falschem Passwort und **Anmelden**: Die Seite zeigt „E-Mail oder Passwort stimmt nicht.“, und die E-Mail steht noch im Feld. |
+| P5-E3 | Auf „Konto registrieren“ wird `neu@beispiel.de` mit zweimal demselben Passwort registriert: Die Anmeldeseite zeigt „Konto angelegt. Bitte bestätigen Sie es über den Link in der E-Mail, dann können Sie sich anmelden.“, das Test-Postfach enthält genau eine E-Mail an `neu@beispiel.de` mit dem Betreff „Confirm your registration“, und das Konto ist noch nicht bestätigt. |
+| P5-E4 | Direkt danach die Anmeldung mit `neu@beispiel.de` und dem gewählten Passwort: Die Anmeldeseite zeigt „Ihr Konto ist noch nicht bestätigt. Bitte öffnen Sie zuerst den Link in der E-Mail.“, die E-Mail steht noch im Feld, und niemand ist angemeldet. |
+| P5-E5 | Auf „Passwort vergessen“ `orga@beispiel.de` und **Neues Passwort anfordern**: Die Anmeldeseite zeigt den neutralen Hinweis, das Test-Postfach enthält genau eine E-Mail an `orga@beispiel.de` mit dem Betreff „Confirm your password reset“, und die Anmeldung mit dem bisherigen Passwort gelingt weiter. |
+| P5-E6 | **Neues Passwort anfordern** ohne E-Mail: Am Feld steht „Bitte E-Mail angeben.“, und es wird keine E-Mail verschickt. |
+| P5-E7 | Im Profil von `orga@beispiel.de` ein neues Passwort mit abweichender Wiederholung und **Passwort ändern**: An „Neues Passwort wiederholen“ steht „Die Passwörter stimmen nicht überein.“, und die Anmeldung gelingt weiter nur mit dem bisherigen Passwort. |
+| P5-E8 | Im Profil das richtige bisherige Passwort und zweimal dasselbe neue: Die Statusausgabe zeigt „Passwort geändert.“, und in frischen Sitzungen gelingt die Anmeldung nur mit dem neuen Passwort. |
+| P5-E9 | `orga@beispiel.de` ist angemeldet und wählt im Konto-Menü **Abmelden**: Der Aufruf der Abholungen zeigt danach die Anmeldeseite statt der Abholungen. |
 
 | ID | Was der Test prüft |
 | --- | --- |
@@ -372,7 +482,7 @@ Der Abschnitt für Issue #18 prüft P3-K3, P3-K6 und das Beispiel E6 des Pakets 
 
 ### Zuordnung der Beispiele im Nachweis
 
-Die Beispiele heißen in jedem Paket E1, E2 und so weiter. Im Lauf und im Nachweis der CI tragen die Beispiele der Pakete P1, P2, P3 und P6 deshalb ihr Paketkennzeichen: **P1-E1** bis **P1-E7**, **P2-E1** bis **P2-E12**, **P3-E6** und **P6-E1** bis **P6-E6**. Die bloßen Einträge **E1** bis **E9** gehören zu Paket P5 aus Issue #20 (siehe [Anmeldung und Profil, Paket P5](#anmeldung-und-profil-paket-p5)). Der Lauf prüft diese Zuordnung selbst: Unter „E6“ stehen nur Zeilen des P5-Tests, die gleichnamigen Beispiele stehen unter „P1-E6“, „P2-E6“, „P3-E6“ und „P6-E6“, und Kennung und Dateiname jedes Eintrags sind eindeutig. Außerdem prüft er, dass unter den IDs der Pakete P5 und P6 nur Fälle des jeweiligen Pakets laufen.
+Die Beispiele heißen in jedem Paket E1, E2 und so weiter. Im Lauf und im Nachweis der CI tragen die Beispiele der Pakete P1, P2, P3, P5 und P6 deshalb ihr Paketkennzeichen: **P1-E1** bis **P1-E7**, **P2-E1** bis **P2-E12**, **P3-E6**, **P5-E1** bis **P5-E9** und **P6-E1** bis **P6-E6**. Die bloßen Einträge **E1** bis **E12** und **AC1** bis **AC6** gehören zu Issue #36 (siehe [Rollenrechte im Test](#rollenrechte-im-test)). Der Lauf prüft diese Zuordnung selbst: Unter „E6“ stehen nur Zeilen von Issue #36, die gleichnamigen Beispiele stehen unter „P1-E6“, „P2-E6“, „P3-E6“, „P5-E6“ und „P6-E6“, und Kennung und Dateiname jedes Eintrags sind eindeutig. Außerdem prüft er, dass unter den IDs der Pakete P5 und P6 und unter den bloßen IDs von Issue #36 nur Fälle des jeweiligen Pakets laufen.
 
 ## Bedienbarer Stand lokal
 

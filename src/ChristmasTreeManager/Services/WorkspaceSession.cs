@@ -12,18 +12,23 @@ public enum StatusKind
 /// <summary>Eine Meldung der Statusausgabe im gemeinsamen Rahmen, optional mit einem Link zur nächsten Aktion.</summary>
 public sealed record StatusMessage(StatusKind Kind, string Text, string? LinkLabel = null, string? LinkHref = null, string? Note = null)
 {
-    /// <summary>Meldung nach dem Speichern: nennt die Sammeltour der Straße oder warnt, wenn sie fehlt.</summary>
-    public static StatusMessage ForSavedPickup(PickupRow row, string? note = null)
+    /// <summary>
+    /// Meldung nach dem Speichern: nennt die Sammeltour der Straße oder warnt, wenn sie fehlt. Verweise erscheinen nur,
+    /// wenn das Konto ihr Ziel öffnen darf.
+    /// </summary>
+    public static StatusMessage ForSavedPickup(PickupRow row, string? note = null, Access? access = null)
     {
         var saved = $"Abholung gespeichert: {row.Customer}, {row.Address}.";
         if (row.CollectionTourId is null)
         {
             // Bis zum Paket für Straßen führt der Link auf die heutige Straßenseite.
-            return new(StatusKind.Warning, $"{saved} Achtung: {row.StreetName} gehört noch zu keiner Sammeltour.", "Straße einer Tour zuordnen", "streets", note);
+            var toStreets = access is null || access.Has(Rights.StreetsMaintain);
+            return new(StatusKind.Warning, $"{saved} Achtung: {row.StreetName} gehört noch zu keiner Sammeltour.", toStreets ? "Straße einer Tour zuordnen" : null, toStreets ? "streets" : null, note);
         }
 
-        return new(StatusKind.Ok, $"{saved} Sie steht auf {row.CollectionTourName}.", $"{row.CollectionTourName} öffnen",
-            $"collection-tours/{Uri.EscapeDataString(row.CollectionTourId)}/registrations", note);
+        var toTour = access is null || access.CoversTour(Rights.ToursRead, row.CollectionTourId);
+        return new(StatusKind.Ok, $"{saved} Sie steht auf {row.CollectionTourName}.", toTour ? $"{row.CollectionTourName} öffnen" : null,
+            toTour ? $"collection-tours/{Uri.EscapeDataString(row.CollectionTourId)}/registrations" : null, note);
     }
 }
 

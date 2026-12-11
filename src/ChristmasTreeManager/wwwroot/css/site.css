@@ -327,6 +327,25 @@ a:focus {
 .ctm-check-list { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .ctm-check-list label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 500; cursor: pointer; }
 .ctm-check-list input { width: 20px; height: 20px; accent-color: var(--ctm-primary); }
+
+/* Rechte einer Rolle: Haken mit Bezeichnung, Wirkung und Kennung; rechts die Zusammenfassung. */
+.ctm-rights-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: 18px; align-items: start; }
+.ctm-right { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 4px 10px; padding: 8px 0; border-top: 1px solid var(--ctm-line); }
+.ctm-right:first-of-type { border-top: 0; }
+.ctm-right input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--ctm-primary); }
+.ctm-right label { display: flex; flex-direction: column; gap: 2px; min-height: 44px; cursor: pointer; }
+.ctm-right .ctm-hint { grid-column: 2; }
+.ctm-effect { color: var(--ctm-muted); font-size: 14px; }
+.ctm-right code { font-size: 13px; color: var(--ctm-muted); }
+.ctm-badge { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; background: var(--ctm-warn-bg); color: var(--ctm-warn-ink); border: 1px solid var(--ctm-warn-line); font-size: 13px; font-weight: 600; }
+.ctm-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-top: 10px; border-top: 1px solid var(--ctm-line); }
+.ctm-scope label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.ctm-scope input { width: 20px; height: 20px; accent-color: var(--ctm-primary); }
+.ctm-summary { border: 1px solid var(--ctm-line); border-radius: var(--ctm-radius); background: var(--ctm-surface); padding: 14px 18px; }
+.ctm-summary h2 { margin-top: 0; font-size: 1.1rem; }
+.ctm-summary h3 { font-size: 1rem; margin-bottom: 4px; }
+.ctm-denied { border: 1px solid var(--ctm-warn-line); border-radius: var(--ctm-radius); background: var(--ctm-warn-bg); color: var(--ctm-warn-ink); padding: 14px 18px; }
+.ctm-denied h2 { margin-top: 0; font-size: 1.1rem; }
 .ctm-confirm { display: flex; flex-direction: column; gap: 14px; }
 .ctm-confirm p { margin: 0; }
 .ctm-confirm .ctm-form-actions { justify-content: flex-end; }
@@ -369,6 +388,7 @@ a:focus {
     .ctm-fields .span-6, .ctm-fields .span-4, .ctm-fields .span-3 { grid-column: span 2; }
     .ctm-fields .span-2, .ctm-fields .span-1 { grid-column: span 1; }
     .ctm-group { padding: 12px 12px 14px; }
+    .ctm-rights-layout { grid-template-columns: minmax(0, 1fr); }
     /* Die Speicherleiste klebt über der unteren Navigation. */
     .ctm-form-actions.sticky {
         position: sticky; bottom: calc(65px + env(safe-area-inset-bottom)); z-index: 4;
