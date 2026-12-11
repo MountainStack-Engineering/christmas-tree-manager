@@ -3,6 +3,7 @@ using ChristmasTreeManager.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using System.Security.Claims;
 
 namespace ChristmasTreeManager.Controllers;
@@ -15,15 +16,17 @@ public partial class AccountController : Controller
     private readonly RoleManager<ApplicationRole> roleManager;
     private readonly IWebHostEnvironment env;
     private readonly IConfiguration configuration;
+    private readonly IOptions<IdentityOptions> identityOptions;
 
     public AccountController(IWebHostEnvironment env, SignInManager<ApplicationUser> signInManager, UserManager<ApplicationUser> userManager,
-        RoleManager<ApplicationRole> roleManager, IConfiguration configuration)
+        RoleManager<ApplicationRole> roleManager, IConfiguration configuration, IOptions<IdentityOptions> identityOptions)
     {
         this.signInManager = signInManager;
         this.userManager = userManager;
         this.roleManager = roleManager;
         this.env = env;
         this.configuration = configuration;
+        this.identityOptions = identityOptions;
     }
 
     private IActionResult RedirectWithError(string error, string? redirectUrl = null)
@@ -124,11 +127,13 @@ public partial class AccountController : Controller
     [HttpPost]
     public ApplicationAuthenticationState CurrentUser()
     {
+        // Der Sicherheitsstempel gehört zur Prüfung des Cookies auf dem Server; keine Adresse liefert ihn aus.
+        var stamp = identityOptions.Value.ClaimsIdentity.SecurityStampClaimType;
         return new ApplicationAuthenticationState
         {
             IsAuthenticated = User?.Identity?.IsAuthenticated ?? false,
             Name = User.Identity.Name,
-            Claims = User.Claims.Select(c => new ApplicationClaim { Type = c.Type, Value = c.Value })
+            Claims = User.Claims.Where(c => c.Type != stamp).Select(c => new ApplicationClaim { Type = c.Type, Value = c.Value })
         };
     }
 

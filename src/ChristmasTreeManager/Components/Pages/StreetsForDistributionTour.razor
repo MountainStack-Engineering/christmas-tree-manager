@@ -8,6 +8,7 @@
 @inject TooltipService TooltipService
 @inject NotificationService NotificationService
 @inject ApplicationDbService ApplicationDbService
+@inject AccessService AccessService
 
 <RadzenStack>
     <RadzenRow AlignItems="AlignItems.Center">
@@ -17,8 +18,12 @@
         <RadzenColumn Size="12" SizeMD="6">
             <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">
                 <RadzenSplitButton Icon="get_app" Text="Export" Click="@ExportClick" Variant="Variant.Flat" Shade="Shade.Lighter">
+                    @* Die Straßenliste als Datei nur mit „Straßen lesen und ausgeben“; das PDF der Zetteltour hat jedes Konto dieser Seite. *@
+                    @if (Shows(Rights.StreetsRead))
+                    {
                     <RadzenSplitButtonItem Text="Excel" Value="xlsx" />
                     <RadzenSplitButtonItem Text="CSV" Value="csv" />
+                    }
                     <RadzenSplitButtonItem Text="PDF" Value="pdf" />
                 </RadzenSplitButton>
             </RadzenStack>
@@ -56,9 +61,14 @@
     protected IEnumerable<Street> data = null!;
     protected RadzenDataGrid<Street> dataGrid = null!;
 
+    private Access? access;
+
+    private bool Shows(string right) => access?.Has(right) == true;
+
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
+        access = await AccessService.CurrentAsync();
 
         data = await ApplicationDbService.GetStreets(new Query
         {
@@ -71,6 +81,8 @@
 
     protected async Task EditRow(DataGridRowMouseEventArgs<Street> args)
     {
+        // Straßen bearbeiten nur mit „Straßen pflegen“.
+        if (!Shows(Rights.StreetsMaintain)) return;
         await DialogService.OpenAsync<EditStreet>("Stra&szlig;e bearbeiten", new Dictionary<string, object> { { "Id", args.Data.Id! } });
         await dataGrid.Reload();
     }
@@ -84,23 +96,24 @@
             Filter = $"x => x.DistributionTourId == \"{DistributionTourId}\"",
             OrderBy = $"{dataGrid.Query.OrderBy}",
             Expand = "CollectionTour,DistributionTour",
-            Select = string.Join(",", dataGrid.ColumnsCollection.Where(c => c.GetVisible() && !string.IsNullOrEmpty(c.Property)).Select(c => c.Property.Contains(".") ? c.Property + " as " + c.Property.Replace(".", "") : c.Property))
+            Select = string.Join(",", dataGrid.ColumnsCollection.Where(c => c.GetVisible() && !string.IsNullOrEmpty(c.Property) && !c.Property.Contains('.')).Select(c => c.Property))
         };
 
-        if (args?.Value == "csv")
+        if (args?.Value == "csv" && Shows(Rights.StreetsRead))
         {
             var uri = query.ToUrl($"export/streets/csv(fileName='{UrlEncoder.Default.Encode(filename)}')");
             NavigationManager.NavigateTo(uri, true);
         }
 
-        if (args?.Value == "xls")
+        if (args?.Value == "xlsx" && Shows(Rights.StreetsRead))
         {
             var uri = query.ToUrl($"export/streets/excel(fileName='{UrlEncoder.Default.Encode(filename)}')");
             NavigationManager.NavigateTo(uri, true);
         }
         if (args == null || args.Value == "pdf")
         {
-            var uri = query.ToUrl($"export/distributiontours/{DistributionTourId}/streets/pdf(fileName='{UrlEncoder.Default.Encode(filename)}')");
+            // Das PDF hat feste Spalten und Zeilen; es bekommt keine Abfrage der Straßenliste mit.
+            var uri = $"export/distributiontours/{Uri.EscapeDataString(DistributionTourId)}/streets/pdf(fileName='{UrlEncoder.Default.Encode(filename)}')";
             NavigationManager.NavigateTo(uri, true);
         }
     }

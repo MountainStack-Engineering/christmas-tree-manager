@@ -86,7 +86,7 @@
     }
 
     protected async Task ExportClick(RadzenSplitButtonItem args)
-    {        var query = new Query        {            Filter = $@"{(string.IsNullOrEmpty(dataGrid.Query.Filter) ? "true" : dataGrid.Query.Filter)}",            OrderBy = $"{dataGrid.Query.OrderBy}",            Expand = "CollectionTour,DistributionTour",            Select = string.Join(",", dataGrid.ColumnsCollection.Where(c => c.GetVisible() && !string.IsNullOrEmpty(c.Property)).Select(c => c.Property.Contains(".") ? c.Property + " as " + c.Property.Replace(".", "") : c.Property))        };
+    {        var query = new Query        {            Filter = $@"{(string.IsNullOrEmpty(dataGrid.Query.Filter) ? "true" : dataGrid.Query.Filter)}",            OrderBy = $"{dataGrid.Query.OrderBy}",            Expand = "CollectionTour,DistributionTour",            Select = string.Join(",", dataGrid.ColumnsCollection.Where(c => c.GetVisible() && !string.IsNullOrEmpty(c.Property) && !c.Property.Contains('.')).Select(c => c.Property))        };
 
         if (args?.Value == "csv")
         {

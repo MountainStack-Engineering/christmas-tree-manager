@@ -71,17 +71,39 @@ public partial class ApplicationRolesController : ODataController
         // Eine neue Rolle hat kein Recht und keine Konten.
         var created = new ApplicationRole { Name = role.Name?.Trim() };
 
-        var result = await _roleManager.CreateAsync(created);
-
-        if (!result.Succeeded)
+        // Wie jede Verwaltungsänderung: Prüfung am Stand in der Transaktion und Speichern unter der gemeinsamen Sperre.
+        await AccountAdministration.Gate.WaitAsync(HttpContext.RequestAborted);
+        try
         {
-            // Deutsche Meldung für das Formular statt des englischen Identity-Texts, etwa bei einem doppelten Namen.
-            var message = AccountTexts.ForRejection(result);
+            await using var transaction = await _context.Database.BeginTransactionAsync(HttpContext.RequestAborted);
+            if (actor.Active)
+            {
+                var before = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted);
+                if (!before.IsAdmin(actor)) return Refuse(Rights.Missing(Rights.Admin));
+                var after = before.Clone();
+                const string newRole = "(neue Rolle)";
+                after.RoleNames[newRole] = created.Name ?? string.Empty;
+                after.RoleGrants[newRole] = new(StringComparer.Ordinal);
+                if (before.Check(after, actor) is { } refusal) return Refuse(refusal);
+            }
 
-            return BadRequest(new { error = new { message } });
+            var result = await _roleManager.CreateAsync(created);
+
+            if (!result.Succeeded)
+            {
+                // Deutsche Meldung für das Formular statt des englischen Identity-Texts, etwa bei einem doppelten Namen.
+                var message = AccountTexts.ForRejection(result);
+
+                return BadRequest(new { error = new { message } });
+            }
+
+            await transaction.CommitAsync(HttpContext.RequestAborted);
+            return new JsonResult(new { created.Id, created.Name }, Output) { StatusCode = StatusCodes.Status201Created };
         }
-
-        return new JsonResult(new { created.Id, created.Name }, Output) { StatusCode = StatusCodes.Status201Created };
+        finally
+        {
+            AccountAdministration.Gate.Release();
+        }
     }
 
     [HttpDelete("{Id}")]

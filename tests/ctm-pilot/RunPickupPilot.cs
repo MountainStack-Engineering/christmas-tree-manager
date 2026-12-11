@@ -304,6 +304,11 @@ await Store.RunWithApp(checks, "Datei- und Technikadressen: AC3", async (service
     await Accounts.Seed(app);
     await RoleRights.AC3_FileAndTechnicalAddresses(app, checks);
 });
+await Store.RunWithApp(checks, "Eingebautes Konto, Rollenanlage, Rollenseite und Anmeldestatus: AC3, AC4, AC5", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await RoleRights.AC4_BuiltInAccountAndRoleWrites(services, app, checks);
+});
 await RoleRights.E6_SwitchOnWritesStart(checks);
 await RoleRights.E7_IncompleteSetupAborts(checks);
 await RoleRights.E8_SecondStartChangesNothing(checks);
@@ -321,6 +326,21 @@ await Store.RunWithApp(checks, "Offene Tour und neues Löschrecht: AC2", async (
 {
     await Accounts.Seed(app);
     await Enforcement.AC2_OpenTourAndNewDeleteRight(services, app, checks);
+});
+await Store.RunWithApp(checks, "Offene Tourliste: AC2", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC2_OpenTourListSearch(services, app, checks);
+});
+await Store.RunWithApp(checks, "Vorschau gleich Datei: AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC3_PreviewEqualsFile(services, app, checks);
+});
+await Store.RunWithApp(checks, "Feldgrenzen der Dateien, Zetteltouren und Start: AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC3_FileFieldsAndPages(services, app, checks);
 });
 await Store.RunWithApp(checks, "Tourteam druckt die eigene Tour: E11, AC3", async (services, app) =>
 {
@@ -6483,7 +6503,31 @@ static class RoleRights
     public static async Task E2_AccountWithoutRights(IServiceProvider services, AppBackend app, Checks checks)
     {
         await Grants.SwitchOn(app);
-        var neu = await Grants.Account(app, Grants.Neu, []);
+
+        // Gegeben: neu@beispiel.de registriert sich selbst über „Konto registrieren“ und bestätigt über den Link der E-Mail.
+        var entry = Accounts.NewEntryFor(Grants.Neu);
+        var mailsBefore = Store.Mailbox!.Messages.Count;
+        await using (var register = await UiSession.Start<RegisterApplicationUser>(services, "application-user/register"))
+        {
+            await register.Type("email", Grants.Neu);
+            await register.Type("password", entry);
+            await register.Type("confirm", entry);
+            await register.SubmitForm("Registrieren");
+            await register.WaitFor(() => register.Nav.Navigations.Count > 0 || register.Alert() is not null, "Die Registrierung endet");
+            checks.That("E2", "Gegeben: neu@beispiel.de registriert sich selbst über die Seite „Konto registrieren“; das Konto entsteht ohne Rolle und noch unbestätigt",
+                register.Alert() is null && await Accounts.Find(app, Grants.Neu) is { EmailConfirmed: false } && (await Accounts.RolesOf(app, Grants.Neu)).Count == 0 && register.Errors.Count == 0,
+                $"Meldung={register.Alert()} {register.ErrorText}");
+        }
+        var mail = Store.Mailbox.Messages.Skip(mailsBefore).Single(m => m.To.SequenceEqual([Grants.Neu]));
+        var link = WebUtility.HtmlDecode(Regex.Match(mail.Body, "href=\"([^\"]+)\"").Groups[1].Value);
+        using (var guest = app.Client())
+        using (var confirmed = await guest.GetAsync(link))
+        {
+            checks.That("E2", "Der Bestätigungslink aus der E-Mail bestätigt das selbst registrierte Konto",
+                confirmed.StatusCode == HttpStatusCode.Redirect && await Accounts.Find(app, Grants.Neu) is { EmailConfirmed: true }, $"{(int)confirmed.StatusCode} {AppBackend.LocationOf(confirmed)}");
+        }
+
+        var neu = (await Accounts.Find(app, Grants.Neu))!.Id;
         var access = await Grants.AccessOf(app, Grants.Neu);
         checks.That("E2", "Gegeben: Rollenrechte sind eingeschaltet; neu@beispiel.de hat keine Rolle und kein Fachrecht; orga@beispiel.de hat Orga",
             access is { Active: true, HasAnyRight: false } && (await Accounts.RolesOf(app, Grants.Neu)).Count == 0 && (await Accounts.RolesOf(app, Accounts.Orga)).SequenceEqual(["Orga"]), $"{access.Grants.Count}");
@@ -6502,14 +6546,21 @@ static class RoleRights
                 && start.All(n => n.Name is "a" or "button" or "table").Count() == 0 && menu.SequenceEqual(["Profil", "Abmelden"]) && nav.Count == 0 && tabs.Count == 0 && session.Errors.Count == 0,
                 $"Start=„{Regex.Replace(start.Text(), @"\s+", " ").Trim()}“ Menü=[{string.Join(", ", menu)}] Navigation=[{string.Join(", ", nav)}] unten=[{string.Join(", ", tabs)}] {session.ErrorText}");
 
-            // Das Profil ändert das Passwort wie heute: derselbe Aufruf wie die Profilseite, mit dem Cookie des Kontos.
+            // Das Profil ändert das Passwort wie heute: das Formular der Profilseite, mit dem Cookie des Kontos.
             var changed = Accounts.NewEntry();
-            await using (var scope = services.CreateAsyncScope())
+            await using (var profile = await UiSession.Start<Profile>(services, "profile", signedIn: true))
             {
-                await scope.ServiceProvider.GetRequiredService<SecurityService>().ChangePassword(Accounts.EntryOf(Grants.Neu), changed);
+                await profile.WaitFor(() => profile.Tree().All(n => n.Name == "form").Any(), "Die Profilseite ist geladen");
+                await profile.Type("oldPassword", Accounts.EntryOf(Grants.Neu));
+                await profile.Type("newPassword", changed);
+                await profile.Type("confirmPassword", changed);
+                await profile.SubmitForm("Passwort ändern");
+                await profile.WaitFor(() => profile.StatusLines().Count > 0 || profile.Alert() is not null, "Der Passwortwechsel endet");
+                checks.That("E2", "Das Profil ändert das Passwort wie heute: „Passwort geändert.“; Anmeldung mit dem neuen gelingt, mit dem alten nicht",
+                    profile.StatusLines().SequenceEqual(["Passwort geändert."]) && profile.Alert() is null && profile.Errors.Count == 0
+                    && await Accounts.CanSignIn(app, Grants.Neu, changed) && !await Accounts.CanSignIn(app, Grants.Neu, Accounts.EntryOf(Grants.Neu)),
+                    $"Status=[{string.Join(" | ", profile.StatusLines())}] Meldung={profile.Alert()} {profile.ErrorText}");
             }
-            checks.That("E2", "Das Profil ändert das Passwort wie heute: Anmeldung mit dem neuen gelingt, mit dem alten nicht",
-                await Accounts.CanSignIn(app, Grants.Neu, changed) && !await Accounts.CanSignIn(app, Grants.Neu, Accounts.EntryOf(Grants.Neu)), "Passwortwechsel");
             using var client = app.Client((await app.SignIn(Grants.Neu, changed)).Cookie);
             using var self = await client.GetAsync($"{UsersPath}('{neu}')?$expand=Roles");
             var account = System.Text.Json.JsonDocument.Parse(await self.Content.ReadAsStringAsync()).RootElement;
@@ -6544,6 +6595,72 @@ static class RoleRights
         {
             await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
         }
+    }
+
+    // ---- AC3, AC4, AC5: eingebautes Konto, Rollenanlage, Rollenseite, Anmeldestatus und Entwickleranmeldung ----
+
+    public static async Task AC4_BuiltInAccountAndRoleWrites(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await Grants.SwitchOn(app);
+        await Grants.AddRoles(app, Accounts.SuperUser, "Orga");
+        using var orga = await Grants.ClientOf(app, Accounts.Orga);
+
+        // Das eingebaute Konto behält seinen Anmeldenamen, auch wenn seine E-Mail geändert wird, und bekommt so kein Fachrecht.
+        var superUserId = (await Accounts.Find(app, Accounts.SuperUser))!.Id;
+        using var email = await orga.PatchAsync($"{UsersPath}('{superUserId}')", Grants.Json(new { Email = "super@beispiel.de", Roles = new[] { new { Name = "Orga" } } }));
+        var stored = await Accounts.Identity(app, async (users, _) => await users.FindByIdAsync(superUserId));
+        var superAccess = await Grants.AccessOf(app, Accounts.SuperUser);
+        checks.That("AC4", "SuperUser ohne Fachrecht auch nach einer Änderung seiner E-Mail: Der Anmeldename bleibt „SuperUser“, die Rolle Orga bleibt, kein Recht wirkt",
+            email.StatusCode == HttpStatusCode.NoContent && stored is { UserName: Accounts.SuperUser, Email: "super@beispiel.de" }
+            && (await Accounts.RolesOf(app, Accounts.SuperUser)).SequenceEqual(["Orga"]) && superAccess is { Active: true, HasAnyRight: false },
+            $"{(int)email.StatusCode} {await Grants.MessageOf(email)} Name={stored?.UserName} Rechte={superAccess.Grants.Count}");
+
+        // Rollenanlage: ohne Verwaltungsrecht 403 ohne Rolle; mit Recht wartet sie auf die gemeinsame Sperre der Verwaltungsänderungen.
+        using var annahme = await Grants.ClientOf(app, Accounts.Annahme);
+        using var refused = await annahme.PostAsync(RolesPath, Grants.Json(new { Name = "Ohne Recht angelegt" }));
+        await AccountAdministration.Gate.WaitAsync();
+        Task<HttpResponseMessage> pending;
+        bool waited;
+        try
+        {
+            pending = orga.PostAsync(RolesPath, Grants.Json(new { Name = "Kasse" }));
+            waited = await Task.WhenAny(pending, Task.Delay(TimeSpan.FromMilliseconds(500))) != pending && !(await Accounts.RoleNames(app)).Contains("Kasse");
+        }
+        finally
+        {
+            AccountAdministration.Gate.Release();
+        }
+        using var created = await pending;
+        checks.That("AC4", "Rollenanlage: ohne Verwaltungsrecht 403 und keine Rolle; mit Verwaltungsrecht unter derselben Sperre und Transaktion wie jede Verwaltungsänderung, die neue Rolle ohne Recht",
+            refused.StatusCode == HttpStatusCode.Forbidden && await Grants.MessageOf(refused) == Rights.Missing(Rights.Admin) && !(await Accounts.RoleNames(app)).Contains("Ohne Recht angelegt")
+            && waited && created.StatusCode == HttpStatusCode.Created && (await Grants.Claims(app))["Kasse"].Count == 0,
+            $"ohne Recht {(int)refused.StatusCode}; gewartet={waited}; angelegt {(int)created.StatusCode}");
+
+        // Die Rollenseite nennt den Grund, wenn das Löschen der letzten Verwaltungsrolle abgelehnt wird.
+        var before = await Grants.Snapshot(app);
+        await using (var list = await RoleList.Open(services))
+        {
+            await list.AskDelete(RoleList.DeleteButton(list, "Orga"));
+            await list.Answer("confirm-ok", () => list.StatusLines().Count > 0);
+            checks.That("AC4", "Rollenseite: Das Löschen der Rolle Orga zeigt „Danach hätte kein nutzbares Konto mehr das Recht „Benutzer, Rollen und Rechte verwalten“. Nichts wurde gespeichert.“; die Rolle bleibt",
+                list.StatusLines().SequenceEqual([Rights.LastAdmin]) && list.StatusKindShown() == "error" && (await Accounts.RoleNames(app)).Contains("Orga")
+                && await Grants.Snapshot(app) == before && list.Errors.Count == 0, $"[{string.Join(" | ", list.StatusLines())}] {list.ErrorText}");
+        }
+
+        // Der Anmeldestatus nennt Name und Rollen, aber nie den Sicherheitsstempel.
+        var stamp = await Accounts.Identity(app, async (users, _) => await users.GetSecurityStampAsync((await users.FindByNameAsync(Accounts.Orga))!));
+        using var state = await orga.PostAsync("Account/CurrentUser", null);
+        var stateBody = await state.Content.ReadAsStringAsync();
+        checks.That("AC5", "Account/CurrentUser liefert Anmeldung, Name und Konto-Id, aber weder den Claim noch den Wert des Sicherheitsstempels",
+            state.StatusCode == HttpStatusCode.OK && stateBody.Contains(Accounts.Orga, StringComparison.Ordinal) && stateBody.Contains(ClaimTypes.NameIdentifier, StringComparison.Ordinal)
+            && !stateBody.Contains("SecurityStamp", StringComparison.OrdinalIgnoreCase) && !stateBody.Contains(stamp!, StringComparison.Ordinal), stateBody);
+
+        // Die Entwickleranmeldung erreicht die technischen Adressen nur bei eingeschalteten Rollenrechten.
+        var none = new Dictionary<string, string>();
+        var tours = new HashSet<string>();
+        checks.That("AC3", "Entwickleranmeldung: technische Adressen vor dem Einschalten und nach einem Abbruch gesperrt, danach erlaubt",
+            !ChristmasTreeManager.Services.Access.Of(false, true, null, "admin", none, tours).MayUseTechnical
+            && ChristmasTreeManager.Services.Access.Of(true, true, null, "admin", none, tours).MayUseTechnical, "MayUseTechnical");
     }
 
     /// <summary>AC5: der Katalog genau wie spezifiziert.</summary>
@@ -6680,7 +6797,17 @@ static class RoleRights
         await Grants.Account(app, Accounts.Orga, ["Orga"]);
         await Grants.Account(app, Accounts.Annahme, ["Annahme"]);
         if (teamNord) await Grants.Account(app, Accounts.TeamNord, []);
-        if (superUserInOrga) await Grants.AddRoles(app, Accounts.SuperUser, "Orga");
+        if (superUserInOrga)
+        {
+            await Grants.AddRoles(app, Accounts.SuperUser, "Orga");
+            // Das bisherige Passwort des eingebauten Kontos ist für den Lauf ein bekanntes, damit es sich danach anmelden kann.
+            var entry = Accounts.NewEntryFor(Accounts.SuperUser);
+            await Accounts.Identity(app, async (users, _) =>
+            {
+                var superUser = (await users.FindByNameAsync(Accounts.SuperUser))!;
+                return (await users.RemovePasswordAsync(superUser)).Succeeded && (await users.AddPasswordAsync(superUser, entry)).Succeeded;
+            });
+        }
     }
 
     public static Task E6_SwitchOnWritesStart(Checks checks) => WithStore(checks, "Übergang: E6", async start =>
@@ -6703,11 +6830,11 @@ static class RoleRights
             && claims["Orga"].Count == 17 && claims["Annahme"].SequenceEqual(["abholungen.aendern", "abholungen.erfassen", "abholungen.lesen"]),
             string.Join(" | ", claims.Select(c => $"{c.Key}: {string.Join(",", c.Value)}")));
         var signIns = new List<string>();
-        foreach (var email in new[] { Accounts.Orga, Accounts.Annahme, Accounts.TeamNord })
+        foreach (var email in new[] { Accounts.Orga, Accounts.Annahme, Accounts.TeamNord, Accounts.SuperUser })
             if (!await Accounts.CanSignIn(app, email, Accounts.EntryOf(email))) signIns.Add(email);
         var hashesAfter = await Accounts.Identity(app, async (users, _) => await users.Users.ToDictionaryAsync(u => u.UserName!, u => u.PasswordHash));
         var roles = $"{string.Join(",", await Accounts.RolesOf(app, Accounts.Orga))}/{string.Join(",", await Accounts.RolesOf(app, Accounts.Annahme))}/{string.Join(",", await Accounts.RolesOf(app, Accounts.TeamNord))}";
-        checks.That("E6", "Alle Konten haben ihre bisherigen Rollen und melden sich mit dem bisherigen Passwort an; kein Passwort-Hash hat sich geändert",
+        checks.That("E6", "Alle Konten haben ihre bisherigen Rollen und melden sich mit dem bisherigen Passwort an, auch SuperUser; kein Passwort-Hash hat sich geändert",
             signIns.Count == 0 && roles == "Orga/Annahme/" && hashes.Count == hashesAfter.Count && hashes.All(h => hashesAfter[h.Key] == h.Value), $"{roles}; ohne Anmeldung: {string.Join(", ", signIns)}");
         var superUser = await Grants.AccessOf(app, Accounts.SuperUser);
         var orga = await Grants.AccessOf(app, Accounts.Orga);
@@ -6864,9 +6991,11 @@ static class Enforcement
 
     private static async Task<(HttpStatusCode Status, string Body, bool File)> Get(HttpClient client, string path)
     {
-        // Wie hinter dem Proxy des Betriebs: Die App ruft beim Vorrendern ihre Anmeldung mit diesem Schema ab.
+        // Wie hinter dem Proxy des Betriebs: Die App ruft beim Vorrendern einer Seite ihre Anmeldung mit diesem Schema ab.
+        // Die App wertet einen Proxy aus (ForwardLimit 1) und entfernt dessen Eintrag; zwei Einträge lassen ihr das
+        // Schema „http“ des Testhosts für den Abruf der Anmeldung.
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
-        request.Headers.Add("X-Forwarded-Proto", "http");
+        request.Headers.Add("X-Forwarded-Proto", "http, http");
         using var response = await client.SendAsync(request);
         var body = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         return (response.StatusCode, body, response.Content.Headers.ContentDisposition is not null);
@@ -6941,6 +7070,12 @@ static class Enforcement
         app.UseUiCookie(Theke, cookie!);
         await using var routed = await UiSession.Open(services, "registrations", _ => { });
         await routed.WaitFor(() => routed.Tree().ById("denied") is not null || ListNames(routed).Count > 0 || routed.Nav.Navigations.Count > 0, "Der Seitenaufruf ist beantwortet");
+        // Derselbe Aufruf direkt als HTTP-Anfrage an die App, mit dem bisherigen Cookie: Die Antwort ist die Seite mit der Meldung.
+        var direct = await Get(theke, "registrations");
+        checks.That("E10", "GET /registrations direkt mit dem bisherigen Cookie: Die Antwort zeigt „Kein Zugriff. Ihrem Konto fehlt das Recht „Abholungen suchen und lesen“. Bitte wenden Sie sich an die Orga.“ und keine Abholung",
+            direct.Status == HttpStatusCode.OK && !direct.File && direct.Body.Contains(AhornDenied, StringComparison.Ordinal)
+            && !direct.Body.Contains("Anna Ahorn", StringComparison.Ordinal) && !direct.Body.Contains("Erik Eiche", StringComparison.Ordinal) && !direct.Body.Contains("0151 0000001", StringComparison.Ordinal),
+            $"{(int)direct.Status} {(direct.Body.Length > 400 ? direct.Body[..400] : direct.Body)}");
         checks.That("E10", "Nach dem Entzug in Kasse zeigen die zweite Suche und GET /registrations mit dem bisherigen Cookie „Kein Zugriff. Ihrem Konto fehlt das Recht „Abholungen suchen und lesen“. Bitte wenden Sie sich an die Orga.“ und keine Zeile",
             DeniedText(page) == AhornDenied && ListNames(page).Count == 0 && !Text(page).Contains("Anna Ahorn", StringComparison.Ordinal)
             && DeniedText(routed) == AhornDenied && ListNames(routed).Count == 0 && !Text(routed).Contains("Anna Ahorn", StringComparison.Ordinal) && routed.Nav.Navigations.Count == 0,
@@ -7263,6 +7398,175 @@ static class Enforcement
             if (response.Status != HttpStatusCode.BadRequest || response.File) badParameters.Add($"{variant}: {(int)response.Status}");
         }
         checks.That("AC3", "Parameter auf Felder, die die Ausgabe nicht enthält, antworten 400 ohne Datei", badParameters.Count == 0, string.Join(" | ", badParameters));
+    }
+
+    // ---- AC2, AC3: offene Tourliste, Vorschau gleich Datei, Feldgrenzen der Dateien, Zettel- und Startseite ----
+
+    private static List<string> TourRows(UiSession session) => session.Tree().All(n => n.Name == "tr" && n.Attr("data-tour-id") is not null).Select(n => n.Attr("data-tour-id")!).ToList();
+
+    public static async Task AC2_OpenTourListSearch(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        await Grants.AddRoles(app, Accounts.TeamNord, "Tourteam");
+        var teamNord = (await Accounts.Find(app, Accounts.TeamNord))!.Id;
+        await Accounts.Identity(app, async (users, _) => (await users.AddClaimsAsync((await users.FindByIdAsync(teamNord))!,
+            [new Claim(Rights.TourClaimType, Stock.NordId), new Claim(Rights.TourClaimType, Stock.SuedId)])).Succeeded);
+        await using var list = await Open<CollectionTours>(services, app, Accounts.TeamNord, "collection-tours");
+        await list.WaitFor(() => TourRows(list).Count > 0, "Die Tourliste ist geladen");
+        var before = TourRows(list);
+
+        using var orga = await Grants.ClientOf(app, Accounts.Orga);
+        using var unassign = await orga.PatchAsync($"odata/Identity/ApplicationUsers('{teamNord}')",
+            Grants.Json(new { Roles = new[] { new { Name = "Tourteam" } }, CollectionTours = new[] { Stock.SuedId } }));
+        await list.Type("TourSearch", "Tour");
+        var afterUnassign = TourRows(list);
+        var unassignText = Text(list);
+
+        await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
+        await using (var editor = await Editor.Open(services, await Grants.RoleId(app, "Tourteam")))
+        {
+            await Editor.Tick(editor, Rights.ToursPrint, false);
+            await Editor.Tick(editor, Rights.ToursRead, false);
+            await Editor.Save(editor);
+        }
+        await list.Type("TourSearch", "Süd");
+        checks.That("AC2", "Offene Sammeltourenliste: Nach dem Entzug der Zuordnung zu Tour Nord zeigt die nächste Suche nur Tour Süd, nach dem Entzug von „Sammeltouren lesen“ „Kein Zugriff“ ohne Tour",
+            before.SequenceEqual([Stock.NordId, Stock.SuedId]) && unassign.StatusCode == HttpStatusCode.NoContent && afterUnassign.SequenceEqual([Stock.SuedId]) && !unassignText.Contains("Pritsche 1", StringComparison.Ordinal)
+            && DeniedText(list) == Rights.Denied(Rights.Missing(Rights.ToursRead)) && TourRows(list).Count == 0 && !Text(list).Contains(Stock.SuedName, StringComparison.Ordinal) && list.Errors.Count == 0,
+            $"vorher [{string.Join(", ", before)}], ohne Zuordnung [{string.Join(", ", afterUnassign)}], danach {DeniedText(list)} {list.ErrorText}");
+    }
+
+    private static async Task<Node> OpenExport(UiSession session)
+    {
+        await session.ClickWithoutWaiting(session.NativeButton("Exportieren"));
+        await session.WaitFor(() => session.DialogOpen<CollectionTourExportDialog>()
+            && (session.DialogNode<CollectionTourExportDialog>().ById("tour-export-count") is not null || session.DialogNode<CollectionTourExportDialog>().ById("tour-export-denied") is not null), "Der Exportdialog ist geladen");
+        return session.DialogNode<CollectionTourExportDialog>();
+    }
+
+    public static async Task AC3_PreviewEqualsFile(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        const string mix = "mix@beispiel.de";
+        await Grants.Role(app, "Touren lesen", Rights.ClaimValue(Rights.ToursRead, Rights.AllTours));
+        await Grants.Role(app, "Touren ausgeben", Rights.ClaimValue(Rights.ToursRead, Rights.AssignedTours), Rights.ClaimValue(Rights.ToursExport, Rights.AssignedTours));
+        await Grants.Account(app, mix, ["Touren lesen", "Touren ausgeben"], [Stock.SuedId]);
+        using var client = await Grants.ClientOf(app, mix);
+
+        await using var list = await Open<CollectionTours>(services, app, mix, "collection-tours");
+        await list.WaitFor(() => TourRows(list).Count > 0, "Die Tourliste ist geladen");
+        var listed = TourRows(list);
+        var dialog = await OpenExport(list);
+        var count = dialog.ById("tour-export-count")!.Text().Trim();
+        var preview = Regex.Replace(dialog.ById("tour-export-preview")!.Text(), @"\s+", " ");
+        var file = await Get(client, "export/collectiontours/csv");
+        var paged = await Get(client, "export/collectiontours/csv?$top=1");
+        checks.That("AC3", "Lesen für alle Touren, Datei nur für zugeordnete: Die Liste zeigt alle Touren, Vorschau und Datei nur Tour Süd, auch mit $top=1",
+            listed.Count >= 2 && count == "1" && preview.Contains(Stock.SuedName, StringComparison.Ordinal) && !preview.Contains(Stock.NordName, StringComparison.Ordinal)
+            && file.Status == HttpStatusCode.OK && file.Body.Contains(Stock.SuedName, StringComparison.Ordinal) && !file.Body.Contains(Stock.NordName, StringComparison.Ordinal)
+            && file.Body.Trim().Split('\n').Length == 2 && paged.Body.Contains(Stock.SuedName, StringComparison.Ordinal) && paged.Body.Trim().Split('\n').Length == 2,
+            $"Liste [{string.Join(", ", listed)}], Vorschau {count}: {preview}; Datei: {file.Body}; $top=1: {paged.Body}");
+        await list.EscapeRadzenDialog();
+
+        // Nach dem Entzug des Dateirechts zeigt der neu geöffnete Dialog der offenen Liste die Meldung und keine Tour.
+        var mixId = (await Accounts.Find(app, mix))!.Id;
+        using var orga = await Grants.ClientOf(app, Accounts.Orga);
+        using var revoke = await orga.PatchAsync($"odata/Identity/ApplicationUsers('{mixId}')", Grants.Json(new { Roles = new[] { new { Name = "Touren lesen" } } }));
+        dialog = await OpenExport(list);
+        var deniedText = dialog.ById("tour-export-denied")?.Text().Trim();
+        checks.That("AC3", "Nach dem Entzug von „Sammellisten als Datei ausgeben“ zeigt der neu geöffnete Exportdialog „Kein Zugriff …“ ohne Vorschau, Zeilen oder Tour; die Datei antwortet 403",
+            revoke.StatusCode == HttpStatusCode.NoContent && deniedText == Rights.Denied(Rights.Missing(Rights.ToursExport)) && dialog.ById("tour-export-preview") is null
+            && !Regex.Replace(dialog.Text(), @"\s+", " ").Contains("Tour ", StringComparison.Ordinal) && (await Get(client, "export/collectiontours/csv")).Status == HttpStatusCode.Forbidden && list.Errors.Count == 0,
+            $"{(int)revoke.StatusCode} {deniedText} {list.ErrorText}");
+    }
+
+    public static async Task AC3_FileFieldsAndPages(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        using var orga = await Grants.ClientOf(app, Accounts.Orga);
+        string Q(string value) => Uri.EscapeDataString(value);
+        var given = await Totals(services);
+
+        // Auswahl, Erweiterung, Filter und Sortierung auf Felder, die die Datei nicht enthält: 400 ohne Datei.
+        var bad = new List<string>();
+        foreach (var path in new[]
+        {
+            "export/registrations/csv?$select=GibtEsNicht", "export/registrations/excel?$select=Customer,SecurityStamp", "export/streets/csv?$expand=Registrations",
+            $"export/registrationpoints/csv?$filter={Q("x => x.GibtEsNicht == \"a\"")}", "export/distributiontours/excel?$select=Streets",
+            "export/collectiontours/csv?$select=Donation", $"export/collectiontours/{Stock.NordId}/registrations/csv?$select=Donation",
+            $"export/distributiontours/{Stock.WestId}/streets/pdf?$filter={Q("Mail eq 'x'")}", $"export/distributiontours/{Stock.WestId}/streets/pdf?$orderby=Phone",
+            $"export/distributiontours/{Stock.WestId}/streets/pdf?$select=CreatedBy"
+        })
+        {
+            var response = await Get(orga, path);
+            if (response.Status != HttpStatusCode.BadRequest || response.File) bad.Add($"{path}: {(int)response.Status}");
+        }
+
+        // Die Abfragen der Seiten bleiben gültig.
+        var good = new List<string>();
+        foreach (var path in new[]
+        {
+            "export/registrations/csv(fileName='Registrations')?$expand=RegistrationPoint,Street",
+            $"export/streets/csv?$filter={Q($"x => x.DistributionTourId == \"{Stock.WestId}\"")}&$expand=CollectionTour,DistributionTour&$select=Name,City",
+            $"export/registrationpoints/csv?$filter={Q("x => x.Name.Contains(\"a\")")}&$orderby=Name,Id", "export/distributiontours/csv?$filter=true&$select=Name,Staff"
+        })
+        {
+            var response = await Get(orga, path);
+            if (response.Status != HttpStatusCode.OK || !response.File) good.Add($"{path}: {(int)response.Status}");
+        }
+        checks.That("AC3", "Jede Dateiadresse: $select, $expand, $filter und $orderby auf nicht enthaltene Felder antworten 400 ohne Datei, auch beim PDF einer Zetteltour; die Abfragen der Seiten liefern die Datei",
+            bad.Count == 0 && good.Count == 0 && await Totals(services) == given, $"{string.Join(" | ", bad)} || {string.Join(" | ", good)}");
+
+        // Zettelverteilung nur lesen: keine Schreibaktionen und keine Straßendateien.
+        await Grants.Role(app, "Zettel lesen", Rights.FlyersRead);
+        const string zettel = "zettel@beispiel.de";
+        await Grants.Account(app, zettel, ["Zettel lesen"]);
+        static List<string> Buttons(UiSession session) => session.Tree().All(n => n.Component is RadzenButton).Select(n => (RadzenButton)n.Component!)
+            .Select(b => string.IsNullOrEmpty(b.Text) ? b.Icon ?? "" : b.Text).ToList();
+        static List<string> Formats(UiSession session) => session.Tree().All(n => n.Component is RadzenSplitButtonItem).Select(n => ((RadzenSplitButtonItem)n.Component!).Text ?? "").ToList();
+        await using (var tours = await Open<DistributionTours>(services, app, zettel, "distribution-tours"))
+        await using (var streets = await Open<StreetsForDistributionTour>(services, app, zettel, $"distribution-tours/{Stock.WestId}/streets"))
+        {
+            await tours.WaitFor(() => Text(tours).Contains(Stock.WestName, StringComparison.Ordinal), "Die Zetteltouren sind geladen");
+            await streets.WaitFor(() => Text(streets).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßen der Zetteltour sind geladen");
+            await using var orgaTours = await Open<DistributionTours>(services, app, Accounts.Orga, "distribution-tours");
+            await orgaTours.WaitFor(() => Text(orgaTours).Contains(Stock.WestName, StringComparison.Ordinal), "Die Zetteltouren der Orga sind geladen");
+            await using var orgaStreets = await Open<StreetsForDistributionTour>(services, app, Accounts.Orga, $"distribution-tours/{Stock.WestId}/streets");
+            await orgaStreets.WaitFor(() => Text(orgaStreets).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßen der Orga sind geladen");
+            checks.That("AC3", "Mit „Zettelverteilung lesen und ausgeben“ allein: Zetteltouren ohne Anlegen und Löschen, Straßen der Zetteltour nur als PDF; die Orga hat beides",
+                !Buttons(tours).Contains("Add") && !Buttons(tours).Contains("delete") && Formats(streets).SequenceEqual(["PDF"])
+                && Buttons(orgaTours).Contains("Add") && Buttons(orgaTours).Contains("delete") && Formats(orgaStreets).SequenceEqual(["Excel", "CSV", "PDF"])
+                && tours.Errors.Count == 0 && streets.Errors.Count == 0,
+                $"Knöpfe [{string.Join(", ", Buttons(tours))}] Formate [{string.Join(", ", Formats(streets))}] Orga [{string.Join(", ", Buttons(orgaTours))}] [{string.Join(", ", Formats(orgaStreets))}] {tours.ErrorText} {streets.ErrorText}");
+        }
+
+        // Start: Das Geldrecht allein liefert nur Tag, Betrag und Bäume; das Leserecht zeigt zuletzt Erfasstes.
+        await Grants.Role(app, "Nur Geld", Rights.Money);
+        const string geld = "geld@beispiel.de";
+        await Grants.Account(app, geld, ["Nur Geld"]);
+        var money = await AsAccount(services, geld, async service => await (await service.GetRegistrationEntities()).ToListAsync());
+        checks.That("AC3", "GetRegistrationEntities mit „Einnahmen und Spenden sehen“ allein: je Abholung nur Tag, Betrag und Bäume, ohne Id, Name, Adresse, Kontakt, Kommentar oder Annahmestelle",
+            money.Count == 4 && money.Sum(r => r.Donation) == 58 && money.Sum(r => (long)r.TreeCount) == 6
+            && money.All(r => r.Id.Length == 0 && r.Customer.Length == 0 && r.Phone.Length == 0 && r.Mail.Length == 0 && r.Comment.Length == 0 && r.StreetId.Length == 0
+                && r.RegistrationPointId.Length == 0 && r.Street is null && r.RegistrationPoint is null && r.CreatedBy.Length == 0),
+            string.Join(" | ", money.Select(r => $"{r.Customer}/{r.Phone}/{r.Donation}")));
+        await using (var moneyStart = await Open<ChristmasTreeManager.Components.Pages.Index>(services, app, geld, ""))
+        await using (var readStart = await Open<ChristmasTreeManager.Components.Pages.Index>(services, app, Accounts.Annahme, ""))
+        {
+            await moneyStart.WaitFor(() => moneyStart.Tree().All(n => n.Name == "h2").Any(), "Start mit Geldrecht ist geladen");
+            await readStart.WaitFor(() => readStart.Tree().All(n => n.Name == "h2").Any(), "Start mit Leserecht ist geladen");
+            var recent = readStart.Tree().ById("recent-pickups");
+            var names = recent?.All(n => n.HasClass("ctm-recent-pickup")).Select(n => n.All(c => c.Name == "td").First().Text().Trim()).Order(StringComparer.Ordinal).ToList() ?? [];
+            checks.That("AC3", "Start: Mit dem Leserecht steht „Zuletzt erfasst“ mit den zuletzt erfassten Abholungen samt Adresse, Bäumen und Tour; mit dem Geldrecht allein Einnahmen und Spenden ohne Abholung",
+                names.SequenceEqual(["Anna Ahorn", "Erik Eiche", "Karl Test", "Mia Platzhalter"]) && Text(readStart).Contains("Zuletzt erfasst", StringComparison.Ordinal)
+                && Regex.Replace(recent!.Text(), @"\s+", " ").Contains("Ahornweg 3", StringComparison.Ordinal) && Regex.Replace(recent.Text(), @"\s+", " ").Contains(Stock.NordName, StringComparison.Ordinal)
+                && Text(moneyStart).Contains("Einnahmen", StringComparison.Ordinal) && !Text(moneyStart).Contains("Zuletzt erfasst", StringComparison.Ordinal)
+                && !Text(moneyStart).Contains("Anna Ahorn", StringComparison.Ordinal) && moneyStart.Errors.Count == 0 && readStart.Errors.Count == 0,
+                $"[{string.Join(", ", names)}] {moneyStart.ErrorText} {readStart.ErrorText}");
+        }
     }
 
     // ---- AC6: jede Zelle der Startbelegung je Konto über Fachdienst und Adressen ----

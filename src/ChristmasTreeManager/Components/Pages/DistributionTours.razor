@@ -9,6 +9,7 @@
 @inject NotificationService NotificationService
 
 @inject ApplicationDbService ApplicationDbService
+@inject AccessService AccessService
 
 <RadzenStack>
     <RadzenRow AlignItems="AlignItems.Center">
@@ -21,7 +22,10 @@
                     <RadzenSplitButtonItem Text="Excel" Value="xlsx" />
                     <RadzenSplitButtonItem Text="CSV" Value="csv" />
                 </RadzenSplitButton>
+                @if (Shows(Rights.FlyersMaintain))
+                {
                 <RadzenButton Icon="add_circle_outline" Text="Add" Click="@AddButtonClick" Variant="Variant.Flat" />
+                }
             </RadzenStack>
         </RadzenColumn>
     </RadzenRow>
@@ -48,7 +52,10 @@
                     </RadzenDataGridColumn>
                     <RadzenDataGridColumn TItem="DistributionTour" Filterable="false" Sortable="false" Width="70px" TextAlign="TextAlign.Center">
                         <Template Context="distributionTour">
-                            <RadzenButton ButtonStyle="ButtonStyle.Danger" Icon="delete" Size="ButtonSize.Medium" Shade="Shade.Lighter" Variant="Variant.Flat" Click=@(args => GridDeleteButtonClick(args, distributionTour)) @onclick:stopPropagation="true" />
+                            @if (Shows(Rights.FlyersMaintain))
+                            {
+                            <RadzenButton ButtonStyle="ButtonStyle.Danger" Icon="delete" Size="ButtonSize.Medium" Shade="Shade.Lighter" Variant="Variant.Flat" aria-label="@($"{distributionTour.Name} löschen")" title="Löschen" Click=@(args => GridDeleteButtonClick(args, distributionTour)) @onclick:stopPropagation="true" />
+                            }
                         </Template>
                     </RadzenDataGridColumn>
                 </Columns>
@@ -65,9 +72,15 @@
     protected IEnumerable<DistributionTour> data = null!;
     protected RadzenDataGrid<DistributionTour> dataGrid = null!;
 
+    // Anlegen, Bearbeiten und Löschen nur mit „Zettelverteilung pflegen“; der Fachdienst prüft es selbst noch einmal.
+    private Access? access;
+
+    private bool Shows(string right) => access?.Has(right) == true;
+
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
+        access = await AccessService.CurrentAsync();
         data = await ApplicationDbService.GetDistributionTours(new Query { Expand = "Streets" });
     }
 
@@ -79,6 +92,7 @@
 
     protected async Task EditRow(DataGridRowMouseEventArgs<DistributionTour> args)
     {
+        if (!Shows(Rights.FlyersMaintain)) return;
         await DialogService.OpenAsync<EditDistributionTour>("Zetteltour bearbeiten", new Dictionary<string, object> { { "Id", args.Data.Id! } });
         await dataGrid.Reload();
     }
@@ -118,7 +132,7 @@
             Filter = $@"{(string.IsNullOrEmpty(dataGrid.Query.Filter) ? "true" : dataGrid.Query.Filter)}",
             OrderBy = $"{dataGrid.Query.OrderBy}",
             Expand = "",
-            Select = string.Join(",", dataGrid.ColumnsCollection.Where(c => c.GetVisible() && !string.IsNullOrEmpty(c.Property)).Select(c => c.Property.Contains(".") ? c.Property + " as " + c.Property.Replace(".", "") : c.Property))
+            Select = string.Join(",", dataGrid.ColumnsCollection.Where(c => c.GetVisible() && !string.IsNullOrEmpty(c.Property) && !c.Property.Contains('.')).Select(c => c.Property))
         };
 
         if (args?.Value == "csv")

@@ -59,8 +59,11 @@ public sealed class Access
     /// <summary>Hat das Konto überhaupt ein Fachrecht? Ohne sieht es nur sein Profil.</summary>
     public bool HasAnyRight => Authenticated && (Developer || !Active || Grants.Count > 0);
 
-    /// <summary>Die technischen Adressen für Berichte und Uploads: nur mit Verwaltungsrecht, vor dem Einschalten für niemanden.</summary>
-    public bool MayUseTechnical => Authenticated && (Developer || (Active && Grants.ContainsKey(Rights.Admin)));
+    /// <summary>
+    /// Die technischen Adressen für Berichte und Uploads: nur mit Verwaltungsrecht, vor dem Einschalten und nach einem
+    /// Abbruch für niemanden, auch nicht für die Entwickleranmeldung.
+    /// </summary>
+    public bool MayUseTechnical => Authenticated && Active && (Developer || Grants.ContainsKey(Rights.Admin));
 
     /// <summary>Der Rechte-Editor: nur mit eingeschalteten Rechten und dem Verwaltungsrecht.</summary>
     public bool MayEditRights => Authenticated && Active && (Developer || Grants.ContainsKey(Rights.Admin));

@@ -132,8 +132,10 @@ public partial class ApplicationUsersController : ODataController
             }
 
             // Der Anmeldename folgt der E-Mail, wie beim Anlegen. Eine unveränderte Kennung bleibt, wie sie gespeichert ist.
+            // Das eingebaute Konto behält seinen Anmeldenamen „SuperUser“: Daran hängt, dass es nie ein Fachrecht hat.
             var email = data.Email?.Trim();
             var emailChanges = !string.IsNullOrEmpty(email) && !string.Equals(email, user.Email, StringComparison.Ordinal);
+            var userName = emailChanges && user.UserName != Rights.SuperUser ? email! : user.UserName ?? string.Empty;
             var passwordChanges = !string.IsNullOrEmpty(data.Password);
             var roleIds = data.Roles is null ? null : await RoleIdsAsync(data.Roles);
             var tours = data.CollectionTours?.Where(t => !string.IsNullOrEmpty(t)).Distinct(StringComparer.Ordinal).ToList();
@@ -149,7 +151,10 @@ public partial class ApplicationUsersController : ODataController
                     if (!before.ActorCovers(actor, user.Id)) return Refuse(Rights.ForeignAccountCover);
                 }
 
+                // Die Prüfung sieht das Konto so, wie es gespeichert würde, mit dem neuen Anmeldenamen.
                 var after = before.Clone();
+                if (after.Accounts.TryGetValue(user.Id, out var account))
+                    after.Accounts[user.Id] = account with { UserName = userName, Usable = account.Usable && userName != Rights.SuperUser };
                 if (roleIds is not null) after.UserRoles[user.Id] = roleIds.ToHashSet(StringComparer.Ordinal);
                 if (tours is not null) after.UserTours[user.Id] = tours.ToHashSet(StringComparer.Ordinal);
                 if (before.Check(after, actor) is { } refusal) return Refuse(refusal);
@@ -160,7 +165,7 @@ public partial class ApplicationUsersController : ODataController
             if (emailChanges)
             {
                 user.Email = email;
-                user.UserName = email;
+                user.UserName = userName;
                 result = await _userManager.UpdateAsync(user);
             }
 

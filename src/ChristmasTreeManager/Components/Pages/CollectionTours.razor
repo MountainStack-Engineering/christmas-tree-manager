@@ -3,6 +3,16 @@
 @inject ApplicationDbService ApplicationDbService
 @inject AccessService AccessService
 
+@if (denied is not null)
+{
+    @* Das Recht fehlt seit dem Öffnen der Seite: die Zugriffsmeldung statt der Touren. *@
+    <div class="ctm-denied" id="denied" role="alert">
+        <h1 id="page-title" tabindex="-1">Kein Zugriff</h1>
+        <p>@denied</p>
+    </div>
+}
+else
+{
 <section class="ctm-page">
     <header class="ctm-page-head">
         <h1 id="page-title">Sammeltouren</h1>
@@ -13,7 +23,7 @@
             }
             @if (tours is not null && Shows(Rights.ToursExport))
             {
-                <CollectionTourExportAction Tours="@tours.Select(summary => summary.Tour).ToList()" />
+                <CollectionTourExportAction />
             }
         </div>
     </header>
@@ -100,17 +110,21 @@
         }
     }
 </section>
+}
 
 @code {
     private List<CollectionTourSummary>? tours;
     private string search = "";
     private int pageSize = 10;
     private int page;
+    private string? denied;
 
-    private void SetSearch(string? value)
+    /// <summary>Die Suche ist eine Fachaktion: Sie liest Touren und Rechte frisch, nach einem Entzug also den neuen Stand.</summary>
+    private async Task SetSearch(string? value)
     {
         search = value ?? "";
         page = 0;
+        await LoadAsync();
     }
 
     private void SetPageSize(int value)
@@ -129,10 +143,21 @@
 
     private bool Shows(string right) => access is null || access.Has(right);
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
     {
-        access = await AccessService.CurrentAsync();
-        // Nur Touren im Umfang des Kontos.
-        tours = await ApplicationDbService.GetCollectionTourSummaries();
+        try
+        {
+            access = await AccessService.CurrentAsync();
+            // Nur Touren im Umfang des Kontos.
+            tours = await ApplicationDbService.GetCollectionTourSummaries();
+            denied = null;
+        }
+        catch (AccessDeniedException ex)
+        {
+            tours = null;
+            denied = ex.Message;
+        }
     }
 }

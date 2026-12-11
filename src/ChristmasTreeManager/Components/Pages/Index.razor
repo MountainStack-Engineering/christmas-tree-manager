@@ -114,6 +114,44 @@ else
         }
     </RadzenRow>
     }
+
+    @if (Shows(Rights.PickupsRead))
+    {
+    <section aria-labelledby="h-recent">
+        <h2 id="h-recent">Zuletzt erfasst</h2>
+        @if (recent.Count == 0)
+        {
+            <p>Noch keine Abholungen.</p>
+        }
+        else
+        {
+            <div class="ctm-table-wrap">
+                <table class="ctm-table" id="recent-pickups">
+                    <caption>Die fünf zuletzt erfassten</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Name</th>
+                            <th scope="col">Adresse</th>
+                            <th scope="col">Bäume</th>
+                            <th scope="col">Tour</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in recent)
+                        {
+                            <tr class="ctm-recent-pickup">
+                                <td data-label="Name">@row.Customer</td>
+                                <td data-label="Adresse">@row.Address</td>
+                                <td data-label="Bäume">@row.TreeCount</td>
+                                <td data-label="Tour">@if (row.CollectionTourName is null) { <span class="ctm-badge warn">keine Tour</span> } else { @row.CollectionTourName }</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+    }
 }
 
 @code {
@@ -125,6 +163,7 @@ else
     private List<RegistrationDateGroup> registrationsByDate = [];
     private List<RegistrationPointGroup> registrationsByPoint = [];
     private List<DonationGroup> donationByDate = [];
+    private List<PickupRow> recent = [];
     private List<CollectionTourSummary> tours = [];
     private double profit;
     private int streetsWithoutCollectionTour;
@@ -143,13 +182,18 @@ else
         if (Shows(Rights.ToursRead)) tours = await ApplicationDbService.GetCollectionTourSummaries();
         if (Shows(Rights.PickupsRead) || Shows(Rights.Money))
         {
-            registrations = await (await ApplicationDbService.GetRegistrationEntities()).AsNoTracking()
-                .Include(item => item.RegistrationPoint).ToListAsync();
+            // Mit dem Geldrecht allein liefert der Fachdienst nur Tag, Betrag und Bäume.
+            registrations = await (await ApplicationDbService.GetRegistrationEntities()).ToListAsync();
         }
         registrationsByDate = registrations.GroupBy(item => item.RegistrationDate.Date)
             .Select(group => new RegistrationDateGroup(group.Key, group.Sum(item => item.TreeCount))).ToList();
-        registrationsByPoint = registrations.GroupBy(item => item.RegistrationPoint.Name)
-            .Select(group => new RegistrationPointGroup(group.Key, group.Sum(item => item.TreeCount))).ToList();
+        if (Shows(Rights.PickupsRead))
+        {
+            registrationsByPoint = registrations.GroupBy(item => item.RegistrationPoint.Name)
+                .Select(group => new RegistrationPointGroup(group.Key, group.Sum(item => item.TreeCount))).ToList();
+            recent = registrations.OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id, StringComparer.Ordinal)
+                .Take(5).Select(PickupRow.FromEntity).ToList();
+        }
         donationByDate = registrations.GroupBy(item => item.RegistrationDate.Date)
             .Select(group => new DonationGroup(group.Key, group.Sum(item => item.Donation))).ToList();
         profit = registrations.Sum(item => item.Donation) - registrations.Sum(item => item.TreeCount) * 3;

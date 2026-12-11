@@ -90,11 +90,27 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
         }
     }
 
-    /// <summary>Für Start: Bäume und zuletzt Erfasstes mit dem Leserecht, Summen nur mit dem Geldrecht; die Seite zeigt nur, wofür ein Recht da ist.</summary>
+    /// <summary>
+    /// Für Start: mit dem Leserecht die Abholungen samt Straße, Sammeltour und Annahmestelle für Bäume je Tag und
+    /// Annahmestelle und zuletzt Erfasstes. Mit dem Geldrecht allein nur, was die Summen und ihr Verlauf je Tag brauchen:
+    /// Tag, Betrag und Bäume, ohne Namen, Adresse, Kontakt oder Annahmestelle.
+    /// </summary>
     public async Task<IQueryable<RegistrationEntity>> GetRegistrationEntities()
     {
-        await Require(Rights.PickupsRead, Rights.Money);
-        return _context.Registrations.AsQueryable();
+        var current = await Require(Rights.PickupsRead, Rights.Money);
+        if (current.Has(Rights.PickupsRead))
+        {
+            return _context.Registrations.AsNoTracking()
+                .Include(item => item.RegistrationPoint)
+                .Include(item => item.Street).ThenInclude(street => street.CollectionTour);
+        }
+
+        return _context.Registrations.AsNoTracking()
+            .Select(item => new RegistrationEntity
+            {
+                Id = string.Empty, RegistrationPointId = string.Empty, Customer = string.Empty, StreetId = string.Empty, Housenumber = 0,
+                RegistrationDate = item.RegistrationDate, Donation = item.Donation, TreeCount = item.TreeCount
+            });
     }
 
     public async Task<IQueryable<Registration>> GetRegistrations(Query? query = null)

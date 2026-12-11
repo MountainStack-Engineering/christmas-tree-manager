@@ -169,6 +169,11 @@
             {
                 await ReportAsync(new StatusMessage(StatusKind.Error, AccountTexts.RoleGone));
             }
+            else if (response.StatusCode == System.Net.HttpStatusCode.Forbidden && await RefusalOf(response) is { } refusal)
+            {
+                // Eine Verwaltungsregel lehnt ab, etwa der letzte nutzbare Verwaltungszugang: Die Seite nennt den Grund.
+                await ReportAsync(new StatusMessage(StatusKind.Error, refusal));
+            }
             else if (!response.IsSuccessStatusCode)
             {
                 Logger.LogWarning("Rolle konnte nicht gelöscht werden: Status {Status}", (int)response.StatusCode);
@@ -187,6 +192,21 @@
         finally
         {
             busy = false;
+        }
+    }
+
+    /// <summary>Die Meldung einer Ablehnung der Identity-Adresse ({"error":{"message":…}}); <c>null</c> ohne Meldung.</summary>
+    private static async Task<string?> RefusalOf(HttpResponseMessage response)
+    {
+        try
+        {
+            using var body = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return body.RootElement.TryGetProperty("error", out var error) && error.TryGetProperty("message", out var message)
+                && message.GetString() is { Length: > 0 } text ? text : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
         }
     }
 

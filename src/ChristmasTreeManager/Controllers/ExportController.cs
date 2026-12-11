@@ -70,7 +70,7 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportDistributionToursToCSV(string? fileName = null)
     {
         await Require(Rights.FlyersRead);
-        return await Listed(async query => _exportService.ToCSV(await _applicationDbService.GetDistributionTours(query), fileName));
+        return await Listed(typeof(DistributionTour), [], async query => _exportService.ToCSV(await _applicationDbService.GetDistributionTours(query), fileName));
     }
 
     [HttpGet("/export/distributiontours/excel")]
@@ -78,14 +78,16 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportDistributionToursToExcel(string? fileName = null)
     {
         await Require(Rights.FlyersRead);
-        return await Listed(async query => _exportService.ToExcel(await _applicationDbService.GetDistributionTours(query), fileName));
+        return await Listed(typeof(DistributionTour), [], async query => _exportService.ToExcel(await _applicationDbService.GetDistributionTours(query), fileName));
     }
 
     [HttpGet("export/distributiontours/{distributionTourId}/streets/pdf")]
     [HttpGet("export/distributiontours/{distributionTourId}/streets/pdf(fileName='{fileName}')")]
     public async Task<IActionResult> ExportDistributionToursToPDF(string distributionTourId, string? fileName = null)
     {
-        return _exportService.DistributionToursToPDF(await _applicationDbService.GetDistributionTourExport(distributionTourId), fileName);
+        var tour = await _applicationDbService.GetDistributionTourExport(distributionTourId);
+        if (!ExportFields.Allows(Request.Query, ExportFields.FlyerPdf)) return BadRequest();
+        return _exportService.DistributionToursToPDF(tour, fileName);
     }
 
     [HttpGet("/export/registrationpoints/csv")]
@@ -93,7 +95,7 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportRegistrationPointsToCSV(string? fileName = null)
     {
         await Require(Rights.PointsRead);
-        return await Listed(async query => _exportService.ToCSV(await _applicationDbService.GetRegistrationPoints(query), fileName));
+        return await Listed(typeof(RegistrationPoint), [], async query => _exportService.ToCSV(await _applicationDbService.GetRegistrationPoints(query), fileName));
     }
 
     [HttpGet("/export/registrationpoints/excel")]
@@ -101,7 +103,7 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportRegistrationPointsToExcel(string? fileName = null)
     {
         await Require(Rights.PointsRead);
-        return await Listed(async query => _exportService.ToExcel(await _applicationDbService.GetRegistrationPoints(query), fileName));
+        return await Listed(typeof(RegistrationPoint), [], async query => _exportService.ToExcel(await _applicationDbService.GetRegistrationPoints(query), fileName));
     }
 
     [HttpGet("/export/registrations/csv")]
@@ -109,7 +111,7 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportRegistrationsToCSV(string? fileName = null)
     {
         await Require(Rights.PickupsExport);
-        return await Listed(async query => _exportService.ToCSV(await _applicationDbService.GetRegistrations(query), fileName));
+        return await Listed(typeof(Registration), ["RegistrationPoint", "Street"], async query => _exportService.ToCSV(await _applicationDbService.GetRegistrations(query), fileName));
     }
 
     [HttpGet("/export/registrations/excel")]
@@ -117,7 +119,7 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportRegistrationsToExcel(string? fileName = null)
     {
         await Require(Rights.PickupsExport);
-        return await Listed(async query => _exportService.ToExcel(await _applicationDbService.GetRegistrations(query), fileName));
+        return await Listed(typeof(Registration), ["RegistrationPoint", "Street"], async query => _exportService.ToExcel(await _applicationDbService.GetRegistrations(query), fileName));
     }
 
     [HttpGet("/export/streets/csv")]
@@ -125,7 +127,7 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportStreetsToCSV(string? fileName = null)
     {
         await Require(Rights.StreetsRead);
-        return await Listed(async query => _exportService.ToCSV(await _applicationDbService.GetStreets(query), fileName));
+        return await Listed(typeof(Street), ["CollectionTour", "DistributionTour"], async query => _exportService.ToCSV(await _applicationDbService.GetStreets(query), fileName));
     }
 
     [HttpGet("/export/streets/excel")]
@@ -133,7 +135,7 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportStreetsToExcel(string? fileName = null)
     {
         await Require(Rights.StreetsRead);
-        return await Listed(async query => _exportService.ToExcel(await _applicationDbService.GetStreets(query), fileName));
+        return await Listed(typeof(Street), ["CollectionTour", "DistributionTour"], async query => _exportService.ToExcel(await _applicationDbService.GetStreets(query), fileName));
     }
 
     /// <summary>Prüft das Recht der Adresse; ohne Recht wird der Aufruf mit 403 und ohne Datei abgewiesen.</summary>
@@ -145,11 +147,12 @@ public partial class ExportController : Controller
     }
 
     /// <summary>
-    /// Eine Liste mit den Abfrageparametern der Adresse. Ein Parameter, den die Ausgabe nicht auswerten kann, etwa auf ein
-    /// Feld, das sie nicht enthält, antwortet 400 statt mit einem Serverfehler.
+    /// Eine Liste mit den Abfrageparametern der Adresse. Ein Parameter auf ein Feld, das die Datei nicht enthält, oder
+    /// einer, den die Ausgabe nicht auswerten kann, antwortet 400 ohne Datei statt mit einer Datei oder einem Serverfehler.
     /// </summary>
-    private async Task<IActionResult> Listed(Func<Radzen.Query, Task<FileStreamResult>> file)
+    private async Task<IActionResult> Listed(Type row, string[] navigations, Func<Radzen.Query, Task<FileStreamResult>> file)
     {
+        if (!ExportFields.Allows(Request.Query, ExportFields.Columns(row), navigations)) return BadRequest();
         try
         {
             return await file(_exportService.ExtractQuery(Request.Query));
@@ -168,13 +171,10 @@ public partial class ExportController : Controller
     private async Task<IQueryable<CollectionTour>?> CollectionToursInScope()
     {
         var current = await Require(Rights.ToursExport);
-        var query = _exportService.ExtractQuery(Request.Query);
-        if (string.IsNullOrEmpty(query.OrderBy)) query.OrderBy = "Name, Id";
+        if (!ExportFields.Allows(Request.Query, ExportFields.Columns(typeof(CollectionTour)))) return null;
         try
         {
-            var tours = (await _applicationDbService.GetCollectionTours(query)).ToList();
-            if (current.ScopeOf(Rights.ToursExport) != Rights.AllTours) tours = tours.Where(tour => tour.Id is not null && current.Tours.Contains(tour.Id)).ToList();
-            return tours.AsQueryable();
+            return (await CollectionTourFiles.ListAsync(_applicationDbService, current, _exportService.ExtractQuery(Request.Query))).AsQueryable();
         }
         catch (Exception ex) when (IsQueryError(ex))
         {
@@ -187,9 +187,8 @@ public partial class ExportController : Controller
     {
         var current = await Require(Rights.ToursExport);
         var tour = await _applicationDbService.GetCollectionTourExport(collectionTourId, CollectionTourOutput.File);
-        var withMail = current.ScopeOf(Rights.ToursExport) == Rights.AllTours;
+        var withMail = CollectionTourFiles.FileWithMail(current);
         if (!ExportFields.Allows(Request.Query, withMail ? ExportFields.TourFile : ExportFields.TourFileWithoutMail)) return (tour, null);
-        var pickups = tour?.Registrations ?? [];
-        return (tour, withMail ? pickups.AsQueryable() : pickups.Select(RegistrationExportWithoutMail.From).AsQueryable());
+        return (tour, CollectionTourFiles.FileRows(tour, withMail));
     }
 }
