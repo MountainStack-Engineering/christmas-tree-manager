@@ -461,10 +461,11 @@ static class Store
         // Testkonfiguration nach G5: Die Mail-Einstellungen der App (Abschnitt „Smtp“) zeigen auf das Test-Postfach.
         var mailbox = Mailbox ?? throw new InvalidOperationException("Das Test-Postfach fehlt.");
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(mailbox.AppSettings()).Build());
+        // QueryPause: Ein Test kann die nächste Abfrage der Oberfläche anhalten und den Zwischenrender einer Aktion prüfen.
         services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly)));
+            options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly)).AddInterceptors(QueryPause.Instance));
         services.AddDbContext<IdentityDbContext>(options =>
-            options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly)));
+            options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly)).AddInterceptors(QueryPause.Instance));
         services.AddScoped<ApplicationDbService>();
         services.AddScoped<WorkspaceSession>();
         // Der gemeinsame Entscheider und die Verwaltung der Rollenrechte wie in Program.cs.
@@ -5519,6 +5520,53 @@ sealed class UiSession : IAsyncDisposable
 }
 
 /// <summary>Minimaler serverseitiger Renderer ohne Browser: hält die Render-Bäume und dispatcht Ereignisse.</summary>
+/// <summary>
+/// Hält auf Wunsch die nächste Datenbankabfrage der Oberfläche an, bis der Test sie freigibt. So sieht ein Test den
+/// Zwischenrender einer Aktion, deren frische Prüfung noch wartet, wie bei einer langsamen Datenbank im Betrieb.
+/// </summary>
+sealed class QueryPause : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+{
+    public static readonly QueryPause Instance = new();
+    private readonly object _lock = new();
+    private TaskCompletionSource? _reached;
+    private TaskCompletionSource? _release;
+
+    /// <summary>Hält die nächste Abfrage an. Liefert, wann sie erreicht ist, und die Freigabe.</summary>
+    public (Task Reached, Action Release) Arm()
+    {
+        lock (_lock)
+        {
+            var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            (_reached, _release) = (reached, release);
+            return (reached.Task, () => release.TrySetResult());
+        }
+    }
+
+    public void Disarm()
+    {
+        lock (_lock) (_reached, _release) = (null, null);
+    }
+
+    public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+        System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default)
+    {
+        TaskCompletionSource? reached, release;
+        lock (_lock)
+        {
+            (reached, release) = (_reached, _release);
+            (_reached, _release) = (null, null);
+        }
+        if (reached is not null && release is not null)
+        {
+            reached.TrySetResult();
+            await release.Task;
+        }
+        return result;
+    }
+}
+
 sealed class PilotRenderer(IServiceProvider services) : Renderer(services, services.GetRequiredService<ILoggerFactory>())
 {
     private readonly Dispatcher _dispatcher = Dispatcher.CreateDefault();
@@ -7525,6 +7573,80 @@ static class Enforcement
             checks.That("AC2", "Offene Sammeltourenliste: Nach dem Wechsel auf „Zugeordnete Touren“ zeigt die größere Seitenlänge nur Tour Nord",
                 narrowed && TourRows(list).SequenceEqual([Stock.NordId]) && !Text(list).Contains("Tour West", StringComparison.Ordinal) && list.Errors.Count == 0,
                 $"[{string.Join(", ", TourRows(list))}] {list.ErrorText}");
+        }
+
+        // Zwischenrender (F22): Solange die frische Prüfung einer Aktion noch wartet, rendert die Liste schon einmal. Dieser
+        // Render darf nach dem Entzug keine Tour zeigen, die vorher nicht schon zu sehen war: weder beim Blättern noch bei
+        // größerer Seitenlänge oder einer neuen Suche. Die Abfrage wird dazu angehalten, wie es eine langsame Datenbank tut.
+        const string zwischenWeiter = "zwischen-weiter@beispiel.de", zwischenLaenge = "zwischen-laenge@beispiel.de", zwischenSuche = "zwischen-suche@beispiel.de";
+        await Grants.Role(app, "Touren Zwischenstand Weiter", all);
+        await Grants.Role(app, "Touren Zwischenstand Länge", all);
+        await Grants.Role(app, "Touren Zwischenstand Suche", all);
+        await Grants.Account(app, zwischenWeiter, ["Touren Zwischenstand Weiter"]);
+        await Grants.Account(app, zwischenLaenge, ["Touren Zwischenstand Länge"], [Stock.NordId]);
+        await Grants.Account(app, zwischenSuche, ["Touren Zwischenstand Suche"]);
+        async Task<(bool Held, List<string> During)> Held(UiSession list, Func<Task> action)
+        {
+            var (reached, release) = QueryPause.Instance.Arm();
+            try
+            {
+                await action();
+                var held = await Task.WhenAny(reached, Task.Delay(TimeSpan.FromSeconds(30))) == reached;
+                return (held, TourRows(list));
+            }
+            finally
+            {
+                release();
+                QueryPause.Instance.Disarm();
+            }
+        }
+
+        await using (var list = await Open<CollectionTours>(services, app, zwischenWeiter, "collection-tours"))
+        {
+            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            var shown = TourRows(list);
+            var revoked = await Change("Touren Zwischenstand Weiter", all, null);
+            var (held, during) = await Held(list, () => list.ClickWithoutWaiting(list.NativeButton("Weiter")));
+            await list.WaitFor(() => DeniedText(list) is not null, "Die Zugriffsmeldung erscheint nach dem Entzug");
+            checks.That("AC2", "Offene Sammeltourenliste: Während „Weiter“ die Rechte noch prüft, zeigt die Liste keine neue Tour; danach „Kein Zugriff …“",
+                revoked && held && during.All(shown.Contains) && DeniedText(list) == Rights.Denied(Rights.Missing(Rights.ToursRead)) && TourRows(list).Count == 0 && list.Errors.Count == 0,
+                $"angehalten {held}; vorher [{string.Join(", ", shown)}], während [{string.Join(", ", during)}]; {DeniedText(list)} {list.ErrorText}");
+        }
+
+        await using (var list = await Open<CollectionTours>(services, app, zwischenLaenge, "collection-tours"))
+        {
+            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            var shown = TourRows(list);
+            var narrowed = await Change("Touren Zwischenstand Länge", all, Rights.ClaimValue(Rights.ToursRead, Rights.AssignedTours));
+            var (held, during) = await Held(list, async () =>
+            {
+                var select = list.Tree().ById("tour-page-size")!;
+                _ = list.Dispatch(select, "onchange", new ChangeEventArgs { Value = "50" });
+                await Task.Delay(100);
+            });
+            await list.WaitFor(() => TourRows(list).SequenceEqual([Stock.NordId]), "Nach der Prüfung zeigt die Liste nur Tour Nord");
+            checks.That("AC2", "Offene Sammeltourenliste: Während die größere Seitenlänge die Rechte noch prüft, zeigt die Liste keine neue Tour; danach nur Tour Nord",
+                narrowed && held && during.All(shown.Contains) && list.Errors.Count == 0,
+                $"angehalten {held}; vorher [{string.Join(", ", shown)}], während [{string.Join(", ", during)}]; danach [{string.Join(", ", TourRows(list))}] {list.ErrorText}");
+        }
+
+        await using (var list = await Open<CollectionTours>(services, app, zwischenSuche, "collection-tours"))
+        {
+            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            var shown = TourRows(list);
+            var hidden = Enumerable.Range(0, 10).Select(i => $"ex-tour-west-{i}").First(id => !shown.Contains(id));
+            var name = $"Tour West {hidden["ex-tour-west-".Length..]}";
+            var revoked = await Change("Touren Zwischenstand Suche", all, null);
+            var (held, during) = await Held(list, async () =>
+            {
+                var input = list.Tree().ById("tour-search")!;
+                _ = list.Dispatch(input, "oninput", new ChangeEventArgs { Value = name });
+                await Task.Delay(100);
+            });
+            await list.WaitFor(() => DeniedText(list) is not null, "Die Zugriffsmeldung erscheint nach dem Entzug");
+            checks.That("AC2", "Offene Sammeltourenliste: Während die Suche nach einer noch nicht gezeigten Tour die Rechte prüft, erscheint sie nicht; danach „Kein Zugriff …“",
+                revoked && held && during.All(shown.Contains) && !during.Contains(hidden) && DeniedText(list) == Rights.Denied(Rights.Missing(Rights.ToursRead)) && TourRows(list).Count == 0 && list.Errors.Count == 0,
+                $"angehalten {held}; gesucht {name}; während [{string.Join(", ", during)}]; {DeniedText(list)} {list.ErrorText}");
         }
 
         // Filter der allgemeinen Straßenliste: frisch gelesen, nach dem Entzug von „Straßen lesen und ausgeben“ keine Zeile.

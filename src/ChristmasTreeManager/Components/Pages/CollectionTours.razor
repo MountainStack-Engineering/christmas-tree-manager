@@ -45,11 +45,11 @@ else
         <div class="ctm-searchbar">
             <div class="ctm-field">
                 <label for="tour-search">Sammeltouren suchen</label>
-                <input type="search" id="tour-search" name="TourSearch" @bind:get="search" @bind:set="SetSearch" @bind:event="oninput" />
+                <input type="search" id="tour-search" name="TourSearch" @bind:get="pendingSearch" @bind:set="SetSearch" @bind:event="oninput" />
             </div>
             <div class="ctm-field">
                 <label for="tour-page-size">Touren pro Seite</label>
-                <select id="tour-page-size" @bind:get="pageSize" @bind:set="SetPageSize">
+                <select id="tour-page-size" @bind:get="pendingPageSize" @bind:set="SetPageSize">
                     <option value="10">10</option>
                     <option value="50">50</option>
                     <option value="100">100</option>
@@ -120,27 +120,34 @@ else
     private int page;
     private string? denied;
 
+    // Die gewünschte Suche, Seite und Seitenlänge. Die Tabelle übernimmt sie erst zusammen mit den frisch gelesenen
+    // Touren: Ein Zwischenrender während der Prüfung zeigt so nur die schon gezeigten Zeilen, nie neue aus dem alten Stand.
+    private string pendingSearch = "";
+    private int pendingPageSize = 10;
+    private int pendingPage;
+    private int loads;
+
     /// <summary>
     /// Suchen, Blättern und die Seitenlänge sind Fachaktionen: Sie lesen Touren und Rechte frisch, nach einem Entzug
     /// also den neuen Stand. Ist die Seite danach leer, zeigt die Liste die letzte vorhandene Seite.
     /// </summary>
     private async Task SetSearch(string? value)
     {
-        search = value ?? "";
-        page = 0;
+        pendingSearch = value ?? "";
+        pendingPage = 0;
         await LoadAsync();
     }
 
     private async Task SetPageSize(int value)
     {
-        pageSize = value;
-        page = 0;
+        pendingPageSize = value;
+        pendingPage = 0;
         await LoadAsync();
     }
 
     private async Task GoTo(int value)
     {
-        page = Math.Max(0, value);
+        pendingPage = Math.Max(0, value);
         await LoadAsync();
     }
 
@@ -158,17 +165,28 @@ else
 
     private async Task LoadAsync()
     {
+        var load = ++loads;
+        var fresh = access;
+        List<CollectionTourSummary>? loaded = null;
+        string? refusal = null;
         try
         {
-            access = await AccessService.CurrentAsync();
+            fresh = await AccessService.CurrentAsync();
             // Nur Touren im Umfang des Kontos.
-            tours = await ApplicationDbService.GetCollectionTourSummaries();
-            denied = null;
+            loaded = await ApplicationDbService.GetCollectionTourSummaries();
         }
         catch (AccessDeniedException ex)
         {
-            tours = null;
-            denied = ex.Message;
+            refusal = ex.Message;
         }
+
+        // Eine spätere Aktion hat schon neu gelesen: Ihr Stand gilt, nicht dieser ältere.
+        if (load != loads) return;
+        access = fresh;
+        tours = loaded;
+        denied = refusal;
+        search = pendingSearch;
+        pageSize = pendingPageSize;
+        page = pendingPage;
     }
 }
