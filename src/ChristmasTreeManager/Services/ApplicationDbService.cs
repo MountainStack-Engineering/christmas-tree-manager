@@ -292,8 +292,12 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
         return InScope(_context.CollectionTours.AsQueryable(), ToursOf(current, Rights.ToursRead));
     }
 
-    private static IQueryable<CollectionTourEntity> InScope(IQueryable<CollectionTourEntity> tours, IReadOnlySet<string>? scope) =>
-        scope is null ? tours : tours.Where(tour => scope.Contains(tour.Id));
+    private static IQueryable<CollectionTourEntity> InScope(IQueryable<CollectionTourEntity> tours, IReadOnlySet<string>? scope)
+    {
+        if (scope is null) return tours;
+        var ids = scope.ToArray();
+        return tours.Where(tour => ids.Contains(tour.Id));
+    }
 
     /// <summary>
     /// Die Tourliste mit „Sammeltouren lesen“, nur Touren im Umfang. Als Auswahl für Abholungen und Straßen nur Id und Name.

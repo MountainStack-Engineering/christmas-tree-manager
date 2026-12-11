@@ -7061,7 +7061,18 @@ static class Enforcement
             DeniedText(sued) == "Kein Zugriff. Diese Tour ist Ihrem Konto nicht zugeordnet. Bitte wenden Sie sich an die Orga." && !sued.Tree().All(n => n.HasClass("ctm-tour-pickup")).Any()
             && !Text(sued).Contains("Karl Test", StringComparison.Ordinal) && suedPdf.Status == HttpStatusCode.Forbidden && !suedPdf.File && registrations.Status == HttpStatusCode.Forbidden && !registrations.File,
             $"{DeniedText(sued)}; PDF {(int)suedPdf.Status}; Abholungen {(int)registrations.Status}");
-        checks.That("AC3", "E11: Tourdetail, Ausgabe und Dateien folgen dem Umfang „Zugeordnete Touren“; keine Renderfehler", nord.Errors.Count == 0 && sued.Errors.Count == 0, nord.ErrorText + sued.ErrorText);
+        await using var list = await Open<CollectionTours>(services, app, Accounts.TeamNord, "collection-tours");
+        await list.WaitFor(() => list.Tree().All(n => n.Attr("data-tour-id") is not null).Any(), "Die Tourliste ist geladen");
+        await using var start = await Open<ChristmasTreeManager.Components.Pages.Index>(services, app, Accounts.TeamNord, "");
+        await start.WaitFor(() => start.Tree().All(n => n.HasClass("ctm-tour-card")).Any(), "Start ist geladen");
+        var listed = list.Tree().All(n => n.Name == "tr" && n.Attr("data-tour-id") is not null).Select(n => n.Attr("data-tour-id")).ToList();
+        var cards = start.Tree().All(n => n.HasClass("ctm-tour-card")).Select(n => n.Attr("data-tour-id")).ToList();
+        checks.That("AC3", "E11: Tourliste und Tourkarten auf Start zeigen team-nord@beispiel.de nur Tour Nord, ohne „Team bearbeiten“, „Neue Sammeltour“ und Export der Liste",
+            listed.SequenceEqual([Stock.NordId]) && cards.SequenceEqual([Stock.NordId]) && !Text(list).Contains("Team bearbeiten", StringComparison.Ordinal)
+            && !Text(list).Contains("Neue Sammeltour", StringComparison.Ordinal) && list.Tree().ById("tour-export") is null && !Text(start).Contains("Einnahmen", StringComparison.Ordinal),
+            $"Liste [{string.Join(", ", listed)}], Start [{string.Join(", ", cards)}]");
+        checks.That("AC3", "E11: Tourdetail, Ausgabe und Dateien folgen dem Umfang „Zugeordnete Touren“; keine Renderfehler",
+            nord.Errors.Count == 0 && sued.Errors.Count == 0 && list.Errors.Count == 0 && start.Errors.Count == 0, nord.ErrorText + sued.ErrorText + list.ErrorText + start.ErrorText);
     }
 
     // ---- E12: Abgewiesenes Löschen ändert nichts ----
