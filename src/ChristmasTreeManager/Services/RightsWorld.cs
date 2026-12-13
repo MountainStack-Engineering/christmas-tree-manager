@@ -148,7 +148,10 @@ public sealed class RightsWorld
     /// <summary>Regeln 3 und 5 für eine durchgespielte Änderung; <c>null</c>, wenn sie erlaubt ist.</summary>
     public string? Check(RightsWorld after, Access actor)
     {
-        if (actor.Developer) return after.AdminLeft() || !after.Active ? null : Rights.LastAdmin;
+        // Die Entwickleranmeldung hat keine eigene Reichweite, aber Regel 5 gilt auch für sie: Eine Änderung, nach der kein
+        // nutzbares Konto das Verwaltungsrecht hat, scheitert auch dann, wenn danach gar kein Rollenrecht mehr gespeichert
+        // wäre. Sonst schaltete das Leeren des letzten Rechts die Prüfung für alle Konten ab.
+        if (actor.Developer) return after.AdminLeft() || !Active ? null : Rights.LastAdmin;
         var own = actor.UserId is null ? [] : Reach(actor.UserId);
         var beyond = BeyondOwn(after, own);
         if (beyond.Count > 0) return Rights.BeyondOwn(beyond);

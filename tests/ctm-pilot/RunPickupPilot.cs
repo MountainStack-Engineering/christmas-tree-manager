@@ -376,6 +376,11 @@ await Store.RunWithApp(checks, "Offene Exportauswahl der Annahmestellen nach Ent
     await Accounts.Seed(app);
     await Enforcement.AC2_OpenPointsExportChoice(services, app, checks);
 });
+await Store.RunWithApp(checks, "Regel 5 mit der Entwickleranmeldung und dem letzten gespeicherten Recht: AC4", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await RoleRights.AC4_DeveloperKeepsLastRight(services, app, checks);
+});
 await Store.RunWithApp(checks, "Tourauswahl der Straßenpflege und des Abholungsfilters mit Tourteam: AC2", async (services, app) =>
 {
     await Accounts.Seed(app);
@@ -6394,6 +6399,43 @@ static class RoleRights
                 && !access.CoversTour(Rights.ToursRead, Stock.NordId), row.Text());
             await list.DisposeAsync();
         }
+
+        // Dieselbe Tour vor und nach ihrer Löschung über den Fachdienst: Erst wirkt die Zuordnung, danach entfällt sie im
+        // Entscheider, im Benutzerformular und in der Kontoantwort.
+        const string leer = "ex-tour-leer", teamLeer = "team-leer@beispiel.de";
+        await Store.Query(services, async db =>
+        {
+            db.CollectionTours.Add(new CollectionTourEntity { Id = leer, Name = "Tour Leer" });
+            return await db.SaveChangesAsync();
+        });
+        var leerId = await Grants.Account(app, teamLeer, ["Tourteam"], [leer]);
+        async Task<(List<string> Summaries, bool Detail, bool Covers, List<string> Effective)> Reach()
+        {
+            var existing = await Store.Query(services, db => db.CollectionTours.Select(t => t.Id).ToListAsync());
+            var decided = await Grants.AccessOf(app, teamLeer);
+            var (summaries, detail) = await Enforcement.AsAccount(services, teamLeer, async service =>
+                ((await service.GetCollectionTourSummaries()).Select(s => s.Tour.Id!).ToList(), await service.GetCollectionTourDetail(leer) is not null));
+            return (summaries, detail, decided.CoversTour(Rights.ToursRead, leer), decided.Tours.Where(existing.Contains).ToList());
+        }
+        var reachBefore = await Reach();
+        checks.That("AC1", "Vor dem Löschen: Das Konto mit Tourteam und der leeren Tour Leer erreicht genau diese Tour in Liste und Detail",
+            reachBefore.Summaries.SequenceEqual([leer]) && reachBefore.Detail && reachBefore.Covers && reachBefore.Effective.SequenceEqual([leer]),
+            $"[{string.Join(", ", reachBefore.Summaries)}] Detail {reachBefore.Detail}");
+        var deleted = await Enforcement.AsAccount(services, Accounts.Orga, async service => (await service.DeleteCollectionTour(leer)).Id);
+        var reachAfter = await Reach();
+        await using (var form = await Users.OpenEdit(services, teamLeer))
+        {
+            var tours = form.Tree().All(n => n.Name == "fieldset" && n.Attr("data-group") == "sammeltouren").Single();
+            using var orga = await Grants.ClientOf(app, Accounts.Orga);
+            using var response = await orga.GetAsync($"{UsersPath}('{leerId}')?$expand=Roles");
+            var account = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+            var assigned = account.TryGetProperty("CollectionTours", out var list) ? list.EnumerateArray().Select(t => t.GetString()).ToList() : null;
+            checks.That("AC1", "Nach dem Löschen der Tour Leer über den Fachdienst: Der Entscheider gibt keine bestehende Tour, Liste und Detail erreichen nichts, das Formular hat keinen Haken und die Kontoantwort keine Sammeltour",
+                deleted == leer && reachAfter.Summaries.Count == 0 && !reachAfter.Detail && reachAfter.Effective.Count == 0
+                && !tours.All(n => n.Name == "label").Any(n => n.Text().Trim() == "Tour Leer") && !tours.All(n => n.Name == "input" && n.Attributes.ContainsKey("checked")).Any()
+                && response.StatusCode == HttpStatusCode.OK && assigned is { Count: 0 },
+                $"Liste [{string.Join(", ", reachAfter.Summaries)}] Detail {reachAfter.Detail} Entscheider [{string.Join(", ", reachAfter.Effective)}] Antwort {(int)response.StatusCode} [{string.Join(", ", assigned ?? [])}]");
+        }
     }
 
     // ---- E5: letzter nutzbarer Verwaltungszugang ----
@@ -6822,6 +6864,57 @@ static class RoleRights
             $"{(int)email.StatusCode} {await Grants.MessageOf(email)} Name={stored?.UserName} Rechte={superAccess.Grants.Count}");
     }
 
+    /// <summary>
+    /// Regel 5 auch für die Entwickleranmeldung: Ist nur noch ein Rollenrecht gespeichert, das Verwaltungsrecht, weist der
+    /// Dienst die leere Auswahl ab. Sonst wäre danach kein Rollenrecht mehr gespeichert und die Prüfung aus.
+    /// </summary>
+    public static async Task AC4_DeveloperKeepsLastRight(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await Grants.SwitchOn(app);
+        var kontenpflege = await Grants.Role(app, Grants.Kontenpflege, Rights.Admin);
+        await Grants.Account(app, Grants.Verwalter, [Grants.Kontenpflege]);
+        // Alle übrigen Rollenrechte entfernen: Das Verwaltungsrecht der Kontenpflege ist das letzte gespeicherte.
+        await Accounts.Identity(app, async (_, roles) =>
+        {
+            foreach (var role in roles.Roles.ToList())
+            {
+                if (role.Id == kontenpflege) continue;
+                foreach (var claim in (await roles.GetClaimsAsync(role)).Where(c => c.Type == Rights.ClaimType)) await roles.RemoveClaimAsync(role, claim);
+            }
+            return 0;
+        });
+        var before = await Grants.Snapshot(app);
+
+        var developer = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "admin"), new Claim(Rights.DeveloperClaimType, "admin")], "Pilot"));
+        var decider = new AccessService(app.Services.GetRequiredService<IServiceScopeFactory>(), new DeveloperServices(developer));
+        var acting = await decider.CurrentAsync();
+        var administration = new AccountAdministration(app.Services.GetRequiredService<IServiceScopeFactory>(), decider, app.Services.GetRequiredService<IConfiguration>());
+        var outcome = await administration.SaveRoleRightsAsync(kontenpflege, new Dictionary<string, string>());
+        var after = await Grants.Snapshot(app);
+        var annahme = await Grants.AccessOf(app, Accounts.Annahme);
+        checks.That("AC4", "Entwickleranmeldung, nur noch „Benutzer, Rollen und Rechte verwalten“ gespeichert: Die leere Auswahl wird mit der Meldung von Regel 5 abgewiesen, nichts ändert sich, die Prüfung bleibt eingeschaltet",
+            acting is { Developer: true, Active: true } && !outcome.Ok && outcome.Message == Rights.LastAdmin && after == before
+            && await Grants.RightCount(app, Grants.Kontenpflege) == 1 && annahme.Active && !annahme.Has(Rights.PickupsRead),
+            $"{outcome.Status} {outcome.Message}; gleich={after == before}; Annahme aktiv={annahme.Active}");
+    }
+
+    /// <summary>Die Dienste einer Anfrage mit der Entwickleranmeldung in der Entwicklungsumgebung, für den Entscheider.</summary>
+    private sealed class DeveloperServices(ClaimsPrincipal principal) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) =>
+            serviceType == typeof(IHttpContextAccessor) ? new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = principal } }
+            : serviceType == typeof(IHostEnvironment) ? new DevelopmentEnvironment()
+            : null;
+    }
+
+    private sealed class DevelopmentEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "ChristmasTreeManager";
+        public string ContentRootPath { get; set; } = string.Empty;
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
+    }
+
     /// <summary>AC5: der Katalog genau wie spezifiziert.</summary>
     public static void Catalog(Checks checks)
     {
@@ -7105,7 +7198,7 @@ static class Enforcement
     }
 
     /// <summary>Ruft den Fachdienst direkt als dieses Konto auf, wie es eine Blazor-Seite tut.</summary>
-    private static async Task<T> AsAccount<T>(IServiceProvider services, string email, Func<ApplicationDbService, Task<T>> work)
+    internal static async Task<T> AsAccount<T>(IServiceProvider services, string email, Func<ApplicationDbService, Task<T>> work)
     {
         await using var scope = services.CreateAsyncScope();
         var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, email)], "Pilot"));
