@@ -344,12 +344,15 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
     }
 
     /// <summary>
-    /// Die Tourliste mit „Sammeltouren lesen“, nur Touren im Umfang. Als Auswahl für Abholungen und Straßen nur Id und Name.
+    /// Die Tourliste mit „Sammeltouren lesen“, nur Touren im Umfang. Als Auswahl für Abholungen und Straßen nur Id und
+    /// Name aller Touren: ohne „Sammeltouren lesen“ immer, mit <paramref name="forChoice"/> auch dann, wenn das Konto
+    /// zusätzlich Touren lesen darf, sofern es „Straßen pflegen“ oder „Abholungen suchen und lesen“ hat. Die Rechte
+    /// addieren sich, ein engerer Tourumfang verkleinert die Auswahl nicht. Der Zweck allein erteilt kein Recht.
     /// </summary>
-    public async Task<IQueryable<CollectionTour>> GetCollectionTours(Query? query = null)
+    public async Task<IQueryable<CollectionTour>> GetCollectionTours(Query? query = null, bool forChoice = false)
     {
         var current = await Require(Rights.ToursRead, Rights.PickupsRead, Rights.StreetsMaintain);
-        if (!current.Has(Rights.ToursRead))
+        if (!current.Has(Rights.ToursRead) || (forChoice && (current.Has(Rights.PickupsRead) || current.Has(Rights.StreetsMaintain))))
         {
             var choices = await _context.CollectionTours.AsNoTracking().OrderBy(tour => tour.Name).ThenBy(tour => tour.Id)
                 .Select(tour => new { tour.Id, tour.Name }).ToListAsync();

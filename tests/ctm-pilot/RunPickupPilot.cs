@@ -376,6 +376,11 @@ await Store.RunWithApp(checks, "Offene Exportauswahl der Annahmestellen nach Ent
     await Accounts.Seed(app);
     await Enforcement.AC2_OpenPointsExportChoice(services, app, checks);
 });
+await Store.RunWithApp(checks, "Tourauswahl der Straßenpflege und des Abholungsfilters mit Tourteam: AC2", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC2_TourChoiceWithTourTeam(services, app, checks);
+});
 await Store.RunWithApp(checks, "Korrektur als Annahme ohne geladene Stammdaten: AC3", async (services, app) =>
 {
     await Accounts.Seed(app);
@@ -7558,6 +7563,121 @@ static class Enforcement
     }
 
     /// <summary>
+    /// Die Tourauswahl der Straßenpflege und des Abholungsfilters ist eine reine Namensauswahl aller Touren. Eine
+    /// zusätzliche Rolle Tourteam mit nur Tour Nord verkleinert sie nicht (größerer Umfang gewinnt); Tourliste, Detail,
+    /// Vorschau und Dateien bleiben auf den Umfang des Tourteams begrenzt.
+    /// </summary>
+    public static async Task AC2_TourChoiceWithTourTeam(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Store.Query(services, async db =>
+        {
+            db.DistributionTours.Add(new DistributionTourEntity { Id = Stock.OstId, Name = Stock.OstName });
+            return await db.SaveChangesAsync();
+        });
+        await Grants.SwitchOn(app);
+        const string pflege = "strassenpflege@beispiel.de", leser = "abholungsleser@beispiel.de";
+        await Grants.Role(app, "Straßenpflege", Rights.StreetsRead, Rights.StreetsMaintain);
+        await Grants.Role(app, "Abholungen lesen", Rights.PickupsRead);
+        await Grants.Account(app, pflege, ["Straßenpflege"]);
+        await Grants.Account(app, leser, ["Abholungen lesen"]);
+        string[] both = [$"{Stock.NordName}={Stock.NordId}", $"{Stock.SuedName}={Stock.SuedId}"];
+
+        List<string> Options(UiSession session, string field) => session.Field(field).All(n => n.Name == "option" && (n.Attr("value") ?? "").Length > 0)
+            .Select(o => $"{o.Text().Trim()}={o.Attr("value")}").ToList();
+        List<string> AddChoices(UiSession session)
+        {
+            var grid = session.Tree().All(n => n.Component is RadzenDropDownDataGrid<string> g && g.Name == "CollectionTourId").Single().Component!;
+            return ((System.Collections.IEnumerable)grid.GetType().GetProperty("Data")!.GetValue(grid)!).Cast<CollectionTour>()
+                .Select(t => $"{t.Name}={t.Id}").Order(StringComparer.Ordinal).ToList();
+        }
+
+        async Task<(List<string> Add, List<string> Edit, string Chosen, List<string> Filter, List<string> South)> Choices()
+        {
+            await using var add = await Open<AddStreet>(services, app, pflege, "street/add");
+            await add.WaitFor(() => add.Tree().All(n => n.Component is RadzenDropDownDataGrid<string>).Any(), "„Straße anlegen“ ist geladen");
+            await using var edit = await Open<EditStreet>(services, app, pflege, $"street/edit/{Stock.Birkenallee}");
+            await edit.WaitFor(() => edit.Tree().All(n => n.Attr("name") == "CollectionTourId").Any(), "Die Birkenallee ist geladen");
+            await using var list = await Open<Registrations>(services, app, leser, "registrations");
+            await list.WaitFor(() => ListNames(list).Count > 0, "Die Abholungen sind geladen");
+            var filter = Options(list, "tour").Where(o => o.Contains("ex-tour", StringComparison.Ordinal)).ToList();
+            // Fehlt Tour Süd in der Auswahl, meldet die folgende Prüfung die leere Trefferliste.
+            var south = new List<string>();
+            if (filter.Contains($"{Stock.SuedName}=tour:{Stock.SuedId}"))
+            {
+                await list.Choose("tour", Stock.SuedName);
+                south = ListNames(list).Order(StringComparer.Ordinal).ToList();
+            }
+            return (AddChoices(add), Options(edit, "CollectionTourId"), edit.ChosenText("CollectionTourId"), filter, south);
+        }
+
+        var before = await Choices();
+        await Grants.AddRoles(app, pflege, "Tourteam");
+        await Grants.AddRoles(app, leser, "Tourteam");
+        await Accounts.Identity(app, async (users, _) =>
+        {
+            foreach (var email in new[] { pflege, leser })
+                if (!(await users.AddClaimAsync((await users.FindByNameAsync(email))!, new Claim(Rights.TourClaimType, Stock.NordId))).Succeeded) return false;
+            return true;
+        });
+        var after = await Choices();
+        string Describe((List<string> Add, List<string> Edit, string Chosen, List<string> Filter, List<string> South) c) =>
+            $"Anlegen [{string.Join(", ", c.Add)}], Bearbeiten [{string.Join(", ", c.Edit)}] gewählt {c.Chosen}, Filter [{string.Join(", ", c.Filter)}], Süd [{string.Join(", ", c.South)}]";
+        foreach (var (label, c) in new[] { ("ohne Tourteam", before), ("mit Tourteam nur für Tour Nord", after) })
+        {
+            checks.That("AC2", $"Tourauswahl {label}: „Straße anlegen“ und „Birkenallee bearbeiten“ bieten Tour Nord und Tour Süd, Tour Süd ist vorausgewählt; der Abholungsfilter bietet beide Touren und filtert Tour Süd",
+                c.Add.SequenceEqual(both) && c.Edit.SequenceEqual(both) && c.Chosen == Stock.SuedName && c.Filter.SequenceEqual([$"{Stock.NordName}=tour:{Stock.NordId}", $"{Stock.SuedName}=tour:{Stock.SuedId}"])
+                && c.South.SequenceEqual(["Karl Test", "Mia Platzhalter"]), Describe(c));
+        }
+
+        // Die Birkenallee bleibt auf Tour Süd speicherbar, mit Zetteltour und Zettelzahl aus #41.
+        await using (var edit = await Open<EditStreet>(services, app, pflege, $"street/edit/{Stock.Birkenallee}"))
+        {
+            await edit.WaitFor(() => edit.Tree().All(n => n.Attr("name") == "CollectionTourId").Any(), "Die Birkenallee ist geladen");
+            await edit.Choose("DistributionTourId", Stock.OstName);
+            await edit.Type("DistributionTourFormCount", "25");
+            await edit.Save(Pilot.Trigger.SaveButton);
+            var stored = await Store.Query(services, db => db.Streets.AsNoTracking().Where(s => s.Id == Stock.Birkenallee)
+                .Select(s => new { s.CollectionTourId, s.DistributionTourId, s.DistributionTourFormCount }).SingleAsync());
+            checks.That("AC2", "Mit Tourteam nur für Tour Nord speichert die Straßenpflege die Birkenallee auf Tour Süd mit Zettel Ost und 25 Zetteln",
+                stored.CollectionTourId == Stock.SuedId && stored.DistributionTourId == Stock.OstId && stored.DistributionTourFormCount == 25
+                && edit.Tree().ById("form-error") is null && edit.Errors.Count == 0, $"{stored} {edit.ErrorText}");
+        }
+
+        // Der Auswahlzweck erteilt kein Recht: Ein reines Tourteam bekommt auch damit nur Tour Nord, ein Konto ohne Fachrecht nichts.
+        await Grants.AddRoles(app, Accounts.TeamNord, "Tourteam");
+        await Accounts.Identity(app, async (users, _) => (await users.AddClaimAsync((await users.FindByNameAsync(Accounts.TeamNord))!, new Claim(Rights.TourClaimType, Stock.NordId))).Succeeded);
+        var teamOnly = await AsAccount(services, Accounts.TeamNord, async service => (await service.GetCollectionTours(forChoice: true)).Select(t => t.Id).ToList());
+        var none = await AsAccount(services, Accounts.TeamSued, service => Refusal(() => service.GetCollectionTours(forChoice: true)));
+        checks.That("AC2", "Der Auswahlzweck allein erteilt kein Recht: team-nord@beispiel.de nur mit Tourteam erhält Tour Nord, ein Konto ohne Fachrecht „Kein Zugriff …“",
+            teamOnly.SequenceEqual([Stock.NordId]) && none == Rights.Denied(Rights.Missing(Rights.ToursRead)), $"[{string.Join(", ", teamOnly)}] {none}");
+
+        // Tourliste, Detail, Ausgabe und Dateien bleiben im Umfang des Tourteams.
+        foreach (var email in new[] { pflege, leser })
+        {
+            var (listed, chosen, detail, pdf, file) = await AsAccount(services, email, async service =>
+                ((await service.GetCollectionTourSummaries()).Select(s => s.Tour.Id).ToList(),
+                 (await service.GetCollectionTours(forChoice: true)).Select(t => t.Id).Order(StringComparer.Ordinal).ToList(),
+                 await Refusal(() => service.GetCollectionTourDetail(Stock.SuedId)),
+                 await Refusal(() => service.GetCollectionTourExport(Stock.SuedId, CollectionTourOutput.Pdf)),
+                 await Refusal(() => service.GetCollectionTourExport(Stock.NordId, CollectionTourOutput.File))));
+            var (_, cookie, _) = await app.SignIn(email, Accounts.EntryOf(email));
+            using var client = app.Client(cookie);
+            var southPdf = await Get(client, $"export/collectiontours/{Stock.SuedId}/registrations/pdf");
+            var listCsv = await Get(client, "export/collectiontours/csv");
+            await using var tours = await Open<CollectionTours>(services, app, email, "collection-tours");
+            await tours.WaitFor(() => tours.Tree().All(n => n.Name == "tr").Count() > 1 || DeniedText(tours) is not null, "Die Tourliste ist geladen");
+            checks.That("AC2", $"{email} mit Tourteam für Tour Nord: Die Auswahl nennt beide Touren, Tourliste nur Tour Nord, Detail, PDF und Vorschau von Tour Süd „Kein Zugriff …“ beziehungsweise 403, ohne Ausgaberecht keine Datei",
+                chosen.SequenceEqual([Stock.NordId, Stock.SuedId]) && listed.SequenceEqual([Stock.NordId])
+                && detail == Rights.Denied(Rights.TourNotAssigned) && pdf == Rights.Denied(Rights.TourNotAssigned)
+                && file == Rights.Denied(Rights.Missing(Rights.ToursExport))
+                && southPdf.Status == HttpStatusCode.Forbidden && !southPdf.File && listCsv.Status == HttpStatusCode.Forbidden && !listCsv.File
+                && Text(tours).Contains(Stock.NordName, StringComparison.Ordinal) && !Text(tours).Contains(Stock.SuedName, StringComparison.Ordinal) && tours.Errors.Count == 0,
+                $"Auswahl [{string.Join(", ", chosen)}] Liste [{string.Join(", ", listed)}] Detail {detail} PDF {pdf} Datei {file} HTTP {(int)southPdf.Status}/{(int)listCsv.Status} {tours.ErrorText}");
+        }
+    }
+
+    /// <summary>
     /// Korrektur als Annahme in einer frischen Sitzung: Die Abholung hat eine andere Sitzung erfasst, Straßen und
     /// Annahmestellen hat diese Sitzung nie mit Änderungsverfolgung geladen. Die Rückgabe des Fachdienstes, der Dialog,
     /// die Liste und der Bestand zeigen den gespeicherten Stand.
@@ -7761,6 +7881,8 @@ static class Enforcement
     /// <summary>Argumente für einen Aufruf, der nur die Prüfung erreicht: unbekannte Ids, leere Objekte, kein Löschen.</summary>
     private static object?[] ArgumentsFor(MethodInfo method, string? right) => method.GetParameters().Select(parameter =>
         parameter.ParameterType == typeof(string) ? "gibt-es-nicht"
+        // Die Tourauswahl (GetCollectionTours) ist der Zweck der Rechte, die sie gewähren; „Sammeltouren lesen“ prüft die Liste.
+        : parameter.ParameterType == typeof(bool) && parameter.Name == "forChoice" ? right is Rights.PickupsRead or Rights.StreetsMaintain
         : parameter.ParameterType == typeof(bool) ? true
         : parameter.ParameterType == typeof(CollectionTourOutput) ? (right == Rights.ToursExport ? CollectionTourOutput.File : CollectionTourOutput.Pdf)
         : parameter.ParameterType == typeof(CancellationToken) ? CancellationToken.None

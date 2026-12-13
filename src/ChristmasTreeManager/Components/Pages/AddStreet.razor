@@ -11,7 +11,7 @@
     protected override async Task OnInitializedAsync()
     {
         street = new Street();
-        collectionToursForCollectionTourId = await ApplicationDbService.GetCollectionTours();
+        collectionToursForCollectionTourId = await ApplicationDbService.GetCollectionTours(forChoice: true);
         distributionToursForDistributionTourId = await ApplicationDbService.GetDistributionTours();
     }
 

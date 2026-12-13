@@ -219,7 +219,7 @@
 
         points = (await ApplicationDbService.GetRegistrationPoints()).ToList();
         points.Sort((a, b) => German.CompareInfo.Compare(a.Name, b.Name, System.Globalization.CompareOptions.IgnoreCase));
-        tours = (await ApplicationDbService.GetCollectionTours()).ToList();
+        tours = (await ApplicationDbService.GetCollectionTours(forChoice: true)).ToList();
         tours.Sort((a, b) => German.CompareInfo.Compare(a.Name, b.Name, System.Globalization.CompareOptions.IgnoreCase));
         await ReloadAsync();
 
