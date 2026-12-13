@@ -1,4 +1,101 @@
-@page "/streets"@attribute [Authorize]@inject IJSRuntime JSRuntime@inject NavigationManager NavigationManager@inject DialogService DialogService@inject ContextMenuService ContextMenuService@inject TooltipService TooltipService@inject NotificationService NotificationService@inject ApplicationDbService ApplicationDbService@inject AccessService AccessService@using System.Linq.Dynamic.Core@if (denied is not null){    @* Das Recht fehlt seit dem Öffnen der Seite: die Zugriffsmeldung statt der Tabelle. *@    <div class="ctm-denied" id="denied" role="alert">        <h1 id="page-title" tabindex="-1">Kein Zugriff</h1>        <p>@denied</p>    </div>}else{<RadzenStack>    <RadzenRow AlignItems="AlignItems.Center">        <RadzenColumn Size="12" SizeMD="6">            <RadzenText Text="Stra&szlig;en" TextStyle="TextStyle.H3" TagName="TagName.H1" style="margin: 0" />        </RadzenColumn>        <RadzenColumn Size="12" SizeMD="6">            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">                <RadzenSplitButton Icon="get_app" Text="Export" Click="@ExportClick" Variant="Variant.Flat" Shade="Shade.Lighter">                    <RadzenSplitButtonItem Text="Excel" Value="xlsx" />                    <RadzenSplitButtonItem Text="CSV" Value="csv" />                </RadzenSplitButton>                @if (Shows(Rights.StreetsMaintain))                {                <RadzenButton Icon="add_circle_outline" Text="Add" Click="@AddButtonClick" Variant="Variant.Flat" />                }            </RadzenStack>        </RadzenColumn>    </RadzenRow>    <RadzenRow>        <RadzenColumn SizeMD=12>            <RadzenDataGrid @ref="dataGrid" ColumnWidth="200px" AllowFiltering="true" FilterMode="FilterMode.Advanced" AllowPaging="true" AllowSorting="true" ShowPagingSummary="true" PageSizeOptions=@(new int[]{10, 50, 100, 500}) PageSize=10 Data="@data" Count="@count" LoadData="@LoadData" TItem="Street" RowDoubleClick="@EditRow" RowRender="@RowRender" CellRender="@CellRender">                <Columns>                    <RadzenDataGridColumn TItem="Street" Property="ZipCode" Title="Postleitzahl">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Street" Property="City" Title="Ort">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Street" Property="District" Title="Ortsteil">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Street" Property="Name" Title="Name">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Street" Property="DistributionTour.Name" Title="Zetteltour">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Street" Property="DistributionTourFormCount" Title="Zetteltour Anzahl">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Street" Property="CollectionTour.Name" Title="Sammlungstour">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Street" Property="CollectionTourOrderNumber" Title="Sammlungstour Reihenfolge">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Street" Property="LowestHouseNumber" Title="Hausnummer Start">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Street" Property="HighestHouseNumber" Title="Hausnummer Ende">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Street" Property="CreatedAt" Title="Erstelldatum">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Street" Property="CreatedBy" Title="Ersteller">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Street" Property="UpdatedAt" Title="&Auml;nderungsdatum">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Street" Property="UpdatedBy" Title="Bearbeiter">                    </RadzenDataGridColumn>                    <RadzenDataGridColumn TItem="Street" Filterable="false" Sortable="false" Width="70px" TextAlign="TextAlign.Center">                        <Template Context="street">                            @if (Shows(Rights.StreetsMaintain))                            {                            <RadzenButton ButtonStyle="ButtonStyle.Danger" Icon="delete" Size="ButtonSize.Medium" Shade="Shade.Lighter" Variant="Variant.Flat" aria-label="@($"{street.Name} löschen")" title="Löschen" Click=@(args => GridDeleteButtonClick(args, street)) @onclick:stopPropagation="true" />                            }                        </Template>                    </RadzenDataGridColumn>                </Columns>            </RadzenDataGrid>        </RadzenColumn>    </RadzenRow></RadzenStack>}@code {
+@page "/streets"
+
+@attribute [Authorize]
+
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject DialogService DialogService
+@inject ContextMenuService ContextMenuService
+@inject TooltipService TooltipService
+@inject NotificationService NotificationService
+@inject ApplicationDbService ApplicationDbService
+@inject AccessService AccessService
+@using System.Linq.Dynamic.Core
+
+@if (denied is not null)
+{
+    @* Das Recht fehlt seit dem Öffnen der Seite: die Zugriffsmeldung statt der Tabelle. *@
+    <div class="ctm-denied" id="denied" role="alert">
+        <h1 id="page-title" tabindex="-1">Kein Zugriff</h1>
+        <p>@denied</p>
+    </div>
+}
+else
+{
+<RadzenStack>
+    <RadzenRow AlignItems="AlignItems.Center">
+        <RadzenColumn Size="12" SizeMD="6">
+            <RadzenText Text="Stra&szlig;en" TextStyle="TextStyle.H3" TagName="TagName.H1" style="margin: 0" />
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeMD="6">
+            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">
+                <RadzenSplitButton Icon="get_app" Text="Export" Click="@ExportClick" Variant="Variant.Flat" Shade="Shade.Lighter">
+                    <RadzenSplitButtonItem Text="Excel" Value="xlsx" />
+                    <RadzenSplitButtonItem Text="CSV" Value="csv" />
+                </RadzenSplitButton>
+                @if (Shows(Rights.StreetsMaintain))
+                {
+                <RadzenButton Icon="add_circle_outline" Text="Add" Click="@AddButtonClick" Variant="Variant.Flat" />
+                }
+            </RadzenStack>
+        </RadzenColumn>
+    </RadzenRow>
+    <RadzenRow>
+        <RadzenColumn SizeMD=12>
+            <RadzenDataGrid @ref="dataGrid" ColumnWidth="200px" AllowFiltering="true" FilterMode="FilterMode.Advanced" AllowPaging="true" AllowSorting="true" ShowPagingSummary="true" PageSizeOptions=@(new int[]{10, 50, 100, 500}) PageSize=10 Data="@data" Count="@count" LoadData="@LoadData" TItem="Street" RowRender="@RowRender" CellRender="@CellRender">
+                <Columns>
+                    @if (Shows(Rights.StreetsMaintain))
+                    {
+                    <RadzenDataGridColumn TItem="Street" Filterable="false" Sortable="false" Width="160px" Title="Aktion">
+                        <Template Context="street">
+                            <a class="ctm-btn small" href="@EditHref(street)" aria-label="@($"{street.Name} ({street.District}) bearbeiten")"><CtmIcon Name="edit" />Bearbeiten</a>
+                        </Template>
+                    </RadzenDataGridColumn>
+                    }
+                    <RadzenDataGridColumn TItem="Street" Property="ZipCode" Title="Postleitzahl">
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="Street" Property="City" Title="Ort">
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="Street" Property="District" Title="Ortsteil">
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="Street" Property="Name" Title="Name">
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="Street" Property="DistributionTour.Name" Title="Zetteltour">
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="Street" Property="DistributionTourFormCount" Title="Zetteltour Anzahl">
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="Street" Property="CollectionTour.Name" Title="Sammlungstour">
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="Street" Property="CollectionTourOrderNumber" Title="Sammlungstour Reihenfolge">
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="Street" Property="LowestHouseNumber" Title="Hausnummer Start">
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="Street" Property="HighestHouseNumber" Title="Hausnummer Ende">
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="Street" Property="CreatedAt" Title="Erstelldatum">
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="Street" Property="CreatedBy" Title="Ersteller">
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="Street" Property="UpdatedAt" Title="&Auml;nderungsdatum">
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="Street" Property="UpdatedBy" Title="Bearbeiter">
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="Street" Filterable="false" Sortable="false" Width="70px" TextAlign="TextAlign.Center">
+                        <Template Context="street">
+                            @if (Shows(Rights.StreetsMaintain))
+                            {
+                            <RadzenButton ButtonStyle="ButtonStyle.Danger" Icon="delete" Size="ButtonSize.Medium" Shade="Shade.Lighter" Variant="Variant.Flat" aria-label="@($"{street.Name} löschen")" title="Löschen" Click=@(args => GridDeleteButtonClick(args, street)) @onclick:stopPropagation="true" />
+                            }
+                        </Template>
+                    </RadzenDataGridColumn>
+                </Columns>
+            </RadzenDataGrid>
+        </RadzenColumn>
+    </RadzenRow>
+</RadzenStack>
+}
+
+@code {
     [Inject]
     protected SecurityService Security { get; set; } = null!;
 
@@ -56,7 +153,9 @@
         {
             args.Attributes.Add("style", $"background-color: var(--rz-base-background-color);");
         }
-    }    void RowRender(RowRenderEventArgs<Street> args)
+    }
+
+    void RowRender(RowRenderEventArgs<Street> args)
     {
         args.Attributes.Add("style", $"font-weight: {(string.IsNullOrEmpty(args.Data.CollectionTour?.Id) ? "bold" : "normal")};");
     }
@@ -67,12 +166,8 @@
         await dataGrid.Reload();
     }
 
-    protected async Task EditRow(DataGridRowMouseEventArgs<Street> args)
-    {
-        if (!Shows(Rights.StreetsMaintain)) return;
-        await DialogService.OpenAsync<EditStreet>("Stra&szlig;e bearbeiten", new Dictionary<string, object> { { "Id", args.Data.Id! } });
-        await dataGrid.Reload();
-    }
+    /// <summary>Adresse der Bearbeiten-Seite; die ID steht kodiert als letzter Teil der Adresse (Route /street/edit/{Id}).</summary>
+    private static string EditHref(Street street) => $"street/edit/{Uri.EscapeDataString(street.Id ?? string.Empty)}";
 
     protected async Task GridDeleteButtonClick(MouseEventArgs args, Street street)
     {
@@ -110,7 +205,14 @@
     }
 
     protected async Task ExportClick(RadzenSplitButtonItem args)
-    {        var query = new Query        {            Filter = $@"{(string.IsNullOrEmpty(dataGrid.Query.Filter) ? "true" : dataGrid.Query.Filter)}",            OrderBy = $"{dataGrid.Query.OrderBy}",            Expand = "CollectionTour,DistributionTour",            Select = string.Join(",", dataGrid.ColumnsCollection.Where(c => c.GetVisible() && !string.IsNullOrEmpty(c.Property) && !c.Property.Contains('.')).Select(c => c.Property))        };
+    {
+        var query = new Query
+        {
+            Filter = $@"{(string.IsNullOrEmpty(dataGrid.Query.Filter) ? "true" : dataGrid.Query.Filter)}",
+            OrderBy = $"{dataGrid.Query.OrderBy}",
+            Expand = "CollectionTour,DistributionTour",
+            Select = string.Join(",", dataGrid.ColumnsCollection.Where(c => c.GetVisible() && !string.IsNullOrEmpty(c.Property) && !c.Property.Contains('.')).Select(c => c.Property))
+        };
 
         if (args?.Value == "csv")
         {
@@ -118,8 +220,10 @@
             NavigationManager.NavigateTo(uri, true);
         }
 
-        if (args == null || args.Value == "xlsx")        {
+        if (args == null || args.Value == "xlsx")
+        {
             var uri = query.ToUrl($"export/streets/excel(fileName='{UrlEncoder.Default.Encode("Streets")}')");
             NavigationManager.NavigateTo(uri, true);
         }
-    }}
+    }
+}
