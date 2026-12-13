@@ -1,47 +1,376 @@
-@page "/street/edit"@attribute [Authorize]@inject IJSRuntime JSRuntime@inject NavigationManager NavigationManager@inject DialogService DialogService@inject ContextMenuService ContextMenuService@inject TooltipService TooltipService@inject NotificationService NotificationService@inject ApplicationDbService ApplicationDbService<RadzenRow>    <RadzenColumn SizeMD="9">        <RadzenLabel style="font-weight: bold" Text="Item no longer available." Visible="@(!canEdit)" />    </RadzenColumn>    <RadzenColumn SizeMD="3">        <RadzenButton ButtonStyle="ButtonStyle.Secondary" style="margin-bottom: 20px" Text="Close" Visible="@(!canEdit)" Click="@CancelButtonClick" />    </RadzenColumn></RadzenRow><RadzenRow>    <RadzenColumn SizeMD="9">        <RadzenLabel style="font-weight: bold" Text="Another user has made conflicting changes to one or more of the fields you have modified. Please reload." Visible="@hasChanges" />    </RadzenColumn>    <RadzenColumn SizeMD="3">        <RadzenButton ButtonStyle="ButtonStyle.Secondary" Icon="autorenew" style="margin-bottom: 20px" Text="Reload" Visible="@hasChanges" Click="@ReloadButtonClick" />    </RadzenColumn></RadzenRow><RadzenColumn SizeMD=12>    <RadzenAlert Shade="Shade.Lighter" Variant="Variant.Flat" Size="AlertSize.Small" AlertStyle="AlertStyle.Danger" Visible="@errorVisible">Cannot save Street</RadzenAlert>    <RadzenTemplateForm TItem="Street" Data="@street" Visible="@(street != null && canEdit)" Submit="@FormSubmit">        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Id" Component="Id" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@street!.Id" Name="Id" Disabled=true />                <RadzenRequiredValidator Component="Id" Text="Id is required" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Postleitzahl" Component="ZipCode" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@street!.ZipCode" Name="ZipCode" />                <RadzenRequiredValidator Component="ZipCode" Text="ZipCode is required" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Ort" Component="City" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@street!.City" Name="City" />                <RadzenRequiredValidator Component="City" Text="City is required" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Ortsteil" Component="District" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@street!.District" Name="District" />                <RadzenRequiredValidator Component="District" Text="District is required" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Stra&szlig;enname" Component="Name" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenTextBox style="display: block; width: 100%" @bind-Value="@street!.Name" Name="Name" />                <RadzenRequiredValidator Component="Name" Text="Name is required" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Hausnummer Beginn" Component="LowestHouseNumber" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenNumeric style="display: block; width: 100%" @bind-Value="@street!.LowestHouseNumber" Name="LowestHouseNumber" />                <RadzenRequiredValidator Component="LowestHouseNumber" Text="LowestHouseNumber is required" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Hausnummer Ende" Component="HighestHouseNumber" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenNumeric style="display: block; width: 100%" @bind-Value="@street!.HighestHouseNumber" Name="HighestHouseNumber" />                <RadzenRequiredValidator Component="HighestHouseNumber" Text="HighestHouseNumber is required" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Zetteltour" Component="DistributionTour" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenDropDownDataGrid Data="@distributionToursForDistributionTourId" TextProperty="Name" ValueProperty="Id" AllowClear=true Placeholder="Choose DistributionTour" style="display: block; width: 100%" @bind-Value="@street!.DistributionTourId" Name="DistributionTourId" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Zetteltour Anzahl" Component="DistributionTourFormCount" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenNumeric style="display: block; width: 100%" @bind-Value="@street!.DistributionTourFormCount" Name="DistributionTourFormCount" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Sammlungstour" Component="CollectionTour" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenDropDownDataGrid Data="@collectionToursForCollectionTourId" TextProperty="Name" ValueProperty="Id" AllowClear=true Placeholder="Choose CollectionTour" style="display: block; width: 100%" @bind-Value="@street!.CollectionTourId" Name="CollectionTourId" />            </RadzenColumn>        </RadzenRow>        <RadzenRow style="margin-bottom: 1rem">            <RadzenColumn SizeMD="3">                <RadzenLabel Text="Sammlungstour Reihenfolge" Component="CollectionTourOrderNumber" style="width: 100%" />            </RadzenColumn>            <RadzenColumn SizeMD="9">                <RadzenNumeric style="display: block; width: 100%" @bind-Value="@street!.CollectionTourOrderNumber" Name="CollectionTourOrderNumber" />            </RadzenColumn>        </RadzenRow>        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">            <RadzenButton ButtonStyle="ButtonStyle.Primary" ButtonType="ButtonType.Submit" Icon="save" Text="Speichern" Variant="Variant.Flat" />            <RadzenButton ButtonStyle="ButtonStyle.Light" Text="Abbruch" Variant="Variant.Flat" Click="@CancelButtonClick" />        </RadzenStack>    </RadzenTemplateForm></RadzenColumn>@code {    [Inject]
-    protected SecurityService Security { get; set; } = null!;
+@page "/street/edit"
+@page "/street/edit/{Id}"
 
-    [Parameter]
-    public required string Id { get; set; }
+@attribute [Authorize]
 
-    protected bool hasChanges = false;
-    protected bool canEdit = true;
-    protected bool errorVisible;
-    protected Street street = null!;
-    protected IEnumerable<CollectionTour> collectionToursForCollectionTourId = null!;
-    protected IEnumerable<DistributionTour> distributionToursForDistributionTourId = null!;
+@inject ApplicationDbService ApplicationDbService
+@inject NavigationManager NavigationManager
+@inject DialogService DialogService
+@inject SecurityService Security
+@inject WorkspaceSession Session
+@inject IJSRuntime JS
+@inject ILogger<EditStreet> Logger
 
-    protected override async Task OnInitializedAsync()
+@*
+    Eigene Seite unter /street/edit/{Id} (Einstieg aus der Straßenliste und für das Zetteltourdetail aus #19).
+    Ohne ID oder mit unbekannter ID zeigt sie den Hinweis mit Rückweg zur Liste. Das Zetteltourdetail öffnet
+    dieselbe Komponente bis #19 weiter als Dialog; dann schließen Speichern und Abbrechen den Dialog.
+*@
+@if (IsPage)
+{
+    <PageTitle>@Title – Christbaum Manager</PageTitle>
+}
+<div class="@(IsPage ? "ctm-page" : null)">
+    @if (IsPage)
     {
-        street = await ApplicationDbService.GetStreetById(Id) ?? throw new InvalidOperationException("Failed to query Entity!");
-        collectionToursForCollectionTourId = await ApplicationDbService.GetCollectionTours();
-        distributionToursForDistributionTourId = await ApplicationDbService.GetDistributionTours();
+        <div class="ctm-page-head">
+            <div>
+                <h1 id="page-title" tabindex="-1">@Title</h1>
+            </div>
+        </div>
+    }
+    @if (notFound)
+    {
+        <div class="ctm-empty">
+            <h2>Diese Straße gibt es nicht (mehr)</h2>
+            <p>Wählen Sie eine Straße aus der Liste.</p>
+            @if (IsPage)
+            {
+                <a class="ctm-btn" href="@ListHref">Alle Straßen</a>
+            }
+            else
+            {
+                <button type="button" class="ctm-btn" @onclick="Cancel">Schließen</button>
+            }
+        </div>
+    }
+    else if (loadedId is not null)
+    {
+        <div class="ctm-form-layout single">
+            <form class="ctm-form" novalidate @onsubmit="SaveAsync">
+                @if (failure is not null)
+                {
+                    <div class="ctm-err-summary" id="form-error" role="alert" tabindex="-1">
+                        <p>@failure</p>
+                    </div>
+                }
+                @if (errors.Count > 0)
+                {
+                    <div class="ctm-err-summary" id="err-summary" role="alert" tabindex="-1">
+                        <p><strong>Noch nicht gespeichert.</strong> Bitte @(errors.Count == 1 ? "eine Angabe" : $"{errors.Count} Angaben") korrigieren. Alles andere bleibt stehen.</p>
+                        <ul>
+                            @foreach (var error in errors)
+                            {
+                                <li><button type="button" class="ctm-link-btn" @onclick="() => FocusAsync(FieldId(error.Field))">@error.Label: @error.Message</button></li>
+                            }
+                        </ul>
+                    </div>
+                }
+                <fieldset class="ctm-group">
+                    <legend>Adresse</legend>
+                    <div class="ctm-fields">
+                        @TextField(NameField, "span-4", name, value => name = value)
+                        @TextField(ZipCodeField, "span-2", zipCode, value => zipCode = value, "numeric")
+                        @TextField(CityField, "span-3", city, value => city = value)
+                        @TextField(DistrictField, "span-3", district, value => district = value)
+                        @TextField(LowField, "span-3", low, value => low = value, "numeric")
+                        @TextField(HighField, "span-3", high, value => high = value, "numeric")
+                    </div>
+                </fieldset>
+                <fieldset class="ctm-group">
+                    <legend>Sammlung</legend>
+                    <div class="ctm-fields">
+                        <div class="ctm-field span-4">
+                            <label for="f-CollectionTourId">Sammeltour</label>
+                            <select id="f-CollectionTourId" name="CollectionTourId" aria-describedby="f-CollectionTourId-hint" @bind="collectionTourId">
+                                <option value="">Keine</option>
+                                @foreach (var tour in collectionTours)
+                                {
+                                    <option value="@tour.Id">@tour.Name</option>
+                                }
+                            </select>
+                            <p class="ctm-hint" id="f-CollectionTourId-hint">Abholungen dieser Straße stehen auf dieser Tour.</p>
+                        </div>
+                        @TextField(OrderField, "span-2", order, value => order = value, "numeric", "1 wird zuerst gefahren")
+                    </div>
+                </fieldset>
+                <fieldset class="ctm-group">
+                    <legend>Zettelverteilung</legend>
+                    <div class="ctm-fields">
+                        <div class="ctm-field span-4">
+                            <label for="f-DistributionTourId">Zetteltour</label>
+                            <select id="f-DistributionTourId" name="DistributionTourId" @bind="distributionTourId">
+                                <option value="">Keine</option>
+                                @foreach (var tour in distributionTours)
+                                {
+                                    <option value="@tour.Id">@tour.Name</option>
+                                }
+                            </select>
+                        </div>
+                        @TextField(FormCountField, "span-2", formCount, value => formCount = value, "numeric")
+                    </div>
+                </fieldset>
+                <div class="ctm-form-actions @(IsPage ? "sticky" : null)">
+                    @* Solange die Seite nur vorgerendert ist, sind die Schaltflächen gesperrt: Ein Absenden ohne Verbindung trüge die Eingaben in die Adresse. *@
+                    <button type="submit" class="ctm-btn primary" disabled="@(!RendererInfo.IsInteractive || busy)"><CtmIcon Name="check" />Speichern</button>
+                    @if (IsPage)
+                    {
+                        <a class="ctm-btn ghost" href="@ListHref">Abbrechen</a>
+                    }
+                    else
+                    {
+                        <button type="button" class="ctm-btn ghost" disabled="@(!RendererInfo.IsInteractive)" @onclick="Cancel">Abbrechen</button>
+                    }
+                </div>
+            </form>
+        </div>
+    }
+    else
+    {
+        <p role="status">Straße wird geladen …</p>
+    }
+</div>
+
+@code {
+    private const string ListHref = "streets";
+    private const string NameField = "Name";
+    private const string ZipCodeField = "ZipCode";
+    private const string CityField = "City";
+    private const string DistrictField = "District";
+    private const string LowField = "LowestHouseNumber";
+    private const string HighField = "HighestHouseNumber";
+    private const string OrderField = "CollectionTourOrderNumber";
+    private const string FormCountField = "DistributionTourFormCount";
+
+    // Beschriftungen nach dem freigegebenen Entwurf (docs/specs/14, Straßenformular).
+    private static readonly Dictionary<string, string> Labels = new()
+    {
+        [NameField] = "Straßenname",
+        [ZipCodeField] = "Postleitzahl",
+        [CityField] = "Ort",
+        [DistrictField] = "Ortsteil",
+        [LowField] = "Hausnummer von",
+        [HighField] = "Hausnummer bis",
+        [OrderField] = "Position auf der Tour",
+        [FormCountField] = "Anzahl Zettel"
+    };
+
+    // Die Touren stehen nach deutschen Namensregeln, nicht nach der Kultur des Servers.
+    private static readonly StringComparer German = StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("de-DE"), ignoreCase: true);
+
+    // Pflichtfelder wie bisher: Adresse samt Ortsteil und beide Hausnummerngrenzen. Touren, Position und Zettelzahl sind frei.
+    private static readonly HashSet<string> Required = [NameField, ZipCodeField, CityField, DistrictField, LowField, HighField];
+
+    private sealed record FieldError(string Field, string Label, string Message);
+
+    /// <summary>ID der Straße aus der Adresse oder vom Dialogaufruf des Zetteltourdetails.</summary>
+    [Parameter] public string? Id { get; set; }
+
+    // Die Seite steht unter /street/edit; im Dialog des Zetteltourdetails zeigt die Adresse die Tour.
+    private bool IsPage => NavigationManager.ToBaseRelativePath(NavigationManager.Uri).StartsWith("street/edit", StringComparison.OrdinalIgnoreCase);
+
+    private string? loadedId;
+    private string? requestedId;
+    private bool requested;
+    private bool notFound;
+    private bool busy;
+    // Nach dem Speichern nimmt diese Formularinstanz nichts mehr an, bis die Navigation erfolgt ist.
+    private bool completed;
+    private string? failure;
+    private string? focusAfterRender;
+    private IReadOnlyList<FieldError> errors = [];
+    private string? storedName;
+
+    private string name = string.Empty;
+    private string zipCode = string.Empty;
+    private string city = string.Empty;
+    private string district = string.Empty;
+    private string low = string.Empty;
+    private string high = string.Empty;
+    private string collectionTourId = string.Empty;
+    private string order = string.Empty;
+    private string distributionTourId = string.Empty;
+    private string formCount = string.Empty;
+    private List<CollectionTour> collectionTours = [];
+    private List<DistributionTour> distributionTours = [];
+
+    private string Title => notFound ? "Straße nicht gefunden" : storedName is null ? "Straße bearbeiten" : $"{storedName} bearbeiten";
+
+    // Die Daten werden bei jeder neuen ID frisch gelesen; Eingaben und Meldungen der vorigen Straße verfallen.
+    // Die Seite liest dabei nur: Beim direkten Aufruf wird sie zuerst auf dem Server vorgerendert.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (requested && requestedId == Id) return;
+        requested = true;
+        requestedId = Id;
+        loadedId = null;
+        storedName = null;
+        notFound = false;
+        completed = false;
+        failure = null;
+        errors = [];
+
+        var id = Id;
+        var street = string.IsNullOrWhiteSpace(id) ? null : await ApplicationDbService.GetStreetById(id);
+        if (Id != id) return;
+        if (street is null)
+        {
+            notFound = true;
+            return;
+        }
+
+        var collection = (await ApplicationDbService.GetCollectionTours()).ToList();
+        var distribution = (await ApplicationDbService.GetDistributionTours()).ToList();
+        if (Id != id) return;
+
+        collectionTours = collection.OrderBy(tour => tour.Name, German).ThenBy(tour => tour.Id, StringComparer.Ordinal).ToList();
+        distributionTours = distribution.OrderBy(tour => tour.Name, German).ThenBy(tour => tour.Id, StringComparer.Ordinal).ToList();
+        storedName = street.Name;
+        name = street.Name ?? string.Empty;
+        zipCode = street.ZipCode ?? string.Empty;
+        city = street.City ?? string.Empty;
+        district = street.District ?? string.Empty;
+        low = Number(street.LowestHouseNumber);
+        high = Number(street.HighestHouseNumber);
+        collectionTourId = street.CollectionTourId ?? string.Empty;
+        order = Number(street.CollectionTourOrderNumber);
+        distributionTourId = street.DistributionTourId ?? string.Empty;
+        formCount = Number(street.DistributionTourFormCount);
+        loadedId = street.Id;
     }
 
-    protected async Task FormSubmit()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (focusAfterRender is { } target)
+        {
+            focusAfterRender = null;
+            await FocusAsync(target);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        // Geschrieben wird nur die Straße, die diese Seite gelesen hat, und nur, solange die Adresse noch auf sie zeigt.
+        if (busy || completed || loadedId is null || loadedId != Id) return;
+        busy = true;
         try
         {
-            await ApplicationDbService.UpdateStreet(Security.UserName, Id, street);
-            DialogService.Close(street);
+            failure = null;
+            if (IsPage) Session.ClearStatus();
+
+            var found = new List<FieldError>();
+            string Text(string field, string value)
+            {
+                var trimmed = value.Trim();
+                if (trimmed.Length == 0 && Required.Contains(field)) found.Add(new(field, Labels[field], MissingMessage(field)));
+                return trimmed;
+            }
+            uint Count(string field, string value)
+            {
+                var trimmed = Text(field, value);
+                if (trimmed.Length == 0) return 0;
+                if (uint.TryParse(trimmed, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number)) return number;
+                found.Add(new(field, Labels[field], "Bitte eine ganze Zahl angeben."));
+                return 0;
+            }
+
+            var street = new Street
+            {
+                Id = loadedId,
+                Name = Text(NameField, name),
+                ZipCode = Text(ZipCodeField, zipCode),
+                City = Text(CityField, city),
+                District = Text(DistrictField, district),
+                LowestHouseNumber = Count(LowField, low),
+                HighestHouseNumber = Count(HighField, high),
+                CollectionTourId = collectionTourId.Length == 0 ? null : collectionTourId,
+                CollectionTourOrderNumber = Count(OrderField, order),
+                DistributionTourId = distributionTourId.Length == 0 ? null : distributionTourId,
+                DistributionTourFormCount = Count(FormCountField, formCount)
+            };
+            errors = found;
+            if (found.Count > 0)
+            {
+                focusAfterRender = FieldId(found[0].Field);
+                return;
+            }
+
+            // Ein Aufruf des bisherigen Dienstes speichert Adresse, beide Touren, Position und Zettelzahl gemeinsam.
+            Street saved;
+            try
+            {
+                saved = await ApplicationDbService.UpdateStreet(Security.UserName, loadedId, street);
+            }
+            catch (Exception ex)
+            {
+                // Zum Beispiel wurde die Straße oder die gewählte Tour inzwischen gelöscht. Der Datenkontext der Sitzung
+                // vergisst die abgelehnte Änderung, damit kein späteres Speichern sie mitschreibt. Eingaben bleiben stehen.
+                Logger.LogWarning(ex, "Straße konnte nicht gespeichert werden.");
+                ApplicationDbService.Reset();
+                failure = "Die Straße konnte nicht gespeichert werden. Ihre Eingaben stehen noch da. Vielleicht wurde die Straße oder eine gewählte Tour inzwischen gelöscht; „Alle Straßen“ zeigt den aktuellen Stand.";
+                focusAfterRender = "form-error";
+                return;
+            }
+
+            completed = true;
+            if (!IsPage)
+            {
+                DialogService.Close(saved);
+                return;
+            }
+
+            Session.ShowStatus(new(StatusKind.Ok, $"Straße gespeichert: {saved.Name}."), NavigationManager.ToAbsoluteUri(ListHref).AbsoluteUri);
+            NavigationManager.NavigateTo(ListHref);
         }
-        catch (Exception ex)
+        finally
         {
-            hasChanges = ex is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException;
-            canEdit = !(ex is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException);
-            errorVisible = true;
+            busy = false;
         }
     }
 
-    protected async Task CancelButtonClick(MouseEventArgs args)
+    private void Cancel()
     {
-        DialogService.Close(null);
+        // Nur im Dialog: Er schließt ohne Ergebnis. Auf der Seite führt „Abbrechen“ als Link zur Liste.
+        if (!IsPage) DialogService.Close(null);
     }
 
-    protected async Task ReloadButtonClick(MouseEventArgs args)
+    private RenderFragment TextField(string field, string span, string value, Action<string> changed, string? inputMode = null, string? hint = null) => __builder =>
     {
-        ApplicationDbService.Reset();
-        hasChanges = false;
-        canEdit = true;
-        street = await ApplicationDbService.GetStreetById(Id) ?? throw new InvalidOperationException("Failed to query Entity!");
-    }}
+        var id = FieldId(field);
+        var required = Required.Contains(field);
+        var error = ErrorFor(field);
+        var described = string.Join(" ", new[] { hint is null ? null : $"{id}-hint", $"{id}-err" }.OfType<string>());
+        <div class="ctm-field @span">
+            <label for="@id">
+                @Labels[field]
+                @if (required)
+                {
+                    <span class="ctm-req" aria-hidden="true">*</span>
+                }
+            </label>
+            <input id="@id" name="@field" type="text" inputmode="@inputMode" autocomplete="off" aria-required="@(required ? "true" : null)" aria-invalid="@(error is null ? null : "true")" aria-describedby="@described"
+                   value="@value" @oninput="args => changed(args.Value?.ToString() ?? string.Empty)" />
+            @if (hint is not null)
+            {
+                <p class="ctm-hint" id="@($"{id}-hint")">@hint</p>
+            }
+            <p class="ctm-err" id="@($"{id}-err")" role="alert" hidden="@(error is null)">@error</p>
+        </div>
+    };
+
+    private static string MissingMessage(string field) => field switch
+    {
+        NameField => "Bitte Straßennamen angeben.",
+        LowField => "Bitte die erste Hausnummer angeben.",
+        HighField => "Bitte die letzte Hausnummer angeben.",
+        _ => $"Bitte {Labels[field]} angeben."
+    };
+
+    private static string Number(uint value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private string? ErrorFor(string field) => errors.FirstOrDefault(error => error.Field == field)?.Message;
+
+    private static string FieldId(string field) => $"f-{field}";
+
+    private async Task FocusAsync(string elementId) => await JS.InvokeVoidAsync("ctmForm.focus", elementId);
+}
