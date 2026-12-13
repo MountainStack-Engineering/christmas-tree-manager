@@ -4885,7 +4885,6 @@ static class DistributionExamples
     private const string EmptyDetail = "Dieser Tour ist noch keine Straße zugeordnet";
     private const string NameMessage = "Bitte Tournamen angeben.";
     private const string ListAddress = "http://localhost/distribution-tours";
-    private const string StreetPageMissing = "Straßenseite fehlt an der Basis: Die App hat keine Seite „Straße bearbeiten“ mit der Straßen-ID in der Adresse (Route /street/… mit Parameter). Das heutige Straßenformular ist ein Dialog und kein Ersatz. Offen bis zum Straßenauftrag.";
 
     public static async Task Run(Checks checks, TestMailbox mailbox)
     {
@@ -4979,10 +4978,9 @@ static class DistributionExamples
             Streets = await db.Streets.AsNoTracking().OrderBy(street => street.Id).ToListAsync()
         }));
 
-    /// <summary>Die Seite „Straße bearbeiten“ des Straßenauftrags: eine Route unter /street/ mit der Straßen-ID in der Adresse.</summary>
-    private static string? StreetPageRoute() => typeof(MainLayout).Assembly.GetTypes()
-        .SelectMany(type => type.GetCustomAttributes<RouteAttribute>()).Select(route => route.Template)
-        .FirstOrDefault(template => template.StartsWith("/street/", StringComparison.OrdinalIgnoreCase) && template.Contains('{'));
+    /// <summary>Die Links „Bearbeiten“ in den Zeilen der Tabelle des Tourdetails, je Straße einer.</summary>
+    private static List<Node> RowEditLinks(Node page) =>
+        page.All(node => node.Name == "tbody").SelectMany(body => body.All(node => node.Name == "a" && Plain(node) == "Bearbeiten")).ToList();
 
     private static async Task SaveTour(UiSession session)
     {
@@ -5119,7 +5117,7 @@ static class DistributionExamples
     {
         await using var session = await Detail(services);
         var before = Part(session.PageNode<StreetsForDistributionTour>(), "tour-staff");
-        await session.Follow<EditDistributionTour>(Link(session.PageNode<StreetsForDistributionTour>(), "Bearbeiten"));
+        await session.Follow<EditDistributionTour>(Link(session.PageNode<StreetsForDistributionTour>().All(node => node.HasClass("ctm-page-head")).Single(), "Bearbeiten"));
         checks.That("E2", "Gegeben: Zettel West mit Mitarbeiter „Jugendgruppe A“; „Bearbeiten“ öffnet die Seite „Zettel West bearbeiten“ mit dem Mitarbeiter im Feld",
             before == "Mitarbeiter Jugendgruppe A" && Heading(session) == "Zettel West bearbeiten" && session.Nav.Uri == $"http://localhost/distribution-tour/edit/{Stock.WestId}"
             && session.Value("Name") == Stock.WestName && session.Value("Staff") == "Jugendgruppe A" && session.OpenedDialogs.Count == 0, $"{before} | {Heading(session)} | {session.Value("Staff")}");
@@ -5143,38 +5141,71 @@ static class DistributionExamples
     }
 
     /// <summary>
-    /// E3 führt über das Straßenformular aus P3. Die Seite „Straße bearbeiten“ baut ein eigener Auftrag; solange sie an der
-    /// Basis fehlt, bleiben E3 und der Bearbeiten-Link der Detailzeile offen. Der heutige Dialog ist kein Ersatz.
+    /// E3 führt über das Straßenformular aus P3 (Seite „Straße bearbeiten“ unter /street/edit/{Id}): Die Orga öffnet die
+    /// Lindenstraße über „Bearbeiten“ in der Straßenliste, wählt Zettel Ost, trägt 20 Zettel ein und speichert. Danach
+    /// lädt der Test Tourdetail und Start in neuen Sitzungen.
     /// </summary>
     private static async Task P4_E3_AssignStreetInStreetForm(IServiceProvider services, Checks checks)
     {
+        const string example = "Die Orga setzt im Formular der Lindenstraße die Zetteltour „Zettel Ost“ und 20 Zettel und speichert; das Tourdetail zeigt Kastanienweg mit 30 und Lindenstraße mit 20 Zetteln und die Summe 50, und der Start nennt keine Straße ohne Zetteltour mehr";
         var streets = await Store.Query(services, db => db.Streets.AsNoTracking().Where(street => street.Id == Stock.Kastanienweg || street.Id == Stock.Lindenstrasse).ToListAsync());
         var kastanie = streets.Single(street => street.Id == Stock.Kastanienweg);
         var linde = streets.Single(street => street.Id == Stock.Lindenstrasse);
-        checks.That("E3", "Gegeben: Zettel Ost mit Kastanienweg (30 Zettel) und die Lindenstraße ohne Zetteltour",
+        await using var startBefore = await UiSession.Start<ChristmasTreeManager.Components.Pages.Index>(services, "", signedIn: true);
+        var hintBefore = startBefore.Tree().ById("streets-without-distribution-tour") is { } shownBefore ? Plain(shownBefore) : null;
+        checks.That("E3", "Gegeben: Zettel Ost mit Kastanienweg (30 Zettel) und die Lindenstraße ohne Zetteltour; der Start nennt sie als einzige Straße ohne Zetteltour",
             kastanie is { DistributionTourId: Stock.OstId, DistributionTourFormCount: 30 } && linde.DistributionTourId is null
-            && await Store.Query(services, db => db.Streets.CountAsync(street => street.DistributionTourId == Stock.OstId)) == 1,
-            $"Kastanienweg={kastanie.DistributionTourId}/{kastanie.DistributionTourFormCount}, Lindenstraße={linde.DistributionTourId ?? "ohne"}");
+            && await Store.Query(services, db => db.Streets.CountAsync(street => street.DistributionTourId == Stock.OstId)) == 1
+            && await Store.Query(services, db => db.Streets.CountAsync(street => street.DistributionTourId == null)) == 1
+            && hintBefore == "1 Straßen ohne Zetteltour Straßen zuordnen",
+            $"Kastanienweg={kastanie.DistributionTourId}/{kastanie.DistributionTourFormCount}, Lindenstraße={linde.DistributionTourId ?? "ohne"}, Start: {hintBefore ?? "kein Hinweis"}");
 
+        // P4-K2: „Bearbeiten“ der Detailzeile führt über die ID der Straße zur Seite aus P3.
         await using var detail = await Detail(services, Stock.OstId);
-        var route = StreetPageRoute();
-        var rows = detail.PageNode<StreetsForDistributionTour>().All(node => node.Name == "tbody").SelectMany(body => body.All(node => node.Name == "tr")).ToList();
-        var links = rows.SelectMany(row => row.All(node => node.Name == "a" && Plain(node) == "Bearbeiten")).ToList();
-        checks.That("P4-K2", "„Bearbeiten“ in jeder Zeile des Tourdetails öffnet das Straßenformular aus P3 unter der ID dieser Straße und heißt für Vorleseprogramme „Kastanienweg bearbeiten“",
-            route is not null && rows.Count == 1 && links.Count == 1 && links[0].Attr("aria-label") == "Kastanienweg bearbeiten"
-            && detail.PathOf(links[0]) == Regex.Replace(route, @"\{[^}]+\}", Stock.Kastanienweg),
-            route is null ? StreetPageMissing : $"Route {route}, Links: {Shown(links.Select(link => $"{link.Attr("aria-label")} -> {detail.PathOf(link)}"))}");
+        var links = RowEditLinks(detail.PageNode<StreetsForDistributionTour>());
+        checks.That("P4-K2", "„Bearbeiten“ in der Zeile des Kastanienwegs führt zur Seite „Straße bearbeiten“ aus P3 unter /street/edit/ mit der ID dieser Straße und heißt für Vorleseprogramme „Kastanienweg bearbeiten“",
+            links.Select(link => $"{link.Attr("aria-label")} -> {detail.PathOf(link)}").SequenceEqual([$"Kastanienweg bearbeiten -> /street/edit/{Stock.Kastanienweg}"])
+            && links.All(link => link.HasClass("ctm-btn") && link.Attr("tabindex") is null),
+            Shown(links.Select(link => $"{link.Attr("aria-label")} -> {detail.PathOf(link)}")));
+        await detail.Follow<EditStreet>(links.Single());
+        checks.That("P4-K2", "Der Link öffnet die Seite „Kastanienweg bearbeiten“ mit Zettel Ost und 30 Zetteln im Formular",
+            detail.PageShown<EditStreet>() && Heading(detail) == "Kastanienweg bearbeiten" && detail.ChosenText("DistributionTourId") == Stock.OstName
+            && detail.Value("DistributionTourFormCount") == "30" && detail.OpenedDialogs.Count == 0 && detail.Errors.Count == 0,
+            $"{Heading(detail)} {detail.ChosenText("DistributionTourId")} {detail.Value("DistributionTourFormCount")} {detail.ErrorText}");
 
-        if (route is null)
-        {
-            checks.That("E3", "Die Orga setzt im Formular der Lindenstraße die Zetteltour „Zettel Ost“ und 20 Zettel und speichert; das Tourdetail zeigt Kastanienweg mit 30 und Lindenstraße mit 20 Zetteln und die Summe 50, und der Start nennt keine Straße ohne Zetteltour mehr",
-                false, StreetPageMissing);
-            return;
-        }
+        // E3: das Straßenformular aus P3 über die Straßenliste.
+        await using var session = await UiSession.Start<Streets>(services, "streets", signedIn: true);
+        var lindenLink = session.PageNode<Streets>().All(node => node.Name == "a" && Plain(node) == "Bearbeiten" && node.Attr("href") == $"street/edit/{Uri.EscapeDataString(Stock.Lindenstrasse)}").Single();
+        await session.Follow<EditStreet>(lindenLink);
+        session.Nav.Navigations.Clear();
+        var opened = Heading(session);
+        await session.Choose("DistributionTourId", Stock.OstName);
+        await session.Type("DistributionTourFormCount", "20");
+        await session.Save(Pilot.Trigger.SaveButton);
+        checks.That("E3", "Im Formular der Lindenstraße („Lindenstraße bearbeiten“) Zetteltour „Zettel Ost“ und 20 Zettel eintragen und speichern: die Seite führt ohne Fehler zur Straßenliste",
+            opened == "Lindenstraße bearbeiten" && session.Nav.Navigations.SequenceEqual([("http://localhost/streets", false)]) && session.VisibleErrors().Count == 0 && session.Errors.Count == 0,
+            $"{opened} {Shown(session.Nav.Navigations.Select(navigation => navigation.Uri))} {session.ErrorText}");
+        var saved = await Store.Query(services, db => db.Streets.AsNoTracking().SingleAsync(street => street.Id == Stock.Lindenstrasse));
+        checks.That("E3", "Neu gelesen: Die Lindenstraße steht auf Zettel Ost mit 20 Zetteln",
+            saved is { DistributionTourId: Stock.OstId, DistributionTourFormCount: 20 }, $"{saved.DistributionTourId}/{saved.DistributionTourFormCount}");
 
-        // Die Seite ist da: Der Weg über ihr Formular gehört in diesen Test, bevor E3 als belegt gilt.
-        checks.That("E3", "Die Orga setzt im Formular der Lindenstraße die Zetteltour „Zettel Ost“ und 20 Zettel und speichert; das Tourdetail zeigt Kastanienweg mit 30 und Lindenstraße mit 20 Zetteln und die Summe 50, und der Start nennt keine Straße ohne Zetteltour mehr",
-            false, $"Die Seite „Straße bearbeiten“ ist vorhanden ({route}); der Test führt den Weg über ihr Formular noch nicht.");
+        // Erneut geladen: Tourdetail und Start in neuen Sitzungen.
+        await using var reloaded = await Detail(services, Stock.OstId);
+        var page = reloaded.PageNode<StreetsForDistributionTour>();
+        var rows = StreetRows(page);
+        checks.That("E3", "Das Tourdetail von Zettel Ost zeigt Kastanienweg mit 30 und Lindenstraße mit 20 Zetteln",
+            Heading(reloaded) == Stock.OstName && rows.Select(row => (row.Name, row.Forms)).SequenceEqual([("Kastanienweg", "30"), ("Lindenstraße", "20")]),
+            Shown(rows.Select(row => $"{row.Name} {row.Forms}")));
+        checks.That("E3", "Das Tourdetail von Zettel Ost zeigt die Summe 50",
+            FooterCells(page).Select(Plain).SequenceEqual(["Summe", "50"]) && Part(page, "tour-form-count") == "50 Zettel" && Part(page, "tour-street-count") == "2 Straßen",
+            $"{Shown(FooterCells(page).Select(Plain))} {Part(page, "tour-form-count")}");
+        var reloadedLinks = RowEditLinks(page).Select(link => $"{link.Attr("aria-label")} -> {reloaded.PathOf(link)}").ToList();
+        checks.That("P4-K2", "Nach dem Speichern hat auch die neue Zeile der Lindenstraße „Bearbeiten“ mit ihrer ID und ihrem Namen",
+            reloadedLinks.SequenceEqual([$"Kastanienweg bearbeiten -> /street/edit/{Stock.Kastanienweg}", $"Lindenstraße bearbeiten -> /street/edit/{Stock.Lindenstrasse}"]), Shown(reloadedLinks));
+        await using var start = await UiSession.Start<ChristmasTreeManager.Components.Pages.Index>(services, "", signedIn: true);
+        checks.That("E3", "Der Start nennt keine Straße ohne Zetteltour mehr",
+            start.Tree().ById("streets-without-distribution-tour") is null && !start.Tree().Text().Contains("ohne Zetteltour") && start.Errors.Count == 0 && reloaded.Errors.Count == 0,
+            start.ErrorText + reloaded.ErrorText);
     }
 
     private static async Task P4_E4_DetailTable(IServiceProvider services, Checks checks)
@@ -5198,6 +5229,10 @@ static class DistributionExamples
             Part(page, "tour-staff") == "Mitarbeiter Jugendgruppe A" && Part(page, "tour-street-count") == "3 Straßen" && Part(page, "tour-form-count") == "100 Zettel"
             && rows.All(row => row.Name != "Kastanienweg") && rows.Select(row => row.Id).SequenceEqual([Stock.Ahornweg, Stock.Birkenallee, Stock.Eichenstrasse]),
             $"{Part(page, "tour-staff")} · {Part(page, "tour-street-count")} · {Part(page, "tour-form-count")}");
+        var links = RowEditLinks(page).Select(link => $"{link.Attr("aria-label")} -> {session.PathOf(link)}").ToList();
+        checks.That("P4-K2", "Jede Straßenzeile hat „Bearbeiten“ zur Seite „Straße bearbeiten“ aus P3: Ziel /street/edit/ mit der ID der Straße, zugänglicher Name „Straße bearbeiten“, in der Reihenfolge der Tabelle",
+            links.SequenceEqual([$"Ahornweg bearbeiten -> /street/edit/{Stock.Ahornweg}", $"Birkenallee bearbeiten -> /street/edit/{Stock.Birkenallee}", $"Eichenstraße bearbeiten -> /street/edit/{Stock.Eichenstrasse}"])
+            && typeof(EditStreet).GetCustomAttributes<RouteAttribute>().Any(route => route.Template == "/street/edit/{Id}"), Shown(links));
     }
 
     private static async Task P4_E5_BlockedDelete(IServiceProvider services, Checks checks)
@@ -5839,11 +5874,11 @@ static class DistributionExamples
         var table = detail.PageNode<StreetsForDistributionTour>().All(node => node.Name == "table").Single();
         var cells = table.All(node => node.Name == "tbody").Single().All(node => node.Name == "tr").Select(row => row.Children.Where(child => child.Name == "td").ToList()).ToList();
         var footer = FooterCells(detail.PageNode<StreetsForDistributionTour>());
-        checks.That("P4-K4", "G1: Die Tabelle des Tourdetails nutzt ctm-table mit unsichtbarer Beschriftung, Spaltenköpfen, title-cell und data-label „Ortsteil“, „Nummern“ und „Zettel“ in jeder Zeile",
+        checks.That("P4-K4", "G1: Die Tabelle des Tourdetails nutzt ctm-table mit unsichtbarer Beschriftung, Spaltenköpfen, title-cell, data-label „Ortsteil“, „Nummern“ und „Zettel“ und der Aktionszelle mit „Bearbeiten“ in jeder Zeile",
             table.HasClass("ctm-table") && table.All(node => node.Name == "caption").Single() is var caption && caption.HasClass("ctm-sr-only") && Plain(caption) == "Straßen der Tour"
-            && table.All(node => node.Name == "th").Select(header => $"{Plain(header)}/{header.Attr("scope")}").SequenceEqual(["Straße/col", "Ortsteil/col", "Hausnummern/col", "Zettel/col"])
+            && table.All(node => node.Name == "th").Select(header => $"{Plain(header)}/{header.Attr("scope")}").SequenceEqual(["Straße/col", "Ortsteil/col", "Hausnummern/col", "Zettel/col", "Aktion/col"])
             && cells.Count == 3 && cells.All(row => row[0].HasClass("title-cell") && row[1].Attr("data-label") == "Ortsteil" && row[2].Attr("data-label") == "Nummern"
-                && row[3].Attr("data-label") == "Zettel" && row[3].HasClass("num")), Shown(cells.SelectMany(row => row.Select(cell => $"{cell.Attr("class")}/{cell.Attr("data-label")}"))));
+                && row[3].Attr("data-label") == "Zettel" && row[3].HasClass("num") && row.Count == 5 && row[4].HasClass("action-cell")), Shown(cells.SelectMany(row => row.Select(cell => $"{cell.Attr("class")}/{cell.Attr("data-label")}"))));
         checks.That("P4-K4", "G1: Die Summenzeile trägt eine Beschriftung je Zelle („Summe“, „Zettel“); am Smartphone wird sie zur letzten Karte ohne doppelte Beschriftung",
             footer.Select(cell => $"{cell.Attr("data-label")}={Plain(cell)}").SequenceEqual(["Summe=Summe", "Zettel=100"]) && footer[0].HasClass("title-cell") && footer[0].Attr("colspan") == "3" && footer[1].HasClass("num")
             && Rules.StyleBody(".ctm-table tfoot td").Contains("font-weight: 700") && Rules.StyleBody(".ctm-table tfoot", phone: true) == "display: block; width: 100%;"
@@ -8237,7 +8272,7 @@ static class StreetPageExamples
         foreach (var (test, name) in new (Func<IServiceProvider, Checks, Task> Test, string Name)[]
         {
             (ListLinkAndDirectCall, "Liste und direkter Aufruf, AC1"), (SaveTourAndCount, "Zetteltour und Zettelzahl speichern, AC2"),
-            (CancelKeepsStock, "Abbrechen, AC2"), (DialogOfTourDetail, "Dialog im Zetteltourdetail, AC2"),
+            (CancelKeepsStock, "Abbrechen, AC2"), (LinkOfTourDetail, "Bearbeiten im Zetteltourdetail, AC2"),
             (FieldRules, "Feldregeln, AC3"), (UnknownId, "unbekannte ID, AC3"), (FailedSaves, "gescheitertes Speichern, AC3")
         })
         {
@@ -8451,42 +8486,30 @@ static class StreetPageExamples
             FormShows(again) == "Kastanienweg, 99999 Musterstadt-Süd, 1-20, Sammeltour Tour Süd Position 2, Zetteltour Zettel Ost Zettel 30", FormShows(again));
     }
 
-    /// <summary>Das Zetteltourdetail öffnet die Straße bis #19 weiter als Dialog; Speichern und Abbrechen schließen ihn.</summary>
-    private static async Task DialogOfTourDetail(IServiceProvider services, Checks checks)
+    /// <summary>Seit #19 öffnet „Bearbeiten“ in der Zeile des Zetteltourdetails dieselbe Seite über die ID der Straße; der Doppelklick-Dialog ist entfallen.</summary>
+    private static async Task LinkOfTourDetail(IServiceProvider services, Checks checks)
     {
         var before = await Stored(services);
         await using var session = await UiSession.Start<StreetsForDistributionTour>(services, $"distribution-tours/{Stock.OstId}/streets", signedIn: true);
+        var detail = session.PageNode<StreetsForDistributionTour>();
+        var link = detail.All(node => node.Name == "a" && node.Text().Trim() == "Bearbeiten" && node.Attr("aria-label") == "Kastanienweg bearbeiten").SingleOrDefault();
+        checks.That("AC2", "Im Zetteltourdetail führt „Bearbeiten“ in der Zeile des Kastanienwegs auf /street/edit/ mit seiner ID; kein Doppelklick öffnet mehr einen Dialog",
+            link is not null && session.PathOf(link) == $"/street/edit/{Stock.Kastanienweg}" && detail.All(node => node.Events.ContainsKey("ondblclick")).Count() == 0,
+            link is null ? "kein Link" : session.PathOf(link)!);
+        if (link is null) return;
 
-        async Task<Node> Open()
-        {
-            // Das Radzen-Gitter hängt den Doppelklick an die Zellen der Zeile.
-            var cell = session.PageNode<StreetsForDistributionTour>().All(node => node.Name == "td" && node.Events.ContainsKey("ondblclick") && node.Text().Trim() == "Kastanienweg").First();
-            _ = session.Dispatch(cell, "ondblclick", new MouseEventArgs());
-            await session.WaitFor(() => session.DialogOpen<EditStreet>() && session.DialogNode<EditStreet>().All(node => node.Name == "form").Any(), "Dialog „Straße bearbeiten“ öffnet sich");
-            return session.DialogNode<EditStreet>();
-        }
-        Node Input(Node dialog, string name) => dialog.All(node => node.Name == "input" && node.Attr("name") == name).Single();
-
-        var dialog = await Open();
-        checks.That("AC2", "Im Zetteltourdetail öffnet die Zeile des Kastanienwegs wie bisher den Dialog mit dem Formular dieser Straße, ohne eigene Überschrift und ohne Seitenwechsel",
-            Input(dialog, "Name").Attr("value") == "Kastanienweg" && Input(dialog, "DistributionTourFormCount").Attr("value") == "30" && dialog.ById("page-title") is null
-            && session.OpenedDialogs.Count == 1 && session.Nav.Navigations.Count == 0, $"Dialoge={Shown(session.OpenedDialogs)}");
-        await session.Dispatch(Input(dialog, "DistributionTourFormCount"), "oninput", new ChangeEventArgs { Value = "31" });
-        await session.Dispatch(session.DialogNode<EditStreet>().All(node => node.Name == "form").Single(), "onsubmit", EventArgs.Empty);
-        await session.WaitFor(() => !session.DialogOpen<EditStreet>(), "Dialog schließt nach dem Speichern");
+        await session.Follow<EditStreet>(link);
+        checks.That("AC2", "Der Link öffnet die Seite „Kastanienweg bearbeiten“ mit den gespeicherten Angaben, ohne Dialog",
+            session.PageShown<EditStreet>() && Heading(session) == "Kastanienweg bearbeiten" && session.OpenedDialogs.Count == 0
+            && FormShows(session) == "Kastanienweg, 99999 Musterstadt-Süd, 1-20, Sammeltour Tour Süd Position 2, Zetteltour Zettel Ost Zettel 30", FormShows(session));
+        session.Nav.Navigations.Clear();
+        await session.Type("DistributionTourFormCount", "31");
+        await session.Save(Pilot.Trigger.SaveButton);
         var after = await Stored(services);
-        checks.That("AC2", "„Speichern“ im Dialog speichert 31 Zettel, schließt den Dialog mit der gespeicherten Straße und bleibt im Zetteltourdetail",
-            session.ClosedResults.Count == 1 && session.ClosedResults[0] is Street { DistributionTourFormCount: 31 } && after[Stock.Kastanienweg].DistributionTourFormCount == 31
-            && Core(after[Stock.Kastanienweg]) == Core(before[Stock.Kastanienweg]) && OthersUnchanged(before, after, Stock.Kastanienweg) && session.Nav.Navigations.Count == 0,
-            $"Ergebnisse={session.ClosedResults.Count} {Full(after[Stock.Kastanienweg])}");
-
-        dialog = await Open();
-        await session.Dispatch(Input(dialog, "DistributionTourFormCount"), "oninput", new ChangeEventArgs { Value = "55" });
-        var cancel = session.DialogNode<EditStreet>().All(node => node.Name == "button" && node.Text().Trim() == "Abbrechen").Single();
-        await session.Click(cancel);
-        checks.That("AC2", "„Abbrechen“ im Dialog schließt ihn ohne Ergebnis und ohne zu speichern",
-            !session.DialogOpen<EditStreet>() && session.ClosedResults.Count == 2 && session.ClosedResults[1] is null && (await Stored(services))[Stock.Kastanienweg].DistributionTourFormCount == 31
-            && session.Errors.Count == 0, $"Ergebnisse={session.ClosedResults.Count} {session.ErrorText}");
+        checks.That("AC2", "„Speichern“ auf der Seite speichert 31 Zettel für den Kastanienweg und führt zur Straßenliste; die übrigen Straßen bleiben unverändert",
+            after[Stock.Kastanienweg].DistributionTourFormCount == 31 && after[Stock.Kastanienweg].DistributionTourId == Stock.OstId && Core(after[Stock.Kastanienweg]) == Core(before[Stock.Kastanienweg])
+            && OthersUnchanged(before, after, Stock.Kastanienweg) && session.Nav.Navigations.SequenceEqual([(ListAddress, false)]) && session.Errors.Count == 0,
+            $"{Full(after[Stock.Kastanienweg])} {session.ErrorText}");
     }
 
     // ---- AC3: Validierung, unbekannte IDs, Speicherfehler ----

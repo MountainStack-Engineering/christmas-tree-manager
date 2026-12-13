@@ -24,9 +24,9 @@ Unter **Straßen** öffnet **Bearbeiten** in jeder Zeile die eigene Seite der St
 
 ## Zettelverteilung
 
-Unter **Zettelverteilung**, am Smartphone unter **Mehr**, stehen alle Zetteltouren nach Namen mit Mitarbeiter, Straßenzahl und Zettelzahl. **Neue Zetteltour** und **Bearbeiten** öffnen eine eigene Seite mit dem Pflichtfeld Name und dem Feld Mitarbeiter. **Straßen öffnen** zeigt das Tourdetail: die Straßen der Tour nach Namen mit Zettelzahl und der Summe in der Fußzeile. Eine Tour mit Straßen lässt sich nicht löschen; der Dialog nennt die Straßen.
+Unter **Zettelverteilung**, am Smartphone unter **Mehr**, stehen alle Zetteltouren nach Namen mit Mitarbeiter, Straßenzahl und Zettelzahl. **Neue Zetteltour** und **Bearbeiten** öffnen eine eigene Seite mit dem Pflichtfeld Name und dem Feld Mitarbeiter. **Straßen öffnen** zeigt das Tourdetail: die Straßen der Tour nach Namen mit Zettelzahl, **Bearbeiten** je Straße zur Seite der Straße und der Summe in der Fußzeile. Eine Tour mit Straßen lässt sich nicht löschen; der Dialog nennt die Straßen.
 
-**Exportieren** zeigt eine Vorschau und bietet für die Tourliste CSV und Excel, für das Tourdetail den PDF-Ausdruck, CSV und Excel. Excel im Tourdetail liefert jetzt eine Datei. Die Zuordnung einer Straße zur Zetteltour und ihre Zettelzahl pflegt die Orga bei den Straßen. Einzelheiten stehen in der [Pilotanleitung](docs/product/ctm-pilot.md#zettelverteilung-planen-und-drucken).
+**Exportieren** zeigt eine Vorschau und bietet für die Tourliste CSV und Excel, für das Tourdetail den PDF-Ausdruck, CSV und Excel. Excel im Tourdetail liefert jetzt eine Datei. Die Zuordnung einer Straße zur Zetteltour und ihre Zettelzahl pflegt die Orga auf der Seite der Straße; haben alle Straßen eine Zetteltour, nennt **Start** keine Straße ohne Zetteltour mehr. Einzelheiten stehen in der [Pilotanleitung](docs/product/ctm-pilot.md#zettelverteilung-planen-und-drucken).
 
 ## Manage users and roles
 The pages *Benutzer* and *Rollen* (account menu, on a phone under *Mehr*): the user list with roles, the user form as its own page with role checkboxes and password, the role list with *Neue Rolle*, and the delete confirmations that name the affected accounts. Roles do not control permissions today. See [Benutzer und Rollen](docs/product/ctm-pilot.md#benutzer-und-rollen).

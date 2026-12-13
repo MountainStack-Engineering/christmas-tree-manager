@@ -58,6 +58,7 @@ else
                             <th scope="col">Ortsteil</th>
                             <th scope="col">Hausnummern</th>
                             <th scope="col" class="num">Zettel</th>
+                            <th scope="col"><span class="ctm-sr-only">Aktion</span></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -68,6 +69,11 @@ else
                                 <td data-label="Ortsteil">@street.District</td>
                                 <td data-label="Nummern">@Range(street)</td>
                                 <td class="num" data-label="Zettel">@street.DistributionTourFormCount</td>
+                                <td class="action-cell">
+                                    <div class="ctm-row-actions">
+                                        <a class="ctm-btn small" href="@StreetEditHref(street)" aria-label="@($"{street.Name} bearbeiten")"><CtmIcon Name="edit" />Bearbeiten</a>
+                                    </div>
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -88,6 +94,9 @@ else
 
     private DistributionTourDetail? detail;
     private bool loading = true;
+
+    /// <summary>Seite „Straße bearbeiten“ aus P3 (Route /street/edit/{Id}); die ID steht kodiert als letzter Teil der Adresse.</summary>
+    private static string StreetEditHref(Street street) => $"street/edit/{Uri.EscapeDataString(street.Id ?? string.Empty)}";
 
     /// <summary>Hausnummernbereich wie im Entwurf: „alle“, „ab 3“ oder „1–30“.</summary>
     private static string Range(Street street) => street.HighestHouseNumber == uint.MaxValue
