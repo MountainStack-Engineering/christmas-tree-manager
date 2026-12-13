@@ -2,6 +2,7 @@ using ChristmasTreeManager.Data.Application;
 using ChristmasTreeManager.Infrastructure;
 using ChristmasTreeManager.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Radzen;
 using System.Data;
 using System.Linq.Dynamic.Core;
@@ -47,6 +48,25 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
     {
         if (pickups == 0 || current.Has(Rights.PickupsDelete)) return;
         throw new AccessDeniedException($"{what} hat {pickups} {(pickups == 1 ? "Abholung" : "Abholungen")}. Zum Löschen fehlt Ihnen das Recht „{Rights.LabelOf(Rights.PickupsDelete)}“. Nichts wurde gelöscht.");
+    }
+
+    private const string LockStreet = "SELECT 1 FROM \"Streets\" WHERE \"Id\" = {0} FOR UPDATE";
+    private const string LockRegistrationPoint = "SELECT 1 FROM \"RegistrationPoints\" WHERE \"Id\" = {0} FOR UPDATE";
+
+    /// <summary>
+    /// Beginnt das endgültige Löschen einer Straße oder Annahmestelle. Die Datenbank löscht daran hängende Abholungen
+    /// mit. Deshalb darf zwischen dem Zählen der Abholungen und dem Löschen keine andere Sitzung eine Abholung dorthin
+    /// verschieben oder dort erfassen: Sonst ginge sie ohne „Abholungen löschen“ verloren. SQLite beginnt die Transaktion
+    /// mit der Schreibsperre der Datei (BEGIN IMMEDIATE), andere Schreibvorgänge warten bis zum Ende. PostgreSQL sperrt
+    /// die Zeile mit FOR UPDATE; das kollidiert mit der Sperre, die die Fremdschlüsselprüfung einer neuen Zuordnung auf
+    /// diese Zeile nimmt. Eine schon laufende Zuordnung zählt danach mit, eine spätere scheitert am gelöschten Satz.
+    /// </summary>
+    private async Task<IDbContextTransaction> BeginGuardedDelete(string lockSql, string id)
+    {
+        var transaction = await _context.Database.BeginTransactionAsync();
+        if (_context.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
+            await _context.Database.ExecuteSqlRawAsync(lockSql, id);
+        return transaction;
     }
 
     public void Reset() => _context.ChangeTracker.Entries().Where(e => e.Entity is not null).ToList().ForEach(e => e.State = EntityState.Detached);
@@ -742,7 +762,8 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
     public async Task<RegistrationPoint> DeleteRegistrationPoint(string id, bool checkOnly = false)
     {
         var current = await Require(Rights.PointsMaintain);
-        var itemToDelete = _context.RegistrationPoints.FirstOrDefault(i => i.Id == id);
+        await using var transaction = checkOnly ? null : await BeginGuardedDelete(LockRegistrationPoint, id);
+        var itemToDelete = await _context.RegistrationPoints.FirstOrDefaultAsync(i => i.Id == id);
         if (itemToDelete is null)
         {
             throw new Exception("Item no longer available");
@@ -754,7 +775,8 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
         _context.RegistrationPoints.Remove(itemToDelete);
         try
         {
-            _context.SaveChanges();
+            await _context.SaveChangesAsync();
+            await transaction!.CommitAsync();
         }
         catch
         {
@@ -903,7 +925,8 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
     public async Task<Street> DeleteStreet(string id, bool checkOnly = false)
     {
         var current = await Require(Rights.StreetsMaintain);
-        var itemToDelete = _context.Streets.FirstOrDefault(i => i.Id == id);
+        await using var transaction = checkOnly ? null : await BeginGuardedDelete(LockStreet, id);
+        var itemToDelete = await _context.Streets.FirstOrDefaultAsync(i => i.Id == id);
         if (itemToDelete is null)
         {
             throw new Exception("Item no longer available");
@@ -915,7 +938,8 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
         _context.Streets.Remove(itemToDelete);
         try
         {
-            _context.SaveChanges();
+            await _context.SaveChangesAsync();
+            await transaction!.CommitAsync();
         }
         catch
         {

@@ -362,6 +362,11 @@ await Store.RunWithApp(checks, "Abgewiesenes Löschen: E12, AC3", async (service
     await Accounts.Seed(app);
     await Enforcement.E12_DeleteWithPickupsRefused(services, app, checks);
 });
+await Store.RunWithApp(checks, "Löschen bei gleichzeitiger Zuordnung, zwei Datenkontexte: AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC3_DeleteWhileMovedKeepsPickup(services, app, checks);
+});
 await Store.RunWithApp(checks, "Inventar der Seiten, Dateien und Fachdienstmethoden: AC3", async (services, app) =>
 {
     await Accounts.Seed(app);
@@ -5530,39 +5535,82 @@ sealed class QueryPause : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInt
     private readonly object _lock = new();
     private TaskCompletionSource? _reached;
     private TaskCompletionSource? _release;
+    private Func<string, bool>? _when;
 
-    /// <summary>Hält die nächste Abfrage an. Liefert, wann sie erreicht ist, und die Freigabe.</summary>
-    public (Task Reached, Action Release) Arm()
+    /// <summary>
+    /// Hält die nächste Abfrage an, mit <paramref name="when"/> die nächste, deren Befehlstext passt. Liefert, wann sie
+    /// erreicht ist, und die Freigabe.
+    /// </summary>
+    public (Task Reached, Action Release) Arm(Func<string, bool>? when = null)
     {
         lock (_lock)
         {
             var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            (_reached, _release) = (reached, release);
+            (_reached, _release, _when) = (reached, release, when);
             return (reached.Task, () => release.TrySetResult());
         }
     }
 
     public void Disarm()
     {
-        lock (_lock) (_reached, _release) = (null, null);
+        lock (_lock) (_reached, _release, _when) = (null, null, null);
     }
 
-    public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
-        System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
-        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default)
+    private async Task PauseIfArmed(System.Data.Common.DbCommand command)
     {
         TaskCompletionSource? reached, release;
         lock (_lock)
         {
+            if (_when is { } when && !when(command.CommandText)) return;
             (reached, release) = (_reached, _release);
-            (_reached, _release) = (null, null);
+            (_reached, _release, _when) = (null, null, null);
         }
         if (reached is not null && release is not null)
         {
             reached.TrySetResult();
             await release.Task;
         }
+    }
+
+    public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+        System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default)
+    {
+        await PauseIfArmed(command);
+        return result;
+    }
+
+    // Synchrone Befehle hält nur eine Pause mit Befehlsfilter an. Sie blockiert den Thread des Aufrufers, deshalb gilt sie
+    // nicht für die ungefilterte Pause der Oberfläche, deren Abfragen auf dem Dispatcher laufen.
+    private void PauseIfFiltered(System.Data.Common.DbCommand command)
+    {
+        bool filtered;
+        lock (_lock) filtered = _when is not null;
+        if (filtered) PauseIfArmed(command).GetAwaiter().GetResult();
+    }
+
+    public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> ReaderExecuting(
+        System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result)
+    {
+        PauseIfFiltered(command);
+        return result;
+    }
+
+    public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> NonQueryExecuting(
+        System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result)
+    {
+        PauseIfFiltered(command);
+        return result;
+    }
+
+    public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(
+        System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        await PauseIfArmed(command);
         return result;
     }
 }
@@ -7317,6 +7365,118 @@ static class Enforcement
             point == "Diese Annahmestelle hat 4 Abholungen. Zum Löschen fehlt Ihnen das Recht „Abholungen löschen“. Nichts wurde gelöscht." && lindenstrasse is null
             && !await Store.Query(services, db => db.Streets.AnyAsync(s => s.Id == Stock.Lindenstrasse)) && await Totals(services) == given && streets.Errors.Count == 0,
             $"{point} | {lindenstrasse} | {await Totals(services)}");
+    }
+
+    /// <summary>
+    /// Löschen einer Straße oder Annahmestelle, während eine zweite Sitzung eine Abholung dorthin verschiebt: Zählen und
+    /// Löschen laufen in einer Transaktion mit Sperre. Ohne „Abholungen löschen“ geht keine gespeicherte Abholung verloren,
+    /// egal welche Sitzung zuerst speichert. Beide Sitzungen haben je einen eigenen Datenkontext auf derselben SQLite-Datei.
+    /// </summary>
+    public static async Task AC3_DeleteWhileMovedKeepsPickup(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Store.Query(services, async db =>
+        {
+            db.RegistrationPoints.Add(new RegistrationPointEntity { Id = Stock.SecondPointId, Name = Stock.SecondPointName, Address = "Rathausplatz 1, 99999 Musterstadt" });
+            return await db.SaveChangesAsync();
+        });
+        await Grants.SwitchOn(app);
+        await Grants.Role(app, "Stammdaten", Rights.StreetsRead, Rights.StreetsMaintain);
+        await Grants.Account(app, Stamm, ["Stammdaten"]);
+        await Grants.Role(app, "Stellen", Rights.PointsRead, Rights.PointsMaintain);
+        await Grants.Account(app, "stellen@beispiel.de", ["Stellen"]);
+        var given = await Totals(services);
+        Task<string> PickupOf(string customer) => Store.Query(services, db => db.Registrations.Where(r => r.Customer == customer).Select(r => r.Id).SingleAsync());
+        var erik = await PickupOf("Erik Eiche");
+        var karl = await PickupOf("Karl Test");
+        Task<Registration> Moved(string id, Action<Registration> change) => Store.Query(services, async db =>
+        {
+            var row = Registration.FromEntity(await db.Registrations.Include(r => r.Street).Include(r => r.RegistrationPoint).SingleAsync(r => r.Id == id));
+            change(row);
+            return row;
+        });
+        // Die Sitzung der Orga, die die Abholung verschiebt. Wie im Korrekturformular kennt ihr Datenkontext Straßen und
+        // Annahmestellen schon.
+        async Task<AsyncServiceScope> OrgaSession()
+        {
+            var scope = services.CreateAsyncScope();
+            var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, Accounts.Orga)], "Pilot"));
+            await scope.ServiceProvider.GetRequiredService<SecurityService>().InitializeAsync(new AuthenticationState(principal));
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.Streets.LoadAsync();
+            await db.RegistrationPoints.LoadAsync();
+            return scope;
+        }
+        static async Task<string> Outcome(Func<Task> action)
+        {
+            try
+            {
+                await action();
+                return "gespeichert";
+            }
+            catch (AccessDeniedException ex)
+            {
+                return ex.Message;
+            }
+            catch (Exception ex)
+            {
+                return $"Fehler: {ex.GetType().Name}";
+            }
+        }
+
+        // Fall 1: Die Straße ist gezählt (keine Abholung) und das Löschen steht unmittelbar bevor; jetzt speichert die
+        // zweite Sitzung die Verschiebung. Sie muss warten und scheitert am gelöschten Satz, statt mitgelöscht zu werden.
+        var toLinden = await Moved(erik, row => row.StreetId = Stock.Lindenstrasse);
+        var (reached, release) = QueryPause.Instance.Arm(sql => sql.Contains("DELETE FROM \"Streets\"", StringComparison.Ordinal));
+        Task<string> deleting, moving;
+        bool movedDuringDelete;
+        try
+        {
+            deleting = Task.Run(() => Outcome(() => AsAccount(services, Stamm, service => service.DeleteStreet(Stock.Lindenstrasse))));
+            await Task.WhenAny(reached, Task.Delay(TimeSpan.FromSeconds(20)));
+            moving = Task.Run(() => Outcome(async () =>
+            {
+                await using var scope = await OrgaSession();
+                await scope.ServiceProvider.GetRequiredService<ApplicationDbService>().UpdateRegistration(Accounts.Orga, erik, toLinden);
+            }));
+            movedDuringDelete = await Task.WhenAny(moving, Task.Delay(TimeSpan.FromSeconds(1))) == moving;
+        }
+        finally
+        {
+            release();
+            QueryPause.Instance.Disarm();
+        }
+        var (deleted, moved) = (await deleting, await moving);
+        var erikStreet = await Store.Query(services, db => db.Registrations.Where(r => r.Id == erik).Select(r => r.StreetId).SingleOrDefaultAsync());
+        var lindenLeft = await Store.Query(services, db => db.Streets.AnyAsync(s => s.Id == Stock.Lindenstrasse));
+        checks.That("AC3", "Straße löschen, während eine zweite Sitzung eine Abholung dorthin verschiebt: Die Verschiebung wartet und scheitert, die Abholung bleibt an der Eichenstraße, der Bestand hat weiter vier Abholungen mit 6 Bäumen und 58 Euro",
+            reached.IsCompleted && !movedDuringDelete && deleted == "gespeichert" && moved == "Fehler: DbUpdateException"
+            && erikStreet == Stock.Eichenstrasse && !lindenLeft && await Totals(services) == given,
+            $"Pause erreicht: {reached.IsCompleted}; Verschiebung während des Löschens fertig: {movedDuringDelete}; Löschen: {deleted}; Verschieben: {moved}; Straße der Abholung: {erikStreet}; Lindenstraße da: {lindenLeft}; {await Totals(services)}");
+
+        // Fall 2: Die Verschiebung zur zweiten Annahmestelle ist geschrieben, aber noch nicht bestätigt, als das Löschen
+        // beginnt. Das Löschen wartet, zählt danach die Abholung mit und wird abgewiesen.
+        var toRathaus = await Moved(karl, row => row.RegistrationPointId = Stock.SecondPointId);
+        string? movedFirst;
+        Task<string> deletingPoint;
+        bool deletedBeforeCommit;
+        await using (var scope = await OrgaSession())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            movedFirst = await Outcome(() => scope.ServiceProvider.GetRequiredService<ApplicationDbService>().UpdateRegistration(Accounts.Orga, karl, toRathaus));
+            deletingPoint = Task.Run(() => Outcome(() => AsAccount(services, "stellen@beispiel.de", service => service.DeleteRegistrationPoint(Stock.SecondPointId))));
+            deletedBeforeCommit = await Task.WhenAny(deletingPoint, Task.Delay(TimeSpan.FromSeconds(1))) == deletingPoint;
+            await transaction.CommitAsync();
+        }
+        var point = await deletingPoint;
+        var karlPoint = await Store.Query(services, db => db.Registrations.Where(r => r.Id == karl).Select(r => r.RegistrationPointId).SingleOrDefaultAsync());
+        var rathausLeft = await Store.Query(services, db => db.RegistrationPoints.AnyAsync(p => p.Id == Stock.SecondPointId));
+        checks.That("AC3", "Annahmestelle löschen, während eine zweite Sitzung eine Abholung dorthin verschiebt: Das Löschen wartet, zählt die Abholung mit und wird abgewiesen, Annahmestelle und Abholung bleiben",
+            movedFirst == "gespeichert" && !deletedBeforeCommit
+            && point == "Diese Annahmestelle hat 1 Abholung. Zum Löschen fehlt Ihnen das Recht „Abholungen löschen“. Nichts wurde gelöscht."
+            && karlPoint == Stock.SecondPointId && rathausLeft && await Totals(services) == given,
+            $"Verschieben: {movedFirst}; Löschen vor dem Bestätigen fertig: {deletedBeforeCommit}; Löschen: {point}; Annahmestelle der Abholung: {karlPoint}; Rathaus da: {rathausLeft}; {await Totals(services)}");
     }
 
     // ---- AC3: Inventar der Fachdienstmethoden und Adressen ----
