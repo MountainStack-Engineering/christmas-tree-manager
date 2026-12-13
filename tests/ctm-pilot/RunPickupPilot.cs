@@ -8574,42 +8574,109 @@ static class Enforcement
         await Grants.AddRoles(app, Accounts.TeamSued, "Tourteam");
         await Grants.Account(app, Grants.Neu, []);
 
-        async Task<bool> Service(string email, Func<ApplicationDbService, Task> action) =>
-            await Refusal(() => AsAccount(services, email, async service => { await action(service); return 0; })) is null;
-
-        async Task<bool> File(HttpClient client, string path) => (await Get(client, path)).Status == HttpStatusCode.OK;
-
         async Task<string> Cell(string email, HttpClient client, Right right)
         {
             if (right.Scoped)
             {
-                var (nord, sued) = right.Id switch
+                async Task<string> Tour(string tourId) => right.Id switch
                 {
-                    Rights.ToursRead => (await Service(email, s => s.GetCollectionTourDetail(Stock.NordId)), await Service(email, s => s.GetCollectionTourDetail(Stock.SuedId))),
-                    Rights.ToursPrint => (await File(client, $"export/collectiontours/{Stock.NordId}/registrations/pdf"), await File(client, $"export/collectiontours/{Stock.SuedId}/registrations/pdf")),
-                    _ => (await File(client, $"export/collectiontours/{Stock.NordId}/registrations/csv"), await File(client, $"export/collectiontours/{Stock.SuedId}/registrations/csv"))
+                    Rights.ToursRead => await Act(email, async s => (await s.GetCollectionTourDetail(tourId))?.Tour.Id == tourId),
+                    Rights.ToursPrint => await Download(client, $"export/collectiontours/{tourId}/registrations/pdf"),
+                    _ => await Download(client, $"export/collectiontours/{tourId}/registrations/csv")
                 };
-                return nord && sued ? "Alle Touren" : nord || sued ? "Zugeordnete Touren" : "—";
+                var (nord, sued) = (await Tour(Stock.NordId), await Tour(Stock.SuedId));
+                if (nord.StartsWith("Fehler", StringComparison.Ordinal) || sued.StartsWith("Fehler", StringComparison.Ordinal)) return $"Nord {nord}, Süd {sued}";
+                return nord == "Ja" && sued == "Ja" ? "Alle Touren" : nord == "Ja" || sued == "Ja" ? "Zugeordnete Touren" : "—";
             }
 
-            var ok = right.Id switch
+            // Ein „Ja“ verlangt die gelungene Fachaktion mit gültigen Daten und ihrem Ergebnis, nicht nur die bestandene Prüfung.
+            var k = email.Split('@')[0];
+            return right.Id switch
             {
-                Rights.PickupsCreate => await Service(email, s => s.CreateRegistration(email, null!)),
-                Rights.PickupsRead => await Service(email, s => s.GetPickupRows()),
-                Rights.PickupsEdit => await Service(email, s => s.GetRegistrationById("gibt-es-nicht")),
-                Rights.PickupsDelete => await Service(email, s => s.DeleteRegistration("gibt-es-nicht")),
-                Rights.PickupsExport => await File(client, "export/registrations/csv"),
-                Rights.Money => await StartShowsMoney(email),
-                Rights.ToursMaintain => await Service(email, s => s.GetCollectionTourStreetNames(Stock.NordId)),
-                Rights.FlyersRead => await File(client, "export/distributiontours/csv"),
-                Rights.FlyersMaintain => await Service(email, s => s.DeleteDistributionTour("gibt-es-nicht")),
-                Rights.StreetsRead => await File(client, "export/streets/csv"),
-                Rights.StreetsMaintain => await Service(email, s => s.GetStreetById("gibt-es-nicht")),
-                Rights.PointsRead => await File(client, "export/registrationpoints/csv"),
-                Rights.PointsMaintain => await Service(email, s => s.GetRegistrationPointById("gibt-es-nicht")),
-                _ => (await Get(client, "odata/Identity/ApplicationUsers")).Status == HttpStatusCode.OK
+                Rights.PickupsCreate => await Act(email, async s =>
+                {
+                    var created = await s.CreateRegistration(email, new Registration { Customer = $"Matrix {k}", StreetId = Stock.Ahornweg, Housenumber = 9, TreeCount = 1, Donation = 5, RegistrationPointId = Stock.PointId, RegistrationDate = DateTime.UtcNow.Date });
+                    return created.Street == "Ahornweg 3-ꝏ | Musterstadt" && await Store.Query(services, db => db.Registrations.AnyAsync(r => r.Id == created.Id && r.Customer == $"Matrix {k}"));
+                }),
+                Rights.PickupsRead => await Act(email, async s => (await s.GetPickupRows()).Any(r => r.Customer == "Anna Ahorn" && r.Phone == "0151 0000001")),
+                Rights.PickupsEdit => await Act(email, async s =>
+                {
+                    var anna = await Store.Query(services, db => db.Registrations.Where(r => r.Customer == "Anna Ahorn").Select(r => r.Id).SingleAsync());
+                    var loaded = (await s.GetRegistrationById(anna))!;
+                    loaded.Comment = $"geprüft von {k}";
+                    var saved = await s.UpdateRegistration(email, anna, loaded);
+                    return saved.Comment == $"geprüft von {k}" && await Store.Query(services, db => db.Registrations.AnyAsync(r => r.Id == anna && r.Comment == $"geprüft von {k}"));
+                }),
+                Rights.PickupsDelete => await Act(email, async s =>
+                {
+                    var probe = await Stock.AddPickup(services, $"Löschprobe {k}", Stock.Eichenstrasse, 30, "", 9, 1, 1);
+                    await s.DeleteRegistration(probe);
+                    return !await Store.Query(services, db => db.Registrations.AnyAsync(r => r.Id == probe));
+                }),
+                Rights.PickupsExport => await Download(client, "export/registrations/csv"),
+                Rights.Money => await StartShowsMoney(email) ? "Ja" : "—",
+                Rights.ToursMaintain => await Act(email, async s =>
+                {
+                    var tour = await s.CreateCollectionTour(email, new CollectionTour { Name = $"Matrixtour {k}" });
+                    var stored = await Store.Query(services, db => db.CollectionTours.AnyAsync(t => t.Id == tour.Id));
+                    await s.DeleteCollectionTour(tour.Id!);
+                    return stored && !await Store.Query(services, db => db.CollectionTours.AnyAsync(t => t.Id == tour.Id));
+                }),
+                Rights.FlyersRead => await Download(client, "export/distributiontours/csv"),
+                Rights.FlyersMaintain => await Act(email, async s =>
+                {
+                    var tour = await s.CreateDistributionTour(email, new DistributionTour { Name = $"Matrixzettel {k}" });
+                    var stored = await Store.Query(services, db => db.DistributionTours.AnyAsync(t => t.Id == tour.Id));
+                    await s.DeleteDistributionTour(tour.Id!);
+                    return stored && !await Store.Query(services, db => db.DistributionTours.AnyAsync(t => t.Id == tour.Id));
+                }),
+                Rights.StreetsRead => await Download(client, "export/streets/csv"),
+                Rights.StreetsMaintain => await Act(email, async s =>
+                {
+                    var street = await s.CreateStreet(email, new Street { Name = $"Matrixweg {k}", ZipCode = "99999", City = Stock.City, District = "Mitte" });
+                    var stored = await Store.Query(services, db => db.Streets.AnyAsync(x => x.Id == street.Id));
+                    await s.DeleteStreet(street.Id!);
+                    return stored && !await Store.Query(services, db => db.Streets.AnyAsync(x => x.Id == street.Id));
+                }),
+                Rights.PointsRead => await Download(client, "export/registrationpoints/csv"),
+                Rights.PointsMaintain => await Act(email, async s =>
+                {
+                    var point = await s.CreateRegistrationPoint(email, new RegistrationPoint { Name = $"Matrixstelle {k}", Address = "Matrixweg 1, 99999 Musterstadt" });
+                    var stored = await Store.Query(services, db => db.RegistrationPoints.AnyAsync(x => x.Id == point.Id));
+                    await s.DeleteRegistrationPoint(point.Id!);
+                    return stored && !await Store.Query(services, db => db.RegistrationPoints.AnyAsync(x => x.Id == point.Id));
+                }),
+                _ => await Admin(client)
             };
-            return ok ? "Ja" : "—";
+        }
+
+        // „Ja“ nur mit gelungenem Ergebnis, „—“ bei der Zugriffsmeldung; jede andere Ausnahme oder ein falsches Ergebnis ist ein Fehler.
+        async Task<string> Act(string email, Func<ApplicationDbService, Task<bool>> action)
+        {
+            try
+            {
+                return await AsAccount(services, email, action) ? "Ja" : "Fehler: falsches Ergebnis";
+            }
+            catch (AccessDeniedException)
+            {
+                return "—";
+            }
+            catch (Exception ex)
+            {
+                return $"Fehler: {ex.GetType().Name} {ex.Message}";
+            }
+        }
+
+        async Task<string> Download(HttpClient client, string path)
+        {
+            var (status, body, file) = await Get(client, path);
+            return status == HttpStatusCode.OK && file && body.Length > 0 ? "Ja" : status == HttpStatusCode.Forbidden && !file ? "—" : $"Fehler: {(int)status}";
+        }
+
+        async Task<string> Admin(HttpClient client)
+        {
+            var (status, body, _) = await Get(client, "odata/Identity/ApplicationUsers");
+            return status == HttpStatusCode.OK && body.Contains(Accounts.Annahme, StringComparison.Ordinal) ? "Ja" : status == HttpStatusCode.Forbidden ? "—" : $"Fehler: {(int)status}";
         }
 
         async Task<bool> StartShowsMoney(string email)
@@ -8637,7 +8704,7 @@ static class Enforcement
                 if (cell != expected(right)) wrong.Add($"{email} {right.Id}: {cell} statt {expected(right)}");
             }
         }
-        checks.That("AC6", "Jede Zelle der Startbelegung je Konto über Fachdienst und Adressen: Orga alles, Annahme erfassen, lesen, korrigieren, Tourteam mit Tour Nord nur diese lesen und drucken, Tourteam ohne Tour und Konto ohne Rolle nichts",
+        checks.That("AC6", "Jede Zelle der Startbelegung je Konto über Fachdienst und Adressen, ein „Ja“ nur mit gelungener Fachaktion samt Ergebnis (Erfassen, Korrigieren, Löschen, Anlegen und Löschen von Touren, Zetteltouren, Straßen und Annahmestellen, Dateien mit Inhalt): Orga alles, Annahme erfassen, lesen, korrigieren, Tourteam mit Tour Nord nur diese lesen und drucken, Tourteam ohne Tour und Konto ohne Rolle nichts",
             wrong.Count == 0, string.Join(" | ", wrong));
         var signIns = new List<string>();
         foreach (var email in table.Keys)
