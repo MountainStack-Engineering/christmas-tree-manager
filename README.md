@@ -18,6 +18,10 @@ Unter **Annahmestellen** stehen alle Stellen nach Namen mit Adresse und der Zahl
 
 Die Liste hat keine Spaltenfilter, keine Spaltensortierung und keine Seitenauswahl mehr und zeigt Erstelldatum, Ersteller, Änderungsdatum und Bearbeiter nicht mehr an. Diese vier Angaben stehen weiter in jeder CSV- und Excel-Datei. Wer nur einen Teil der Annahmestellen oder eine andere Reihenfolge in der Datei braucht, stellt das unter **Auswahl exportieren** ein. Einzelheiten stehen in der [Pilotanleitung](docs/product/ctm-pilot.md#annahmestellen-pflegen).
 
+## Straßen
+
+Unter **Straßen** öffnet **Bearbeiten** in jeder Zeile die eigene Seite der Straße unter `/street/edit/{Id}`. Dort lassen sich Adresse, Hausnummern, Sammeltour mit Position und Zetteltour mit Anzahl Zettel gemeinsam speichern; die Adresse lässt sich direkt aufrufen und neu laden. Einzelheiten stehen in der [Pilotanleitung](docs/product/ctm-pilot.md#straßen-bearbeiten).
+
 ## Manage users and roles
 The pages *Benutzer* and *Rollen* (account menu, on a phone under *Mehr*): the user list with roles, the user form as its own page with role checkboxes and password, the role list with *Neue Rolle*, and the delete confirmations that name the affected accounts. Roles do not control permissions today. See [Benutzer und Rollen](docs/product/ctm-pilot.md#benutzer-und-rollen).
 
