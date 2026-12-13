@@ -371,6 +371,11 @@ await Store.RunWithApp(checks, "Löschen bei gleichzeitiger Zuordnung, zwei Date
     await Accounts.Seed(app);
     await Enforcement.AC3_DeleteWhileMovedKeepsPickup(services, app, checks);
 });
+await Store.RunWithApp(checks, "Offene Exportauswahl der Annahmestellen nach Entzug: AC2", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC2_OpenPointsExportChoice(services, app, checks);
+});
 await Store.RunWithApp(checks, "Korrektur als Annahme ohne geladene Stammdaten: AC3", async (services, app) =>
 {
     await Accounts.Seed(app);
@@ -7460,6 +7465,96 @@ static class Enforcement
                 preserved, await Totals(services));
             return preserved;
         });
+    }
+
+    /// <summary>
+    /// Die Exportauswahl der offenen Annahmestellenliste: Text, Sortierung und Reihenfolge sind Fachaktionen. Mit zwei
+    /// Rollen, die „Annahmestellen lesen“ gewähren, filtert die Seite nach dem ersten Entzug weiter; nach dem letzten
+    /// zeigt die nächste Eingabe nur die Zugriffsmeldung, ohne Zeilen, Hinweis und Exportlinks. Auch der Zwischenrender
+    /// während der Prüfung leitet keine neue Trefferzahl ab.
+    /// </summary>
+    public static async Task AC2_OpenPointsExportChoice(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Store.Query(services, async db =>
+        {
+            db.RegistrationPoints.Add(new RegistrationPointEntity { Id = Stock.SecondPointId, Name = Stock.SecondPointName, Address = "Rathausplatz 1, 99999 Musterstadt", CreatedBy = "berta.berg@beispiel.de" });
+            (await db.RegistrationPoints.SingleAsync(p => p.Id == Stock.PointId)).CreatedBy = "carl.cedric@beispiel.de";
+            return await db.SaveChangesAsync();
+        });
+        await Grants.SwitchOn(app);
+        const string stellen = "stellen@beispiel.de";
+        var first = await Grants.Role(app, "Stellen lesen A", Rights.PointsRead);
+        var second = await Grants.Role(app, "Stellen lesen B", Rights.PointsRead);
+        await Grants.Account(app, stellen, ["Stellen lesen A", "Stellen lesen B"]);
+        var (_, cookie, _) = await app.SignIn(stellen, Accounts.EntryOf(stellen));
+        using var client = app.Client(cookie);
+        var denied = Rights.Denied(Rights.Missing(Rights.PointsRead));
+        string? Hint(UiSession page) => page.Tree().ById("export-hint")?.Text().Trim();
+        bool ExportLinks(UiSession page) => page.Tree().All(n => n.Name == "a" && n.Attr("href")?.StartsWith("export/", StringComparison.Ordinal) == true).Any();
+        bool OnlyDenial(UiSession page) => DeniedText(page) == denied && ListNames(page).Count == 0 && Hint(page) is null && !ExportLinks(page)
+            && !Text(page).Contains(Stock.SecondPointName, StringComparison.Ordinal) && !Text(page).Contains("berta", StringComparison.Ordinal);
+
+        // Drei offene Seiten, damit Text, Sortierung und Reihenfolge je als erste Aktion nach dem letzten Entzug laufen.
+        await using var text = await Open<RegistrationPoints>(services, app, stellen, "registration-points");
+        await using var sort = await Open<RegistrationPoints>(services, app, stellen, "registration-points");
+        await using var direction = await Open<RegistrationPoints>(services, app, stellen, "registration-points");
+        await text.Type("ExportText", "ber");
+        checks.That("AC2", "Offene Annahmestellen: Vor dem Entzug findet die Auswahl über den Ersteller eine von zwei Annahmestellen",
+            Hint(text) == "Die Dateien enthalten 1 von 2 Annahmestellen, sortiert nach Name aufsteigend." && ListNames(sort).Count == 2 && ListNames(direction).Count == 2,
+            $"{Hint(text)} [{string.Join(", ", ListNames(sort))}]");
+
+        async Task Revoke(string roleId)
+        {
+            await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
+            await using var editor = await Editor.Open(services, roleId);
+            await Editor.Tick(editor, Rights.PointsRead, false);
+            await Editor.Save(editor);
+        }
+
+        await Revoke(first);
+        await text.Type("ExportText", "bert");
+        checks.That("AC2", "Offene Annahmestellen: Nach dem ersten Entzug eines doppelt vergebenen Rechts filtert die Auswahl weiter",
+            Hint(text) == "Die Dateien enthalten 1 von 2 Annahmestellen, sortiert nach Name aufsteigend." && text.Value("ExportText") == "bert" && DeniedText(text) is null && ExportLinks(text),
+            $"{Hint(text)} {DeniedText(text)}");
+
+        await Revoke(second);
+        // Die Eingabe des nächsten Zeichens, während die Prüfung noch auf die Datenbank wartet: Der Zwischenrender zeigt
+        // höchstens den bisherigen Hinweis, keinen zum neuen Text.
+        var (reached, release) = QueryPause.Instance.Arm();
+        string? during;
+        bool held;
+        try
+        {
+            var typing = text.Type("ExportText", "berta");
+            held = await Task.WhenAny(reached, Task.Delay(TimeSpan.FromSeconds(30))) == reached;
+            during = Hint(text);
+            release();
+            await typing;
+        }
+        finally
+        {
+            release();
+            QueryPause.Instance.Disarm();
+        }
+        try { await text.WaitFor(() => DeniedText(text) is not null, "Die Zugriffsmeldung erscheint"); }
+        catch (TimeoutException) { /* die folgende Prüfung meldet die fehlende Zugriffsmeldung */ }
+        checks.That("AC2", "Offene Annahmestellen: Nach dem letzten Entzug zeigt das nächste Zeichen des Erstellernamens nur „Kein Zugriff …“; der Zwischenrender leitet keinen neuen Treffer ab",
+            held && during == "Die Dateien enthalten 1 von 2 Annahmestellen, sortiert nach Name aufsteigend." && OnlyDenial(text) && text.Errors.Count == 0,
+            $"angehalten {held}; während: {during}; danach {DeniedText(text)} [{string.Join(", ", ListNames(text))}] {Hint(text)} {text.ErrorText}");
+
+        await sort.Choose("ExportSort", "Ersteller");
+        await direction.Choose("ExportDirection", "Absteigend");
+        checks.That("AC2", "Offene Annahmestellen: Nach dem letzten Entzug zeigen auch Sortierfeld und Reihenfolge als erste Aktion nur „Kein Zugriff …“",
+            OnlyDenial(sort) && OnlyDenial(direction) && sort.Errors.Count == 0 && direction.Errors.Count == 0,
+            $"{DeniedText(sort)} [{string.Join(", ", ListNames(sort))}]; {DeniedText(direction)} [{string.Join(", ", ListNames(direction))}]");
+
+        var csv = await Get(client, "export/registrationpoints/csv(fileName='RegistrationPoints')");
+        var excel = await Get(client, "export/registrationpoints/excel(fileName='RegistrationPoints')");
+        checks.That("AC2", "Offene Annahmestellen: CSV und Excel mit dem bisherigen Cookie antworten 403 ohne Datei",
+            csv.Status == HttpStatusCode.Forbidden && !csv.File && excel.Status == HttpStatusCode.Forbidden && !excel.File
+            && !csv.Body.Contains(Stock.SecondPointName, StringComparison.Ordinal) && !excel.Body.Contains(Stock.SecondPointName, StringComparison.Ordinal),
+            $"{(int)csv.Status} {(int)excel.Status}");
     }
 
     /// <summary>
