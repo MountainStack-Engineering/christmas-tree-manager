@@ -296,7 +296,10 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
         entryToUpdate.State = EntityState.Modified;
         _context.SaveChanges();
 
-        return Registration.FromEntity(entryToUpdate.Entity);
+        // FromEntity liest Straße und Annahmestelle. Dieser Kontext hat sie nicht unbedingt geladen, und nach einem Wechsel
+        // gehören sie zur neuen Zuordnung: Die gespeicherte Abholung samt beider Beziehungen frisch lesen.
+        var saved = await PickupQuery().FirstAsync(i => i.Id == id);
+        return Registration.FromEntity(saved);
     }
 
     public async Task<Registration> DeleteRegistration(string id)

@@ -371,6 +371,11 @@ await Store.RunWithApp(checks, "Löschen bei gleichzeitiger Zuordnung, zwei Date
     await Accounts.Seed(app);
     await Enforcement.AC3_DeleteWhileMovedKeepsPickup(services, app, checks);
 });
+await Store.RunWithApp(checks, "Korrektur als Annahme ohne geladene Stammdaten: AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC3_CorrectAsAnnahme(services, app, checks);
+});
 foreach (var street in new[] { true, false })
 {
     await Store.RunWithApp(checks, street ? "Alte Straße nach Umzug löschen" : "Alte Annahmestelle nach Umzug löschen", async (services, app) =>
@@ -7455,6 +7460,59 @@ static class Enforcement
                 preserved, await Totals(services));
             return preserved;
         });
+    }
+
+    /// <summary>
+    /// Korrektur als Annahme in einer frischen Sitzung: Die Abholung hat eine andere Sitzung erfasst, Straßen und
+    /// Annahmestellen hat diese Sitzung nie mit Änderungsverfolgung geladen. Die Rückgabe des Fachdienstes, der Dialog,
+    /// die Liste und der Bestand zeigen den gespeicherten Stand.
+    /// </summary>
+    public static async Task AC3_CorrectAsAnnahme(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        var anna = await Store.Query(services, db => db.Registrations.Where(r => r.Customer == "Anna Ahorn").Select(r => r.Id).SingleAsync());
+        var erik = await Store.Query(services, db => db.Registrations.Where(r => r.Customer == "Erik Eiche").Select(r => r.Id).SingleAsync());
+
+        // Direkt im Fachdienst, in einem neuen Bereich ohne geladene Stammdaten.
+        var direct = await AsAccount(services, Accounts.Annahme, async service =>
+        {
+            var loaded = (await service.GetRegistrationById(erik))!;
+            loaded.Donation = 12;
+            loaded.StreetId = Stock.Kastanienweg;
+            loaded.Housenumber = 4;
+            try { return (Result: await service.UpdateRegistration(Accounts.Annahme, erik, loaded), Error: (string?)null); }
+            catch (Exception ex) { return (Result: (Registration?)null, Error: $"{ex.GetType().Name}: {ex.Message}"); }
+        });
+        checks.That("AC3", "Korrektur als Annahme im Fachdienst: Die Rückgabe trägt Straße, Annahmestelle und Betrag des gespeicherten Stands",
+            direct.Error is null && direct.Result is { } r && r.Id == erik && r.StreetId == Stock.Kastanienweg && r.Street == "Kastanienweg 1-20 | Musterstadt"
+            && r.RegistrationPointId == Stock.PointId && r.RegistrationPointName == Stock.PointName && r.Donation == 12 && r.Housenumber == 4 && r.UpdatedBy == Accounts.Annahme,
+            direct.Error ?? $"{direct.Result?.Street} {direct.Result?.RegistrationPointName} {direct.Result?.Donation}");
+
+        // Über die Liste „Abholungen“ und den Dialog „Abholung bearbeiten“.
+        await using var page = await Open<Registrations>(services, app, Accounts.Annahme, "registrations");
+        await page.WaitFor(() => page.Tree().ById($"edit-{anna}") is not null, "Liste ist geladen");
+        await page.ClickWithoutWaiting(page.Tree().ById($"edit-{anna}")!);
+        await page.WaitFor(() => page.DialogOpen<EditRegistration>(), "Bearbeitungsdialog öffnet sich");
+        await page.ChangeInDialog<EditRegistration>("Donation", "25");
+        await page.SelectDropDownItem<EditRegistration>("StreetId", "Birkenallee 1-30 | Musterstadt");
+        await page.SubmitRadzenDialog<EditRegistration>("Speichern");
+        await page.WaitFor(() => !page.DialogOpen<EditRegistration>() || Text(page).Contains("nicht gespeichert werden", StringComparison.Ordinal), "Dialog antwortet");
+        var row = page.Tree().All(n => n.Name == "tr" && n.All(c => c.HasClass("ctm-row-title") && c.Text().Trim() == "Anna Ahorn").Any())
+            .Select(n => Regex.Replace(n.Text(), @"\s+", " ")).SingleOrDefault() ?? "";
+        checks.That("AC3", "Korrektur als Annahme im Dialog: Der Dialog schließt ohne Fehlermeldung, die Liste zeigt Anna Ahorn an der Birkenallee auf Tour Süd mit 25 Euro",
+            !page.DialogOpen<EditRegistration>() && !Text(page).Contains("Die Abholung konnte nicht gespeichert werden.", StringComparison.Ordinal)
+            && row.Contains("Birkenallee 3", StringComparison.Ordinal) && row.Contains("25,00", StringComparison.Ordinal) && row.Contains(Stock.SuedName, StringComparison.Ordinal) && page.Errors.Count == 0,
+            $"Dialog offen={page.DialogOpen<EditRegistration>()} Zeile=[{row}] {page.ErrorText}");
+
+        var stored = await Store.Query(services, async db => await db.Registrations.AsNoTracking().Where(x => x.Id == anna || x.Id == erik)
+            .Select(x => new { x.Id, x.StreetId, x.RegistrationPointId, x.Donation, x.TreeCount }).ToListAsync());
+        var a = stored.Single(x => x.Id == anna);
+        var e = stored.Single(x => x.Id == erik);
+        checks.That("AC3", "Korrektur als Annahme: Der Bestand aus einem frischen Datenkontext hat Betrag, Straße und Annahmestelle der Korrekturen",
+            a.Donation == 25 && a.StreetId == Stock.Birkenallee && a.RegistrationPointId == Stock.PointId && a.TreeCount == 2
+            && e.Donation == 12 && e.StreetId == Stock.Kastanienweg && e.RegistrationPointId == Stock.PointId && (await Totals(services)) == "4 Abholungen, 6 Bäume, 65 Euro",
+            $"{a} {e} {await Totals(services)}");
     }
 
     /// <summary>
