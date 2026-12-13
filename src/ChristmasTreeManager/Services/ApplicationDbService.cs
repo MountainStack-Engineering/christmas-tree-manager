@@ -772,17 +772,11 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
         RequireDeleteWithPickups(current, "Diese Annahmestelle", await _context.Registrations.CountAsync(item => item.RegistrationPointId == id));
         if (checkOnly) return RegistrationPoint.FromEntity(itemToDelete);
 
-        _context.RegistrationPoints.Remove(itemToDelete);
-        try
-        {
-            await _context.SaveChangesAsync();
-            await transaction!.CommitAsync();
-        }
-        catch
-        {
-            _context.Entry(itemToDelete).State = EntityState.Unchanged;
-            throw;
-        }
+        // Eine andere Sitzung kann erfasste Abholungen schon verschoben haben.
+        // Nur die Datenbank kennt die aktuell noch zugehörigen Abholungen.
+        var deleted = await _context.RegistrationPoints.Where(item => item.Id == id).ExecuteDeleteAsync();
+        if (deleted != 1) throw new DbUpdateConcurrencyException("Diese Annahmestelle ist nicht mehr verfügbar.");
+        await transaction!.CommitAsync();
 
         return RegistrationPoint.FromEntity(itemToDelete);
     }
@@ -935,17 +929,11 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
         RequireDeleteWithPickups(current, "Diese Straße", await _context.Registrations.CountAsync(item => item.StreetId == id));
         if (checkOnly) return Street.FromEntity(itemToDelete);
 
-        _context.Streets.Remove(itemToDelete);
-        try
-        {
-            await _context.SaveChangesAsync();
-            await transaction!.CommitAsync();
-        }
-        catch
-        {
-            _context.Entry(itemToDelete).State = EntityState.Unchanged;
-            throw;
-        }
+        // Eine andere Sitzung kann erfasste Abholungen schon verschoben haben.
+        // Nur die Datenbank kennt die aktuell noch zugehörigen Abholungen.
+        var deleted = await _context.Streets.Where(item => item.Id == id).ExecuteDeleteAsync();
+        if (deleted != 1) throw new DbUpdateConcurrencyException("Diese Straße ist nicht mehr verfügbar.");
+        await transaction!.CommitAsync();
 
         return Street.FromEntity(itemToDelete);
     }

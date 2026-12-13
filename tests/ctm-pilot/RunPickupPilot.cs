@@ -367,6 +367,14 @@ await Store.RunWithApp(checks, "Löschen bei gleichzeitiger Zuordnung, zwei Date
     await Accounts.Seed(app);
     await Enforcement.AC3_DeleteWhileMovedKeepsPickup(services, app, checks);
 });
+foreach (var street in new[] { true, false })
+{
+    await Store.RunWithApp(checks, street ? "Alte Straße nach Umzug löschen" : "Alte Annahmestelle nach Umzug löschen", async (services, app) =>
+    {
+        await Accounts.Seed(app);
+        await Enforcement.AC3_DeleteAfterMove(services, app, checks, street);
+    });
+}
 await Store.RunWithApp(checks, "Inventar der Seiten, Dateien und Fachdienstmethoden: AC3", async (services, app) =>
 {
     await Accounts.Seed(app);
@@ -7365,6 +7373,69 @@ static class Enforcement
             point == "Diese Annahmestelle hat 4 Abholungen. Zum Löschen fehlt Ihnen das Recht „Abholungen löschen“. Nichts wurde gelöscht." && lindenstrasse is null
             && !await Store.Query(services, db => db.Streets.AnyAsync(s => s.Id == Stock.Lindenstrasse)) && await Totals(services) == given && streets.Errors.Count == 0,
             $"{point} | {lindenstrasse} | {await Totals(services)}");
+    }
+
+    // Anders als beim parallelen Verschieben ist die Änderung hier schon bestätigt.
+    // Sitzung A kennt die vorherige Zuordnung noch aus der Erfassung.
+    public static async Task AC3_DeleteAfterMove(IServiceProvider services, AppBackend app, Checks checks, bool street)
+    {
+        await SeedStock(services);
+        await Store.Query(services, async db =>
+        {
+            db.RegistrationPoints.Add(new RegistrationPointEntity { Id = Stock.SecondPointId, Name = Stock.SecondPointName, Address = "Rathausplatz 1, 99999 Musterstadt" });
+            return await db.SaveChangesAsync();
+        });
+        await Grants.SwitchOn(app);
+        await Grants.Role(app, "Pflege", Rights.PickupsCreate,
+            street ? Rights.StreetsRead : Rights.PointsRead, street ? Rights.StreetsMaintain : Rights.PointsMaintain);
+        await Grants.Account(app, Stamm, ["Pflege"]);
+        await AsAccount(services, Stamm, async service =>
+        {
+            var pickup = await service.CreateRegistration(Stamm, new Registration
+            {
+                Customer = "Mia Muster", Housenumber = 7, TreeCount = 2, Donation = 15,
+                StreetId = street ? Stock.Lindenstrasse : Stock.Ahornweg,
+                RegistrationPointId = street ? Stock.PointId : Stock.SecondPointId
+            });
+            async Task Delete(bool checkOnly)
+            {
+                if (street) await service.DeleteStreet(Stock.Lindenstrasse, checkOnly);
+                else await service.DeleteRegistrationPoint(Stock.SecondPointId, checkOnly);
+            }
+            var refusal = await Refusal(() => Delete(false));
+            var original = await Store.Query(services, db => db.Registrations.AnyAsync(r => r.Id == pickup.Id &&
+                r.StreetId == pickup.StreetId && r.RegistrationPointId == pickup.RegistrationPointId && r.TreeCount == 2 && r.Donation == 15));
+            var label = street ? "Straße" : "Annahmestelle";
+            checks.That("AC3", $"{label} ist mit Abholung ohne Löschrecht geschützt",
+                original && refusal?.Contains("Abholungen löschen", StringComparison.Ordinal) == true, refusal ?? "nicht abgewiesen");
+
+            await using (var other = services.CreateAsyncScope())
+            {
+                var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, Accounts.Orga)], "Pilot"));
+                await other.ServiceProvider.GetRequiredService<SecurityService>().InitializeAsync(new AuthenticationState(principal));
+                var db = other.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                await db.Streets.LoadAsync();
+                await db.RegistrationPoints.LoadAsync();
+                if (street) pickup.StreetId = Stock.Ahornweg;
+                else pickup.RegistrationPointId = Stock.PointId;
+                await other.ServiceProvider.GetRequiredService<ApplicationDbService>().UpdateRegistration(Accounts.Orga, pickup.Id!, pickup);
+            }
+
+            await Delete(true);
+            await Delete(false);
+            var preserved = await Store.Query(services, async db =>
+            {
+                var oldExists = street ? await db.Streets.AnyAsync(s => s.Id == Stock.Lindenstrasse)
+                    : await db.RegistrationPoints.AnyAsync(p => p.Id == Stock.SecondPointId);
+                var moved = await db.Registrations.SingleOrDefaultAsync(r => r.Id == pickup.Id);
+                return !oldExists && moved is not null && moved.StreetId == Stock.Ahornweg
+                    && moved.RegistrationPointId == Stock.PointId && moved.TreeCount == 2 && moved.Donation == 15
+                    && await db.Registrations.CountAsync() == 5;
+            });
+            checks.That("AC3", $"Alte {label} löschen erhält die inzwischen verschobene Abholung am neuen Ort",
+                preserved, await Totals(services));
+            return preserved;
+        });
     }
 
     /// <summary>
