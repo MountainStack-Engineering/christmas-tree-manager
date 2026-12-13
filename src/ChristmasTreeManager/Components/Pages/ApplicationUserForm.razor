@@ -373,10 +373,14 @@ else
                 return;
             }
 
-            var response = await Security.DeleteUser(Id);
+            using var response = await Security.DeleteUser(Id);
             if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
                 LeaveWith(new StatusMessage(StatusKind.Error, AccountTexts.UserGone));
+            }
+            else if (await SecurityService.AdminRefusalAsync(response) is { } refusal)
+            {
+                await DeleteFailedAsync(refusal);
             }
             else if (!response.IsSuccessStatusCode)
             {
@@ -399,9 +403,9 @@ else
         }
     }
 
-    private async Task DeleteFailedAsync()
+    private async Task DeleteFailedAsync(string message = "Der Benutzer konnte nicht gelöscht werden.")
     {
-        Session.ShowStatus(new StatusMessage(StatusKind.Error, "Der Benutzer konnte nicht gelöscht werden."), NavigationManager.Uri);
+        Session.ShowStatus(new StatusMessage(StatusKind.Error, message), NavigationManager.Uri);
         await FocusAsync("delete-user");
     }
 

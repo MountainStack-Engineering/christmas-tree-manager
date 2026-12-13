@@ -6696,6 +6696,31 @@ static class RoleRights
         var roleFields = System.Text.Json.JsonDocument.Parse(await roles.Content.ReadAsStringAsync()).RootElement.GetProperty("value").EnumerateArray().Select(Grants.FieldsOf).ToList();
         checks.That("AC5", "Andere Erweiterungen oder Felder in $expand, $select oder $filter antworten 400, an Konten und Rollen; die Rollenliste liefert je Rolle nur Id und Name",
             probes.Count == 0 && roleFields.Count >= 4 && roleFields.All(f => f.SequenceEqual(["Id", "Name"])), string.Join(" | ", probes));
+
+        await app.SignInUi(Grants.Verwalter, Accounts.EntryOf(Grants.Verwalter));
+        await using (var edit = await Users.OpenEdit(services, Grants.Verwalter))
+        {
+            var initial = await Grants.Snapshot(app);
+            await edit.AskDelete(edit.Tree().ById("delete-user")!);
+            await edit.Answer("confirm-ok", () => edit.StatusLines().Count > 0);
+            checks.That("AC4", "Regel 2 im Formular: Nach Bestätigung bleibt das eigene Konto unverändert und die genaue Ablehnung erscheint",
+                edit.StatusLines().SequenceEqual([Rights.OwnAccount]) && await Grants.Snapshot(app) == initial
+                && edit.Errors.Count == 0, string.Join(" | ", edit.StatusLines()) + edit.ErrorText);
+        }
+
+        await using var roleList = await RoleList.Open(services);
+        var revoked = await Accounts.Identity(app, async (_, manager) =>
+        {
+            var role = await manager.FindByNameAsync(Grants.Kontenpflege);
+            return (await manager.RemoveClaimAsync(role!, new Claim(Rights.ClaimType, Rights.Admin))).Succeeded;
+        });
+        const string proposed = "Tourassistenz";
+        await RoleList.Create(roleList, proposed);
+        var alert = roleList.Tree().ById("save-error");
+        checks.That("AC4", "Regel 1 im offenen Rollenformular: Nach Entzug steht der fehlende Zugriff am Formular, der Name bleibt erhalten und keine Rolle entsteht",
+            revoked && alert?.Text().Trim() == Rights.Missing(Rights.Admin) && alert.Attr("role") == "alert"
+            && roleList.Value("RoleName") == proposed && !(await Accounts.RoleNames(app)).Contains(proposed)
+            && roleList.Js.LastFocus == "save-error" && roleList.Errors.Count == 0, $"{alert?.Text()} {roleList.ErrorText}");
     }
 
     public static async Task E2_AccountWithoutRights(IServiceProvider services, AppBackend app, Checks checks)

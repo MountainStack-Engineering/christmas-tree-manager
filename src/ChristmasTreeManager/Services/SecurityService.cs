@@ -118,13 +118,33 @@ public class SecurityService
         return result.Value;
     }
 
+    // Nur fachliche Ablehnungen der Identity-Endpunkte an die Formulare weitergeben.
+    internal static async Task<string?> AdminRefusalAsync(HttpResponseMessage response)
+    {
+        if (response.StatusCode != System.Net.HttpStatusCode.Forbidden) return null;
+        try
+        {
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            if (body.RootElement.ValueKind == JsonValueKind.Object
+                && body.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object
+                && error.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String
+                && message.GetString() is { } text && Rights.IsRuleMessage(text)) return text;
+        }
+        catch (JsonException)
+        {
+            // Eine technische Fehlerseite ist keine Regelmeldung.
+        }
+        return null;
+    }
+
     public async Task<ApplicationRole> CreateRole(ApplicationRole role)
     {
         var uri = new Uri(_baseIdentityUri, $"ApplicationRoles");
 
         var content = new StringContent(ODataJsonSerializer.Serialize(role), Encoding.UTF8, "application/json");
 
-        var response = await _httpClient.PostAsync(uri, content);
+        using var response = await _httpClient.PostAsync(uri, content);
+        if (await AdminRefusalAsync(response) is { } refusal) throw new AccessDeniedException(refusal);
 
         return await response.ReadAsync<ApplicationRole>();
     }
