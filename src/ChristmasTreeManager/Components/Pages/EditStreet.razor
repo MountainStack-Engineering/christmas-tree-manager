@@ -191,6 +191,8 @@
     private string order = string.Empty;
     private string distributionTourId = string.Empty;
     private string formCount = string.Empty;
+    // Die Texte, wie sie gespeichert waren; ein unberührtes Feld wird unverändert zurückgeschrieben.
+    private Dictionary<string, string> stored = [];
     private List<CollectionTour> collectionTours = [];
     private List<DistributionTour> distributionTours = [];
 
@@ -236,6 +238,7 @@
         order = Number(street.CollectionTourOrderNumber);
         distributionTourId = street.DistributionTourId ?? string.Empty;
         formCount = Number(street.DistributionTourFormCount);
+        stored = new() { [NameField] = name, [ZipCodeField] = zipCode, [CityField] = city, [DistrictField] = district };
         loadedId = street.Id;
     }
 
@@ -263,7 +266,7 @@
             {
                 var trimmed = value.Trim();
                 if (trimmed.Length == 0 && Required.Contains(field)) found.Add(new(field, Labels[field], MissingMessage(field)));
-                return trimmed;
+                return stored.TryGetValue(field, out var original) && original == value ? value : trimmed;
             }
             uint Count(string field, string value)
             {

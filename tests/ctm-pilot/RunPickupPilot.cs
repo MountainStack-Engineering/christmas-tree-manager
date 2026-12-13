@@ -7219,6 +7219,25 @@ static class StreetPageExamples
         checks.That("AC2", "Die Seite des Kastanienwegs zeigt weiter Tour Süd an Position 2 und Zettel Ost mit 30 Zetteln",
             FormShows(kastanie) == "Kastanienweg, 99999 Musterstadt-Süd, 1-20, Sammeltour Tour Süd Position 2, Zetteltour Zettel Ost Zettel 30", FormShows(kastanie));
         checks.That("AC2", "Speichern: Keine Renderfehler, kein Dialog", session.Errors.Count == 0 && again.Errors.Count == 0 && session.OpenedDialogs.Count == 0, session.ErrorText + again.ErrorText);
+
+        // Gespeicherte Angaben mit Leerzeichen am Rand bleiben Zeichen für Zeichen erhalten, wenn nur die Zetteltour geändert wird.
+        const string paddedId = "p41-leerzeichen";
+        await Store.Query(services, async db =>
+        {
+            db.Streets.Add(new StreetEntity { Id = paddedId, Name = " Birkenweg ", ZipCode = "99999 ", City = $" {Stock.City}", District = "Mitte ", LowestHouseNumber = 1, HighestHouseNumber = 9 });
+            return await db.SaveChangesAsync();
+        });
+        var paddedBefore = await Stored(services);
+        await using var padded = await Edit(services, paddedId);
+        await padded.Choose("DistributionTourId", Stock.WestName);
+        await padded.Type("DistributionTourFormCount", "5");
+        await padded.Save(Pilot.Trigger.SaveButton);
+        var paddedAfter = await Stored(services);
+        var birke = paddedAfter[paddedId];
+        checks.That("AC2", "Nur Zetteltour und Zettelzahl geändert: Straßenname, Postleitzahl, Ort und Ortsteil mit Leerzeichen am Rand stehen neu gelesen unverändert in SQLite",
+            birke.DistributionTourId == Stock.WestId && birke.DistributionTourFormCount == 5 && Core(birke) == Core(paddedBefore[paddedId])
+            && OthersUnchanged(paddedBefore, paddedAfter, paddedId) && padded.Errors.Count == 0,
+            $"vorher „{Core(paddedBefore[paddedId])}“ | nachher „{Full(birke)}“ {padded.ErrorText}");
     }
 
     private static async Task CancelKeepsStock(IServiceProvider services, Checks checks)
