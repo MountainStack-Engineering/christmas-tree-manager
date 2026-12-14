@@ -10047,8 +10047,10 @@ static class Enforcement
             await Accounts.Identity(app, async (_, roles) => (await roles.RemoveClaimAsync((await roles.FindByIdAsync(roleId))!,
                 new Claim(Rights.ClaimType, Rights.PickupsRead))).Succeeded);
             await Search(page, "Ahorn");
-            checks.That("AC3", "Nach Entzug verschwinden Zeilen, Kontakte und Trefferzahl bei der nächsten Suche",
+            checks.That("AC3", "Nach Entzug verschwinden Zeilen, Kontakte, Filter und Trefferzahl bei der nächsten Suche",
                 DeniedText(page) == Rights.Denied(Rights.Missing(Rights.PickupsRead)) && ListNames(page).Count == 0
+                && page.Tree().ById("f-q") is null && page.Tree().ById("f-stelle") is null && page.Tree().ById("f-tour") is null
+                && !Text(page).Contains(Stock.NordName) && !Text(page).Contains(Stock.SuedName)
                 && page.Tree().ById("result-count") is null && !Text(page).Contains("0151 0000001")
                 && !Text(page).Contains("anna@beispiel.de") && page.Errors.Count == 0, Text(page));
         }
