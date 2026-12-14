@@ -37,7 +37,7 @@
         <div class="ctm-field">
             <label for="f-q">Suchen</label>
             <input id="f-q" name="q" type="search" autocomplete="off" aria-describedby="f-q-hint" placeholder="z. B. Erika oder Ahornweg 7" @bind="searchText" @bind:event="oninput" />
-            <p class="ctm-hint" id="f-q-hint">Name, Straße mit Hausnummer, Telefon oder Kommentar</p>
+            <p class="ctm-hint" id="f-q-hint">Name, Straße mit Hausnummer, Telefon, E-Mail, Betrag oder Kommentar</p>
         </div>
         <div class="ctm-field">
             <label for="f-stelle">Annahmestelle</label>
@@ -134,6 +134,14 @@
                             <tr @key="row.Id" class="@(row.Id == highlightId ? "hl" : null)">
                                 <td class="title-cell">
                                     <span class="ctm-row-title">@row.Customer</span>
+                                    @if (!string.IsNullOrWhiteSpace(row.Phone))
+                                    {
+                                        <span class="ctm-cell-sub">@row.Phone</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(row.Mail))
+                                    {
+                                        <span class="ctm-cell-sub">@row.Mail</span>
+                                    }
                                     @if (!string.IsNullOrWhiteSpace(row.Comment))
                                     {
                                         <span class="ctm-cell-sub">@row.Comment</span>

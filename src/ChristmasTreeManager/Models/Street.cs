@@ -55,7 +55,7 @@ public class Street
             DistributionTour = entity.DistributionTour is null ? null : DistributionTour.FromEntity(entity.DistributionTour),
             DistributionTourFormCount = entity.DistributionTourFormCount,
             CollectionTourId = entity.CollectionTour is null ? null : entity.CollectionTourId,
-            CollectionTour = entity.CollectionTour is null ? null : CollectionTour.FromEntity(entity.CollectionTour),
+            CollectionTour = entity.CollectionTour is null ? null : new CollectionTour { Id = entity.CollectionTour.Id, Name = entity.CollectionTour.Name },
             CollectionTourOrderNumber = entity.CollectionTourOrderNumber
         };
     }

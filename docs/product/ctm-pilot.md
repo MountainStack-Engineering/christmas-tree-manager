@@ -66,7 +66,7 @@ Auf der Seite *Straßen* öffnet **Bearbeiten** in der Zeile die Seite der Stra�
 
 Die Liste *Abholungen* zeigt Name, Adresse, Bäume, Betrag, Tour und Annahmestelle mit Anmeldedatum. Am Smartphone wird jede Zeile zu einer Karte.
 
-- **Suchen** durchsucht Name, Straße mit Hausnummer und Zusatz, Telefon und Kommentar. Mehrere Wörter müssen alle vorkommen, Groß- und Kleinschreibung spielt keine Rolle. `Ahornweg 7` findet „Ahornweg 7b“. Die Suche startet mit Enter oder **Suchen**.
+- **Suchen** durchsucht Name, Straße mit Hausnummer und Zusatz, Telefon, E-Mail, Betrag (z. B. 20,00) und Kommentar. Mehrere Wörter müssen alle vorkommen, Groß- und Kleinschreibung spielt keine Rolle. `Ahornweg 7` findet „Ahornweg 7b“. Die Suche startet mit Enter oder **Suchen**.
 - **Filter** für Annahmestelle und Tour, auch **Ohne Tour**, wirken sofort und lassen sich mit der Suche kombinieren.
 - **Sortieren:** „Neueste zuerst“ nach Anmeldedatum, bei gleichem Tag die zuletzt erfasste zuerst; „Name A–Z“; „Straße und Hausnummer“ mit der Hausnummer als Zahl.
 - **Trefferzahl** über der Liste: „3 Abholungen“ ohne Suche und Filter, sonst „1 von 3 Abholungen“. Bei Suche oder Filter steht daneben **Suche zurücksetzen**.

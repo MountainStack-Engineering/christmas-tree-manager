@@ -120,10 +120,21 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
         var current = await Require(Rights.PickupsRead, Rights.Money);
         if (current.Has(Rights.PickupsRead))
         {
-            return await _context.Registrations.AsNoTracking()
+            // Das Abholungsrecht umfasst den Tourverweis, nicht Fahrzeug und Besetzung.
+            var rows = await _context.Registrations.AsNoTracking()
                 .Include(item => item.RegistrationPoint)
-                .Include(item => item.Street).ThenInclude(street => street.CollectionTour)
-                .ToListAsync(cancellationToken);
+                .Include(item => item.Street)
+                .Select(item => new
+                {
+                    Pickup = item,
+                    TourName = item.Street.CollectionTour == null ? null : item.Street.CollectionTour.Name
+                }).ToListAsync(cancellationToken);
+            foreach (var row in rows)
+            {
+                if (row.Pickup.Street.CollectionTourId is { } id && row.TourName is { } name)
+                    row.Pickup.Street.CollectionTour = new CollectionTourEntity { Id = id, Name = name };
+            }
+            return rows.Select(row => row.Pickup).ToList();
         }
 
         // Die Einzelwerte verlassen den Dienst nicht: Er fasst sie hier zu Tagessummen zusammen.
@@ -848,7 +859,7 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
     public async Task<IQueryable<StreetEntity>> GetStreetEntities()
     {
         await Require(Rights.StreetsRead);
-        return _context.Streets.AsQueryable();
+        return (await _context.Streets.AsNoTracking().ToListAsync()).AsQueryable();
     }
 
     /// <summary>

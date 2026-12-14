@@ -9998,6 +9998,61 @@ static class Enforcement
             (ahornweg.CreatedBy, ahornweg.UpdatedBy) = (FlyerStreetEditor, FlyerStreetEditor);
             return await db.SaveChangesAsync();
         });
+        const string reader = "strassen-leser@beispiel.de", south = "sued-pflege@beispiel.de";
+        await Grants.Role(app, "Nur Straßen", Rights.StreetsRead);
+        await Grants.Account(app, reader, ["Nur Straßen"]);
+        await Grants.Role(app, "Straßenpflege", Rights.StreetsRead, Rights.StreetsMaintain, Rights.PickupsRead);
+        await Grants.Account(app, south, ["Straßenpflege", "Tourteam"], [Stock.SuedId]);
+        foreach (var email in new[] { Accounts.Annahme, south })
+        {
+            var reference = await AsAccount(services, email, async service =>
+                (await service.GetRegistrationEntities()).Single(r => r.Customer == "Anna Ahorn").Street.CollectionTour);
+            checks.That("AC3", $"Abholung für {email} verweist auf Nord ohne Fahrzeug und Besetzung",
+                reference?.Id == Stock.NordId && reference.Name == Stock.NordName
+                && reference.Vehicle == "" && reference.Driver == "" && reference.TeamLeader == "" && reference.Staff == "", reference?.Name);
+        }
+        static bool ReferenceOnly(Street? street) => street?.CollectionTour is { Vehicle: "", Driver: "", TeamLeader: "", Staff: "" } tour
+            && tour.Id == Stock.NordId && tour.Name == Stock.NordName && street.CollectionTourOrderNumber == 1
+            && street.DistributionTour?.Name == Stock.WestName && street.DistributionTourFormCount == 40;
+        foreach (var email in new[] { reader, south })
+        {
+            var row = await AsAccount(services, email, async service =>
+                (await service.GetStreets(new Radzen.Query { Expand = "CollectionTour,DistributionTour" })).Single(street => street.Id == Stock.Ahornweg));
+            checks.That("AC3", $"Straßenliste für {email} enthält nur den Verweis auf Nord", ReferenceOnly(row), row.Name);
+        }
+        var streetDetail = await AsAccount(services, south, service => service.GetStreetById(Stock.Ahornweg));
+        var north = await AsAccount(services, Accounts.Orga, service => service.GetCollectionTourDetail(Stock.NordId));
+        checks.That("AC3", "Straßenpflege liefert den Verweis, das berechtigte Tourdetail den vollständigen Kopf",
+            ReferenceOnly(streetDetail) && north?.Tour is { Vehicle: "Pritsche 1", Driver: "Paul Fahrer", TeamLeader: "Anna Leitung", Staff: "Ben Helfer" }
+            && await Refusal(() => AsAccount(services, reader, service => service.GetStreetById(Stock.Ahornweg))) is not null
+            && await Refusal(() => AsAccount(services, south, service => service.GetCollectionTourDetail(Stock.NordId))) is not null, streetDetail?.Name);
+
+        const string pickupReader = "liste@beispiel.de";
+        var roleId = await Grants.Role(app, "Nur Abholungen", Rights.PickupsRead);
+        await Grants.Account(app, pickupReader, ["Nur Abholungen"]);
+        await using (var page = await Open<Registrations>(services, app, pickupReader, "registrations"))
+        {
+            foreach (var term in new[] { "0151 0000001", "anna@beispiel.de", "20,00", "Ahorn 20,00" })
+            {
+                await Search(page, term);
+                var count = page.Tree().ById("result-count")?.Text().Trim();
+                checks.That("AC3", $"Suche nach {term} zeigt genau Anna mit Telefon, E-Mail und Betrag",
+                    ListNames(page).SequenceEqual(["Anna Ahorn"]) && count == "1 von 4 Abholungen"
+                    && Text(page).Contains("0151 0000001") && Text(page).Contains("anna@beispiel.de") && Text(page).Contains("20,00"), count);
+            }
+            await Search(page, Stock.Ahornweg);
+            checks.That("AC3", "Die interne Straßen-ID ist kein Suchfeld", ListNames(page).Count == 0
+                && page.Tree().ById("result-count")?.Text().Trim() == "0 von 4 Abholungen", Text(page));
+            await Search(page, "Ahorn");
+            await Accounts.Identity(app, async (_, roles) => (await roles.RemoveClaimAsync((await roles.FindByIdAsync(roleId))!,
+                new Claim(Rights.ClaimType, Rights.PickupsRead))).Succeeded);
+            await Search(page, "Ahorn");
+            checks.That("AC3", "Nach Entzug verschwinden Zeilen, Kontakte und Trefferzahl bei der nächsten Suche",
+                DeniedText(page) == Rights.Denied(Rights.Missing(Rights.PickupsRead)) && ListNames(page).Count == 0
+                && page.Tree().ById("result-count") is null && !Text(page).Contains("0151 0000001")
+                && !Text(page).Contains("anna@beispiel.de") && page.Errors.Count == 0, Text(page));
+        }
+
         const string zettel = "zettel@beispiel.de";
         await Grants.Role(app, "Zettel lesen", Rights.FlyersRead);
         await Grants.Account(app, zettel, ["Zettel lesen"]);
