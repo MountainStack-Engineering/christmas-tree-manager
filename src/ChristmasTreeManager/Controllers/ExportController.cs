@@ -65,12 +65,18 @@ public partial class ExportController : Controller
         return rows is null ? BadRequest() : _exportService.ToExcel(rows, fileName ?? CollectionTourFiles.DetailName(tour?.Name));
     }
 
+    // Die Adressen der Zettelverteilung behalten ihre bisherige Zugriffsregel. Ohne weitere Angabe liefern sie alle
+    // Zetteltouren nach Namen, bei gleichem Namen nach ID, unter den Dateinamen der Zettelverteilung.
     [HttpGet("/export/distributiontours/csv")]
     [HttpGet("/export/distributiontours/csv(fileName='{fileName}')")]
     public async Task<IActionResult> ExportDistributionToursToCSV(string? fileName = null)
     {
         await Require(Rights.FlyersRead);
-        return await Listed(typeof(DistributionTour), [], async query => _exportService.ToCSV(await _applicationDbService.GetDistributionTours(query), fileName));
+        return await Listed(typeof(DistributionTour), [], async query =>
+        {
+            if (string.IsNullOrEmpty(query.OrderBy)) query.OrderBy = "Name, Id";
+            return _exportService.ToCSV(await _applicationDbService.GetDistributionTours(query), fileName ?? DistributionTourFiles.ListName);
+        });
     }
 
     [HttpGet("/export/distributiontours/excel")]
@@ -78,16 +84,20 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportDistributionToursToExcel(string? fileName = null)
     {
         await Require(Rights.FlyersRead);
-        return await Listed(typeof(DistributionTour), [], async query => _exportService.ToExcel(await _applicationDbService.GetDistributionTours(query), fileName));
+        return await Listed(typeof(DistributionTour), [], async query =>
+        {
+            if (string.IsNullOrEmpty(query.OrderBy)) query.OrderBy = "Name, Id";
+            return _exportService.ToExcel(await _applicationDbService.GetDistributionTours(query), fileName ?? DistributionTourFiles.ListName);
+        });
     }
 
     [HttpGet("export/distributiontours/{distributionTourId}/streets/pdf")]
     [HttpGet("export/distributiontours/{distributionTourId}/streets/pdf(fileName='{fileName}')")]
     public async Task<IActionResult> ExportDistributionToursToPDF(string distributionTourId, string? fileName = null)
     {
-        var tour = await _applicationDbService.GetDistributionTourExport(distributionTourId);
+        var tour = await _applicationDbService.GetDistributionTourExport(distributionTourId, HttpContext.RequestAborted);
         if (!ExportFields.Allows(Request.Query, ExportFields.FlyerPdf)) return BadRequest();
-        return _exportService.DistributionToursToPDF(tour, fileName);
+        return _exportService.DistributionToursToPDF(tour, fileName ?? DistributionTourFiles.DetailName(tour?.Name));
     }
 
     [HttpGet("/export/registrationpoints/csv")]

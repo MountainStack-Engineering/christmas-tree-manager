@@ -57,7 +57,10 @@ else
     {
     <h2>Zu klären</h2>
     <p>@streetsWithoutCollectionTour Straßen ohne Sammeltour @if (Shows(Rights.StreetsMaintain)) { <a class="ctm-btn small" href="streets">Straßen zuordnen</a> }</p>
-    <p>@streetsWithoutDistributionTour Straßen ohne Zetteltour @if (Shows(Rights.StreetsMaintain)) { <a class="ctm-btn small" href="streets">Straßen zuordnen</a> }</p>
+    @if (streetsWithoutDistributionTour > 0)
+    {
+        <p id="streets-without-distribution-tour">@streetsWithoutDistributionTour Straßen ohne Zetteltour @if (Shows(Rights.StreetsMaintain)) { <a class="ctm-btn small" href="streets">Straßen zuordnen</a> }</p>
+    }
     }
 
     @if (Shows(Rights.PickupsRead) || Shows(Rights.Money))

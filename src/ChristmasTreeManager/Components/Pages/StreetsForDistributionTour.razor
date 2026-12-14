@@ -1,155 +1,149 @@
 @page "/distribution-tours/{distributionTourId}/streets"
-
 @attribute [Authorize]
-@inject IJSRuntime JSRuntime
-@inject NavigationManager NavigationManager
-@inject DialogService DialogService
-@inject ContextMenuService ContextMenuService
-@inject TooltipService TooltipService
-@inject NotificationService NotificationService
 @inject ApplicationDbService ApplicationDbService
 @inject AccessService AccessService
-@using System.Linq.Dynamic.Core
 
 @if (denied is not null)
 {
-    @* Das Recht fehlt seit dem Öffnen der Seite: die Zugriffsmeldung statt der Tabelle. *@
-    <div class="ctm-denied" id="denied" role="alert">
-        <h1 id="page-title" tabindex="-1">Kein Zugriff</h1>
-        <p>@denied</p>
+    <div class="ctm-denied" id="denied" role="alert"><p>@denied</p></div>
+}
+else
+{
+@if (loading)
+{
+    <p role="status">Tour wird geladen …</p>
+}
+else if (detail is null)
+{
+    <PageTitle>Tour nicht gefunden – Christbaum Manager</PageTitle>
+    <div class="ctm-page">
+        <div class="ctm-page-head">
+            <div>
+                <h1 id="page-title" tabindex="-1">Tour nicht gefunden</h1>
+            </div>
+        </div>
+        <div class="ctm-empty">
+            <h2>Diese Tour gibt es nicht (mehr)</h2>
+            <p>Wählen Sie eine Tour aus der Liste.</p>
+            <a class="ctm-btn" href="distribution-tours">Alle Zetteltouren</a>
+        </div>
     </div>
 }
 else
 {
-<RadzenStack>
-    <RadzenRow AlignItems="AlignItems.Center">
-        <RadzenColumn Size="12" SizeMD="6">
-            <RadzenText Text="@title" TextStyle="TextStyle.H3" TagName="TagName.H1" style="margin: 0" />
-        </RadzenColumn>
-        <RadzenColumn Size="12" SizeMD="6">
-            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End" Gap="0.5rem">
-                <RadzenSplitButton Icon="get_app" Text="Export" Click="@ExportClick" Variant="Variant.Flat" Shade="Shade.Lighter">
-                    @* Die Straßenliste als Datei nur mit „Straßen lesen und ausgeben“; das PDF der Zetteltour hat jedes Konto dieser Seite. *@
-                    @if (Shows(Rights.StreetsRead))
-                    {
-                    <RadzenSplitButtonItem Text="Excel" Value="xlsx" />
-                    <RadzenSplitButtonItem Text="CSV" Value="csv" />
-                    }
-                    <RadzenSplitButtonItem Text="PDF" Value="pdf" />
-                </RadzenSplitButton>
-            </RadzenStack>
-        </RadzenColumn>
-    </RadzenRow>
-    <RadzenRow>
-        <RadzenColumn SizeMD=12>
-            <RadzenDataGrid @ref="dataGrid" ColumnWidth="200px" AllowFiltering="true" FilterMode="FilterMode.Advanced" AllowPaging="true" AllowSorting="true" ShowPagingSummary="true" PageSizeOptions=@(new int[]{10, 50, 100, 500}) PageSize=10 Data="@data" Count="@count" LoadData="@LoadData" TItem="Street" RowDoubleClick="@EditRow">
-                <Columns>
-                    <RadzenDataGridColumn TItem="Street" Property="ZipCode" Title="Postleitzahl">
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="Street" Property="City" Title="Ort">
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="Street" Property="District" Title="Ortsteil">
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="Street" Property="Name" Title="Name">
-                    </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="Street" Property="DistributionTourFormCount" Title="Zetteltour Anzahl">
-                    </RadzenDataGridColumn>
-                </Columns>
-            </RadzenDataGrid>
-        </RadzenColumn>
-    </RadzenRow>
-</RadzenStack>
+    var tour = detail.Tour;
+    var streets = detail.Streets;
+    <PageTitle>@tour.Name – Christbaum Manager</PageTitle>
+    <div class="ctm-page">
+        <div class="ctm-page-head">
+            <div>
+                <h1 id="page-title" tabindex="-1">@tour.Name</h1>
+                <p class="ctm-lead"><span id="tour-staff">Mitarbeiter @(string.IsNullOrWhiteSpace(tour.Staff) ? "offen" : tour.Staff)</span> · <span id="tour-street-count">@streets.Count @(streets.Count == 1 ? "Straße" : "Straßen")</span> · <span id="tour-form-count">@detail.FormCount Zettel</span></p>
+            </div>
+            <div class="ctm-actions">
+                <DistributionTourExportAction OnDenied="Deny" Detail="detail" />
+                @if (access?.Has(Rights.FlyersMaintain) == true)
+                {
+                    <a class="ctm-btn" href="distribution-tour/edit/@Uri.EscapeDataString(DistributionTourId)" aria-label="@($"{tour.Name} bearbeiten")"><CtmIcon Name="edit" />Bearbeiten</a>
+                }
+            </div>
+        </div>
+
+        @if (streets.Count == 0)
+        {
+            <div class="ctm-empty">
+                <h2>Dieser Tour ist noch keine Straße zugeordnet</h2>
+                <p>Die Zuordnung machen Sie bei den Straßen.</p>
+                @if (access?.Has(Rights.StreetsRead) == true)
+                {
+                    <a class="ctm-btn" href="streets">Straßen öffnen</a>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="ctm-table-wrap">
+                <table class="ctm-table">
+                    <caption class="ctm-sr-only">Straßen der Tour</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Straße</th>
+                            <th scope="col">Ortsteil</th>
+                            <th scope="col">Hausnummern</th>
+                            <th scope="col" class="num">Zettel</th>
+                            <th scope="col"><span class="ctm-sr-only">Aktion</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var street in streets)
+                        {
+                            <tr @key="street.Id" data-street-id="@street.Id">
+                                <td class="title-cell"><span class="ctm-row-title">@street.Name</span></td>
+                                <td data-label="Ortsteil">@street.District</td>
+                                <td data-label="Nummern">@Range(street)</td>
+                                <td class="num" data-label="Zettel">@street.DistributionTourFormCount</td>
+                                <td class="action-cell">
+                                    <div class="ctm-row-actions">
+                                        @if (access?.Has(Rights.StreetsMaintain) == true)
+                                        {
+                                            <a class="ctm-btn small" href="@StreetEditHref(street)" aria-label="@($"{street.Name} bearbeiten")"><CtmIcon Name="edit" />Bearbeiten</a>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="3" class="title-cell" data-label="Summe">Summe</td>
+                            <td class="num" data-label="Zettel" id="tour-form-sum">@detail.FormCount</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        }
+    </div>
+}
 }
 
 @code {
-    [Inject]
-    protected SecurityService Security { get; set; } = null!;
-
-    [Parameter]
-    public required string DistributionTourId { get; set; }
-    protected DistributionTour distributionTour = null!;
-
-    protected string title = null!;
-    protected IEnumerable<Street> data = [];
-    protected int count;
     private string? denied;
-    protected RadzenDataGrid<Street> dataGrid = null!;
-
     private Access? access;
-
-    private bool Shows(string right) => access?.Has(right) == true;
-
-    protected override async Task OnInitializedAsync()
+    private void Deny(string message)
     {
-        await base.OnInitializedAsync();
-        await LoadData(new LoadDataArgs { Skip = 0, Top = 10 });
-        if (denied is not null) return;
-        distributionTour = await ApplicationDbService.GetDistributionTourById(DistributionTourId) ?? throw new InvalidOperationException("Failed to query Entity!");
-        title = $"Zetteltour: {distributionTour.Name}";
+        denied = message;
+        detail = null;
     }
 
-    /// <summary>
-    /// Jede Aktion der Tabelle (Filtern, Sortieren, Blättern, Neuladen) ist eine Fachaktion: Sie liest Rechte und die
-    /// Straßen dieser Zetteltour frisch und zeigt nach einem Entzug von „Zettelverteilung lesen und ausgeben“ die Zugriffsmeldung.
-    /// </summary>
-    protected async Task LoadData(LoadDataArgs args)
+    [Parameter] public required string DistributionTourId { get; set; }
+
+    private DistributionTourDetail? detail;
+    private bool loading = true;
+
+    /// <summary>Seite „Straße bearbeiten“ aus P3 (Route /street/edit/{Id}); die ID steht kodiert als letzter Teil der Adresse.</summary>
+    private static string StreetEditHref(Street street) => $"street/edit/{Uri.EscapeDataString(street.Id ?? string.Empty)}";
+
+    /// <summary>Hausnummernbereich wie im Entwurf: „alle“, „ab 3“ oder „1–30“.</summary>
+    private static string Range(Street street) => street.HighestHouseNumber == uint.MaxValue
+        ? street.LowestHouseNumber > 1 ? $"ab {street.LowestHouseNumber}" : "alle"
+        : $"{street.LowestHouseNumber}–{street.HighestHouseNumber}";
+
+    // Die Tour und ihre Straßen kommen aus derselben Auswahl wie Vorschau und Ausdruck: nach Namen, dann nach ID.
+    protected override async Task OnParametersSetAsync()
     {
-        try
-        {
-            access = await AccessService.CurrentAsync();
-            if (!access.Has(Rights.FlyersRead)) throw new AccessDeniedException(access.DeniedText(Rights.FlyersRead));
-            var streets = (await ApplicationDbService.GetStreets(new Query
-            {
-                Filter = $"x => x.DistributionTourId == \"{DistributionTourId}\"",
-                Expand = "CollectionTour,DistributionTour"
-            })).ToList().AsQueryable();
-            if (!string.IsNullOrEmpty(args.Filter)) streets = streets.Where(args.Filter);
-            if (!string.IsNullOrEmpty(args.OrderBy)) streets = streets.OrderBy(args.OrderBy);
-            count = streets.Count();
-            data = streets.Skip(args.Skip ?? 0).Take(args.Top ?? 10).ToList();
-            denied = null;
-        }
+        loading = true;
+        var id = DistributionTourId;
+        denied = null;
+        access = await AccessService.CurrentAsync();
+        DistributionTourDetail? loaded;
+        try { loaded = await ApplicationDbService.GetDistributionTourDetail(id); }
         catch (AccessDeniedException ex)
         {
-            (data, count, denied) = ([], 0, ex.Message);
+            if (id == DistributionTourId) Deny(ex.Message);
+            return;
         }
-    }
-
-    protected async Task EditRow(DataGridRowMouseEventArgs<Street> args)
-    {
-        // Straßen bearbeiten nur mit „Straßen pflegen“.
-        if (!Shows(Rights.StreetsMaintain)) return;
-        await DialogService.OpenAsync<EditStreet>("Stra&szlig;e bearbeiten", new Dictionary<string, object> { { "Id", args.Data.Id! } });
-        await dataGrid.Reload();
-    }
-
-    protected async Task ExportClick(RadzenSplitButtonItem args)
-    {
-        var filename = $"Distributions_{distributionTour.Name}";
-        var query = new Query
-        {
-            Filter = $"x => x.DistributionTourId == \"{DistributionTourId}\"",
-            OrderBy = $"{dataGrid.Query.OrderBy}",
-            Expand = "CollectionTour,DistributionTour",
-            Select = string.Join(",", dataGrid.ColumnsCollection.Where(c => c.GetVisible() && !string.IsNullOrEmpty(c.Property) && !c.Property.Contains('.')).Select(c => c.Property))
-        };
-
-        if (args?.Value == "csv" && Shows(Rights.StreetsRead))
-        {
-            var uri = query.ToUrl($"export/streets/csv(fileName='{UrlEncoder.Default.Encode(filename)}')");
-            NavigationManager.NavigateTo(uri, true);
-        }
-
-        if (args?.Value == "xlsx" && Shows(Rights.StreetsRead))
-        {
-            var uri = query.ToUrl($"export/streets/excel(fileName='{UrlEncoder.Default.Encode(filename)}')");
-            NavigationManager.NavigateTo(uri, true);
-        }
-        if (args == null || args.Value == "pdf")
-        {
-            // Das PDF hat feste Spalten und Zeilen; es bekommt keine Abfrage der Straßenliste mit.
-            var uri = $"export/distributiontours/{Uri.EscapeDataString(DistributionTourId)}/streets/pdf(fileName='{UrlEncoder.Default.Encode(filename)}')";
-            NavigationManager.NavigateTo(uri, true);
-        }
+        if (id != DistributionTourId) return;
+        detail = loaded;
+        loading = false;
     }
 }
