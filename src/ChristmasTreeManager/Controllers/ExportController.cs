@@ -62,25 +62,32 @@ public partial class ExportController : Controller
         return _exportService.ToExcel((tour?.Registrations ?? []).AsQueryable(), fileName ?? CollectionTourFiles.DetailName(tour?.Name));
     }
 
+    // Die Adressen der Zettelverteilung behalten ihre bisherige Zugriffsregel. Ohne weitere Angabe liefern sie alle
+    // Zetteltouren nach Namen, bei gleichem Namen nach ID, unter den Dateinamen der Zettelverteilung.
     [HttpGet("/export/distributiontours/csv")]
     [HttpGet("/export/distributiontours/csv(fileName='{fileName}')")]
     public async Task<FileStreamResult> ExportDistributionToursToCSV(string? fileName = null)
     {
-        return _exportService.ToCSV(await _applicationDbService.GetDistributionTours(_exportService.ExtractQuery(Request.Query)), fileName);
+        var query = _exportService.ExtractQuery(Request.Query);
+        if (string.IsNullOrEmpty(query.OrderBy)) query.OrderBy = "Name, Id";
+        return _exportService.ToCSV(await _applicationDbService.GetDistributionTours(query), fileName ?? DistributionTourFiles.ListName);
     }
 
     [HttpGet("/export/distributiontours/excel")]
     [HttpGet("/export/distributiontours/excel(fileName='{fileName}')")]
     public async Task<FileStreamResult> ExportDistributionToursToExcel(string? fileName = null)
     {
-        return _exportService.ToExcel(await _applicationDbService.GetDistributionTours(_exportService.ExtractQuery(Request.Query)), fileName);
+        var query = _exportService.ExtractQuery(Request.Query);
+        if (string.IsNullOrEmpty(query.OrderBy)) query.OrderBy = "Name, Id";
+        return _exportService.ToExcel(await _applicationDbService.GetDistributionTours(query), fileName ?? DistributionTourFiles.ListName);
     }
 
     [HttpGet("export/distributiontours/{distributionTourId}/streets/pdf")]
     [HttpGet("export/distributiontours/{distributionTourId}/streets/pdf(fileName='{fileName}')")]
     public async Task<FileStreamResult> ExportDistributionToursToPDF(string distributionTourId, string? fileName = null)
     {
-        return _exportService.DistributionToursToPDF(await _applicationDbService.GetDistributionTourExport(distributionTourId), fileName);
+        var tour = await _applicationDbService.GetDistributionTourExport(distributionTourId, HttpContext.RequestAborted);
+        return _exportService.DistributionToursToPDF(tour, fileName ?? DistributionTourFiles.DetailName(tour?.Name));
     }
 
     [HttpGet("/export/registrationpoints/csv")]

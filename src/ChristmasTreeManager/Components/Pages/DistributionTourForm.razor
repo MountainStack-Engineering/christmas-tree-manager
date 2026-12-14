@@ -1,0 +1,234 @@
+@inject ApplicationDbService ApplicationDbService
+@inject NavigationManager Navigation
+@inject SecurityService Security
+@inject WorkspaceSession Session
+@inject DialogService Dialogs
+@inject IJSRuntime JS
+@inject ILogger<DistributionTourForm> Logger
+
+<PageTitle>@Title – Christbaum Manager</PageTitle>
+<div class="ctm-page">
+    <div class="ctm-page-head">
+        <div>
+            <h1 id="page-title" tabindex="-1">@Title</h1>
+        </div>
+    </div>
+    @if (notFound)
+    {
+        <div class="ctm-empty">
+            <h2>Diese Tour gibt es nicht (mehr)</h2>
+            <p>Wählen Sie eine Tour aus der Liste.</p>
+            <a class="ctm-btn" href="@ListHref">Alle Zetteltouren</a>
+        </div>
+    }
+    else if (loaded)
+    {
+        <div class="ctm-form-layout single">
+            <form class="ctm-form" novalidate @onsubmit="SaveAsync">
+                @if (failure is not null)
+                {
+                    <div class="ctm-err-summary" id="form-error" role="alert" tabindex="-1">
+                        <p>@failure</p>
+                    </div>
+                }
+                @if (nameMissing)
+                {
+                    <div class="ctm-err-summary" id="err-summary" role="alert" tabindex="-1">
+                        <p><strong>Noch nicht gespeichert.</strong> Bitte eine Angabe ergänzen. Alles andere bleibt stehen.</p>
+                        <ul>
+                            <li><button type="button" class="ctm-link-btn" @onclick="() => FocusAsync(NameId)">Name der Tour: @NameMessage</button></li>
+                        </ul>
+                    </div>
+                }
+                <fieldset class="ctm-group">
+                    <legend>Tour</legend>
+                    <div class="ctm-fields">
+                        <div class="ctm-field span-6">
+                            <label for="@NameId">Name der Tour <span class="ctm-req" aria-hidden="true">*</span></label>
+                            <input id="@NameId" name="Name" type="text" autocomplete="off" aria-required="true" aria-invalid="@(nameMissing ? "true" : null)" aria-describedby="f-Name-err" @bind="name" @bind:event="oninput" />
+                            <p class="ctm-err" id="f-Name-err" role="alert" hidden="@(!nameMissing)">@(nameMissing ? NameMessage : null)</p>
+                        </div>
+                        <div class="ctm-field span-6">
+                            <label for="f-Staff">Mitarbeiter</label>
+                            <input id="f-Staff" name="Staff" type="text" autocomplete="off" aria-describedby="f-Staff-hint" @bind="staff" @bind:event="oninput" />
+                            <p class="ctm-hint" id="f-Staff-hint">Wer verteilt die Zettel?</p>
+                        </div>
+                    </div>
+                </fieldset>
+                <p class="ctm-hint">Straßen ordnen Sie bei den Straßen zu. Dort heben Sie die Zuordnung auch wieder auf. Jede Straße gehört zu höchstens einer Zetteltour.</p>
+                <div class="ctm-form-actions sticky">
+                    @* Solange die Seite nur vorgerendert ist, sind die Schaltflächen gesperrt: Ein Absenden ohne Verbindung trüge die Eingaben in die Adresse. *@
+                    <button type="submit" class="ctm-btn primary" disabled="@(!RendererInfo.IsInteractive || busy)"><CtmIcon Name="check" />Speichern</button>
+                    <a class="ctm-btn ghost" href="@(Id is null ? ListHref : DetailHref(Id))">Abbrechen</a>
+                    @if (Id is not null)
+                    {
+                        <span class="ctm-spacer"></span>
+                        <button type="button" id="delete-tour" class="ctm-btn danger" disabled="@(!RendererInfo.IsInteractive || busy)" @onclick="DeleteAsync">Löschen</button>
+                    }
+                </div>
+            </form>
+        </div>
+    }
+</div>
+
+@code {
+    private const string ListHref = "distribution-tours";
+    private const string NameId = "f-Name";
+    private const string NameMessage = "Bitte Tournamen angeben.";
+
+    /// <summary>ID der Zetteltour; ohne ID legt das Formular eine neue an.</summary>
+    [Parameter] public string? Id { get; set; }
+
+    private string name = string.Empty;
+    private string staff = string.Empty;
+    private string? storedName;
+    private bool loaded;
+    private bool notFound;
+    private bool busy;
+    // Nach dem Speichern oder Löschen nimmt diese Formularinstanz nichts mehr an, bis die Navigation erfolgt ist.
+    private bool completed;
+    private bool nameMissing;
+    private string? failure;
+    private string? focusAfterRender;
+
+    private string Title => notFound ? "Tour nicht gefunden" : Id is null ? "Neue Zetteltour" : $"{storedName} bearbeiten";
+
+    // Die Initialisierung liest nur: Die Seite wird beim direkten Aufruf zuerst auf dem Server vorgerendert.
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id is not null)
+        {
+            var tour = string.IsNullOrWhiteSpace(Id) ? null : await ApplicationDbService.GetDistributionTourById(Id);
+            if (tour is null)
+            {
+                notFound = true;
+                return;
+            }
+
+            storedName = tour.Name;
+            name = tour.Name ?? string.Empty;
+            staff = tour.Staff;
+        }
+
+        loaded = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusAfterRender is { } target)
+        {
+            focusAfterRender = null;
+            await FocusAsync(target);
+        }
+    }
+
+    private static string DetailHref(string id) => $"distribution-tours/{Uri.EscapeDataString(id)}/streets";
+
+    private async Task SaveAsync()
+    {
+        if (busy || completed) return;
+        busy = true;
+        try
+        {
+            failure = null;
+            Session.ClearStatus();
+
+            // Nur Leerzeichen gelten als fehlend.
+            nameMissing = string.IsNullOrWhiteSpace(name);
+            if (nameMissing)
+            {
+                focusAfterRender = NameId;
+                return;
+            }
+
+            var tour = new DistributionTour { Name = name, Staff = staff };
+            DistributionTour saved;
+            try
+            {
+                saved = Id is null
+                    ? await ApplicationDbService.CreateDistributionTour(Security.UserName, tour)
+                    : await ApplicationDbService.UpdateDistributionTour(Security.UserName, Id, tour);
+            }
+            catch (Exception ex)
+            {
+                // Zum Beispiel wurde die Tour inzwischen gelöscht. Eingaben bleiben, ein neuer Versuch ist möglich.
+                Logger.LogWarning(ex, "Zetteltour konnte nicht gespeichert werden.");
+                ApplicationDbService.Reset();
+                failure = Id is null
+                    ? "Die Tour konnte nicht gespeichert werden. Ihre Eingaben stehen noch da. Bitte speichern Sie noch einmal."
+                    : "Die Tour konnte nicht gespeichert werden. Ihre Eingaben stehen noch da. Vielleicht wurde sie inzwischen gelöscht; „Alle Zetteltouren“ zeigt den aktuellen Stand.";
+                focusAfterRender = "form-error";
+                return;
+            }
+
+            completed = true;
+            NavigateWithStatus(DetailHref(saved.Id!), $"Tour gespeichert: {saved.Name}.");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (busy || completed || Id is null) return;
+        busy = true;
+        try
+        {
+            failure = null;
+            Session.ClearStatus();
+
+            var streets = await ApplicationDbService.GetDistributionTourStreetNames(Id);
+            if (streets.Count > 0)
+            {
+                await ShowBlocked(streets);
+                return;
+            }
+
+            // Die Rückfrage des Rahmens zeigt den Tournamen als Text, nie als Markup.
+            var confirmed = await ConfirmDelete.AskAsync(Dialogs, "Tour löschen?",
+                $"„{storedName}“ wird gelöscht. Ihr ist keine Straße zugeordnet, Abholungen sind nicht betroffen. Das lässt sich nicht rückgängig machen.", "Tour löschen");
+            if (!confirmed) return;
+
+            // Der Dienst prüft die Belegung erneut: Eine Zuordnung zwischen Rückfrage und Löschen sperrt die Tour.
+            await ApplicationDbService.DeleteDistributionTour(Id);
+            completed = true;
+            NavigateWithStatus(ListHref, $"Tour gelöscht: {storedName}.");
+        }
+        catch (DistributionTourHasStreetsException ex)
+        {
+            await ShowBlocked(ex.Streets);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Zetteltour konnte nicht gelöscht werden.");
+            ApplicationDbService.Reset();
+            failure = "Die Tour konnte nicht gelöscht werden. Vielleicht gibt es sie nicht mehr; „Alle Zetteltouren“ zeigt den aktuellen Stand.";
+        }
+        finally
+        {
+            busy = false;
+            // Nach dem Dialog geht der Fokus zurück auf den Auslöser; er ist beim Fokusaufruf wieder aktiviert.
+            if (!completed) focusAfterRender = "delete-tour";
+        }
+    }
+
+    /// <summary>Eine Tour mit Straßen lässt sich nicht löschen: Der Dialog nennt die Straßen und bietet nur „Schließen“.</summary>
+    private Task<dynamic?> ShowBlocked(IReadOnlyList<string> streets) => Dialogs.OpenAsync(
+        "Tour kann nicht gelöscht werden",
+        dialog => @<div class="ctm-confirm">
+            <p>„@(storedName)“ hat noch @streets.Count @(streets.Count == 1 ? "Straße" : "Straßen"): @string.Join(", ", streets). Ordnen Sie @(streets.Count == 1 ? "diese Straße" : "diese Straßen") zuerst einer anderen Tour oder keiner Tour zu. Danach lässt sich die Tour löschen.</p>
+            <div class="ctm-form-actions">
+                <button type="button" class="ctm-btn" @onclick="@(() => dialog.Close())">Schließen</button>
+            </div>
+        </div>, new DialogOptions { ShowClose = false, CloseDialogOnEsc = true });
+
+    private void NavigateWithStatus(string href, string message)
+    {
+        Session.ShowStatus(new(StatusKind.Ok, message), Navigation.ToAbsoluteUri(href).AbsoluteUri);
+        Navigation.NavigateTo(href);
+    }
+
+    private async Task FocusAsync(string elementId) => await JS.InvokeVoidAsync("ctmForm.focus", elementId);
+}

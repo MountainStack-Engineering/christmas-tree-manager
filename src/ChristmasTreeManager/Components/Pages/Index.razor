@@ -37,7 +37,10 @@ else
 
     <h2>Zu klären</h2>
     <p>@streetsWithoutCollectionTour Straßen ohne Sammeltour <a class="ctm-btn small" href="streets">Straßen zuordnen</a></p>
-    <p>@streetsWithoutDistributionTour Straßen ohne Zetteltour <a class="ctm-btn small" href="streets">Straßen zuordnen</a></p>
+    @if (streetsWithoutDistributionTour > 0)
+    {
+        <p id="streets-without-distribution-tour">@streetsWithoutDistributionTour Straßen ohne Zetteltour <a class="ctm-btn small" href="streets">Straßen zuordnen</a></p>
+    }
 
     <h2>Übersicht</h2>
     <RadzenRow>
