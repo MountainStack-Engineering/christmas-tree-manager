@@ -16,6 +16,9 @@ public class SecurityService
     private readonly Uri _baseIdentityUri;
     private readonly NavigationManager _navigationManager;
 
+    // Leere Felder bleiben weg: Die Identity-Adresse liest dann zum Beispiel keine leere Tourliste und kein leeres Passwort.
+    private static readonly JsonSerializerOptions WithoutNulls = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+
     public SecurityService(NavigationManager navigationManager, IHttpClientFactory factory)
     {
         _httpClient = factory.CreateClient("ChristmasTreeManager");
@@ -115,13 +118,33 @@ public class SecurityService
         return result.Value;
     }
 
+    // Nur fachliche Ablehnungen der Identity-Endpunkte an die Formulare weitergeben.
+    internal static async Task<string?> AdminRefusalAsync(HttpResponseMessage response)
+    {
+        if (response.StatusCode != System.Net.HttpStatusCode.Forbidden) return null;
+        try
+        {
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            if (body.RootElement.ValueKind == JsonValueKind.Object
+                && body.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object
+                && error.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String
+                && message.GetString() is { } text && Rights.IsRuleMessage(text)) return text;
+        }
+        catch (JsonException)
+        {
+            // Eine technische Fehlerseite ist keine Regelmeldung.
+        }
+        return null;
+    }
+
     public async Task<ApplicationRole> CreateRole(ApplicationRole role)
     {
         var uri = new Uri(_baseIdentityUri, $"ApplicationRoles");
 
         var content = new StringContent(ODataJsonSerializer.Serialize(role), Encoding.UTF8, "application/json");
 
-        var response = await _httpClient.PostAsync(uri, content);
+        using var response = await _httpClient.PostAsync(uri, content);
+        if (await AdminRefusalAsync(response) is { } refusal) throw new AccessDeniedException(refusal);
 
         return await response.ReadAsync<ApplicationRole>();
     }
@@ -151,7 +174,7 @@ public class SecurityService
     {
         var uri = new Uri(_baseIdentityUri, $"ApplicationUsers");
 
-        var content = new StringContent(JsonSerializer.Serialize(user), Encoding.UTF8, "application/json");
+        var content = new StringContent(JsonSerializer.Serialize(user, WithoutNulls), Encoding.UTF8, "application/json");
 
         var response = await _httpClient.PostAsync(uri, content);
 
@@ -185,7 +208,7 @@ public class SecurityService
 
         var httpRequestMessage = new HttpRequestMessage(HttpMethod.Patch, uri)
         {
-            Content = new StringContent(JsonSerializer.Serialize(user), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(user, WithoutNulls), Encoding.UTF8, "application/json")
         };
 
         var response = await _httpClient.SendAsync(httpRequestMessage);

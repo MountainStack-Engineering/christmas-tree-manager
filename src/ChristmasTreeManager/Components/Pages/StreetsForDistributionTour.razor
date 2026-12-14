@@ -1,7 +1,14 @@
 @page "/distribution-tours/{distributionTourId}/streets"
 @attribute [Authorize]
 @inject ApplicationDbService ApplicationDbService
+@inject AccessService AccessService
 
+@if (denied is not null)
+{
+    <div class="ctm-denied" id="denied" role="alert"><p>@denied</p></div>
+}
+else
+{
 @if (loading)
 {
     <p role="status">Tour wird geladen …</p>
@@ -34,8 +41,11 @@ else
                 <p class="ctm-lead"><span id="tour-staff">Mitarbeiter @(string.IsNullOrWhiteSpace(tour.Staff) ? "offen" : tour.Staff)</span> · <span id="tour-street-count">@streets.Count @(streets.Count == 1 ? "Straße" : "Straßen")</span> · <span id="tour-form-count">@detail.FormCount Zettel</span></p>
             </div>
             <div class="ctm-actions">
-                <DistributionTourExportAction Detail="detail" />
-                <a class="ctm-btn" href="distribution-tour/edit/@Uri.EscapeDataString(DistributionTourId)" aria-label="@($"{tour.Name} bearbeiten")"><CtmIcon Name="edit" />Bearbeiten</a>
+                <DistributionTourExportAction OnDenied="Deny" Detail="detail" />
+                @if (access?.Has(Rights.FlyersMaintain) == true)
+                {
+                    <a class="ctm-btn" href="distribution-tour/edit/@Uri.EscapeDataString(DistributionTourId)" aria-label="@($"{tour.Name} bearbeiten")"><CtmIcon Name="edit" />Bearbeiten</a>
+                }
             </div>
         </div>
 
@@ -44,7 +54,10 @@ else
             <div class="ctm-empty">
                 <h2>Dieser Tour ist noch keine Straße zugeordnet</h2>
                 <p>Die Zuordnung machen Sie bei den Straßen.</p>
-                <a class="ctm-btn" href="streets">Straßen öffnen</a>
+                @if (access?.Has(Rights.StreetsRead) == true)
+                {
+                    <a class="ctm-btn" href="streets">Straßen öffnen</a>
+                }
             </div>
         }
         else
@@ -71,7 +84,10 @@ else
                                 <td class="num" data-label="Zettel">@street.DistributionTourFormCount</td>
                                 <td class="action-cell">
                                     <div class="ctm-row-actions">
-                                        <a class="ctm-btn small" href="@StreetEditHref(street)" aria-label="@($"{street.Name} bearbeiten")"><CtmIcon Name="edit" />Bearbeiten</a>
+                                        @if (access?.Has(Rights.StreetsMaintain) == true)
+                                        {
+                                            <a class="ctm-btn small" href="@StreetEditHref(street)" aria-label="@($"{street.Name} bearbeiten")"><CtmIcon Name="edit" />Bearbeiten</a>
+                                        }
                                     </div>
                                 </td>
                             </tr>
@@ -88,8 +104,17 @@ else
         }
     </div>
 }
+}
 
 @code {
+    private string? denied;
+    private Access? access;
+    private void Deny(string message)
+    {
+        denied = message;
+        detail = null;
+    }
+
     [Parameter] public required string DistributionTourId { get; set; }
 
     private DistributionTourDetail? detail;
@@ -108,7 +133,15 @@ else
     {
         loading = true;
         var id = DistributionTourId;
-        var loaded = await ApplicationDbService.GetDistributionTourDetail(id);
+        denied = null;
+        access = await AccessService.CurrentAsync();
+        DistributionTourDetail? loaded;
+        try { loaded = await ApplicationDbService.GetDistributionTourDetail(id); }
+        catch (AccessDeniedException ex)
+        {
+            if (id == DistributionTourId) Deny(ex.Message);
+            return;
+        }
         if (id != DistributionTourId) return;
         detail = loaded;
         loading = false;

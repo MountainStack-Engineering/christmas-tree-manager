@@ -1,7 +1,14 @@
 @page "/distribution-tours"
 @attribute [Authorize]
 @inject ApplicationDbService ApplicationDbService
+@inject AccessService AccessService
 
+@if (denied is not null)
+{
+    <div class="ctm-denied" id="denied" role="alert"><p>@denied</p></div>
+}
+else
+{
 <PageTitle>Zettelverteilung – Christbaum Manager</PageTitle>
 <div class="ctm-page">
     <div class="ctm-page-head">
@@ -12,9 +19,12 @@
         <div class="ctm-actions">
             @if (tours is not null)
             {
-                <DistributionTourExportAction Tours="@tours.Select(summary => summary.Tour).ToList()" />
+                <DistributionTourExportAction OnDenied="Deny" Tours="@tours.Select(summary => summary.Tour).ToList()" />
             }
-            <a class="ctm-btn primary" href="distribution-tour/add"><CtmIcon Name="plus" />Neue Zetteltour</a>
+            @if (access?.Has(Rights.FlyersMaintain) == true)
+            {
+                <a class="ctm-btn primary" href="distribution-tour/add"><CtmIcon Name="plus" />Neue Zetteltour</a>
+            }
         </div>
     </div>
 
@@ -27,7 +37,10 @@
         <div class="ctm-empty">
             <h2>Noch keine Zetteltour</h2>
             <p>Legen Sie Touren für das Verteilen der Zettel an.</p>
-            <a class="ctm-btn primary" href="distribution-tour/add">Neue Zetteltour</a>
+            @if (access?.Has(Rights.FlyersMaintain) == true)
+            {
+                <a class="ctm-btn primary" href="distribution-tour/add">Neue Zetteltour</a>
+            }
         </div>
     }
     else
@@ -46,17 +59,34 @@
                     </p>
                     <div class="ctm-actions">
                         <a class="ctm-btn primary" href="distribution-tours/@id/streets" aria-label="@($"Straßen öffnen: {tour.Name}")">Straßen öffnen</a>
-                        <a class="ctm-btn" href="distribution-tour/edit/@id" aria-label="@($"{tour.Name} bearbeiten")"><CtmIcon Name="edit" />Bearbeiten</a>
+                        @if (access?.Has(Rights.FlyersMaintain) == true)
+                        {
+                            <a class="ctm-btn" href="distribution-tour/edit/@id" aria-label="@($"{tour.Name} bearbeiten")"><CtmIcon Name="edit" />Bearbeiten</a>
+                        }
                     </div>
                 </article>
             }
         </div>
     }
 </div>
+}
 
 @code {
+    private string? denied;
+    private Access? access;
+    private void Deny(string message)
+    {
+        denied = message;
+        tours = null;
+    }
+
     private List<DistributionTourSummary>? tours;
 
     // Frisch gelesen, nach Namen und bei gleichem Namen nach ID; die Zahlen zählt die Datenbank.
-    protected override async Task OnInitializedAsync() => tours = await ApplicationDbService.GetDistributionTourSummaries();
+    protected override async Task OnInitializedAsync()
+    {
+        access = await AccessService.CurrentAsync();
+        try { tours = await ApplicationDbService.GetDistributionTourSummaries(); }
+        catch (AccessDeniedException ex) { Deny(ex.Message); }
+    }
 }

@@ -2,15 +2,72 @@ using ChristmasTreeManager.Data.Application;
 using ChristmasTreeManager.Infrastructure;
 using ChristmasTreeManager.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Radzen;
 using System.Data;
 using System.Linq.Dynamic.Core;
 
 namespace ChristmasTreeManager.Services;
 
-public class ApplicationDbService(ApplicationDbContext context)
+/// <summary>
+/// Der Fachdienst. Blazor-Seiten rufen ihn direkt auf, deshalb prüft jede öffentliche Methode vor jedem Lesen und
+/// Schreiben selbst das Recht des angemeldeten Kontos über den gemeinsamen Entscheider, frisch aus dem
+/// Identity-Speicher. Ohne Recht wirft sie <see cref="AccessDeniedException"/> mit der Meldung für die Oberfläche und
+/// ändert nichts. Interne Teilabfragen laufen über den Datenkontext; für sie zählt die Prüfung der äußeren Methode.
+/// </summary>
+public class ApplicationDbService(ApplicationDbContext context, AccessService access)
 {
     private readonly ApplicationDbContext _context = context;
+    private readonly AccessService _access = access;
+
+    // Abholungen, die dieses Konto in dieser Sitzung erfasst hat: Mit „Abholungen erfassen“ allein liest es nur diese.
+    private readonly HashSet<string> _createdInSession = new(StringComparer.Ordinal);
+
+    /// <summary>Prüft, ob das Konto eines der Rechte hat; sonst wird die Aktion mit der Zugriffsmeldung abgewiesen.</summary>
+    private async Task<Access> Require(params string[] anyOf)
+    {
+        var current = await _access.CurrentAsync();
+        if (anyOf.Any(current.Has)) return current;
+        throw new AccessDeniedException(current.DeniedText(anyOf[0]));
+    }
+
+    /// <summary>Wie <see cref="Require"/>, dazu muss die Sammeltour im Umfang des Rechts liegen.</summary>
+    private async Task<Access> RequireTour(string right, string? tourId)
+    {
+        var current = await Require(right);
+        if (!current.CoversTour(right, tourId)) throw new AccessDeniedException(Rights.Denied(Rights.TourNotAssigned));
+        return current;
+    }
+
+    /// <summary>Die Sammeltouren, die ein Konto mit diesem Recht erreicht; <c>null</c> für alle.</summary>
+    private static IReadOnlySet<string>? ToursOf(Access current, string right) =>
+        current.ScopeOf(right) == Rights.AllTours ? null : current.Tours;
+
+    /// <summary>Löschen mit Folgen: Hängen Abholungen daran, braucht es zusätzlich „Abholungen löschen“.</summary>
+    private static void RequireDeleteWithPickups(Access current, string what, int pickups)
+    {
+        if (pickups == 0 || current.Has(Rights.PickupsDelete)) return;
+        throw new AccessDeniedException($"{what} hat {pickups} {(pickups == 1 ? "Abholung" : "Abholungen")}. Zum Löschen fehlt Ihnen das Recht „{Rights.LabelOf(Rights.PickupsDelete)}“. Nichts wurde gelöscht.");
+    }
+
+    private const string LockStreet = "SELECT 1 FROM \"Streets\" WHERE \"Id\" = {0} FOR UPDATE";
+    private const string LockRegistrationPoint = "SELECT 1 FROM \"RegistrationPoints\" WHERE \"Id\" = {0} FOR UPDATE";
+
+    /// <summary>
+    /// Beginnt das endgültige Löschen einer Straße oder Annahmestelle. Die Datenbank löscht daran hängende Abholungen
+    /// mit. Deshalb darf zwischen dem Zählen der Abholungen und dem Löschen keine andere Sitzung eine Abholung dorthin
+    /// verschieben oder dort erfassen: Sonst ginge sie ohne „Abholungen löschen“ verloren. SQLite beginnt die Transaktion
+    /// mit der Schreibsperre der Datei (BEGIN IMMEDIATE), andere Schreibvorgänge warten bis zum Ende. PostgreSQL sperrt
+    /// die Zeile mit FOR UPDATE; das kollidiert mit der Sperre, die die Fremdschlüsselprüfung einer neuen Zuordnung auf
+    /// diese Zeile nimmt. Eine schon laufende Zuordnung zählt danach mit, eine spätere scheitert am gelöschten Satz.
+    /// </summary>
+    private async Task<IDbContextTransaction> BeginGuardedDelete(string lockSql, string id)
+    {
+        var transaction = await _context.Database.BeginTransactionAsync();
+        if (_context.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
+            await _context.Database.ExecuteSqlRawAsync(lockSql, id);
+        return transaction;
+    }
 
     public void Reset() => _context.ChangeTracker.Entries().Where(e => e.Entity is not null).ToList().ForEach(e => e.State = EntityState.Detached);
 
@@ -53,14 +110,50 @@ public class ApplicationDbService(ApplicationDbContext context)
         }
     }
 
-    public IQueryable<RegistrationEntity> GetRegistrationEntities()
+    /// <summary>
+    /// Für Start: mit dem Leserecht die Abholungen samt Straße, Sammeltour und Annahmestelle für Bäume je Tag und
+    /// Annahmestelle und zuletzt Erfasstes. Mit dem Geldrecht allein nur die Summen je Tag: ein Eintrag je Tag mit
+    /// Datum, Summe der Beträge und Summe der Bäume, ohne einzelne Abholung, Namen, Adresse, Kontakt oder Annahmestelle.
+    /// </summary>
+    public async Task<List<RegistrationEntity>> GetRegistrationEntities(CancellationToken cancellationToken = default)
     {
-        return _context.Registrations.AsQueryable();
+        var current = await Require(Rights.PickupsRead, Rights.Money);
+        if (current.Has(Rights.PickupsRead))
+        {
+            // Das Abholungsrecht umfasst den Tourverweis, nicht Fahrzeug und Besetzung.
+            var rows = await _context.Registrations.AsNoTracking()
+                .Include(item => item.RegistrationPoint)
+                .Include(item => item.Street)
+                .Select(item => new
+                {
+                    Pickup = item,
+                    TourName = item.Street.CollectionTour == null ? null : item.Street.CollectionTour.Name
+                }).ToListAsync(cancellationToken);
+            foreach (var row in rows)
+            {
+                if (row.Pickup.Street.CollectionTourId is { } id && row.TourName is { } name)
+                    row.Pickup.Street.CollectionTour = new CollectionTourEntity { Id = id, Name = name };
+            }
+            return rows.Select(row => row.Pickup).ToList();
+        }
+
+        // Die Einzelwerte verlassen den Dienst nicht: Er fasst sie hier zu Tagessummen zusammen.
+        var values = await _context.Registrations.AsNoTracking()
+            .Select(item => new { item.RegistrationDate, item.Donation, item.TreeCount })
+            .ToListAsync(cancellationToken);
+        return values.GroupBy(item => item.RegistrationDate.Date).OrderBy(day => day.Key)
+            .Select(day => new RegistrationEntity
+            {
+                Id = string.Empty, RegistrationPointId = string.Empty, Customer = string.Empty, StreetId = string.Empty, Housenumber = 0,
+                RegistrationDate = day.Key, Donation = day.Sum(item => item.Donation), TreeCount = (uint)day.Sum(item => (long)item.TreeCount)
+            }).ToList();
     }
 
     public async Task<IQueryable<Registration>> GetRegistrations(Query? query = null)
     {
-        var items = GetRegistrationEntities();
+        await Require(Rights.PickupsRead, Rights.PickupsExport);
+        // Straße und Annahmestelle gehören zu jeder Zeile, auch ohne „$expand“ in der Adresse.
+        var items = _context.Registrations.Include(item => item.Street).Include(item => item.RegistrationPoint).AsQueryable();
 
         if (query is not null)
         {
@@ -81,10 +174,15 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<IQueryable<RegistrationExport>> GetRegistrationsForCollectionTour(string collectionTourId)
     {
-        return (await GetCollectionStreetGroups(collectionTourId)).SelectMany(street => street.Pickups).AsQueryable();
+        var current = await RequireTour(Rights.ToursRead, collectionTourId);
+        return (await GetCollectionStreetGroups(collectionTourId, WithoutMail(current, Rights.ToursRead)))
+            .SelectMany(street => street.Pickups).AsQueryable();
     }
 
-    private async Task<List<CollectionStreetGroup>> GetCollectionStreetGroups(string collectionTourId)
+    /// <summary>Beim Umfang „Zugeordnete Touren“ zeigt keine Tourausgabe die E-Mail.</summary>
+    private static bool WithoutMail(Access current, string right) => current.ScopeOf(right) != Rights.AllTours;
+
+    private async Task<List<CollectionStreetGroup>> GetCollectionStreetGroups(string collectionTourId, bool withoutMail)
     {
         var registrations = await _context.Registrations.AsNoTracking()
             .Where(item => item.Street.CollectionTourId == collectionTourId)
@@ -99,12 +197,17 @@ public class ApplicationDbService(ApplicationDbContext context)
 
         return registrations.GroupBy(item => new { item.StreetId, item.Street.CollectionTourOrderNumber, item.Street.Name })
             .Select(group => new CollectionStreetGroup(group.Key.StreetId, group.Key.CollectionTourOrderNumber, group.Key.Name,
-                group.Select(RegistrationExport.FromEntity).ToList()))
+                group.Select(RegistrationExport.FromEntity).Select(pickup =>
+                {
+                    if (withoutMail) pickup.Mail = string.Empty;
+                    return pickup;
+                }).ToList()))
             .ToList();
     }
 
     public async Task<Registration?> GetRegistrationById(string id)
     {
+        await Require(Rights.PickupsEdit);
         var items = _context.Registrations
             .Include(i => i.Street)
             .Include(i => i.RegistrationPoint)
@@ -123,13 +226,19 @@ public class ApplicationDbService(ApplicationDbContext context)
     /// </summary>
     public async Task<List<PickupRow>> GetPickupRows(CancellationToken cancellationToken = default)
     {
+        await Require(Rights.PickupsRead);
         var entities = await PickupQuery().ToListAsync(cancellationToken);
         return entities.Select(PickupRow.FromEntity).ToList();
     }
 
-    /// <summary>Eine Abholung mit ihrer Tour, frisch gelesen; <c>null</c>, wenn es die ID nicht gibt.</summary>
+    /// <summary>
+    /// Eine Abholung mit ihrer Tour, frisch gelesen; <c>null</c>, wenn es die ID nicht gibt. Mit „Abholungen erfassen“
+    /// allein nur Abholungen, die das Konto in dieser Sitzung erfasst hat, für die Meldung nach dem Speichern.
+    /// </summary>
     public async Task<PickupRow?> GetPickupRowById(string id, CancellationToken cancellationToken = default)
     {
+        var current = await Require(Rights.PickupsRead, Rights.PickupsCreate);
+        if (!current.Has(Rights.PickupsRead) && !_createdInSession.Contains(id)) throw new AccessDeniedException(current.DeniedText(Rights.PickupsRead));
         var entity = await PickupQuery().FirstOrDefaultAsync(i => i.Id == id, cancellationToken);
         return entity is null ? null : PickupRow.FromEntity(entity);
     }
@@ -144,6 +253,7 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<Registration> CreateRegistration(string user, Registration registration)
     {
+        await Require(Rights.PickupsCreate);
         var entity = registration.ToEntity();
         entity.CreatedBy = user;
         entity.CreatedAt = DateTime.UtcNow;
@@ -164,12 +274,14 @@ public class ApplicationDbService(ApplicationDbContext context)
         // FromEntity reads the street and registration point; load them in case they were not tracked by this context.
         _context.Entry(entity).Reference(e => e.Street).Load();
         _context.Entry(entity).Reference(e => e.RegistrationPoint).Load();
+        _createdInSession.Add(entity.Id);
 
         return Registration.FromEntity(entity);
     }
 
     public async Task<Registration> UpdateRegistration(string user, string id, Registration registration)
     {
+        await Require(Rights.PickupsEdit);
         var itemToUpdate = _context.Registrations
             .Where(i => i.Id == id)
             .FirstOrDefault();
@@ -195,11 +307,15 @@ public class ApplicationDbService(ApplicationDbContext context)
         entryToUpdate.State = EntityState.Modified;
         _context.SaveChanges();
 
-        return Registration.FromEntity(entryToUpdate.Entity);
+        // FromEntity liest Straße und Annahmestelle. Dieser Kontext hat sie nicht unbedingt geladen, und nach einem Wechsel
+        // gehören sie zur neuen Zuordnung: Die gespeicherte Abholung samt beider Beziehungen frisch lesen.
+        var saved = await PickupQuery().FirstAsync(i => i.Id == id);
+        return Registration.FromEntity(saved);
     }
 
     public async Task<Registration> DeleteRegistration(string id)
     {
+        await Require(Rights.PickupsDelete);
         // FromEntity reads the street and registration point; load them with the registration, because this context may not track them.
         var itemToDelete = _context.Registrations
             .Include(i => i.Street)
@@ -225,14 +341,36 @@ public class ApplicationDbService(ApplicationDbContext context)
         return Registration.FromEntity(itemToDelete);
     }
 
-    public IQueryable<CollectionTourEntity> GetCollectionTourEntities()
+    public async Task<IQueryable<CollectionTourEntity>> GetCollectionTourEntities()
     {
-        return _context.CollectionTours.AsQueryable();
+        var current = await Require(Rights.ToursRead);
+        return InScope(_context.CollectionTours.AsQueryable(), ToursOf(current, Rights.ToursRead));
     }
 
-    public async Task<IQueryable<CollectionTour>> GetCollectionTours(Query? query = null)
+    private static IQueryable<CollectionTourEntity> InScope(IQueryable<CollectionTourEntity> tours, IReadOnlySet<string>? scope)
     {
-        var items = GetCollectionTourEntities();
+        if (scope is null) return tours;
+        var ids = scope.ToArray();
+        return tours.Where(tour => ids.Contains(tour.Id));
+    }
+
+    /// <summary>
+    /// Die Tourliste mit „Sammeltouren lesen“, nur Touren im Umfang. Als Auswahl für Abholungen und Straßen nur Id und
+    /// Name aller Touren: ohne „Sammeltouren lesen“ immer, mit <paramref name="forChoice"/> auch dann, wenn das Konto
+    /// zusätzlich Touren lesen darf, sofern es „Straßen pflegen“ oder „Abholungen suchen und lesen“ hat. Die Rechte
+    /// addieren sich, ein engerer Tourumfang verkleinert die Auswahl nicht. Der Zweck allein erteilt kein Recht.
+    /// </summary>
+    public async Task<IQueryable<CollectionTour>> GetCollectionTours(Query? query = null, bool forChoice = false)
+    {
+        var current = await Require(Rights.ToursRead, Rights.PickupsRead, Rights.StreetsMaintain);
+        if (!current.Has(Rights.ToursRead) || (forChoice && (current.Has(Rights.PickupsRead) || current.Has(Rights.StreetsMaintain))))
+        {
+            var choices = await _context.CollectionTours.AsNoTracking().OrderBy(tour => tour.Name).ThenBy(tour => tour.Id)
+                .Select(tour => new { tour.Id, tour.Name }).ToListAsync();
+            return choices.Select(tour => new CollectionTour { Id = tour.Id, Name = tour.Name }).AsQueryable();
+        }
+
+        var items = InScope(_context.CollectionTours.AsQueryable(), ToursOf(current, Rights.ToursRead));
 
         if (query is not null)
         {
@@ -253,7 +391,8 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<List<CollectionTourSummary>> GetCollectionTourSummaries()
     {
-        var tours = await _context.CollectionTours.AsNoTracking().OrderBy(tour => tour.Name).ThenBy(tour => tour.Id)
+        var current = await Require(Rights.ToursRead);
+        var tours = await InScope(_context.CollectionTours.AsNoTracking(), ToursOf(current, Rights.ToursRead)).OrderBy(tour => tour.Name).ThenBy(tour => tour.Id)
             .Select(tour => new
             {
                 Tour = tour,
@@ -267,29 +406,53 @@ public class ApplicationDbService(ApplicationDbContext context)
             item.StreetCount, item.PickupCount, item.TreeCount)).ToList();
     }
 
+    /// <summary>Das Tourdetail mit Kopf, Zählern und Abholungen; beim Umfang „Zugeordnete Touren“ ohne E-Mail.</summary>
     public async Task<CollectionTourDetail?> GetCollectionTourDetail(string id)
     {
+        var current = await RequireTour(Rights.ToursRead, id);
         var tour = await GetCollectionTourById(id);
         if (tour is null) return null;
 
         var streetCount = await _context.Streets.CountAsync(street => street.CollectionTourId == id);
-        return new(tour, streetCount, await GetCollectionStreetGroups(id));
+        return new(tour, streetCount, await GetCollectionStreetGroups(id, WithoutMail(current, Rights.ToursRead)));
     }
 
-    public async Task<CollectionTourExport?> GetCollectionTourExport(string collectionTourId)
+    /// <summary>
+    /// Die Ausgabe einer Tour, für PDF mit „Tour als PDF ausdrucken“, für CSV und Excel mit „Sammellisten als Datei
+    /// ausgeben“, jeweils nur für Touren im Umfang. Das PDF enthält weder Telefon noch E-Mail, die Dateien beim Umfang
+    /// „Zugeordnete Touren“ keine E-Mail.
+    /// </summary>
+    public async Task<CollectionTourExport?> GetCollectionTourExport(string collectionTourId, CollectionTourOutput output)
     {
+        var right = output == CollectionTourOutput.Pdf ? Rights.ToursPrint : Rights.ToursExport;
+        var current = await RequireTour(right, collectionTourId);
         var tour = await GetCollectionTourById(collectionTourId);
-        return tour is null ? null : CollectionTourExport.Create(tour, (await GetRegistrationsForCollectionTour(collectionTourId)).ToList());
+        if (tour is null) return null;
+
+        var pickups = (await GetCollectionStreetGroups(collectionTourId, WithoutMail(current, right))).SelectMany(street => street.Pickups).ToList();
+        if (output == CollectionTourOutput.Pdf)
+        {
+            foreach (var pickup in pickups)
+            {
+                pickup.Phone = string.Empty;
+                pickup.Mail = string.Empty;
+            }
+        }
+
+        return CollectionTourExport.Create(tour, pickups);
     }
 
+    /// <summary>Der Tourkopf für Tourdetail, Ausgabe und Bearbeitungsformular, mit „Sammeltouren lesen“ und nur im Umfang.</summary>
     public async Task<CollectionTour?> GetCollectionTourById(string id)
     {
+        await RequireTour(Rights.ToursRead, id);
         var tour = await _context.CollectionTours.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id);
         return tour is null ? null : CollectionTour.FromEntity(tour);
     }
 
     public async Task<CollectionTour> CreateCollectionTour(string user, CollectionTour collectionTour)
     {
+        await Require(Rights.ToursMaintain);
         ValidateTourName(collectionTour);
         var entity = collectionTour.ToEntity();
         entity.CreatedBy = user;
@@ -313,6 +476,7 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<CollectionTour> UpdateCollectionTour(string user, string id, CollectionTour collectionTour)
     {
+        await Require(Rights.ToursMaintain);
         ValidateTourName(collectionTour);
         var item = await _context.CollectionTours.FirstOrDefaultAsync(tour => tour.Id == id)
             ?? throw new DbUpdateConcurrencyException("Diese Tour ist nicht mehr verfügbar.");
@@ -344,16 +508,24 @@ public class ApplicationDbService(ApplicationDbContext context)
         tour.Name = tour.Name.Trim();
     }
 
-    public Task<List<string>> GetCollectionTourStreetNames(string tourId) =>
+    public async Task<List<string>> GetCollectionTourStreetNames(string tourId)
+    {
+        await Require(Rights.ToursMaintain);
+        return await StreetNamesOf(tourId);
+    }
+
+    private Task<List<string>> StreetNamesOf(string tourId) =>
         _context.Streets.Where(street => street.CollectionTourId == tourId)
             .OrderBy(street => street.Name).ThenBy(street => street.Id)
             .Select(street => street.Name).ToListAsync();
 
     public async Task<CollectionTour> DeleteCollectionTour(string id)
     {
-        var tour = await GetCollectionTourById(id)
+        await Require(Rights.ToursMaintain);
+        var stored = await _context.CollectionTours.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id)
             ?? throw new DbUpdateConcurrencyException("Diese Tour ist nicht mehr verfügbar.");
-        var streets = await GetCollectionTourStreetNames(id);
+        var tour = CollectionTour.FromEntity(stored);
+        var streets = await StreetNamesOf(id);
         if (streets.Count > 0) throw new CollectionTourHasStreetsException(streets);
 
         try
@@ -365,7 +537,7 @@ public class ApplicationDbService(ApplicationDbContext context)
         }
         catch (System.Data.Common.DbException)
         {
-            streets = await GetCollectionTourStreetNames(id);
+            streets = await StreetNamesOf(id);
             if (streets.Count > 0) throw new CollectionTourHasStreetsException(streets);
             throw;
         }
@@ -373,14 +545,24 @@ public class ApplicationDbService(ApplicationDbContext context)
         return tour;
     }
 
-    public IQueryable<DistributionTourEntity> GetDistributionTourEntities()
+    public async Task<IQueryable<DistributionTourEntity>> GetDistributionTourEntities()
     {
+        await Require(Rights.FlyersRead);
         return _context.DistributionTours.AsQueryable();
     }
 
+    /// <summary>Die Zetteltouren mit „Zettelverteilung lesen und ausgeben“; als Auswahl für Straßen nur Id und Name.</summary>
     public async Task<IQueryable<DistributionTour>> GetDistributionTours(Query? query = null)
     {
-        var items = GetDistributionTourEntities();
+        var current = await Require(Rights.FlyersRead, Rights.StreetsMaintain);
+        if (!current.Has(Rights.FlyersRead))
+        {
+            var choices = await _context.DistributionTours.AsNoTracking().OrderBy(tour => tour.Name).ThenBy(tour => tour.Id)
+                .Select(tour => new { tour.Id, tour.Name }).ToListAsync();
+            return choices.Select(tour => new DistributionTour { Id = tour.Id, Name = tour.Name }).AsQueryable();
+        }
+
+        var items = _context.DistributionTours.AsQueryable();
 
         if (query is not null)
         {
@@ -402,6 +584,7 @@ public class ApplicationDbService(ApplicationDbContext context)
     /// <summary>Alle Zetteltouren nach Namen, bei gleichem Namen nach ID, mit der Zahl ihrer Straßen und Zettel.</summary>
     public async Task<List<DistributionTourSummary>> GetDistributionTourSummaries(CancellationToken cancellationToken = default)
     {
+        await Require(Rights.FlyersRead);
         var tours = await _context.DistributionTours.AsNoTracking().OrderBy(tour => tour.Name).ThenBy(tour => tour.Id)
             .Select(tour => new
             {
@@ -415,20 +598,33 @@ public class ApplicationDbService(ApplicationDbContext context)
     }
 
     /// <summary>
-    /// Die Straßen einer Zetteltour nach Namen, bei gleichem Namen nach ID, mit geladenen Tourbeziehungen.
-    /// Tourdetail, Vorschau und Ausdruck lesen dieselbe Auswahl; die Straßendateien binden sie über Filter und Sortierung.
+    /// Die Straßen einer Zetteltour nach Namen, bei gleichem Namen nach ID, nur mit den Feldern der Zettelverteilung.
+    /// Tourdetail, PDF-Vorschau und Ausdruck lesen dieselbe Auswahl; die Straßendateien lesen ihre Zeilen mit dem Straßenrecht über <see cref="GetStreets"/>.
     /// </summary>
     private async Task<List<Street>> GetDistributionTourStreets(string distributionTourId, CancellationToken cancellationToken)
     {
-        var streets = await _context.Streets.AsNoTracking()
+        return await FlyerStreets(_context.Streets.AsNoTracking()
             .Where(street => street.DistributionTourId == distributionTourId)
-            .Include(street => street.DistributionTour)
-            .Include(street => street.CollectionTour)
-            .OrderBy(street => street.Name).ThenBy(street => street.Id)
+            .OrderBy(street => street.Name).ThenBy(street => street.Id))
             .ToListAsync(cancellationToken);
-
-        return streets.Select(Street.FromEntity).ToList();
     }
+
+    /// <summary>
+    /// Die Felder einer Straße, die „Zettelverteilung lesen und ausgeben“ zeigt: Name, Postleitzahl, Ort, Ortsteil,
+    /// Hausnummern, Zetteltour und Zettelzahl. Sammeltour samt Besetzung, Position und Bearbeiter fehlen.
+    /// </summary>
+    private static IQueryable<Street> FlyerStreets(IQueryable<StreetEntity> streets) => streets.Select(street => new Street
+    {
+        Id = street.Id,
+        ZipCode = street.ZipCode,
+        City = street.City,
+        District = street.District,
+        Name = street.Name,
+        LowestHouseNumber = street.LowestHouseNumber,
+        HighestHouseNumber = street.HighestHouseNumber,
+        DistributionTourId = street.DistributionTourId,
+        DistributionTourFormCount = street.DistributionTourFormCount
+    });
 
     public async Task<DistributionTourDetail?> GetDistributionTourDetail(string id, CancellationToken cancellationToken = default)
     {
@@ -444,12 +640,14 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<DistributionTour?> GetDistributionTourById(string id, CancellationToken cancellationToken = default)
     {
+        await Require(Rights.FlyersRead);
         var tour = await _context.DistributionTours.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
         return tour is null ? null : DistributionTour.FromEntity(tour);
     }
 
     public async Task<DistributionTour> CreateDistributionTour(string user, DistributionTour distributionTour, CancellationToken cancellationToken = default)
     {
+        await Require(Rights.FlyersMaintain);
         ValidateTourName(distributionTour);
         var entity = distributionTour.ToEntity();
         entity.CreatedBy = user;
@@ -473,6 +671,7 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<DistributionTour> UpdateDistributionTour(string user, string id, DistributionTour distributionTour, CancellationToken cancellationToken = default)
     {
+        await Require(Rights.FlyersMaintain);
         ValidateTourName(distributionTour);
         var item = await _context.DistributionTours.FirstOrDefaultAsync(tour => tour.Id == id, cancellationToken)
             ?? throw new DbUpdateConcurrencyException("Diese Tour ist nicht mehr verfügbar.");
@@ -502,14 +701,18 @@ public class ApplicationDbService(ApplicationDbContext context)
         tour.Staff = (tour.Staff ?? string.Empty).Trim();
     }
 
-    public Task<List<string>> GetDistributionTourStreetNames(string tourId, CancellationToken cancellationToken = default) =>
-        _context.Streets.Where(street => street.DistributionTourId == tourId)
+    public async Task<List<string>> GetDistributionTourStreetNames(string tourId, CancellationToken cancellationToken = default)
+    {
+        await Require(Rights.FlyersRead);
+        return await _context.Streets.Where(street => street.DistributionTourId == tourId)
             .OrderBy(street => street.Name).ThenBy(street => street.Id)
             .Select(street => street.Name).ToListAsync(cancellationToken);
+    }
 
     /// <summary>Löscht eine Zetteltour ohne Straßen. Eine Tour mit Straßen bleibt samt ihren Straßen bestehen.</summary>
     public async Task<DistributionTour> DeleteDistributionTour(string id, CancellationToken cancellationToken = default)
     {
+        await Require(Rights.FlyersMaintain);
         var tour = await GetDistributionTourById(id, cancellationToken)
             ?? throw new DbUpdateConcurrencyException("Diese Tour ist nicht mehr verfügbar.");
         var streets = await GetDistributionTourStreetNames(id, cancellationToken);
@@ -532,14 +735,24 @@ public class ApplicationDbService(ApplicationDbContext context)
         return tour;
     }
 
-    public IQueryable<RegistrationPointEntity> GetRegistrationPointEntities()
+    public async Task<IQueryable<RegistrationPointEntity>> GetRegistrationPointEntities()
     {
+        await Require(Rights.PointsRead);
         return _context.RegistrationPoints.AsQueryable();
     }
 
+    /// <summary>Die Annahmestellen mit „Annahmestellen lesen und ausgeben“; als Auswahl für Abholungen nur Id und Name.</summary>
     public async Task<IQueryable<RegistrationPoint>> GetRegistrationPoints(Query? query = null)
     {
-        var items = GetRegistrationPointEntities();
+        var current = await Require(Rights.PointsRead, Rights.PickupsCreate, Rights.PickupsRead);
+        if (!current.Has(Rights.PointsRead))
+        {
+            var choices = await _context.RegistrationPoints.AsNoTracking().OrderBy(point => point.Name).ThenBy(point => point.Id)
+                .Select(point => new { point.Id, point.Name }).ToListAsync();
+            return choices.Select(point => new RegistrationPoint { Id = point.Id, Name = point.Name }).AsQueryable();
+        }
+
+        var items = _context.RegistrationPoints.AsQueryable();
 
         if (query is not null)
         {
@@ -561,6 +774,7 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<RegistrationPoint?> GetRegistrationPointById(string id)
     {
+        await Require(Rights.PointsMaintain);
         var items = _context.RegistrationPoints
             .Where(i => i.Id == id)
             .AsNoTracking();
@@ -573,6 +787,7 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<RegistrationPoint> CreateRegistrationPoint(string user, RegistrationPoint registrationPoint)
     {
+        await Require(Rights.PointsMaintain);
         var entity = registrationPoint.ToEntity();
         entity.CreatedBy = user;
         entity.CreatedAt = DateTime.UtcNow;
@@ -595,6 +810,7 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<RegistrationPoint> UpdateRegistrationPoint(string user, string id, RegistrationPoint registrationPoint)
     {
+        await Require(Rights.PointsMaintain);
         var itemToUpdate = _context.RegistrationPoints
             .Where(i => i.Id == id)
             .FirstOrDefault();
@@ -614,36 +830,87 @@ public class ApplicationDbService(ApplicationDbContext context)
         return RegistrationPoint.FromEntity(entryToUpdate.Entity);
     }
 
-    public async Task<RegistrationPoint> DeleteRegistrationPoint(string id)
+    /// <summary>
+    /// Löscht eine Annahmestelle samt ihren Abholungen. Hängen Abholungen daran, braucht es zusätzlich „Abholungen
+    /// löschen“. Mit <paramref name="checkOnly"/> prüft die Methode nur und löscht nichts; die Rückfrage nutzt das.
+    /// </summary>
+    public async Task<RegistrationPoint> DeleteRegistrationPoint(string id, bool checkOnly = false)
     {
-        var itemToDelete = _context.RegistrationPoints.FirstOrDefault(i => i.Id == id);
+        var current = await Require(Rights.PointsMaintain);
+        await using var transaction = checkOnly ? null : await BeginGuardedDelete(LockRegistrationPoint, id);
+        var itemToDelete = await _context.RegistrationPoints.FirstOrDefaultAsync(i => i.Id == id);
         if (itemToDelete is null)
         {
             throw new Exception("Item no longer available");
         }
 
-        _context.RegistrationPoints.Remove(itemToDelete);
-        try
-        {
-            _context.SaveChanges();
-        }
-        catch
-        {
-            _context.Entry(itemToDelete).State = EntityState.Unchanged;
-            throw;
-        }
+        RequireDeleteWithPickups(current, "Diese Annahmestelle", await _context.Registrations.CountAsync(item => item.RegistrationPointId == id));
+        if (checkOnly) return RegistrationPoint.FromEntity(itemToDelete);
+
+        // Eine andere Sitzung kann erfasste Abholungen schon verschoben haben.
+        // Nur die Datenbank kennt die aktuell noch zugehörigen Abholungen.
+        var deleted = await _context.RegistrationPoints.Where(item => item.Id == id).ExecuteDeleteAsync();
+        if (deleted != 1) throw new DbUpdateConcurrencyException("Diese Annahmestelle ist nicht mehr verfügbar.");
+        await transaction!.CommitAsync();
 
         return RegistrationPoint.FromEntity(itemToDelete);
     }
 
-    public IQueryable<StreetEntity> GetStreetEntities()
+    public async Task<IQueryable<StreetEntity>> GetStreetEntities()
     {
-        return _context.Streets.AsQueryable();
+        await Require(Rights.StreetsRead);
+        return _context.Streets.AsNoTracking();
     }
 
+    /// <summary>
+    /// Die Straßen mit „Straßen lesen und ausgeben“. Als Auswahl beim Erfassen und Korrigieren nur Name, Ort,
+    /// Hausnummernbereich und Tour; mit „Zettelverteilung lesen und ausgeben“ allein nur Straßen einer Zetteltour.
+    /// Eine gefilterte Abfrage mit dem Zettelrecht, wie sie das Zetteltourdetail stellt, ist nie die Auswahl des Formulars:
+    /// Sie bekommt die Straßen der Zetteltour mit Zettelzahl, auch wenn das Konto außerdem Abholungen erfasst.
+    /// </summary>
     public async Task<IQueryable<Street>> GetStreets(Query? query = null)
     {
-        var items = GetStreetEntities();
+        var current = await Require(Rights.StreetsRead, Rights.PickupsCreate, Rights.PickupsEdit, Rights.FlyersRead);
+        var flyerView = current.Has(Rights.FlyersRead) && !string.IsNullOrEmpty(query?.Filter);
+        if (!current.Has(Rights.StreetsRead) && !flyerView && (current.Has(Rights.PickupsCreate) || current.Has(Rights.PickupsEdit)))
+        {
+            var choices = await _context.Streets.AsNoTracking().OrderBy(street => street.Name).ThenBy(street => street.Id)
+                .Select(street => new
+                {
+                    street.Id,
+                    street.Name,
+                    street.City,
+                    street.ZipCode,
+                    street.District,
+                    street.LowestHouseNumber,
+                    street.HighestHouseNumber,
+                    street.CollectionTourId,
+                    TourName = street.CollectionTour == null ? null : street.CollectionTour.Name
+                }).ToListAsync();
+            return choices.Select(street => Street.FromEntity(new StreetEntity
+            {
+                Id = street.Id,
+                Name = street.Name,
+                City = street.City,
+                ZipCode = street.ZipCode,
+                District = street.District,
+                LowestHouseNumber = street.LowestHouseNumber,
+                HighestHouseNumber = street.HighestHouseNumber,
+                CollectionTourId = street.CollectionTourId,
+                CollectionTour = street.CollectionTourId is null ? null : new CollectionTourEntity { Id = street.CollectionTourId, Name = street.TourName ?? string.Empty }
+            })).AsQueryable();
+        }
+
+        if (!current.Has(Rights.StreetsRead))
+        {
+            // Mit „Zettelverteilung lesen und ausgeben“ ohne Straßenrecht: nur Straßen mit Zetteltour und nur deren Felder
+            // für die Zettelverteilung, ohne verknüpfte Sammeltour; geladene Beziehungen entfallen.
+            var flyerItems = _context.Streets.AsNoTracking().Where(street => street.DistributionTourId != null);
+            if (query is not null) ApplyQuery(ref flyerItems, query);
+            return FlyerStreets(flyerItems);
+        }
+
+        var items = _context.Streets.AsQueryable();
 
         if (query is not null)
         {
@@ -664,6 +931,7 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<Street?> GetStreetById(string id)
     {
+        await Require(Rights.StreetsMaintain);
         var items = _context.Streets
             .Include(i => i.DistributionTour)
             .Include(i => i.CollectionTour)
@@ -679,6 +947,7 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<Street> CreateStreet(string user, Street street)
     {
+        await Require(Rights.StreetsMaintain);
         var entity = street.ToEntity();
         entity.CreatedBy = user;
         entity.CreatedAt = DateTime.UtcNow;
@@ -701,6 +970,7 @@ public class ApplicationDbService(ApplicationDbContext context)
 
     public async Task<Street> UpdateStreet(string user, string id, Street street)
     {
+        await Require(Rights.StreetsMaintain);
         var itemToUpdate = _context.Streets.FirstOrDefault(i => i.Id == id);
         if (itemToUpdate is null)
         {
@@ -726,24 +996,28 @@ public class ApplicationDbService(ApplicationDbContext context)
         return Street.FromEntity(entryToUpdate.Entity);
     }
 
-    public async Task<Street> DeleteStreet(string id)
+    /// <summary>
+    /// Löscht eine Straße samt ihren Abholungen. Hängen Abholungen daran, braucht es zusätzlich „Abholungen löschen“.
+    /// Mit <paramref name="checkOnly"/> prüft die Methode nur und löscht nichts; die Rückfrage nutzt das.
+    /// </summary>
+    public async Task<Street> DeleteStreet(string id, bool checkOnly = false)
     {
-        var itemToDelete = _context.Streets.FirstOrDefault(i => i.Id == id);
+        var current = await Require(Rights.StreetsMaintain);
+        await using var transaction = checkOnly ? null : await BeginGuardedDelete(LockStreet, id);
+        var itemToDelete = await _context.Streets.FirstOrDefaultAsync(i => i.Id == id);
         if (itemToDelete is null)
         {
             throw new Exception("Item no longer available");
         }
 
-        _context.Streets.Remove(itemToDelete);
-        try
-        {
-            _context.SaveChanges();
-        }
-        catch
-        {
-            _context.Entry(itemToDelete).State = EntityState.Unchanged;
-            throw;
-        }
+        RequireDeleteWithPickups(current, "Diese Straße", await _context.Registrations.CountAsync(item => item.StreetId == id));
+        if (checkOnly) return Street.FromEntity(itemToDelete);
+
+        // Eine andere Sitzung kann erfasste Abholungen schon verschoben haben.
+        // Nur die Datenbank kennt die aktuell noch zugehörigen Abholungen.
+        var deleted = await _context.Streets.Where(item => item.Id == id).ExecuteDeleteAsync();
+        if (deleted != 1) throw new DbUpdateConcurrencyException("Diese Straße ist nicht mehr verfügbar.");
+        await transaction!.CommitAsync();
 
         return Street.FromEntity(itemToDelete);
     }

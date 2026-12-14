@@ -1,9 +1,18 @@
 @page "/collection-tours/{collectionTourId}/registrations"
 @attribute [Authorize]
 @inject ApplicationDbService ApplicationDbService
+@inject AccessService AccessService
 @using System.Globalization
 
-@if (loading)
+@if (denied is not null)
+{
+    @* Das Recht fehlt seit dem Öffnen der Seite: die Zugriffsmeldung statt der Abholungen. *@
+    <div class="ctm-denied" id="denied" role="alert">
+        <h1 id="page-title" tabindex="-1">Kein Zugriff</h1>
+        <p>@denied</p>
+    </div>
+}
+else if (loading)
 {
     <p role="status">Tour wird geladen …</p>
 }
@@ -20,8 +29,15 @@ else
         <header class="ctm-page-head">
             <h1 id="page-title">@tour.Name</h1>
             <div class="ctm-actions">
+                @if (Shows(Rights.ToursMaintain))
+                {
                 <a class="ctm-btn" href="collection-tour/edit/@Uri.EscapeDataString(collectionTourId)">Team bearbeiten</a>
+                }
+                @* Exportieren nur, wenn ein Ausgaberecht diese Tour erreicht; „Zugeordnete Touren“ zählt nur für zugeordnete. *@
+                @if (Covers(Rights.ToursPrint) || Covers(Rights.ToursExport))
+                {
                 <CollectionTourExportAction Detail="detail" />
+                }
             </div>
         </header>
         <CollectionTourTeam Tour="tour" />
@@ -31,14 +47,20 @@ else
         {
             <div class="ctm-empty">
                 <p>Dieser Tour ist noch keine Straße zugeordnet</p>
+                @if (Shows(Rights.StreetsMaintain))
+                {
                 <a class="ctm-btn" href="streets">Straßen zuordnen</a>
+                }
             </div>
         }
         else if (pickups.Count == 0)
         {
             <div class="ctm-empty">
                 <p>Auf dieser Tour gibt es noch keine Abholungen</p>
+                @if (Shows(Rights.PickupsCreate))
+                {
                 <a class="ctm-btn primary" href="registration/add">Abholung erfassen</a>
+                }
             </div>
         }
         else
@@ -50,7 +72,7 @@ else
             <div class="ctm-searchbar">
                 <div class="ctm-field">
                     <label for="tour-pickup-search">Abholungen dieser Tour suchen</label>
-                    <input type="search" id="tour-pickup-search" name="TourPickupSearch" @bind="search" @bind:event="oninput" />
+                    <input type="search" id="tour-pickup-search" name="TourPickupSearch" @bind="search" @bind:event="oninput" @bind:after="SearchAsync" />
                 </div>
             </div>
             @if (query.Length > 0)
@@ -81,7 +103,10 @@ else
                                     <p>@pickup.Comment</p>
                                 }
                             </div>
+                            @if (Shows(Rights.PickupsEdit))
+                            {
                             <a class="ctm-btn small ctm-tour-correct" href="registration/edit/@Uri.EscapeDataString(pickup.Id)">Korrigieren</a>
+                            }
                         </article>
                     }
                 </section>
@@ -96,6 +121,13 @@ else
     private CollectionTourDetail? detail;
     private bool loading = true;
     private string search = "";
+    // Der Stand der Rechte beim letzten Laden; jede Suche liest die Tour neu und prüft dabei das Recht.
+    private Access? access;
+    private string? denied;
+
+    private bool Shows(string right) => access is null || access.Has(right);
+
+    private bool Covers(string right) => access is null || access.CoversTour(right, collectionTourId);
 
     private static bool Matches(RegistrationExport pickup, string query) =>
         new[] { pickup.Address, pickup.Customer, pickup.Phone, pickup.Mail, pickup.Comment,
@@ -106,10 +138,28 @@ else
     {
         loading = true;
         search = "";
-        var id = collectionTourId;
-        var loaded = await ApplicationDbService.GetCollectionTourDetail(id);
-        if (id != collectionTourId) return;
-        detail = loaded;
+        await LoadAsync();
         loading = false;
+    }
+
+    /// <summary>Die Suche ist eine Fachaktion: Sie liest die Tour frisch beim Server.</summary>
+    private async Task SearchAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var id = collectionTourId;
+        try
+        {
+            access = await AccessService.CurrentAsync();
+            var loaded = await ApplicationDbService.GetCollectionTourDetail(id);
+            if (id != collectionTourId) return;
+            detail = loaded;
+            denied = null;
+        }
+        catch (AccessDeniedException ex)
+        {
+            detail = null;
+            denied = ex.Message;
+        }
     }
 }

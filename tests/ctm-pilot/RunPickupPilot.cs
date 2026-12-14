@@ -19,6 +19,10 @@
 // sprechen über den SecurityService mit ihren Identity-Endpunkten, angemeldet wird über den Anmeldeweg der App.
 // Die Zugriffstests rufen die Verwaltungsseiten dort außerdem über den Router der App auf, als Gast und angemeldet.
 //
+// Rollenrechte (Issue #36, Paket P1 der Spezifikation 32): Rechteseite, Entscheider, Verwaltungsregeln, Übergang
+// mit Startbelegung und die Durchsetzung in Fachdienst, Fachseiten, Exporten und Technikadressen, gegen die echte
+// App im selben Prozess und gegen gerenderte Seiten.
+//
 // Die P5-Suite rendert die App über ihren Router (Routes.razor) und spricht für Anmeldung, Registrierung,
 // Passwortanfrage und Passwortänderung über HTTP mit einem Testhost an der Loopback-Adresse. Der Testhost
 // baut den Kontoteil von Program.cs nach: AccountController, Identity und Cookie-Sitzungen der App auf
@@ -29,10 +33,9 @@
 // der Text samt seiner Position auf der Seite.
 //
 // Kennzeichen: Die Beispiele des Pakets P1 heißen P1-E1 bis P1-E7, die des Pakets P2 P2-E1 bis P2-E12, das des
-// Pakets P3 P3-E6, die des Pakets P5 P5-E1 bis P5-E9, die des Pakets P6 P6-E1 bis P6-E6. Die bloßen IDs E1 bis E11
-// gehören zusammen mit P4-K1 bis P4-K4 allein der P4-Suite (Issue #19). Die bloßen IDs AC1 bis AC4 gehören allein der
-// Suite für Issue #41 (Straße über ihre ID öffnen, Teil von P3); die Prüfungen des Pilots aus Issue #9 heißen Pilot-AC1
-// bis Pilot-AC3.
+// Pakets P3 P3-E6, die des Pakets P6 (Issue #21) P6-E1 bis P6-E6, die des Pakets P5 (Issue #20) P5-E1 bis P5-E9
+// neben P5-K1 bis P5-K5, die Kriterien des Pilots aus Issue #9 Pilot-AC1 bis Pilot-AC3. Die bloßen IDs E1 bis E12 und
+// AC1 bis AC6 gehören Issue #36.
 //
 // Aufruf aus dem Repository-Wurzelverzeichnis:
 //   dotnet run --file tests/ctm-pilot/RunPickupPilot.cs
@@ -256,19 +259,174 @@ checks.Package = "P2";
 await CollectionExamples.Run(checks);
 checks.Package = "P3";
 await RegistrationPointExamples.Run(checks, mailbox);
-// Issue #41: Straße über ihre ID öffnen und Zetteltour mit Zettelzahl speichern. Die bloßen IDs AC1 bis AC4 gehören allein diesem Abschnitt.
+// Issue #41: Straße über ihre ID öffnen und Zetteltour mit Zettelzahl speichern. Kennungen I41-AC1 bis I41-AC4.
 checks.Package = StreetPageExamples.Package;
 await StreetPageExamples.Run(checks, mailbox);
-// P4 (Issue #19): Zettelverteilung. Die bloßen IDs E1 bis E11 gehören allein diesem Paket.
+// P4 (Issue #19): Zettelverteilung. P4-E1 bis P4-E11.
 checks.Package = "P4";
 await DistributionExamples.Run(checks, mailbox);
 checks.Package = "P1";
 Mail.NoFlowSentMail(checks, mailbox);
 
 // P5 (Issue #20): Anmeldung und Profil. Eigene Testhosts mit eigenem Test-Postfach; das Postfach oben bleibt unberührt.
-// Die Beispiele laufen als P5-E1 bis P5-E9.
+// Seine Beispiele laufen als P5-E1 bis P5-E9.
 checks.Package = "P5";
 await AccountExamples.RunAll(checks);
+
+// ---- Issue #36: Rollenrechte. Die bloßen IDs AC1 bis AC6 und E1 bis E12 gehören ab hier diesem Issue. ----
+checks.Package = "P36";
+RoleRights.Catalog(checks);
+await Store.RunWithApp(checks, "Rollenrechte vor dem Einschalten: AC4", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await RoleRights.BeforeSwitchOn(services, app, checks);
+});
+await Store.RunWithApp(checks, "Rechteseite: E1, AC1", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await RoleRights.E1_CancelDiscardsSaveKeeps(services, app, checks);
+});
+await Store.RunWithApp(checks, "Konto ohne Fachrecht: E2, AC5", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await RoleRights.E2_AccountWithoutRights(services, app, checks);
+});
+await Store.RunWithApp(checks, "Vergabegrenze: E3, AC4", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await RoleRights.E3_NoGrantBeyondOwn(services, app, checks);
+});
+await Store.RunWithApp(checks, "Eigenes Konto: E4, AC4, AC5", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await RoleRights.E4_OwnAccountRefused(services, app, checks);
+});
+await Store.RunWithApp(checks, "Letzter Verwaltungszugang: E5, AC4", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await RoleRights.E5_LastAdminStays(services, app, checks);
+});
+await Store.RunWithApp(checks, "Entzug wirkt sofort: AC2", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await RoleRights.AC2_RevokeOnNextAction(services, app, checks);
+});
+await Store.RunWithApp(checks, "Datei- und Technikadressen: AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await RoleRights.AC3_FileAndTechnicalAddresses(app, checks);
+});
+await Store.RunWithApp(checks, "Eingebautes Konto, Rollenanlage, Rollenseite und Anmeldestatus: AC3, AC4, AC5", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await RoleRights.AC4_BuiltInAccountAndRoleWrites(services, app, checks);
+});
+await RoleRights.E6_SwitchOnWritesStart(checks);
+await RoleRights.E7_IncompleteSetupAborts(checks);
+await RoleRights.E8_SecondStartChangesNothing(checks);
+await Store.RunWithApp(checks, "Entzug einer von zwei Rollen: E9, AC2", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.E9_RoleRevokedWhilePageOpen(services, app, checks);
+});
+await Store.RunWithApp(checks, "Doppelt vergebenes Recht: E10, AC2", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.E10_DoubleGrantedRead(services, app, checks);
+});
+await Store.RunWithApp(checks, "Offene Tour und neues Löschrecht: AC2", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC2_OpenTourAndNewDeleteRight(services, app, checks);
+});
+await Store.RunWithApp(checks, "Offene Tourliste: AC2", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC2_OpenTourListSearch(services, app, checks);
+});
+await Store.RunWithApp(checks, "Offene Tour- und Straßenlisten, nächste Tabellenaktion: AC2", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC2_OpenListsNextAction(services, app, checks);
+});
+await Store.RunWithApp(checks, "Vorschau gleich Datei: AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC3_PreviewEqualsFile(services, app, checks);
+});
+await Store.RunWithApp(checks, "Feldgrenzen der Dateien, Zetteltouren und Start: AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC3_FileFieldsAndPages(services, app, checks);
+});
+await Store.RunWithApp(checks, "Offene Zetteltouren und Straßen einer Zetteltour: AC2, AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC2_OpenFlyerTables(services, app, checks);
+});
+await Store.RunWithApp(checks, "Formatwechsel im offenen Zetteltour-Export nach Entzug des Straßenrechts: AC2", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC2_OpenFlyerExportFormatChange(services, app, checks);
+});
+await Store.RunWithApp(checks, "Felder der Zettelverteilung im Fachdienst: AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC3_FlyerServiceFields(services, app, checks);
+});
+await Store.RunWithApp(checks, "Tourteam druckt die eigene Tour: E11, AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.E11_TourTeamPrintsOwnTour(services, app, checks);
+});
+await Store.RunWithApp(checks, "Abgewiesenes Löschen: E12, AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.E12_DeleteWithPickupsRefused(services, app, checks);
+});
+await Store.RunWithApp(checks, "Löschen bei gleichzeitiger Zuordnung, zwei Datenkontexte: AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC3_DeleteWhileMovedKeepsPickup(services, app, checks);
+});
+await Store.RunWithApp(checks, "Offene Exportauswahl der Annahmestellen nach Entzug: AC2", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC2_OpenPointsExportChoice(services, app, checks);
+});
+await Store.RunWithApp(checks, "Regel 5 mit der Entwickleranmeldung und dem letzten gespeicherten Recht: AC4", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await RoleRights.AC4_DeveloperKeepsLastRight(services, app, checks);
+});
+await Store.RunWithApp(checks, "Tourauswahl der Straßenpflege und des Abholungsfilters mit Tourteam: AC2", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC2_TourChoiceWithTourTeam(services, app, checks);
+});
+await Store.RunWithApp(checks, "Korrektur als Annahme ohne geladene Stammdaten: AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC3_CorrectAsAnnahme(services, app, checks);
+});
+foreach (var street in new[] { true, false })
+{
+    await Store.RunWithApp(checks, street ? "Alte Straße nach Umzug löschen" : "Alte Annahmestelle nach Umzug löschen", async (services, app) =>
+    {
+        await Accounts.Seed(app);
+        await Enforcement.AC3_DeleteAfterMove(services, app, checks, street);
+    });
+}
+await Store.RunWithApp(checks, "Inventar der Seiten, Dateien und Fachdienstmethoden: AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC3_Inventory(services, app, checks);
+});
+await Store.RunWithApp(checks, "Startbelegung je Konto über Fachdienst und Adressen: AC6", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC6_EveryCellPerAccount(services, app, checks);
+});
 
 // Die Zuordnung im Nachweis prüft der Lauf erst, wenn alle Pakete gelaufen sind.
 checks.EvidenceKeepsExamplesApart();
@@ -305,6 +463,12 @@ static class Store
     /// <summary>Die App des laufenden Abschnitts; die Seiten erreichen ihre Identity-Endpunkte über den SecurityService.</summary>
     public static AppBackend? Backend { get; private set; }
 
+    /// <summary>
+    /// Das Konto, als das der Fachdienst handelt, wenn eine Sitzung nicht ausdrücklich angemeldet ist, wie die Anfrage
+    /// eines angemeldeten Kontos in der App. Ohne Rollenrechte gilt für jedes angemeldete Konto die Gleichbehandlung.
+    /// </summary>
+    public static string? Acting { get; set; } = "pilot@beispiel.de";
+
     public static Task Run(Checks checks, string title, Func<IServiceProvider, bool, Task> body) => Run(checks, title, withApp: false, (services, databaseWasNew, _) => body(services, databaseWasNew));
 
     /// <summary>Wie <see cref="Run(Checks, string, Func{IServiceProvider, bool, Task})"/>, dazu die echte App auf derselben frischen Datenbank.</summary>
@@ -323,6 +487,8 @@ static class Store
             await using (var scope = services.CreateAsyncScope())
             {
                 await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.MigrateAsync();
+                // Der Identity-Speicher liegt wie in der App in derselben Datei; der Entscheider liest Rollen und Rechte dort.
+                await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().Database.MigrateAsync();
             }
             if (withApp) Backend = await AppBackend.Start(workDir, $"Data Source={databaseFile};Pooling=False", Mailbox!);
             await body(services, databaseWasNew, Backend);
@@ -349,10 +515,17 @@ static class Store
         // Testkonfiguration nach G5: Die Mail-Einstellungen der App (Abschnitt „Smtp“) zeigen auf das Test-Postfach.
         var mailbox = Mailbox ?? throw new InvalidOperationException("Das Test-Postfach fehlt.");
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(mailbox.AppSettings()).Build());
+        // QueryPause: Ein Test kann die nächste Abfrage der Oberfläche anhalten und den Zwischenrender einer Aktion prüfen.
         services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly)));
+            options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly)).AddInterceptors(QueryPause.Instance));
+        services.AddDbContext<IdentityDbContext>(options =>
+            options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly)).AddInterceptors(QueryPause.Instance));
         services.AddScoped<ApplicationDbService>();
         services.AddScoped<WorkspaceSession>();
+        // Der gemeinsame Entscheider und die Verwaltung der Rollenrechte wie in Program.cs.
+        services.AddScoped<AccessService>();
+        services.AddScoped<AccountAdministration>();
+        services.AddSingleton<IHttpContextAccessor, PilotHttpContextAccessor>();
         services.AddRadzenComponents();
         services.AddHotKeys2();
         // Der Client des SecurityService wie in Program.cs. Läuft im Abschnitt die App, zeigt er auf sie und trägt das
@@ -366,6 +539,11 @@ static class Store
             })
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseCookies = false, UseProxy = false });
         services.AddScoped<SecurityService>();
+        // Für Seitenaufrufe über den Router der App: der Anmeldezustand wie in der App, aus Account/CurrentUser mit dem Cookie der Sitzung.
+        services.AddAuthorizationCore();
+        services.AddScoped<AuthenticationStateProvider, ApplicationAuthenticationStateProvider>();
+        services.AddSingleton<INavigationInterception, NoNavigationInterception>();
+        services.AddSingleton<IScrollToLocationHash, NoScrollToLocationHash>();
         // Browserdienste ersetzen.
         services.AddScoped<PilotJsRuntime>();
         services.AddScoped<IJSRuntime>(sp => sp.GetRequiredService<PilotJsRuntime>());
@@ -1705,7 +1883,10 @@ sealed class AppBackend : IAsyncDisposable
     /// <summary>Das Konto, dem dieses Cookie gehört.</summary>
     public string? UiUser { get; private set; }
 
-    public static async Task<AppBackend> Start(string workDir, string connectionString, TestMailbox mailbox)
+    /// <summary>Die Logzeilen des Übergangs zu Rollenrechten, unabhängig von der Protokollstufe der App.</summary>
+    public List<string> Log { get; private init; } = [];
+
+    public static async Task<AppBackend> Start(string workDir, string connectionString, TestMailbox mailbox, IEnumerable<string>? settings = null)
     {
         if (!_outputFiltered)
         {
@@ -1718,14 +1899,19 @@ sealed class AppBackend : IAsyncDisposable
         {
             // Der Prozess gehört dem Test; die App findet ihre Controller über ihren eigenen Namen.
             $"--applicationName={appAssembly.GetName().Name}", "--environment=Production", $"--contentRoot={workDir}", "--urls=http://127.0.0.1:0",
-            "--DatabaseProvider=Sqlite", $"--ConnectionStrings:Application={connectionString}", $"--Logging:LogLevel:Default={LogLevel}"
+            "--DatabaseProvider=Sqlite", $"--ConnectionStrings:Application={connectionString}", $"--Logging:LogLevel:Default={LogLevel}",
+            // Nur der Log-Sammler des Laufs bekommt die Meldungen des Übergangs; die Konsole bleibt bei „Critical“.
+            $"--Logging:{typeof(LogCollector).FullName}:LogLevel:{typeof(RightsTransition).FullName}=Information"
         };
         args.AddRange(mailbox.AppSettings().Select(setting => $"--{setting.Key}={setting.Value}"));
+        // Einträge der Konfiguration wie im Container, etwa Rechte:Verwaltungskonto.
+        args.AddRange((settings ?? []).Select(setting => $"--{setting}"));
+        var log = new List<string>();
 
         var entry = appAssembly.EntryPoint ?? throw new InvalidOperationException("Die App hat keinen Programmstart.");
         var main = entry.DeclaringType?.GetMethod("<Main>$", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic) ?? entry;
 
-        using var capture = new HostCapture();
+        using var capture = new HostCapture(log);
         var running = Task.Run(async () =>
         {
             if (main.Invoke(null, [args.ToArray()]) is Task task) await task;
@@ -1746,7 +1932,7 @@ sealed class AppBackend : IAsyncDisposable
         }
 
         var address = host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
-        return new AppBackend(host, running, new Uri(address.EndsWith('/') ? address : address + "/"));
+        return new AppBackend(host, running, new Uri(address.EndsWith('/') ? address : address + "/")) { Log = log };
     }
 
     /// <summary>Ein Client ohne Cookie-Speicher und ohne automatische Weiterleitung: Jede Antwort der App ist sichtbar.</summary>
@@ -1772,6 +1958,13 @@ sealed class AppBackend : IAsyncDisposable
 
     /// <summary>Das Ziel einer Weiterleitung, so wie die App es sendet.</summary>
     public static string LocationOf(HttpResponseMessage response) => response.Headers.TryGetValues("Location", out var values) ? values.FirstOrDefault() ?? string.Empty : string.Empty;
+
+    /// <summary>Die Sitzungen der Oberfläche tragen danach dieses schon ausgestellte Cookie, etwa das bisherige Cookie eines Kontos.</summary>
+    public void UseUiCookie(string userName, string cookie)
+    {
+        UiCookie = cookie;
+        UiUser = userName;
+    }
 
     /// <summary>Meldet das Konto an, in der Regel die Orga; die Sitzungen der Oberfläche tragen danach sein Cookie.</summary>
     public async Task SignInUi(string userName, string entry)
@@ -1813,9 +2006,11 @@ sealed class AppBackend : IAsyncDisposable
     private sealed class HostCapture : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
     {
         private readonly List<IDisposable> _subscriptions = [];
+        private readonly List<string> _log;
 
-        public HostCapture()
+        public HostCapture(List<string> log)
         {
+            _log = log;
             var all = DiagnosticListener.AllListeners.Subscribe(this);
             lock (_subscriptions) _subscriptions.Add(all);
         }
@@ -1831,7 +2026,12 @@ sealed class AppBackend : IAsyncDisposable
 
         public void OnNext(KeyValuePair<string, object?> hostEvent)
         {
-            if (hostEvent.Key == "HostBuilt" && hostEvent.Value is IHost host) Built.TrySetResult(host);
+            if (hostEvent.Key == "HostBuilt" && hostEvent.Value is IHost host)
+            {
+                // Noch vor dem Start der App: Der Log-Sammler hört ab dem Übergang mit.
+                host.Services.GetRequiredService<ILoggerFactory>().AddProvider(new LogCollector(_log));
+                Built.TrySetResult(host);
+            }
         }
 
         public void OnCompleted() { }
@@ -2079,8 +2279,9 @@ static class Users
         await using var form = await OpenEdit(services, Accounts.Orga);
         var edit = form.PageNode<EditApplicationUser>();
         var legends = edit.All(n => n.Name == "legend").Select(n => n.Text().Trim()).ToList();
-        checks.That("P6-K1", "Benutzer bearbeiten: Gruppen „Konto“, „Rollen“ und „Neues Passwort setzen (freiwillig)“ mit „E-Mail“, „Passwort“ und „Passwort wiederholen“",
-            legends.SequenceEqual(["Konto", "Rollen", "Neues Passwort setzen (freiwillig)"]) && form.LabelOf("f-Email") == "E-Mail" && form.LabelOf("f-Password") == "Passwort"
+        // Seit Issue #36 steht zwischen „Rollen“ und dem Passwort die Gruppe „Sammeltouren“ (Spezifikation 32).
+        checks.That("P6-K1", "Benutzer bearbeiten: Gruppen „Konto“, „Rollen“, „Sammeltouren“ und „Neues Passwort setzen (freiwillig)“ mit „E-Mail“, „Passwort“ und „Passwort wiederholen“",
+            legends.SequenceEqual(["Konto", "Rollen", "Sammeltouren", "Neues Passwort setzen (freiwillig)"]) && form.LabelOf("f-Email") == "E-Mail" && form.LabelOf("f-Password") == "Passwort"
             && form.LabelOf("f-ConfirmPassword") == "Passwort wiederholen" && form.Field("Password").Attr("aria-required") is null, string.Join(", ", legends));
         checks.That("P6-K1", "Benutzer bearbeiten: Die Rollen stehen als Checkboxen nach Namen A–Z, angehakt sind die Rollen des Kontos",
             form.RoleChoices().SequenceEqual(["Annahme", "Orga"]) && form.Ticked().SequenceEqual(["Orga"]), $"[{string.Join(", ", form.RoleChoices())}] angehakt [{string.Join(", ", form.Ticked())}]");
@@ -2353,7 +2554,9 @@ static class Users
 /// <summary>Rollen: Beispiele E4 bis E6 und P6-K2.</summary>
 static class RoleList
 {
-    public const string Note = "Rollen ordnen Konten. Sie ändern heute nicht, was jemand im Christbaum Manager sehen oder bearbeiten darf.";
+    // Die Abschnitte des Pakets P6 laufen ohne eingetragene Konfiguration: Rollenrechte sind dort nicht eingeschaltet (Issue #36).
+    public const string Note = "Rollenrechte sind nicht eingeschaltet: Es ist kein Verwaltungskonto eingetragen. Für die Vorlage Orga ist keine Rolle eingetragen. "
+        + "Für die Vorlage Annahme ist keine Rolle eingetragen. Für die Vorlage Tourteam ist keine Rolle eingetragen.";
 
     public static async Task<UiSession> Open(IServiceProvider services) => await (await UiSession.Start<ApplicationRoles>(services, "application-roles", signedIn: true)).Loaded();
 
@@ -2445,7 +2648,7 @@ static class RoleList
         await using (var session = await Open(services))
         {
             var page = session.PageNode<ApplicationRoles>();
-            checks.That("P6-K2", "Rollenseite: Überschrift „Rollen“ und der Hinweis, dass Rollen heute keine Rechte steuern",
+            checks.That("P6-K2", "Rollenseite: Überschrift „Rollen“ und vor dem Einschalten der Hinweis „Rollenrechte sind nicht eingeschaltet: …“ mit allen Gründen",
                 page.All(n => n.Name == "h1").Single().Text().Trim() == "Rollen" && session.Tree().ById("role-note")?.Text().Trim() == Note, session.Tree().ById("role-note")?.Text());
             await Create(session, "   ");
             checks.That("P6-K2", "Leerer Name: „Bitte Namen der Rolle angeben.“ am Feld, nichts gespeichert",
@@ -2618,8 +2821,9 @@ static class Access
             {
                 using var response = await request;
                 var body = await response.Content.ReadAsStringAsync();
-                var toLogin = response.StatusCode == HttpStatusCode.Redirect && AppBackend.LocationOf(response).Contains("/Account/Login?ReturnUrl=", StringComparison.Ordinal);
-                if (!toLogin || body.Contains("beispiel.de") || body.Contains("Orga")) answers.Add($"{what}: {(int)response.StatusCode} {AppBackend.LocationOf(response)}");
+                // Seit Issue #36 antwortet eine Adresse ohne Anmeldung mit 401, ohne Weiterleitung und ohne Daten.
+                var refusedWith401 = response.StatusCode == HttpStatusCode.Unauthorized && AppBackend.LocationOf(response).Length == 0;
+                if (!refusedWith401 || body.Contains("beispiel.de") || body.Contains("Orga")) answers.Add($"{what}: {(int)response.StatusCode} {AppBackend.LocationOf(response)}");
             }
             await Try("Benutzer lesen", guest.GetAsync($"{UsersPath}?$expand=Roles"));
             await Try("Konto lesen", guest.GetAsync($"{UsersPath}('{target.Id}')?$expand=Roles"));
@@ -2631,7 +2835,7 @@ static class Access
             var orga = await Accounts.Identity(app, async (_, roles) => (await roles.FindByNameAsync("Orga"))!.Id);
             await Try("Rolle löschen", guest.DeleteAsync($"{RolesPath}('{orga}')"));
             var after = await Accounts.Find(app, Accounts.Annahme);
-            checks.That("P6-K3", "Gast: Jeder Identity-Endpunkt für Benutzer und Rollen weist ab und leitet zur Anmeldung, lesend wie schreibend; der Bestand bleibt unverändert",
+            checks.That("P6-K3", "Gast: Jeder Identity-Endpunkt für Benutzer und Rollen weist mit 401 ab, lesend wie schreibend; der Bestand bleibt unverändert",
                 answers.Count == 0 && await Accounts.Count(app) == accountsBefore && (await Accounts.RoleNames(app)).SequenceEqual(rolesBefore) && after is { Email: Accounts.Annahme }
                 && await Accounts.Find(app, "gast@beispiel.de") is null, string.Join(" | ", answers));
         }
@@ -3621,7 +3825,7 @@ static class CollectionExamples
             PreviewMatches(export, rows) && export.File.FileDownloadName == "sammeltouren.csv");
 
         await using var scope = services.CreateAsyncScope();
-        var controller = new ExportController(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService())
+        var controller = new ExportController(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService(), scope.ServiceProvider.GetRequiredService<AccessService>())
         {
             ControllerContext = new() { HttpContext = new DefaultHttpContext() }
         };
@@ -3630,7 +3834,7 @@ static class CollectionExamples
             ["$orderBy"] = "Name desc",
             ["$top"] = "1"
         });
-        var legacy = await controller.ExportCollectionToursToCSV(fileName: "touren-probe");
+        var legacy = (FileStreamResult)await controller.ExportCollectionToursToCSV(fileName: "touren-probe");
         var (_, limitedRows) = await ReadCsv(legacy);
         checks.That("P2-K3", "Expliziter Dateiname, Sortierung und Zeilenlimit funktionieren weiterhin",
             legacy.FileDownloadName == "touren-probe.csv" && limitedRows.Count == 2 && limitedRows[1][1] == "Tour Süd");
@@ -3945,16 +4149,21 @@ static class CollectionExamples
         builder.Services.AddSingleton<IServer>(server);
         builder.Logging.ClearProviders();
         builder.Services.AddControllers().AddApplicationPart(typeof(ExportController).Assembly);
+        // Wie in Program.cs: Die Dateiadressen antworten ohne Anmeldung mit 401 statt mit einer Weiterleitung.
         builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
-            .AddCookie(IdentityConstants.ApplicationScheme);
+            .AddCookie(IdentityConstants.ApplicationScheme, ProtectedAddresses.UseStatusCodes);
         builder.Services.AddAuthorization();
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connection));
+        builder.Services.AddDbContext<IdentityDbContext>(options => options.UseSqlite(connection));
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<AccessService>();
         builder.Services.AddScoped<ApplicationDbService>();
         builder.Services.AddScoped<ExportService>();
         await using var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();
+        app.UseMiddleware<ProtectedAddresses>();
         app.MapControllers();
         await app.StartAsync();
 
@@ -3971,7 +4180,7 @@ static class CollectionExamples
                 var anonymous = await server.Get(path);
                 var signedIn = await server.Get(path, $"{options.Cookie.Name}={cookie}");
                 checks.That("P2-K5", $"HTTP-Download verlangt Anmeldung: {path}",
-                    anonymous.StatusCode is StatusCodes.Status302Found or StatusCodes.Status401Unauthorized
+                    anonymous.StatusCode == StatusCodes.Status401Unauthorized
                     && anonymous.Disposition.Length == 0 && anonymous.Size == 0 && signedIn.StatusCode == StatusCodes.Status200OK
                     && signedIn.Disposition.StartsWith("attachment;", StringComparison.Ordinal) && signedIn.Size > 0,
                     $"Ohne Anmeldung: {anonymous.StatusCode}, angemeldet: {signedIn.StatusCode}");
@@ -4070,11 +4279,11 @@ static class CollectionExamples
         var (method, template) = candidates.Single();
         var parameters = template!.Contains("{collectionTourId}") ? new object?[] { endpoint.Split('/')[2], null } : [null];
         await using var scope = services.CreateAsyncScope();
-        var controller = new ExportController(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService())
+        var controller = new ExportController(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService(), scope.ServiceProvider.GetRequiredService<AccessService>())
         {
             ControllerContext = new() { HttpContext = new DefaultHttpContext() }
         };
-        return await (Task<FileStreamResult>)method.Invoke(controller, parameters)!;
+        return (FileStreamResult)await (Task<IActionResult>)method.Invoke(controller, parameters)!;
     }
 
     private static bool PreviewMatches(ExportRun export, List<string[]> rows)
@@ -4774,12 +4983,12 @@ static class RegistrationPointExamples
         var template = $"/export/registrationpoints/{address.Groups[1].Value}(fileName='{{fileName}}')";
         var method = typeof(ExportController).GetMethods().Single(candidate => candidate.GetCustomAttributes<HttpGetAttribute>().Any(route => route.Template == template));
         await using var scope = services.CreateAsyncScope();
-        var controller = new ExportController(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService())
+        var controller = new ExportController(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService(), scope.ServiceProvider.GetRequiredService<AccessService>())
         {
             ControllerContext = new() { HttpContext = new DefaultHttpContext() }
         };
         controller.Request.QueryString = new QueryString(parts.Length > 1 ? $"?{parts[1]}" : string.Empty);
-        return await (Task<FileStreamResult>)method.Invoke(controller, [address.Groups[2].Value])!;
+        return (FileStreamResult)await (Task<IActionResult>)method.Invoke(controller, [address.Groups[2].Value])!;
     }
 
     /// <summary>Übergang bis zum Paket für das Löschen: die einfache Rückfrage, erreichbar über „Löschen“ in der Aktionsleiste.</summary>
@@ -4870,7 +5079,7 @@ static class RegistrationPointExamples
 
 // Übergibt HTTP-Anfragen ohne Netzwerkverbindung an die echte ASP.NET-Core-Pipeline.
 /// <summary>
-/// Zettelverteilung aus Paket P4 (Issue #19): die Beispiele E1 bis E11 und die Kriterien P4-K1 bis P4-K4. Jeder Fall läuft
+/// Zettelverteilung aus Paket P4 (Issue #19): die Beispiele P4-E1 bis P4-E11 und die Kriterien P4-K1 bis P4-K4. Jeder Fall läuft
 /// auf einer eigenen frischen SQLite-Datenbank mit dem freigegebenen Testbestand: Zettel West (Jugendgruppe A) mit Ahornweg
 /// (40 Zettel), Eichenstraße (35) und Birkenallee (25), Zettel Ost (Jugendgruppe B) mit Kastanienweg (30), die Lindenstraße
 /// ohne Zetteltour. Der Test bedient die gerenderten Seiten und lädt jede Datei über die Adresse, die der Exportdialog nennt.
@@ -4892,9 +5101,9 @@ static class DistributionExamples
         var mailsBefore = mailbox.Messages.Count;
         foreach (var (test, name) in new (Func<IServiceProvider, Checks, Task> Test, string Name)[]
         {
-            (P4_E1_CreateTour, "E1"), (P4_E2_EditStaff, "E2"), (P4_E3_AssignStreetInStreetForm, "E3"), (P4_E4_DetailTable, "E4"),
-            (P4_E5_BlockedDelete, "E5"), (P4_E6_ListCsv, "E6"), (P4_E7_ListExcel, "E7"), (P4_E8_DetailPdf, "E8"),
-            (P4_E9_DetailCsv, "E9"), (P4_E10_DetailExcel, "E10"), (P4_E11_EmptyPdf, "E11"),
+            (P4_E1_CreateTour, "P4-E1"), (P4_E2_EditStaff, "P4-E2"), (P4_E3_AssignStreetInStreetForm, "P4-E3"), (P4_E4_DetailTable, "P4-E4"),
+            (P4_E5_BlockedDelete, "P4-E5"), (P4_E6_ListCsv, "P4-E6"), (P4_E7_ListExcel, "P4-E7"), (P4_E8_DetailPdf, "P4-E8"),
+            (P4_E9_DetailCsv, "P4-E9"), (P4_E10_DetailExcel, "P4-E10"), (P4_E11_EmptyPdf, "P4-E11"),
             (ListDetailAndEmptyStates, "Liste, Detail und Leerzustände, P4-K1, P4-K2"), (FormMessagesAndGuards, "Formular, P4-K1"),
             (DeleteFreeTourAndRecheck, "Löschen, P4-K1"), (OneOrderEverywhere, "eine Reihenfolge für alle Ausgaben, P4-K2, P4-K3"),
             (ExportRules, "Exportregeln, P4-K3"), (DownloadsOverHttp, "Downloads über HTTP, P4-K3, P4-K4"), (SharedRules, "gemeinsame Regeln, P4-K4")
@@ -5022,13 +5231,13 @@ static class DistributionExamples
                 Match: Regex.Match(path, "^" + Regex.Replace(Regex.Escape(route.Template!.TrimStart('/')), @"\\\{(\w+)}", "(?<$1>[^/']+)") + "$"))))
             .Single(route => route.Match.Success);
         await using var scope = services.CreateAsyncScope();
-        var controller = new ExportController(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService())
+        var controller = new ExportController(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService(), scope.ServiceProvider.GetRequiredService<AccessService>())
         {
             ControllerContext = new() { HttpContext = new DefaultHttpContext() }
         };
         if (address.Length == 2) controller.Request.QueryString = new QueryString("?" + address[1]);
         var arguments = method.GetParameters().Select(parameter => match.Groups[parameter.Name!] is { Success: true } group ? (object?)group.Value : null).ToArray();
-        return await (Task<FileStreamResult>)method.Invoke(controller, arguments)!;
+        return (FileStreamResult)await (Task<IActionResult>)method.Invoke(controller, arguments)!;
     }
 
     private static async Task<(string Raw, List<string[]> Rows)> Csv(ExportRun export) => await CollectionExamples.ReadCsv(export.File);
@@ -5068,12 +5277,12 @@ static class DistributionExamples
         return shifts.All(shift => shift > 100 && Math.Abs(shift - shifts[0]) < 1) && line.Take(half).Max(run => run.X) < line.Skip(half).Min(run => run.X);
     }
 
-    // ---- Beispiele E1 bis E11 ----
+    // ---- Beispiele P4-E1 bis P4-E11 ----
 
     private static async Task P4_E1_CreateTour(IServiceProvider services, Checks checks)
     {
         var given = await TourNames(services);
-        checks.That("E1", "Gegeben: die Zetteltouren Zettel Ost und Zettel West", given.SequenceEqual([Stock.OstName, Stock.WestName]), Shown(given));
+        checks.That("P4-E1", "Gegeben: die Zetteltouren Zettel Ost und Zettel West", given.SequenceEqual([Stock.OstName, Stock.WestName]), Shown(given));
 
         await using var session = await List(services);
         await session.Follow<AddDistributionTour>(Link(session.PageNode<DistributionTours>(), "Neue Zetteltour"));
@@ -5082,16 +5291,16 @@ static class DistributionExamples
         await session.Type("Staff", "Jugendgruppe C");
         await session.SubmitForm("Speichern");
         var created = await Store.Query(services, db => db.DistributionTours.AsNoTracking().SingleOrDefaultAsync(tour => tour.Name == SuedName));
-        checks.That("E1", "Die Orga legt über „Neue Zetteltour“ die Tour „Zettel Süd“ mit Mitarbeiter „Jugendgruppe C“ an und klickt „Speichern“",
+        checks.That("P4-E1", "Die Orga legt über „Neue Zetteltour“ die Tour „Zettel Süd“ mit Mitarbeiter „Jugendgruppe C“ an und klickt „Speichern“",
             formTitle == "Neue Zetteltour" && created is { Staff: "Jugendgruppe C" } && (await TourNames(services)).Count == 3 && session.OpenedDialogs.Count == 0,
             $"Seite={formTitle}, gespeichert={created?.Name}/{created?.Staff} {session.ErrorText}");
 
         await session.Show<StreetsForDistributionTour>();
-        checks.That("E1", "Die Statusausgabe zeigt „Tour gespeichert: Zettel Süd.“",
+        checks.That("P4-E1", "Die Statusausgabe zeigt „Tour gespeichert: Zettel Süd.“",
             session.StatusLines().SequenceEqual(["Tour gespeichert: Zettel Süd."]) && session.StatusKindShown() == "ok" && session.Tree().ById("status")?.Attr("role") == "status", Shown(session.StatusLines()));
         var page = session.PageNode<StreetsForDistributionTour>();
         var empty = Empty(page);
-        checks.That("E1", "Das Tourdetail zeigt „Dieser Tour ist noch keine Straße zugeordnet“ mit dem Link „Straßen öffnen“",
+        checks.That("P4-E1", "Das Tourdetail zeigt „Dieser Tour ist noch keine Straße zugeordnet“ mit dem Link „Straßen öffnen“",
             Heading(session) == SuedName && session.Nav.Uri == $"{ListAddress}/{created?.Id}/streets" && empty is not null
             && Plain(empty.All(node => node.Name == "h2").Single()) == EmptyDetail
             && empty.All(node => node.Name == "a").Select(link => $"{Plain(link)} -> {session.PathOf(link)}").SequenceEqual(["Straßen öffnen -> /streets"])
@@ -5099,12 +5308,12 @@ static class DistributionExamples
 
         await using var list = await List(services);
         var cards = Cards(list);
-        checks.That("E1", "Die Tourliste zeigt Zettel Ost, Zettel Süd, Zettel West in dieser Reihenfolge",
+        checks.That("P4-E1", "Die Tourliste zeigt Zettel Ost, Zettel Süd, Zettel West in dieser Reihenfolge",
             cards.Select(CardName).SequenceEqual([Stock.OstName, SuedName, Stock.WestName]), Shown(cards.Select(CardName)));
         var sued = cards.SingleOrDefault(card => card.Attr("data-tour-id") == created?.Id);
-        checks.That("E1", "Zettel Süd steht in der Tourliste mit „0 Straßen“ und „0 Zettel“",
+        checks.That("P4-E1", "Zettel Süd steht in der Tourliste mit „0 Straßen“ und „0 Zettel“",
             sued is not null && Badges(sued).SequenceEqual(["0 Straßen", "0 Zettel"]), sued is null ? "keine Karte" : Shown(Badges(sued)));
-        checks.That("E1", "Keine Renderfehler", session.Errors.Count == 0 && list.Errors.Count == 0, session.ErrorText + list.ErrorText);
+        checks.That("P4-E1", "Keine Renderfehler", session.Errors.Count == 0 && list.Errors.Count == 0, session.ErrorText + list.ErrorText);
 
         checks.That("P4-K1", "Anlegen: Die neue Tour steht mit dem bisherigen Audit-Benutzer und ihrem Erstelldatum in der Datenbank; die Liste führt mit benannten Links zu Detail und Bearbeiten",
             created is { CreatedBy: "Anonymous" } && created.CreatedAt > DateTime.UtcNow.AddMinutes(-10) && sued is not null
@@ -5118,20 +5327,20 @@ static class DistributionExamples
         await using var session = await Detail(services);
         var before = Part(session.PageNode<StreetsForDistributionTour>(), "tour-staff");
         await session.Follow<EditDistributionTour>(Link(session.PageNode<StreetsForDistributionTour>().All(node => node.HasClass("ctm-page-head")).Single(), "Bearbeiten"));
-        checks.That("E2", "Gegeben: Zettel West mit Mitarbeiter „Jugendgruppe A“; „Bearbeiten“ öffnet die Seite „Zettel West bearbeiten“ mit dem Mitarbeiter im Feld",
+        checks.That("P4-E2", "Gegeben: Zettel West mit Mitarbeiter „Jugendgruppe A“; „Bearbeiten“ öffnet die Seite „Zettel West bearbeiten“ mit dem Mitarbeiter im Feld",
             before == "Mitarbeiter Jugendgruppe A" && Heading(session) == "Zettel West bearbeiten" && session.Nav.Uri == $"http://localhost/distribution-tour/edit/{Stock.WestId}"
             && session.Value("Name") == Stock.WestName && session.Value("Staff") == "Jugendgruppe A" && session.OpenedDialogs.Count == 0, $"{before} | {Heading(session)} | {session.Value("Staff")}");
 
         await session.Type("Staff", "Pfadfinder West");
         await SaveTour(session);
         var page = session.PageNode<StreetsForDistributionTour>();
-        checks.That("E2", "Nach dem Speichern zeigt das Tourdetail „Mitarbeiter Pfadfinder West“",
+        checks.That("P4-E2", "Nach dem Speichern zeigt das Tourdetail „Mitarbeiter Pfadfinder West“",
             Heading(session) == Stock.WestName && Part(page, "tour-staff") == "Mitarbeiter Pfadfinder West" && session.StatusLines().SequenceEqual(["Tour gespeichert: Zettel West."]),
             $"{Part(page, "tour-staff")} {Shown(session.StatusLines())}");
 
         var export = await Export(services, session, "PDF");
         var print = Texts(Pdf(export));
-        checks.That("E2", "Der PDF-Ausdruck von Zettel West enthält „Team: Pfadfinder West“",
+        checks.That("P4-E2", "Der PDF-Ausdruck von Zettel West enthält „Team: Pfadfinder West“",
             print.Contains("Team: Pfadfinder West") && print.Contains("Zetteltour: Zettel West") && !print.Any(line => line.Contains("Jugendgruppe A")) && export.File.FileDownloadName == "zetteltour-zettel-west.pdf",
             Shown(print));
         var stored = await Store.Query(services, db => db.DistributionTours.AsNoTracking().SingleAsync(tour => tour.Id == Stock.WestId));
@@ -5141,7 +5350,7 @@ static class DistributionExamples
     }
 
     /// <summary>
-    /// E3 führt über das Straßenformular aus P3 (Seite „Straße bearbeiten“ unter /street/edit/{Id}): Die Orga öffnet die
+    /// P4-E3 führt über das Straßenformular aus P3 (Seite „Straße bearbeiten“ unter /street/edit/{Id}): Die Orga öffnet die
     /// Lindenstraße über „Bearbeiten“ in der Straßenliste, wählt Zettel Ost, trägt 20 Zettel ein und speichert. Danach
     /// lädt der Test Tourdetail und Start in neuen Sitzungen.
     /// </summary>
@@ -5153,7 +5362,7 @@ static class DistributionExamples
         var linde = streets.Single(street => street.Id == Stock.Lindenstrasse);
         await using var startBefore = await UiSession.Start<ChristmasTreeManager.Components.Pages.Index>(services, "", signedIn: true);
         var hintBefore = startBefore.Tree().ById("streets-without-distribution-tour") is { } shownBefore ? Plain(shownBefore) : null;
-        checks.That("E3", "Gegeben: Zettel Ost mit Kastanienweg (30 Zettel) und die Lindenstraße ohne Zetteltour; der Start nennt sie als einzige Straße ohne Zetteltour",
+        checks.That("P4-E3", "Gegeben: Zettel Ost mit Kastanienweg (30 Zettel) und die Lindenstraße ohne Zetteltour; der Start nennt sie als einzige Straße ohne Zetteltour",
             kastanie is { DistributionTourId: Stock.OstId, DistributionTourFormCount: 30 } && linde.DistributionTourId is null
             && await Store.Query(services, db => db.Streets.CountAsync(street => street.DistributionTourId == Stock.OstId)) == 1
             && await Store.Query(services, db => db.Streets.CountAsync(street => street.DistributionTourId == null)) == 1
@@ -5173,7 +5382,7 @@ static class DistributionExamples
             && detail.Value("DistributionTourFormCount") == "30" && detail.OpenedDialogs.Count == 0 && detail.Errors.Count == 0,
             $"{Heading(detail)} {detail.ChosenText("DistributionTourId")} {detail.Value("DistributionTourFormCount")} {detail.ErrorText}");
 
-        // E3: das Straßenformular aus P3 über die Straßenliste.
+        // P4-E3: das Straßenformular aus P3 über die Straßenliste.
         await using var session = await UiSession.Start<Streets>(services, "streets", signedIn: true);
         var lindenLink = session.PageNode<Streets>().All(node => node.Name == "a" && Plain(node) == "Bearbeiten" && node.Attr("href") == $"street/edit/{Uri.EscapeDataString(Stock.Lindenstrasse)}").Single();
         await session.Follow<EditStreet>(lindenLink);
@@ -5182,28 +5391,28 @@ static class DistributionExamples
         await session.Choose("DistributionTourId", Stock.OstName);
         await session.Type("DistributionTourFormCount", "20");
         await session.Save(Pilot.Trigger.SaveButton);
-        checks.That("E3", "Im Formular der Lindenstraße („Lindenstraße bearbeiten“) Zetteltour „Zettel Ost“ und 20 Zettel eintragen und speichern: die Seite führt ohne Fehler zur Straßenliste",
+        checks.That("P4-E3", "Im Formular der Lindenstraße („Lindenstraße bearbeiten“) Zetteltour „Zettel Ost“ und 20 Zettel eintragen und speichern: die Seite führt ohne Fehler zur Straßenliste",
             opened == "Lindenstraße bearbeiten" && session.Nav.Navigations.SequenceEqual([("http://localhost/streets", false)]) && session.VisibleErrors().Count == 0 && session.Errors.Count == 0,
             $"{opened} {Shown(session.Nav.Navigations.Select(navigation => navigation.Uri))} {session.ErrorText}");
         var saved = await Store.Query(services, db => db.Streets.AsNoTracking().SingleAsync(street => street.Id == Stock.Lindenstrasse));
-        checks.That("E3", "Neu gelesen: Die Lindenstraße steht auf Zettel Ost mit 20 Zetteln",
+        checks.That("P4-E3", "Neu gelesen: Die Lindenstraße steht auf Zettel Ost mit 20 Zetteln",
             saved is { DistributionTourId: Stock.OstId, DistributionTourFormCount: 20 }, $"{saved.DistributionTourId}/{saved.DistributionTourFormCount}");
 
         // Erneut geladen: Tourdetail und Start in neuen Sitzungen.
         await using var reloaded = await Detail(services, Stock.OstId);
         var page = reloaded.PageNode<StreetsForDistributionTour>();
         var rows = StreetRows(page);
-        checks.That("E3", "Das Tourdetail von Zettel Ost zeigt Kastanienweg mit 30 und Lindenstraße mit 20 Zetteln",
+        checks.That("P4-E3", "Das Tourdetail von Zettel Ost zeigt Kastanienweg mit 30 und Lindenstraße mit 20 Zetteln",
             Heading(reloaded) == Stock.OstName && rows.Select(row => (row.Name, row.Forms)).SequenceEqual([("Kastanienweg", "30"), ("Lindenstraße", "20")]),
             Shown(rows.Select(row => $"{row.Name} {row.Forms}")));
-        checks.That("E3", "Das Tourdetail von Zettel Ost zeigt die Summe 50",
+        checks.That("P4-E3", "Das Tourdetail von Zettel Ost zeigt die Summe 50",
             FooterCells(page).Select(Plain).SequenceEqual(["Summe", "50"]) && Part(page, "tour-form-count") == "50 Zettel" && Part(page, "tour-street-count") == "2 Straßen",
             $"{Shown(FooterCells(page).Select(Plain))} {Part(page, "tour-form-count")}");
         var reloadedLinks = RowEditLinks(page).Select(link => $"{link.Attr("aria-label")} -> {reloaded.PathOf(link)}").ToList();
         checks.That("P4-K2", "Nach dem Speichern hat auch die neue Zeile der Lindenstraße „Bearbeiten“ mit ihrer ID und ihrem Namen",
             reloadedLinks.SequenceEqual([$"Kastanienweg bearbeiten -> /street/edit/{Stock.Kastanienweg}", $"Lindenstraße bearbeiten -> /street/edit/{Stock.Lindenstrasse}"]), Shown(reloadedLinks));
         await using var start = await UiSession.Start<ChristmasTreeManager.Components.Pages.Index>(services, "", signedIn: true);
-        checks.That("E3", "Der Start nennt keine Straße ohne Zetteltour mehr",
+        checks.That("P4-E3", "Der Start nennt keine Straße ohne Zetteltour mehr",
             start.Tree().ById("streets-without-distribution-tour") is null && !start.Tree().Text().Contains("ohne Zetteltour") && start.Errors.Count == 0 && reloaded.Errors.Count == 0,
             start.ErrorText + reloaded.ErrorText);
     }
@@ -5212,19 +5421,19 @@ static class DistributionExamples
     {
         var given = await Store.Query(services, db => db.Streets.AsNoTracking().Where(street => street.DistributionTourId == Stock.WestId)
             .OrderBy(street => street.Id).Select(street => $"{street.Name} {street.DistributionTourFormCount}").ToListAsync());
-        checks.That("E4", "Gegeben: Zettel West mit Ahornweg (40 Zettel), Eichenstraße (35) und Birkenallee (25)",
+        checks.That("P4-E4", "Gegeben: Zettel West mit Ahornweg (40 Zettel), Eichenstraße (35) und Birkenallee (25)",
             given.Order(StringComparer.Ordinal).SequenceEqual(["Ahornweg 40", "Birkenallee 25", "Eichenstraße 35"]), Shown(given));
 
         await using var session = await Detail(services);
         var page = session.PageNode<StreetsForDistributionTour>();
         var rows = StreetRows(page);
-        checks.That("E4", "Die Tabelle des Tourdetails zeigt Ahornweg, Birkenallee und Eichenstraße mit ihren Zettelzahlen 40, 25 und 35",
+        checks.That("P4-E4", "Die Tabelle des Tourdetails zeigt Ahornweg, Birkenallee und Eichenstraße mit ihren Zettelzahlen 40, 25 und 35",
             Heading(session) == Stock.WestName && rows.Select(row => (row.Name, row.Forms)).SequenceEqual([("Ahornweg", "40"), ("Birkenallee", "25"), ("Eichenstraße", "35")]),
             Shown(rows.Select(row => $"{row.Name} {row.Forms}")));
         var footer = FooterCells(page);
-        checks.That("E4", "In der Fußzeile steht die Summe 100",
+        checks.That("P4-E4", "In der Fußzeile steht die Summe 100",
             footer.Select(Plain).SequenceEqual(["Summe", "100"]) && page.All(node => node.Name == "tfoot").Count() == 1, Shown(footer.Select(Plain)));
-        checks.That("E4", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
+        checks.That("P4-E4", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
         checks.That("P4-K2", "Der Kopf des Tourdetails nennt Mitarbeiter, Straßenzahl und Zettelsumme; Kastanienweg der Gegentour fehlt",
             Part(page, "tour-staff") == "Mitarbeiter Jugendgruppe A" && Part(page, "tour-street-count") == "3 Straßen" && Part(page, "tour-form-count") == "100 Zettel"
             && rows.All(row => row.Name != "Kastanienweg") && rows.Select(row => row.Id).SequenceEqual([Stock.Ahornweg, Stock.Birkenallee, Stock.Eichenstrasse]),
@@ -5240,7 +5449,7 @@ static class DistributionExamples
         var before = await Snapshot(services);
         var given = await Store.Query(services, db => db.Streets.AsNoTracking().Where(street => street.DistributionTourId == Stock.OstId).Select(street => street.Name).ToListAsync());
         await using var session = await Edit(services, Stock.OstId);
-        checks.That("E5", "Gegeben: Zettel Ost mit der Straße Kastanienweg; geöffnet ist „Zettel Ost bearbeiten“",
+        checks.That("P4-E5", "Gegeben: Zettel Ost mit der Straße Kastanienweg; geöffnet ist „Zettel Ost bearbeiten“",
             given.SequenceEqual(["Kastanienweg"]) && Heading(session) == "Zettel Ost bearbeiten", $"{Shown(given)} {Heading(session)}");
 
         await session.ClickWithoutWaiting(session.NativeButton("Löschen"));
@@ -5248,16 +5457,16 @@ static class DistributionExamples
         var dialog = Dialogs(session).Single();
         const string message = "„Zettel Ost“ hat noch 1 Straße: Kastanienweg. Ordnen Sie diese Straße zuerst einer anderen Tour oder keiner Tour zu. Danach lässt sich die Tour löschen.";
         var text = dialog.All(node => node.Name == "p").Select(node => node.Text().Trim()).ToList();
-        checks.That("E5", "Der Dialog „Tour kann nicht gelöscht werden“ zeigt wörtlich den freigegebenen Text",
+        checks.That("P4-E5", "Der Dialog „Tour kann nicht gelöscht werden“ zeigt wörtlich den freigegebenen Text",
             session.OpenedDialogs.Single() == "Tour kann nicht gelöscht werden" && text.SequenceEqual([message]), $"{session.OpenedDialogs.Single()}: {Shown(text)}");
         var buttons = dialog.All(node => node.Name == "button").Select(Plain).ToList();
-        checks.That("E5", "Der Dialog bietet nur „Schließen“", buttons.SequenceEqual(["Schließen"]) && dialog.All(node => node.Name == "a").Count() == 0, Shown(buttons));
+        checks.That("P4-E5", "Der Dialog bietet nur „Schließen“", buttons.SequenceEqual(["Schließen"]) && dialog.All(node => node.Name == "a").Count() == 0, Shown(buttons));
 
         await session.ClickWithoutWaiting(session.NativeButton("Schließen"));
         await session.WaitFor(() => session.Js.LastFocus == "delete-tour", "Fokus zurück auf Löschen");
-        checks.That("E5", "Zettel Ost und Kastanienweg bleiben unverändert",
+        checks.That("P4-E5", "Zettel Ost und Kastanienweg bleiben unverändert",
             before == await Snapshot(services) && session.PageShown<EditDistributionTour>() && session.Nav.Navigations.Count == 0 && Dialogs(session).Count == 0, "Bestand weicht ab");
-        checks.That("E5", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
+        checks.That("P4-E5", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
         checks.That("P4-K4", "Der Sperrdialog schließt mit Esc, hat keine Schließen-Ecke, und der Fokus geht zurück auf „Löschen“",
             session.LastDialogOptions is { CloseDialogOnEsc: true, ShowClose: false } && session.Js.LastFocus == "delete-tour"
             && !session.Tree().ById("delete-tour")!.Attributes.ContainsKey("disabled"), $"Fokus={session.Js.LastFocus}");
@@ -5266,14 +5475,14 @@ static class DistributionExamples
     private static async Task P4_E6_ListCsv(IServiceProvider services, Checks checks)
     {
         var given = await Store.Query(services, db => db.DistributionTours.AsNoTracking().OrderBy(tour => tour.Name).Select(tour => $"{tour.Name} ({tour.Staff})").ToListAsync());
-        checks.That("E6", "Gegeben: Zettel Ost (Jugendgruppe B) und Zettel West (Jugendgruppe A)", given.SequenceEqual(["Zettel Ost (Jugendgruppe B)", "Zettel West (Jugendgruppe A)"]), Shown(given));
+        checks.That("P4-E6", "Gegeben: Zettel Ost (Jugendgruppe B) und Zettel West (Jugendgruppe A)", given.SequenceEqual(["Zettel Ost (Jugendgruppe B)", "Zettel West (Jugendgruppe A)"]), Shown(given));
 
         await using var session = await List(services);
         var export = await Export(services, session, "CSV");
         var (raw, rows) = await Csv(export);
-        checks.That("E6", "Die Kopfzeile der CSV-Datei lautet „Id,Name,Staff,CreatedBy,UpdatedBy,UpdatedAt,CreatedAt“",
+        checks.That("P4-E6", "Die Kopfzeile der CSV-Datei lautet „Id,Name,Staff,CreatedBy,UpdatedBy,UpdatedAt,CreatedAt“",
             raw.Split('\n', 2)[0].TrimEnd('\r') == ListHeader, raw.Split('\n', 2)[0]);
-        checks.That("E6", "Danach folgen genau zwei Zeilen, zuerst Zettel Ost, dann Zettel West",
+        checks.That("P4-E6", "Danach folgen genau zwei Zeilen, zuerst Zettel Ost, dann Zettel West",
             rows.Count == 3 && rows.All(row => row.Length == 7) && rows.Skip(1).Select(row => row[1]).SequenceEqual([Stock.OstName, Stock.WestName])
             && rows.Skip(1).Select(row => row[0]).SequenceEqual([Stock.OstId, Stock.WestId]), Shown(rows.Select(row => string.Join("|", row))));
         checks.That("P4-K3", "Tourliste als CSV: Der Dialog nennt Umfang, Dateiname „zetteltouren.csv“ und Zeilenzahl; die Vorschau zeigt die Zeilen der Datei",
@@ -5286,9 +5495,9 @@ static class DistributionExamples
         await using var session = await List(services);
         var export = await Export(services, session, "Excel");
         var rows = Excel(export, out _);
-        checks.That("E7", "Die Excel-Datei hat die sieben Spalten der CSV-Datei",
+        checks.That("P4-E7", "Die Excel-Datei hat die sieben Spalten der CSV-Datei",
             rows.Count > 0 && rows[0].SequenceEqual(ListHeader.Split(',')) && rows.All(row => row.Length == 7), rows.Count == 0 ? "leer" : string.Join(",", rows[0]));
-        checks.That("E7", "Sie hat genau zwei Datenzeilen: Zettel Ost mit Staff „Jugendgruppe B“ und Zettel West mit Staff „Jugendgruppe A“",
+        checks.That("P4-E7", "Sie hat genau zwei Datenzeilen: Zettel Ost mit Staff „Jugendgruppe B“ und Zettel West mit Staff „Jugendgruppe A“",
             rows.Count == 3 && rows.Skip(1).Select(row => (row[1], row[2])).SequenceEqual([(Stock.OstName, "Jugendgruppe B"), (Stock.WestName, "Jugendgruppe A")]),
             Shown(rows.Skip(1).Select(row => string.Join("|", row))));
         checks.That("P4-K3", "Tourliste als Excel: Dateiname „zetteltouren.xlsx“, gültige Excel-Datei, Vorschau wie die Datei",
@@ -5301,20 +5510,20 @@ static class DistributionExamples
         var given = await Store.Query(services, db => db.Streets.AsNoTracking().Where(street => street.DistributionTourId == Stock.WestId)
             .OrderBy(street => street.Name).Select(street => $"{street.City}, {street.Name}, {street.DistributionTourFormCount}").ToListAsync());
         await using var session = await Detail(services);
-        checks.That("E8", "Gegeben: Zettel West mit Team „Jugendgruppe A“ und den Straßen Ahornweg (40), Eichenstraße (35) und Birkenallee (25) in Musterstadt",
+        checks.That("P4-E8", "Gegeben: Zettel West mit Team „Jugendgruppe A“ und den Straßen Ahornweg (40), Eichenstraße (35) und Birkenallee (25) in Musterstadt",
             given.SequenceEqual(["Musterstadt, Ahornweg, 40", "Musterstadt, Birkenallee, 25", "Musterstadt, Eichenstraße, 35"])
             && Part(session.PageNode<StreetsForDistributionTour>(), "tour-staff") == "Mitarbeiter Jugendgruppe A", Shown(given));
 
         var export = await Export(services, session, "PDF");
         var lines = Pdf(export);
         var print = Texts(lines);
-        checks.That("E8", "Der Ausdruck zeigt „Zetteltour: Zettel West“ und „Team: Jugendgruppe A“",
+        checks.That("P4-E8", "Der Ausdruck zeigt „Zetteltour: Zettel West“ und „Team: Jugendgruppe A“",
             print.Take(2).SequenceEqual(["Zetteltour: Zettel West", "Team: Jugendgruppe A"]), Shown(print));
-        checks.That("E8", "Dann folgt je Straße eine Zeile „Musterstadt, Ahornweg, 40“, „Musterstadt, Birkenallee, 25“, „Musterstadt, Eichenstraße, 35“, die zweimal nebeneinander steht",
+        checks.That("P4-E8", "Dann folgt je Straße eine Zeile „Musterstadt, Ahornweg, 40“, „Musterstadt, Birkenallee, 25“, „Musterstadt, Eichenstraße, 35“, die zweimal nebeneinander steht",
             lines.Count == 6 && TwiceSideBySide(lines[2], "Musterstadt", "Ahornweg", "40") && TwiceSideBySide(lines[3], "Musterstadt", "Birkenallee", "25")
             && TwiceSideBySide(lines[4], "Musterstadt", "Eichenstraße", "35"),
             Shown(lines.Select(line => string.Join(" ", line.Select(run => $"{run.Text}@{run.X:F0}/{run.Top:F0}")))));
-        checks.That("E8", "Am Ende steht zweimal „Summe Zettel: 100“",
+        checks.That("P4-E8", "Am Ende steht zweimal „Summe Zettel: 100“",
             lines.Count == 6 && TwiceSideBySide(lines[5], "Summe Zettel:", "100"), lines.Count == 0 ? "leer" : PdfText.LineText(lines[^1]));
         checks.That("P4-K3", "Tourdetail als PDF: Dateiname „zetteltour-zettel-west.pdf“; die Vorschau zeigt Kopf, Team, die Zeilen doppelt und zweimal die Summe wie der Ausdruck",
             export.Name == "zetteltour-zettel-west.pdf" && export.Name == export.File.FileDownloadName && export.Count == 3 && export.Rows.Length == 3
@@ -5328,21 +5537,21 @@ static class DistributionExamples
     {
         var ahorn = await Store.Query(services, db => db.Streets.AsNoTracking().SingleAsync(street => street.Id == Stock.Ahornweg));
         var kastanie = await Store.Query(services, db => db.Streets.AsNoTracking().SingleAsync(street => street.Id == Stock.Kastanienweg));
-        checks.That("E9", "Gegeben: Zettel West, der Ahornweg gilt ab Hausnummer 3 ohne Obergrenze; Kastanienweg gehört zu Zettel Ost",
+        checks.That("P4-E9", "Gegeben: Zettel West, der Ahornweg gilt ab Hausnummer 3 ohne Obergrenze; Kastanienweg gehört zu Zettel Ost",
             ahorn is { DistributionTourId: Stock.WestId, LowestHouseNumber: 3, HighestHouseNumber: uint.MaxValue } && kastanie.DistributionTourId == Stock.OstId,
             $"Ahornweg {ahorn.LowestHouseNumber}-{ahorn.HighestHouseNumber}, Kastanienweg {kastanie.DistributionTourId}");
 
         await using var session = await Detail(services);
         var export = await Export(services, session, "CSV");
         var (raw, rows) = await Csv(export);
-        checks.That("E9", "Die Datei hat die 16 Spalten des Straßenexports",
+        checks.That("P4-E9", "Die Datei hat die 16 Spalten des Straßenexports",
             raw.Split('\n', 2)[0].TrimEnd('\r') == StreetHeader && rows.Count > 0 && rows[0].Length == 16 && rows.All(row => row.Length == 16)
             && rows[0].SequenceEqual(ExportService.GetProperties(typeof(Street)).Select(column => column.Key)), raw.Split('\n', 2)[0]);
-        checks.That("E9", "Sie hat genau drei Zeilen Ahornweg, Birkenallee, Eichenstraße mit DistributionTourFormCount 40, 25 und 35",
+        checks.That("P4-E9", "Sie hat genau drei Zeilen Ahornweg, Birkenallee, Eichenstraße mit DistributionTourFormCount 40, 25 und 35",
             rows.Count == 4 && rows.Skip(1).Select(row => (row[StreetName], row[StreetForms])).SequenceEqual([("Ahornweg", "40"), ("Birkenallee", "25"), ("Eichenstraße", "35")]),
             Shown(rows.Skip(1).Select(row => $"{row[StreetName]} {row[StreetForms]}")));
-        checks.That("E9", "DisplayName lautet bei Ahornweg „Ahornweg 3-ꝏ | Musterstadt“", rows.Count > 1 && rows[1][StreetDisplayName] == "Ahornweg 3-ꝏ | Musterstadt", rows.Count > 1 ? rows[1][StreetDisplayName] : "keine Zeile");
-        checks.That("E9", "Kastanienweg fehlt", !raw.Contains("Kastanienweg") && rows.All(row => row[StreetId] != Stock.Kastanienweg), raw);
+        checks.That("P4-E9", "DisplayName lautet bei Ahornweg „Ahornweg 3-ꝏ | Musterstadt“", rows.Count > 1 && rows[1][StreetDisplayName] == "Ahornweg 3-ꝏ | Musterstadt", rows.Count > 1 ? rows[1][StreetDisplayName] : "keine Zeile");
+        checks.That("P4-E9", "Kastanienweg fehlt", !raw.Contains("Kastanienweg") && rows.All(row => row[StreetId] != Stock.Kastanienweg), raw);
         checks.That("P4-K3", "Tourdetail als CSV: Dateiname „zetteltour-zettel-west.csv“, Vorschau wie die Datei; die Spalten der Tourzuordnung sind gefüllt, weil die Tourbeziehungen geladen sind",
             PreviewMatches(export, rows) && export.Name == "zetteltour-zettel-west.csv" && export.File.ContentType == "text/csv"
             && rows.Skip(1).All(row => row[StreetTourId] == Stock.WestId) && rows.Skip(1).Select(row => row[StreetCollectionTourId]).SequenceEqual([Stock.NordId, Stock.SuedId, Stock.NordId])
@@ -5354,12 +5563,12 @@ static class DistributionExamples
         await using var session = await Detail(services);
         var export = await Export(services, session, "Excel");
         var rows = Excel(export, out var cells);
-        checks.That("E10", "Es entsteht eine Excel-Datei mit den 16 Spalten des Straßenexports",
+        checks.That("P4-E10", "Es entsteht eine Excel-Datei mit den 16 Spalten des Straßenexports",
             export.File.ContentType == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" && export.File.FileDownloadName == "zetteltour-zettel-west.xlsx"
             && rows.Count > 0 && rows[0].SequenceEqual(StreetHeader.Split(',')) && rows.All(row => row.Length == 16), rows.Count == 0 ? "leer" : string.Join(",", rows[0]));
-        checks.That("E10", "Sie hat genau drei Datenzeilen Ahornweg, Birkenallee, Eichenstraße",
+        checks.That("P4-E10", "Sie hat genau drei Datenzeilen Ahornweg, Birkenallee, Eichenstraße",
             rows.Count == 4 && rows.Skip(1).Select(row => row[StreetName]).SequenceEqual(["Ahornweg", "Birkenallee", "Eichenstraße"]), Shown(rows.Skip(1).Select(row => row[StreetName])));
-        checks.That("E10", "DistributionTourFormCount steht als Zahl 40, 25 und 35 darin",
+        checks.That("P4-E10", "DistributionTourFormCount steht als Zahl 40, 25 und 35 darin",
             cells.Count == 4 && cells.Skip(1).Select(row => row[StreetForms]).SequenceEqual([("40", true), ("25", true), ("35", true)]),
             Shown(cells.Skip(1).Select(row => $"{row[StreetForms].Value} Zahl={row[StreetForms].IsNumber}")));
         checks.That("P4-K3", "Tourdetail als Excel: Die Aktion liefert eine Datei (bisher geschah nichts); Dateiname „zetteltour-zettel-west.xlsx“, Vorschau wie die Datei, Kastanienweg fehlt",
@@ -5372,14 +5581,14 @@ static class DistributionExamples
         await AddTour(services, SuedId, SuedName, "Jugendgruppe C");
         await using var session = await Detail(services, SuedId);
         var page = session.PageNode<StreetsForDistributionTour>();
-        checks.That("E11", "Gegeben: die Zetteltour „Zettel Süd“ mit Mitarbeiter „Jugendgruppe C“ und ohne Straße",
+        checks.That("P4-E11", "Gegeben: die Zetteltour „Zettel Süd“ mit Mitarbeiter „Jugendgruppe C“ und ohne Straße",
             Heading(session) == SuedName && Part(page, "tour-staff") == "Mitarbeiter Jugendgruppe C" && Part(page, "tour-street-count") == "0 Straßen" && Empty(page) is not null,
             $"{Heading(session)} {Part(page, "tour-staff")} {Part(page, "tour-street-count")}");
 
         var export = await Export(services, session, "PDF");
         var print = Texts(Pdf(export));
-        checks.That("E11", "Der Ausdruck zeigt „Zetteltour: Zettel Süd“ und „Team: Jugendgruppe C“", print.Take(2).SequenceEqual(["Zetteltour: Zettel Süd", "Team: Jugendgruppe C"]), Shown(print));
-        checks.That("E11", "Er enthält keine Straßenzeile und zweimal „Summe Zettel: 0“", print.Skip(2).SequenceEqual(["Summe Zettel: 0 Summe Zettel: 0"]) && print.Count == 3, Shown(print));
+        checks.That("P4-E11", "Der Ausdruck zeigt „Zetteltour: Zettel Süd“ und „Team: Jugendgruppe C“", print.Take(2).SequenceEqual(["Zetteltour: Zettel Süd", "Team: Jugendgruppe C"]), Shown(print));
+        checks.That("P4-E11", "Er enthält keine Straßenzeile und zweimal „Summe Zettel: 0“", print.Skip(2).SequenceEqual(["Summe Zettel: 0 Summe Zettel: 0"]) && print.Count == 3, Shown(print));
         checks.That("P4-K3", "Leerer Ausdruck: Dateiname „zetteltour-zettel-sued.pdf“; die Vorschau nennt 0 Zeilen, Kopf, Team und zweimal die Summe 0",
             export.Name == "zetteltour-zettel-sued.pdf" && export.Name == export.File.FileDownloadName && export.Count == 0 && export.Rows.Length == 0
             && export.Preview.Contains("Zetteltour: Zettel Süd") && export.Preview.Contains("Team: Jugendgruppe C") && export.Preview.Contains("Summe Zettel: 0 · Summe Zettel: 0")
@@ -5729,15 +5938,15 @@ static class DistributionExamples
 
         // Die bisherigen Adressen behalten ihre Möglichkeiten: ausdrücklicher Dateiname, Sortierung, Zeilenlimit, alle Straßen ohne Angabe.
         await using var scope = services.CreateAsyncScope();
-        ExportController Controller(string query) => new(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService())
+        ExportController Controller(string query) => new(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService(), scope.ServiceProvider.GetRequiredService<AccessService>())
         {
             ControllerContext = new() { HttpContext = new DefaultHttpContext { Request = { QueryString = new QueryString(query) } } }
         };
-        var legacy = await Controller("?$orderBy=Name%20desc&$top=1").ExportDistributionToursToCSV(fileName: "touren-probe");
+        var legacy = (FileStreamResult)await Controller("?$orderBy=Name%20desc&$top=1").ExportDistributionToursToCSV(fileName: "touren-probe");
         var (_, legacyRows) = await CollectionExamples.ReadCsv(legacy);
-        var allStreets = await Controller(string.Empty).ExportStreetsToCSV();
+        var allStreets = (FileStreamResult)await Controller(string.Empty).ExportStreetsToCSV();
         var (_, allStreetRows) = await CollectionExamples.ReadCsv(allStreets);
-        var plain = await Controller(string.Empty).ExportDistributionToursToExcel();
+        var plain = (FileStreamResult)await Controller(string.Empty).ExportDistributionToursToExcel();
         checks.That("P4-K3", "Die bisherigen Adressen behalten ihre Möglichkeiten: ausdrücklicher Dateiname, Sortierung und Zeilenlimit für Zetteltouren; der allgemeine Straßenexport liefert ohne Angabe weiter alle Straßen",
             legacy.FileDownloadName == "touren-probe.csv" && legacyRows.Count == 2 && legacyRows[1][1] == Stock.WestName
             && allStreets.FileDownloadName == "Export.csv" && allStreetRows.Count == 6 && allStreetRows[0].Length == 16 && plain.FileDownloadName == "zetteltouren.xlsx",
@@ -5752,7 +5961,7 @@ static class DistributionExamples
 
     /// <summary>
     /// Die fünf Adressen des Exportdialogs über die Anfragepipeline von ASP.NET Core: Routen mit Dateiname, Abfrageteil
-    /// und Anhang. Die Adressen der Zettelverteilung behalten ihre heutige Zugriffsregel; P4 ändert sie nicht.
+    /// und Anhang. Alle fünf Adressen verlangen die Anmeldung.
     /// </summary>
     private static async Task DownloadsOverHttp(IServiceProvider services, Checks checks)
     {
@@ -5776,15 +5985,21 @@ static class DistributionExamples
         builder.Services.AddSingleton<IServer>(server);
         builder.Logging.ClearProviders();
         builder.Services.AddControllers().AddApplicationPart(typeof(ExportController).Assembly);
-        builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddCookie(IdentityConstants.ApplicationScheme);
+        // Wie in Program.cs: Die Dateiadressen antworten ohne Anmeldung mit 401 statt mit einer Weiterleitung.
+        builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
+            .AddCookie(IdentityConstants.ApplicationScheme, ProtectedAddresses.UseStatusCodes);
         builder.Services.AddAuthorization();
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connection));
+        builder.Services.AddDbContext<IdentityDbContext>(options => options.UseSqlite(connection));
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<AccessService>();
         builder.Services.AddScoped<ApplicationDbService>();
         builder.Services.AddScoped<ExportService>();
         await using var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();
+        app.UseMiddleware<ProtectedAddresses>();
         app.MapControllers();
         await app.StartAsync();
 
@@ -5793,6 +6008,10 @@ static class DistributionExamples
         var cookie = options.TicketDataFormat.Protect(new AuthenticationTicket(new ClaimsPrincipal(identity), IdentityConstants.ApplicationScheme));
         foreach (var (name, href) in links)
         {
+            var anonymous = await server.Get(href);
+            checks.That("P4-K3", $"Ohne Anmeldung bleibt die Datei {name} geschützt",
+                anonymous.StatusCode == StatusCodes.Status401Unauthorized && anonymous.Size == 0 && anonymous.Disposition.Length == 0,
+                anonymous.StatusCode.ToString());
             var signedIn = await server.Get(href, $"{options.Cookie.Name}={cookie}");
             checks.That("P4-K3", $"HTTP-Download als angemeldete Orga liefert die Datei „{name}“ als Anhang: {href.Split('?')[0]}",
                 signedIn.StatusCode == StatusCodes.Status200OK && signedIn.Size > 0 && signedIn.Disposition.StartsWith("attachment;", StringComparison.Ordinal)
@@ -5800,9 +6019,8 @@ static class DistributionExamples
         }
         await app.StopAsync();
 
-        // G2: Adressen und Zugriffsregel der Zettel-Downloads sind die bisherigen. Die Seiten selbst verlangen die Anmeldung.
+        // P4 behält die Adressen bei. Seit #36 gilt die Anmeldung für den gesamten Controller.
         string[] Templates(string name, params Type[] parameters) => typeof(ExportController).GetMethod(name, parameters)!.GetCustomAttributes<HttpGetAttribute>().Select(route => route.Template!).ToArray();
-        bool Protected(string name, params Type[] parameters) => typeof(ExportController).GetMethod(name, parameters)!.IsDefined(typeof(AuthorizeAttribute));
         (string Name, Type[] Parameters, string[] Routes)[] actions =
         [
             (nameof(ExportController.ExportDistributionToursToCSV), [typeof(string)], ["/export/distributiontours/csv", "/export/distributiontours/csv(fileName='{fileName}')"]),
@@ -5811,10 +6029,9 @@ static class DistributionExamples
             (nameof(ExportController.ExportStreetsToCSV), [typeof(string)], ["/export/streets/csv", "/export/streets/csv(fileName='{fileName}')"]),
             (nameof(ExportController.ExportStreetsToExcel), [typeof(string)], ["/export/streets/excel", "/export/streets/excel(fileName='{fileName}')"])
         ];
-        var changed = actions.Where(action => !Templates(action.Name, action.Parameters).SequenceEqual(action.Routes) || Protected(action.Name, action.Parameters)).Select(action => action.Name).ToList();
-        checks.That("P4-K4", "G2: Die fünf Adressen der Zettel-Downloads sind die bisherigen und behalten ihre heutige Zugriffsregel; P4 ändert an ihnen kein Schutzattribut, die Sammel-Downloads verlangen weiter die Anmeldung",
-            changed.Count == 0 && typeof(ExportController).IsDefined(typeof(AuthorizeAttribute)) == false
-            && Protected(nameof(ExportController.ExportCollectionToursToCSV), typeof(string)) && Protected(nameof(ExportController.ExportCollectionToursToPDF), typeof(string), typeof(string)), Shown(changed));
+        var changed = actions.Where(action => !Templates(action.Name, action.Parameters).SequenceEqual(action.Routes)).Select(action => action.Name).ToList();
+        checks.That("P4-K4", "G2: Die fünf Downloadadressen bleiben erhalten und der gesamte Exportcontroller verlangt die Anmeldung",
+            changed.Count == 0 && typeof(ExportController).IsDefined(typeof(AuthorizeAttribute)), Shown(changed));
         checks.That("P4-K4", "Downloads über HTTP: Keine Renderfehler", list.Errors.Count == 0 && detail.Errors.Count == 0, list.ErrorText + detail.ErrorText);
     }
 
@@ -5864,6 +6081,8 @@ static class DistributionExamples
         }
         var small = Rules.ButtonClassesBelow44(used);
         var css = File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "src", "ChristmasTreeManager", "wwwroot", "css", "site.css"));
+        checks.That("P4-K4", "Die Warnfarbe des privilegierten Rechts überschreibt keine normalen Tourenzähler",
+            !Regex.IsMatch(css, @"(?m)^\.ctm-badge\s*\{[^}]*--ctm-warn-") && css.Contains(".ctm-badge.warn"), "Globale Warnfarbe");
         checks.That("P4-K4", "G1: Jede Schaltfläche und jeder Link in Knopfform der Zettelverteilung nutzt ctm-btn oder ctm-link-btn, auch im Exportdialog",
             unstyled.Count == 0 && new[] { "ctm-btn", "ctm-btn primary", "ctm-btn ghost", "ctm-btn danger", "ctm-link-btn" }.All(used.Contains), $"{Shown(unstyled)} verwendet={Shown(used)}");
         checks.That("P4-K4", $"G1: Keine der {used.Count} verwendeten Klassenkombinationen liegt unter 44 Pixeln; Felder, die Formatwahl und die Schaltflächen der Rückfrage sind ebenfalls mindestens 44 Pixel hoch",
@@ -5902,7 +6121,7 @@ static class DistributionExamples
                 && form.Session.Field("Name").Attr("aria-required") == "true" && form.Session.Field("Staff").Attr("aria-describedby") == "f-Staff-hint")
             && detail.LabelOf("tour-export-format") == "Format", Shown(unlabelled));
 
-        // Eine Straße darf ohne Zetteltour bleiben (E5: „einer anderen Tour oder keiner Tour“). Hinweis und Anleitung sagen das.
+        // Eine Straße darf ohne Zetteltour bleiben (P4-E5: „einer anderen Tour oder keiner Tour“). Hinweis und Anleitung sagen das.
         const string streetHint = "Straßen ordnen Sie bei den Straßen zu. Dort heben Sie die Zuordnung auch wieder auf. Jede Straße gehört zu höchstens einer Zetteltour.";
         var streetHints = forms.Select(form => (form.Name, Texts: form.Page.All(node => node.Name == "p" && node.HasClass("ctm-hint") && node.Attr("id") is null).Select(Plain).ToList())).ToList();
         var guide = File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "docs", "product", "ctm-pilot.md"));
@@ -6389,6 +6608,14 @@ sealed class UiSession : IAsyncDisposable
     public bool PageShown<T>() => Tree().All(n => n.Component is T).Any();
     public Task WaitFor(Func<bool> condition, string what) => _renderer.WaitFor(condition, what);
     public Task Dispatch(Node node, string eventName, EventArgs args) => _renderer.Dispatch(node, eventName, args);
+
+    /// <summary>Führt eine Aktion an einer Komponente auf dem Dispatcher aus, etwa einen Spaltenfilter der Radzen-Tabelle, und wartet, bis alles gerendert ist.</summary>
+    public async Task Run(Func<Task> action)
+    {
+        await _renderer.Dispatcher.InvokeAsync(action);
+        await _renderer.Settle();
+    }
+
     public Task Click(Node node) => _renderer.Dispatch(node, "onclick", new MouseEventArgs());
 
     /// <summary>Für Klicks, deren Handler auf einen Dialog wartet und erst nach dessen Schließen zurückkehrt.</summary>
@@ -6558,6 +6785,96 @@ sealed class UiSession : IAsyncDisposable
 }
 
 /// <summary>Minimaler serverseitiger Renderer ohne Browser: hält die Render-Bäume und dispatcht Ereignisse.</summary>
+/// <summary>
+/// Hält auf Wunsch die nächste Datenbankabfrage der Oberfläche an, bis der Test sie freigibt. So sieht ein Test den
+/// Zwischenrender einer Aktion, deren frische Prüfung noch wartet, wie bei einer langsamen Datenbank im Betrieb.
+/// </summary>
+sealed class QueryPause : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+{
+    public static readonly QueryPause Instance = new();
+    private readonly object _lock = new();
+    private TaskCompletionSource? _reached;
+    private TaskCompletionSource? _release;
+    private Func<string, bool>? _when;
+
+    /// <summary>
+    /// Hält die nächste Abfrage an, mit <paramref name="when"/> die nächste, deren Befehlstext passt. Liefert, wann sie
+    /// erreicht ist, und die Freigabe.
+    /// </summary>
+    public (Task Reached, Action Release) Arm(Func<string, bool>? when = null)
+    {
+        lock (_lock)
+        {
+            var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            (_reached, _release, _when) = (reached, release, when);
+            return (reached.Task, () => release.TrySetResult());
+        }
+    }
+
+    public void Disarm()
+    {
+        lock (_lock) (_reached, _release, _when) = (null, null, null);
+    }
+
+    private async Task PauseIfArmed(System.Data.Common.DbCommand command)
+    {
+        TaskCompletionSource? reached, release;
+        lock (_lock)
+        {
+            if (_when is { } when && !when(command.CommandText)) return;
+            (reached, release) = (_reached, _release);
+            (_reached, _release, _when) = (null, null, null);
+        }
+        if (reached is not null && release is not null)
+        {
+            reached.TrySetResult();
+            await release.Task;
+        }
+    }
+
+    public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+        System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default)
+    {
+        await PauseIfArmed(command);
+        return result;
+    }
+
+    // Synchrone Befehle hält nur eine Pause mit Befehlsfilter an. Sie blockiert den Thread des Aufrufers, deshalb gilt sie
+    // nicht für die ungefilterte Pause der Oberfläche, deren Abfragen auf dem Dispatcher laufen.
+    private void PauseIfFiltered(System.Data.Common.DbCommand command)
+    {
+        bool filtered;
+        lock (_lock) filtered = _when is not null;
+        if (filtered) PauseIfArmed(command).GetAwaiter().GetResult();
+    }
+
+    public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> ReaderExecuting(
+        System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result)
+    {
+        PauseIfFiltered(command);
+        return result;
+    }
+
+    public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> NonQueryExecuting(
+        System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result)
+    {
+        PauseIfFiltered(command);
+        return result;
+    }
+
+    public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(
+        System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        await PauseIfArmed(command);
+        return result;
+    }
+}
+
 sealed class PilotRenderer(IServiceProvider services) : Renderer(services, services.GetRequiredService<ILoggerFactory>())
 {
     private readonly Dispatcher _dispatcher = Dispatcher.CreateDefault();
@@ -6761,10 +7078,11 @@ static partial class Markup
 sealed class Checks
 {
     // Jede Suite hat ihre eigene Pflichtliste: Jede dieser IDs braucht mindestens eine Prüfung, sonst endet der Lauf mit Fehler.
-    // Die Beispiele der Pakete P1, P2, P3, P5 und P6 tragen ihr Paketkennzeichen; E1 bis E11 ohne Vorsatz sind die Beispiele aus P4 (Issue #19).
+    // Die Beispiele der Pakete P1, P2, P3, P4, P5 und P6 tragen ihr Paketkennzeichen; die bloßen IDs gehören Issue #36 (Paket „P36“).
+    public static readonly string[] P36Ids = ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "E10", "E11", "E12"];
     private static readonly string[] P6Ids = ["P6-E1", "P6-E2", "P6-E3", "P6-E4", "P6-E5", "P6-E6", "P6-K1", "P6-K2", "P6-K3", "P6-K4"];
     private static readonly string[] P5Ids = ["P5-E1", "P5-E2", "P5-E3", "P5-E4", "P5-E5", "P5-E6", "P5-E7", "P5-E8", "P5-E9", "P5-K1", "P5-K2", "P5-K3", "P5-K4", "P5-K5"];
-    private static readonly string[] P4Examples = ["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "E10", "E11"];
+    private static readonly string[] P4Examples = ["P4-E1", "P4-E2", "P4-E3", "P4-E4", "P4-E5", "P4-E6", "P4-E7", "P4-E8", "P4-E9", "P4-E10", "P4-E11"];
     private static readonly string[] P4Ids = [.. P4Examples, "P4-K1", "P4-K2", "P4-K3", "P4-K4"];
     private static readonly (string Name, string[] Ids)[] Suites =
     [
@@ -6775,6 +7093,7 @@ sealed class Checks
         ("P4", P4Ids),
         ("P6", P6Ids),
         ("P5", P5Ids),
+        ("P36", P36Ids),
         ("#41", StreetPageExamples.Ids)
     ];
 
@@ -6813,13 +7132,17 @@ sealed class Checks
         That("P6-K4", "Jede der zehn IDs des Pakets P6 (P6-E1 bis P6-E6, P6-K1 bis P6-K4) ist mindestens einmal und nur mit Fällen des Pakets P6 belegt; die Beispiele des Pakets P1 laufen als P1-E1 bis P1-E7",
             p6.Foreign.Count == 0 && p6.Unused.Count == 0 && P6Ids.Length == 10, $"fremd: {string.Join(" | ", p6.Foreign)}; ohne Prüfung: {string.Join(", ", p6.Unused)}");
         Package = "P5";
-        That("P5-K5", "Jede der vierzehn IDs des Pakets P5 (P5-E1 bis P5-E9, P5-K1 bis P5-K5) ist mindestens einmal und nur mit Fällen des Pakets P5 belegt; die gleichnamigen Beispiele der anderen Pakete laufen unter ihren eigenen Kennungen",
+        That("P5-K5", "Jede der vierzehn IDs des Pakets P5 (P5-E1 bis P5-E9, P5-K1 bis P5-K5) ist mindestens einmal und nur mit Fällen des Pakets P5 belegt; die gleichnamigen Beispiele der anderen Pakete laufen mit Paketkennzeichen",
             p5.Foreign.Count == 0 && p5.Unused.Count == 0 && P5Ids.Length == 14, $"fremd: {string.Join(" | ", p5.Foreign)}; ohne Prüfung: {string.Join(", ", p5.Unused)}");
+        var p36 = Own(P36Ids, "P36");
+        Package = "P36";
+        That("AC5", "Kennzeichen: Die bloßen IDs AC1 bis AC6 und E1 bis E12 sind jede mindestens einmal und nur mit Fällen von Issue #36 belegt",
+            p36.Foreign.Count == 0 && p36.Unused.Count == 0 && P36Ids.Length == 18, $"fremd: {string.Join(" | ", p36.Foreign)}; ohne Prüfung: {string.Join(", ", p36.Unused)}");
         Package = StreetPageExamples.Package;
-        That("AC4", "Jede der vier IDs von Issue #41 (AC1 bis AC4) ist mindestens einmal und nur mit den Straßenprüfungen von #41 belegt; die Prüfungen des Pilots aus Issue #9 laufen als Pilot-AC1 bis Pilot-AC3",
+        That("I41-AC4", "Jede der vier IDs von Issue #41 (I41-AC1 bis I41-AC4) ist mindestens einmal und nur mit den Straßenprüfungen von #41 belegt; die Prüfungen des Pilots aus Issue #9 laufen als Pilot-AC1 bis Pilot-AC3",
             issue41.Foreign.Count == 0 && issue41.Unused.Count == 0 && StreetPageExamples.Ids.Length == 4, $"fremd: {string.Join(" | ", issue41.Foreign)}; ohne Prüfung: {string.Join(", ", issue41.Unused)}");
         Package = "P4";
-        That("P4-K4", "Jede der fünfzehn IDs des Pakets P4 (E1 bis E11, P4-K1 bis P4-K4) ist mindestens einmal und nur mit Fällen des Pakets P4 belegt; die Beispiele der anderen Pakete laufen mit Paketkennzeichen",
+        That("P4-K4", "Jede der fünfzehn IDs des Pakets P4 (P4-E1 bis P4-E11, P4-K1 bis P4-K4) ist mindestens einmal und nur mit Fällen des Pakets P4 belegt; die Beispiele der anderen Pakete laufen mit Paketkennzeichen",
             p4.Foreign.Count == 0 && p4.Unused.Count == 0 && P4Ids.Length == 15, $"fremd: {string.Join(" | ", p4.Foreign)}; ohne Prüfung: {string.Join(", ", p4.Unused)}");
 
         var failed = _results.Count(r => !r.Ok);
@@ -6854,7 +7177,7 @@ sealed class Checks
     /// <summary>
     /// Die Einträge des Nachweises: je Kennung des Laufs ein Kriterium mit eigener Datei und den Zeilen seiner Prüfungen.
     /// Die Beispiele heißen in jedem Paket E1, E2, …: Jede Kennung steht im Nachweis so wie im Lauf. Die Beispiele der
-    /// Pakete P1, P2, P3, P5 und P6 tragen die Kennung ihres Pakets, die bloßen E1 bis E11 gehören dem Paket P4 (Issue #19).
+    /// Pakete P1, P2, P3, P4, P5 und P6 tragen die Kennung ihres Pakets, die bloßen E1 bis E12 gehören Issue #36.
     /// </summary>
     private List<(string Id, string Criterion, string File, List<string> Lines)> EvidenceItems() =>
         _results.GroupBy(result => result.Id).Select(group =>
@@ -6866,7 +7189,7 @@ sealed class Checks
 
     /// <summary>
     /// Belegt im Lauf selbst, auch ohne die Umgebungsvariablen der CI, was der Nachweis welchem Kriterium zuordnet:
-    /// „E6“ weist allein den Test des Pakets P4 aus, die gleichnamigen Beispiele aus P1, P2, P3, P5 und P6 bleiben getrennt.
+    /// „E6“ weist allein den Test von Issue #36 aus, die gleichnamigen Beispiele aus P1, P2, P3, P4, P5 und P6 bleiben getrennt.
     /// </summary>
     public void EvidenceKeepsExamplesApart()
     {
@@ -6878,36 +7201,33 @@ sealed class Checks
             && entry.Id == criterion.ToLowerInvariant() && entry.File == criterion.ToLowerInvariant() + ".log";
 
         // Die Prüfungen der Zuordnung laufen unter P3-K6, damit unter „P3-E6“ nur die Zeilen des Beispiels selbst stehen.
+        var package = Package;
         Package = "P3";
-        var p3 = Holds("P3-E6", "P3") && _results.Where(result => result.Id == "E6").All(result => result.Package != "P3");
-        var packages = Holds("P1-E6", "P1") && Holds("P2-E6", "P2") && Holds("P3-E6", "P3") && Holds("P5-E6", "P5") && Holds("P6-E6", "P6");
+        var e6 = Holds("E6", "P36") && Holds("P5-E6", "P5") && Holds("P6-E6", "P6");
+        var packages = Holds("P1-E6", "P1") && Holds("P2-E6", "P2") && Holds("P3-E6", "P3") && Holds("P4-E6", "P4");
+        var bare = items.Where(item => Regex.IsMatch(item.Criterion, @"^E\d+$")).Select(item => item.Criterion).Order(StringComparer.Ordinal).ToList();
         var unique = items.Select(item => item.Id).Distinct().Count() == items.Count
             && items.Select(item => item.File).Distinct(StringComparer.OrdinalIgnoreCase).Count() == items.Count
             && items.Select(item => item.Criterion).Distinct().Count() == items.Count;
-        That("P3-K6", "Nachweis: Das Beispiel des Pakets P3 steht mit seinen eigenen Zeilen unter „P3-E6“ in der Datei p3-e6.log; unter dem bloßen „E6“ steht keine Zeile des Pakets P3", p3,
-            string.Join(" | ", items.Where(item => item.Criterion is "E6" or "P3-E6").SelectMany(item => item.Lines)));
-        That("P3-K6", "Nachweis: Die gleichnamigen Beispiele aus P1, P2, P3, P5 und P6 stehen mit ihren eigenen Zeilen unter „P1-E6“, „P2-E6“, „P3-E6“, „P5-E6“ und „P6-E6“",
-            packages, string.Join(", ", items.Where(item => item.Criterion.EndsWith("-E6", StringComparison.Ordinal)).Select(item => item.Criterion)));
+        That("P3-K6", "Nachweis: „E6“ enthält ausschließlich die Zeilen von Issue #36 (e6.log), „P5-E6“ nur die des P5-Tests, „P6-E6“ nur die des P6-Tests; das Beispiel des Pakets P3 steht unter keinem davon", e6,
+            string.Join(" | ", items.Where(item => item.Criterion is "E6" or "P5-E6" or "P6-E6").SelectMany(item => item.Lines)));
+        That("P3-K6", "Nachweis: Die gleichnamigen Beispiele aus P1, P2, P3, P4, P5 und P6 stehen mit ihren eigenen Zeilen unter ihrem Paketkennzeichen; ohne Paket stehen allein E1 bis E12 von Issue #36",
+            packages && bare.SequenceEqual(P36Ids.Where(id => id.StartsWith('E')).Order(StringComparer.Ordinal)), string.Join(", ", bare));
         That("P3-K6", "Nachweis: Kennung, Kriterium und Dateiname sind je Eintrag eindeutig", unique, string.Join(", ", items.Select(item => $"{item.Id}={item.File}")));
 
-        // Issue #41: Die bloßen AC1 bis AC4 weisen allein die Straßenprüfungen aus, der Pilot aus Issue #9 steht unter Pilot-AC1 bis Pilot-AC3.
+        // Issue #41: I41-AC1 bis I41-AC4 weisen allein die Straßenprüfungen aus, der Pilot aus Issue #9 steht unter Pilot-AC1 bis Pilot-AC3.
         var streets = StreetPageExamples.Ids.All(id => Holds(id, StreetPageExamples.Package));
         var pilot = new[] { "Pilot-AC1", "Pilot-AC2", "Pilot-AC3" }.All(id => Holds(id, "P1"));
         var acs = items.Where(item => Regex.IsMatch(item.Criterion, @"^AC\d+$")).Select(item => item.Criterion).Order(StringComparer.Ordinal).ToList();
-        var package = Package;
         Package = StreetPageExamples.Package;
-        That("AC4", "Nachweis: AC1 bis AC4 enthalten ausschließlich die Zeilen der Straßenprüfungen von #41, je in ac1.log bis ac4.log; die Prüfungen des Pilots aus Issue #9 stehen unter Pilot-AC1 bis Pilot-AC3",
-            streets && pilot && acs.SequenceEqual(StreetPageExamples.Ids), string.Join(", ", acs));
-        Package = package;
+        That("I41-AC4", "Nachweis: I41-AC1 bis I41-AC4 enthalten ausschließlich die Zeilen der Straßenprüfungen von #41, je in i41-ac1.log bis i41-ac4.log; die Prüfungen des Pilots aus Issue #9 stehen unter Pilot-AC1 bis Pilot-AC3",
+            streets && pilot && acs.SequenceEqual(P36Ids.Where(id => id.StartsWith('A'))), string.Join(", ", acs));
 
-        // Die bloßen Kennungen gehören dem Paket P4: je Beispiel genau ein Eintrag mit eigener Datei, nur aus Fällen des Pakets P4.
         Package = "P4";
-        var bare = items.Where(item => Regex.IsMatch(item.Criterion, @"^E\d+$")).Select(item => item.Criterion).ToList();
         var notP4 = P4Examples.Where(example => !Holds(example, "P4")).ToList();
-        var p5 = Enumerable.Range(1, 9).Select(number => $"P5-E{number}").Where(example => !Holds(example, "P5")).ToList();
-        That("P4-K4", "Nachweis: Ohne Paketkennzeichen stehen allein E1 bis E11 des Pakets P4, je mit den eigenen Zeilen in e1.log bis e11.log; die Beispiele des Pakets P5 stehen unter „P5-E1“ bis „P5-E9“",
-            bare.Count == P4Examples.Length && bare.All(P4Examples.Contains) && notP4.Count == 0 && p5.Count == 0,
-            $"ohne Kennzeichen: {string.Join(", ", bare)}; nicht allein P4: {string.Join(", ", notP4)}; nicht allein P5: {string.Join(", ", p5)}");
+        That("P4-K4", "Nachweis: P4-E1 bis P4-E11 enthalten nur die zugehörigen Prüfungen der Zettelverteilung",
+            notP4.Count == 0, string.Join(", ", notP4));
+        Package = package;
     }
 }
 
@@ -6995,6 +7315,2923 @@ sealed class PilotNavigationManager : NavigationManager
     }
 }
 
+/// <summary>Die Anfrage, in der der Fachdienst ohne angemeldete Blazor-Sitzung handelt: angemeldet als <see cref="Store.Acting"/>.</summary>
+sealed class PilotHttpContextAccessor : IHttpContextAccessor
+{
+    public HttpContext? HttpContext
+    {
+        get => Store.Acting is { } name ? new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, name)], "Pilot")) } : null;
+        set { }
+    }
+}
+
+/// <summary>Sammelt Logzeilen der App im Speicher, unabhängig von der Protokollstufe der Konsole.</summary>
+sealed class LogCollector(List<string> lines) : ILoggerProvider
+{
+    public ILogger CreateLogger(string categoryName) => new Collector(lines);
+
+    public void Dispose() { }
+
+    private sealed class Collector(List<string> lines) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (lines) lines.Add(formatter(state, exception));
+        }
+    }
+}
+
+/// <summary>
+/// Testbestand und Hilfen für Rollenrechte (Issue #36): Rollen mit Rechten als Rollen-Claims, Konten mit Rollen und
+/// Sammeltouren als Konto-Claims, alles synthetisch im Identity-Speicher der App.
+/// </summary>
+static class Grants
+{
+    public const string Leitung = "leitung@beispiel.de";
+    public const string Springer = "springer@beispiel.de";
+    public const string Neu = "neu@beispiel.de";
+    public const string Verwalter = "verwalter@beispiel.de";
+    public const string Helfer = "helfer@beispiel.de";
+    public const string Alt = "alt@beispiel.de";
+    public const string Kontenpflege = "Kontenpflege";
+
+    /// <summary>Die Konfiguration des Übergangs wie im Container: Verwaltungskonto und je Vorlage die Rolle.</summary>
+    public static string[] Settings(string? admin = Accounts.Orga, string? orga = "Orga", string? annahme = "Annahme", string? tourteam = "Tourteam") =>
+        new[] { ("Rechte:Verwaltungskonto", admin), ("Rechte:Rollen:Orga", orga), ("Rechte:Rollen:Annahme", annahme), ("Rechte:Rollen:Tourteam", tourteam) }
+            .Where(s => s.Item2 is not null).Select(s => $"{s.Item1}={s.Item2}").ToArray();
+
+    public static RightsSettings SettingsOf(string? admin = Accounts.Orga, string? orga = "Orga", string? annahme = "Annahme", string? tourteam = "Tourteam") =>
+        new(admin, new Dictionary<string, string?> { ["Orga"] = orga, ["Annahme"] = annahme, ["Tourteam"] = tourteam });
+
+    /// <summary>Schaltet Rollenrechte am Bestand über den Übergang der App ein: Verwaltungskonto orga, Rollen Orga, Annahme, Tourteam.</summary>
+    public static async Task<string> SwitchOn(AppBackend app) =>
+        await RightsTransition.RunAsync(app.Services, SettingsOf(), app.Services.GetRequiredService<ILogger<RightsTransition>>());
+
+    public static Task<string> RoleId(AppBackend app, string name) => Accounts.Identity(app, async (_, roles) => (await roles.FindByNameAsync(name))!.Id);
+
+    /// <summary>Legt eine Rolle mit genau diesen Rechten an (Kennung, bei Sammlungsrechten mit „:alle“ oder „:zugeordnet“).</summary>
+    public static Task<string> Role(AppBackend app, string name, params string[] claims) => Accounts.Identity(app, async (_, roles) =>
+    {
+        var role = new ApplicationRole { Name = name };
+        Require(await roles.CreateAsync(role));
+        foreach (var claim in claims) Require(await roles.AddClaimAsync(role, new Claim(Rights.ClaimType, claim)));
+        return role.Id;
+    });
+
+    /// <summary>Legt ein bestätigtes Konto mit Passwort, Rollen und Sammeltouren an.</summary>
+    public static Task<string> Account(AppBackend app, string email, string[] roles, string[]? tours = null) => Accounts.Identity(app, async (users, _) =>
+    {
+        var user = new ApplicationUser { UserName = email, Email = email, EmailConfirmed = true };
+        Require(await users.CreateAsync(user, Accounts.NewEntryFor(email)));
+        if (roles.Length > 0) Require(await users.AddToRolesAsync(user, roles));
+        foreach (var tour in tours ?? []) Require(await users.AddClaimAsync(user, new Claim(Rights.TourClaimType, tour)));
+        return user.Id;
+    });
+
+    public static Task AddRoles(AppBackend app, string email, params string[] roles) => Accounts.Identity(app, async (users, _) =>
+    {
+        Require(await users.AddToRolesAsync((await users.FindByNameAsync(email))!, roles));
+        return 0;
+    });
+
+    public static Task Lock(AppBackend app, string email) => Accounts.Identity(app, async (users, _) =>
+    {
+        var user = (await users.FindByNameAsync(email))!;
+        Require(await users.SetLockoutEnabledAsync(user, true));
+        Require(await users.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddYears(10)));
+        return 0;
+    });
+
+    /// <summary>Die gespeicherten Rechte je Rolle, nach Rollennamen; je Rolle die Claim-Werte A–Z.</summary>
+    public static Task<SortedDictionary<string, List<string>>> Claims(AppBackend app) => Accounts.Identity(app, async (_, roles) =>
+    {
+        var result = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var role in await roles.Roles.ToListAsync())
+            result[role.Name!] = (await roles.GetClaimsAsync(role)).Where(c => c.Type == Rights.ClaimType).Select(c => c.Value).Order(StringComparer.Ordinal).ToList();
+        return result;
+    });
+
+    public static async Task<int> RightCount(AppBackend app, string role) => (await Claims(app)).GetValueOrDefault(role)?.Count ?? -1;
+
+    public static Task<List<string>> ToursOf(AppBackend app, string email) => Accounts.Identity(app, async (users, _) =>
+        (await users.GetClaimsAsync((await users.FindByNameAsync(email))!)).Where(c => c.Type == Rights.TourClaimType).Select(c => c.Value).Order(StringComparer.Ordinal).ToList());
+
+    /// <summary>Der Bestand der Konten, Rollen und Zuordnungen samt Passwort-Hash, Sperre und Claims: für den Vergleich vorher/nachher.</summary>
+    public static Task<string> Snapshot(AppBackend app) => Accounts.Identity(app, async (users, roles) =>
+    {
+        var lines = new List<string>();
+        foreach (var user in (await users.Users.ToListAsync()).OrderBy(u => u.UserName, StringComparer.Ordinal))
+        {
+            var claims = (await users.GetClaimsAsync(user)).Select(c => $"{c.Type}={c.Value}").Order(StringComparer.Ordinal);
+            lines.Add($"{user.UserName}: Rollen=[{string.Join(",", (await users.GetRolesAsync(user)).Order(StringComparer.Ordinal))}] Hash={user.PasswordHash?.GetHashCode()} "
+                + $"Sperre={(user.LockoutEnd is null ? "-" : "gesetzt")} Bestätigt={user.EmailConfirmed} Claims=[{string.Join(",", claims)}]");
+        }
+        foreach (var role in (await roles.Roles.ToListAsync()).OrderBy(r => r.Name, StringComparer.Ordinal))
+            lines.Add($"Rolle {role.Name}: [{string.Join(",", (await roles.GetClaimsAsync(role)).Select(c => c.Value).Order(StringComparer.Ordinal))}]");
+        return string.Join(" | ", lines);
+    });
+
+    /// <summary>Was der Entscheider für ein Konto liest, ohne Cookie: Konto-Id als angemeldeter Principal.</summary>
+    public static async Task<ChristmasTreeManager.Services.Access> AccessOf(AppBackend app, string userName)
+    {
+        var user = await Accounts.Find(app, userName);
+        await using var scope = app.Services.CreateAsyncScope();
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user!.Id), new Claim(ClaimTypes.Name, userName)], "Pilot"));
+        return await scope.ServiceProvider.GetRequiredService<AccessService>().ForAsync(principal);
+    }
+
+    public static async Task<HttpClient> ClientOf(AppBackend app, string email)
+    {
+        var signIn = await app.SignIn(email, Accounts.EntryOf(email));
+        if (!signIn.Ok) throw new InvalidOperationException($"Anmeldung gescheitert: {email}");
+        return app.Client(signIn.Cookie);
+    }
+
+    public static StringContent Json(object body) => new(System.Text.Json.JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+
+    /// <summary>Die Meldung einer Ablehnung der Identity-Adressen: {"error":{"message":…}}.</summary>
+    public static async Task<string> MessageOf(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        try { return System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("error").GetProperty("message").GetString() ?? string.Empty; }
+        catch (Exception) { return body; }
+    }
+
+    /// <summary>Die Feldnamen eines Kontos in einer Antwort, A–Z.</summary>
+    public static List<string> FieldsOf(System.Text.Json.JsonElement account) => account.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToList();
+
+    private static void Require(IdentityResult result)
+    {
+        if (!result.Succeeded) throw new InvalidOperationException($"Testbestand: {string.Join(", ", result.Errors.Select(e => e.Code))}");
+    }
+}
+
+/// <summary>Die Rechteseite einer Rolle in der Oberfläche.</summary>
+static class Editor
+{
+    public static async Task<UiSession> Open(IServiceProvider services, string roleId)
+    {
+        var session = await UiSession.Start<ApplicationRoleRights>(services, $"application-role/{roleId}/rights", signedIn: true);
+        await session.WaitFor(() => session.Tree().ById("rights-form") is not null || session.Tree().ById("denied") is not null, "Die Rechteseite ist geladen");
+        return session;
+    }
+
+    public static Node Box(UiSession session, string right) => session.Tree().ById($"r-{right}")!;
+
+    public static Task Tick(UiSession session, string right, bool on) => session.Dispatch(Box(session, right), "onchange", new ChangeEventArgs { Value = on });
+
+    public static List<string> Checked(UiSession session) =>
+        session.Tree().All(n => n.Name == "input" && n.Attr("name") == "Rights" && n.Attributes.ContainsKey("checked")).Select(n => n.Attr("value")!).ToList();
+
+    public static bool Locked(UiSession session, string right) => Box(session, right).Attributes.ContainsKey("disabled");
+
+    public static string? Hint(UiSession session, string right) => Box(session, right).Attr("aria-describedby") is { } id ? session.Tree().ById(id)?.Text().Trim() : null;
+
+    public static async Task Save(UiSession session)
+    {
+        await session.Dispatch(session.Tree().ById("rights-form")!, "onsubmit", EventArgs.Empty);
+        await session.WaitFor(() => session.Nav.Navigations.Count > 0 || session.Tree().ById("editor-errors") is not null, "Speichern endet");
+    }
+}
+
+/// <summary>Rollenrechte: Rechteseite, Verwaltungsregeln, Kontenschnittstelle und Übergang (Issue #36).</summary>
+static class RoleRights
+{
+    private const string UsersPath = "odata/Identity/ApplicationUsers";
+    private const string RolesPath = "odata/Identity/ApplicationRoles";
+
+    // ---- E1, AC1: Rechteseite ----
+
+    public static async Task E1_CancelDiscardsSaveKeeps(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await Stock.SeedMasterData(services);
+        await Grants.SwitchOn(app);
+        await Grants.Account(app, Grants.Leitung, ["Annahme"]);
+        await Grants.Account(app, Grants.Springer, ["Annahme"]);
+        var annahme = await Grants.RoleId(app, "Annahme");
+        var given = (await Grants.Claims(app))["Annahme"];
+        checks.That("E1", "Gegeben: Die Rolle Annahme hat „Abholungen erfassen“, „Abholungen suchen und lesen“ und „Abholungen korrigieren“; drei Konten haben sie",
+            given.SequenceEqual(["abholungen.aendern", "abholungen.erfassen", "abholungen.lesen"]), string.Join(", ", given));
+
+        await using (var session = await Editor.Open(services, annahme))
+        {
+            await Editor.Tick(session, Rights.PickupsDelete, true);
+            var tickedBeforeCancel = Editor.Checked(session).Contains(Rights.PickupsDelete);
+            await session.Click(session.Tree().ById("cancel-rights")!);
+            checks.That("E1", "„Abholungen löschen“ angehakt, dann „Abbrechen“: zurück zur Rollenliste, gespeichert bleiben drei Rechte",
+                tickedBeforeCancel && session.Nav.Navigations.SequenceEqual([("http://localhost/application-roles", false)]) && await Grants.RightCount(app, "Annahme") == 3,
+                $"{string.Join(", ", session.Nav.Navigations)}; Rechte={await Grants.RightCount(app, "Annahme")}");
+        }
+
+        await using (var session = await Editor.Open(services, annahme))
+        {
+            var afterCancel = Editor.Checked(session);
+            await Editor.Tick(session, Rights.ToursPrint, true);
+            await Editor.Save(session);
+            var toList = session.Nav.Navigations.SequenceEqual([("http://localhost/application-roles", false)]);
+            if (toList) await session.ShowLoaded<ApplicationRoles>();
+            checks.That("E1", "Erneut geöffnet ohne „Abholungen löschen“; nach „Tour als PDF ausdrucken“ und „Speichern“ zeigt die Rollenliste „Rechte gespeichert: Annahme, 5 Rechte.“",
+                !afterCancel.Contains(Rights.PickupsDelete) && afterCancel.Count == 3 && toList && session.StatusLines().SequenceEqual(["Rechte gespeichert: Annahme, 5 Rechte."]) && session.Errors.Count == 0,
+                $"{string.Join(", ", session.StatusLines())} {session.ErrorText}");
+            var row = session.Tree().All(n => n.Name == "tr" && n.All(c => c.HasClass("ctm-row-title") && c.Text().Trim() == "Annahme").Any()).SingleOrDefault();
+            checks.That("AC1", "Die Rollenliste zeigt je Rolle Benutzer und Rechte und den Knopf „Rechte“; bei Annahme 3 Benutzer und 5 Rechte",
+                row is not null && row.All(n => n.Attr("data-label") == "Benutzer").Single().Text().Trim() == "3" && row.All(n => n.Attr("data-label") == "Rechte").Single().Text().Trim() == "5"
+                && row.All(n => n.Name == "a" && n.Text().Trim() == "Rechte" && n.Attr("aria-label") == "Rechte der Rolle Annahme").Count() == 1
+                && session.Tree().ById("role-note")?.Text().Trim() == Rights.RoleNote, row?.Text());
+        }
+
+        await using (var session = await Editor.Open(services, annahme))
+        {
+            var boxes = session.Tree().All(n => n.Name == "input" && n.Attr("name") == "Rights").ToList();
+            var groups = session.Tree().All(n => n.Name == "fieldset" && n.Attr("data-group") is not null).Select(n => n.All(c => c.Name == "legend").First().Text().Trim()).ToList();
+            var ticked = Editor.Checked(session);
+            checks.That("E1", "Neu geöffnet: „Konten mit dieser Rolle: annahme@beispiel.de, leitung@beispiel.de, springer@beispiel.de.“, alle 17 Rechte in sieben Gruppen, genau fünf Haken, keiner bei „Abholungen löschen“",
+                session.Tree().ById("members")?.Text().Trim() == "Konten mit dieser Rolle: annahme@beispiel.de, leitung@beispiel.de, springer@beispiel.de."
+                && boxes.Count == 17 && groups.SequenceEqual(["Abholungen", "Geld", "Sammlung", "Zettelverteilung", "Straßen", "Annahmestellen", "Verwaltung"])
+                && ticked.Count == 5 && !ticked.Contains(Rights.PickupsDelete),
+                $"{session.Tree().ById("members")?.Text()} Haken=[{string.Join(", ", ticked)}] Gruppen=[{string.Join(", ", groups)}] Rechte={boxes.Count}");
+            var admin = session.Tree().All(n => n.Name == "fieldset" && n.Attr("data-group") == "verwaltung").Single();
+            checks.That("E1", "„Sammeltouren lesen“ ist angehakt und gesperrt mit „Wird für „Tour als PDF ausdrucken“ gebraucht.“; die Verwaltung trägt „privilegiert“",
+                ticked.Contains(Rights.ToursRead) && Editor.Locked(session, Rights.ToursRead) && Editor.Hint(session, Rights.ToursRead) == "Wird für „Tour als PDF ausdrucken“ gebraucht."
+                && admin.All(n => n.HasClass("ctm-badge")).Single().Text().Trim() == "privilegiert", $"Hinweis={Editor.Hint(session, Rights.ToursRead)}");
+
+            // AC1: Bezeichnung, Wirkung und Kennung wie im Katalog; Umfang der Sammlungsrechte; Zusammenfassung.
+            var shown = Rights.Catalog.Select(right =>
+            {
+                var label = session.Tree().All(n => n.Name == "label" && n.Attr("for") == $"r-{right.Id}").Single();
+                return label.All(n => n.Name == "strong").First().Text().Trim() == right.Label && label.All(n => n.HasClass("ctm-effect")).Single().Text().Trim() == right.Effect
+                    && label.All(n => n.Name == "code").Single().Text().Trim() == right.Id;
+            }).ToList();
+            var radios = session.Tree().All(n => n.Attr("role") == "radiogroup" && n.Attr("aria-label") == "Umfang der Sammlungsrechte").Single().All(n => n.Name == "input" && n.Attr("type") == "radio").ToList();
+            var granted = session.Tree().ById("summary-granted")!.All(n => n.Name == "li").Select(n => n.Text().Trim()).ToList();
+            checks.That("AC1", "Jedes Recht steht mit Bezeichnung, Wirkung und Kennung wie im Katalog; der Umfang der Sammlungsrechte steht als Auswahl „Alle Touren“/„Zugeordnete Touren“; rechts „Was Konten mit dieser Rolle können“ mit „Erlaubt“ und „Gesperrt“",
+                shown.All(ok => ok) && radios.Select(r => r.Attr("value")).SequenceEqual([Rights.AllTours, Rights.AssignedTours]) && radios[0].Attributes.ContainsKey("checked")
+                && granted.Count == 5 && granted.Contains("Tour als PDF ausdrucken (Alle Touren)") && session.Tree().ById("summary-blocked")!.All(n => n.Name == "li").Count() == 12
+                && session.Tree().ById("summary-title")?.Text().Trim() == "Was Konten mit dieser Rolle können", string.Join(" | ", granted));
+
+            // Abhängige Haken: „Sammeltouren pflegen“ sperrt „Zugeordnete Touren“; mit „Zugeordnete Touren“ ist „Sammeltouren pflegen“ gesperrt.
+            await Editor.Tick(session, Rights.ToursMaintain, true);
+            var assignedOff = session.Tree().All(n => n.Name == "input" && n.Attr("type") == "radio" && n.Attr("value") == Rights.AssignedTours).Single().Attributes.ContainsKey("disabled");
+            await Editor.Tick(session, Rights.ToursMaintain, false);
+            await session.Dispatch(session.Tree().All(n => n.Name == "input" && n.Attr("type") == "radio" && n.Attr("value") == Rights.AssignedTours).Single(), "onchange", new ChangeEventArgs { Value = Rights.AssignedTours });
+            var maintainLocked = Editor.Locked(session, Rights.ToursMaintain) && Editor.Hint(session, Rights.ToursMaintain) == "Nur mit dem Umfang „Alle Touren“.";
+            await Editor.Tick(session, Rights.PickupsEdit, false);
+            var readStillOn = Editor.Checked(session).Contains(Rights.PickupsRead) && !Editor.Locked(session, Rights.PickupsRead);
+            checks.That("AC1", "„Sammeltouren pflegen“ sperrt „Zugeordnete Touren“, „Zugeordnete Touren“ sperrt „Sammeltouren pflegen“; ein entfernter Haken entzieht nur sein Recht und gibt das Leserecht frei",
+                assignedOff && maintainLocked && readStillOn, $"Zugeordnet gesperrt={assignedOff}, Pflegen gesperrt={maintainLocked}, Lesen bleibt={readStillOn}");
+            await session.Click(session.Tree().ById("cancel-rights")!);
+            checks.That("AC1", "Abbrechen verwirft die geänderten Haken: gespeichert bleiben die fünf Rechte mit „Alle Touren“", await Grants.RightCount(app, "Annahme") == 5
+                && (await Grants.Claims(app))["Annahme"].Contains("sammlung.ausdruck:alle"), string.Join(", ", (await Grants.Claims(app))["Annahme"]));
+        }
+
+        // Neue Rolle ohne Recht; Tourteam mit „Zugeordnete Touren“.
+        await using (var list = await RoleList.Open(services))
+        {
+            await RoleList.Create(list, "Fahrdienst");
+        }
+        await using (var session = await Editor.Open(services, await Grants.RoleId(app, "Fahrdienst")))
+        {
+            checks.That("AC1", "Eine neue Rolle hat kein Recht: Ihre Rechteseite hat keinen Haken und sagt „Noch kein Fachrecht. Konten sehen nur ihr Profil.“",
+                Editor.Checked(session).Count == 0 && session.Tree().ById("summary-granted")?.Text().Trim() == Rights.NoRightYet && await Grants.RightCount(app, "Fahrdienst") == 0,
+                session.Tree().ById("summary-granted")?.Text());
+        }
+        await using (var session = await Editor.Open(services, await Grants.RoleId(app, "Tourteam")))
+        {
+            var assigned = session.Tree().All(n => n.Name == "input" && n.Attr("type") == "radio" && n.Attr("value") == Rights.AssignedTours).Single();
+            checks.That("AC1", "Die Rechteseite von Tourteam zeigt „Sammeltouren lesen“ und „Tour als PDF ausdrucken“ mit „Zugeordnete Touren“",
+                Editor.Checked(session).Order().SequenceEqual([Rights.ToursPrint, Rights.ToursRead]) && assigned.Attributes.ContainsKey("checked"), string.Join(", ", Editor.Checked(session)));
+        }
+
+        // Benutzerformular: Gruppe „Sammeltouren“; die Zuordnung steht als Konto-Claim; eine gelöschte Tour erscheint nicht mehr.
+        await using (var form = await Users.OpenEdit(services, Accounts.TeamNord))
+        {
+            var tours = form.Tree().All(n => n.Name == "fieldset" && n.Attr("data-group") == "sammeltouren").Single();
+            var choices = tours.All(n => n.Name == "label").Select(n => n.Text().Trim()).ToList();
+            await form.Tick("Tourteam", true);
+            tours = form.Tree().All(n => n.Name == "fieldset" && n.Attr("data-group") == "sammeltouren").Single();
+            await form.Dispatch(tours.All(n => n.Name == "label" && n.Text().Trim() == Stock.NordName).Single().All(n => n.Name == "input").Single(), "onchange", new ChangeEventArgs { Value = true });
+            await form.Save(Pilot.Trigger.SaveButton);
+            var toList = Users.WentToList(form);
+            if (toList) await form.ShowLoaded<ApplicationUsers>();
+            var row = form.Tree().All(n => n.Name == "tr" && n.All(c => c.HasClass("ctm-row-title") && c.Text().Trim() == Accounts.TeamNord).Any()).Single();
+            checks.That("AC1", "Das Benutzerformular hat die Gruppe „Sammeltouren“ mit einem Haken je Tour; die Zuordnung zu Tour Nord wird gespeichert und steht in der Benutzerliste",
+                choices.SequenceEqual([Stock.NordName, Stock.SuedName]) && toList && (await Grants.ToursOf(app, Accounts.TeamNord)).SequenceEqual([Stock.NordId])
+                && row.All(n => n.Attr("data-label") == "Sammeltouren").Single().Text().Trim() == Stock.NordName, $"{string.Join(", ", choices)}; {row.Text()}");
+        }
+        await Store.Query(services, async db =>
+        {
+            db.Streets.RemoveRange(db.Streets.Where(s => s.CollectionTourId == Stock.SuedId));
+            db.CollectionTours.Remove(await db.CollectionTours.SingleAsync(t => t.Id == Stock.SuedId));
+            return await db.SaveChangesAsync();
+        });
+        await Grants.Account(app, "team-sued-alt@beispiel.de", ["Tourteam"], [Stock.SuedId]);
+        await using (var form = await Users.OpenEdit(services, "team-sued-alt@beispiel.de"))
+        {
+            var tours = form.Tree().All(n => n.Name == "fieldset" && n.Attr("data-group") == "sammeltouren").Single();
+            var list = await Users.OpenList(services);
+            var row = list.Tree().All(n => n.Name == "tr" && n.All(c => c.HasClass("ctm-row-title") && c.Text().Trim() == "team-sued-alt@beispiel.de").Any()).Single();
+            var access = await Grants.AccessOf(app, "team-sued-alt@beispiel.de");
+            checks.That("AC1", "Nach dem Löschen von Tour Süd zeigen Formular und Benutzerliste keine verwaiste Zuordnung, und der Entscheider erreicht die Tour nicht",
+                tours.All(n => n.Name == "input" && n.Attributes.ContainsKey("checked")).Count() == 0 && row.All(n => n.Attr("data-label") == "Sammeltouren").Single().Text().Trim() == "keine"
+                && !access.CoversTour(Rights.ToursRead, Stock.NordId), row.Text());
+            await list.DisposeAsync();
+        }
+
+        // Dieselbe Tour vor und nach ihrer Löschung über den Fachdienst: Erst wirkt die Zuordnung, danach entfällt sie im
+        // Entscheider, im Benutzerformular und in der Kontoantwort.
+        const string leer = "ex-tour-leer", teamLeer = "team-leer@beispiel.de";
+        await Store.Query(services, async db =>
+        {
+            db.CollectionTours.Add(new CollectionTourEntity { Id = leer, Name = "Tour Leer" });
+            return await db.SaveChangesAsync();
+        });
+        var leerId = await Grants.Account(app, teamLeer, ["Tourteam"], [leer]);
+        async Task<(List<string> Summaries, bool Detail, bool Covers, List<string> Effective)> Reach()
+        {
+            var existing = await Store.Query(services, db => db.CollectionTours.Select(t => t.Id).ToListAsync());
+            var decided = await Grants.AccessOf(app, teamLeer);
+            var (summaries, detail) = await Enforcement.AsAccount(services, teamLeer, async service =>
+                ((await service.GetCollectionTourSummaries()).Select(s => s.Tour.Id!).ToList(), await service.GetCollectionTourDetail(leer) is not null));
+            return (summaries, detail, decided.CoversTour(Rights.ToursRead, leer), decided.Tours.Where(existing.Contains).ToList());
+        }
+        var reachBefore = await Reach();
+        checks.That("AC1", "Vor dem Löschen: Das Konto mit Tourteam und der leeren Tour Leer erreicht genau diese Tour in Liste und Detail",
+            reachBefore.Summaries.SequenceEqual([leer]) && reachBefore.Detail && reachBefore.Covers && reachBefore.Effective.SequenceEqual([leer]),
+            $"[{string.Join(", ", reachBefore.Summaries)}] Detail {reachBefore.Detail}");
+        var deleted = await Enforcement.AsAccount(services, Accounts.Orga, async service => (await service.DeleteCollectionTour(leer)).Id);
+        var reachAfter = await Reach();
+        await using (var form = await Users.OpenEdit(services, teamLeer))
+        {
+            var tours = form.Tree().All(n => n.Name == "fieldset" && n.Attr("data-group") == "sammeltouren").Single();
+            using var orga = await Grants.ClientOf(app, Accounts.Orga);
+            using var response = await orga.GetAsync($"{UsersPath}('{leerId}')?$expand=Roles");
+            var account = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+            var assigned = account.TryGetProperty("CollectionTours", out var list) ? list.EnumerateArray().Select(t => t.GetString()).ToList() : null;
+            checks.That("AC1", "Nach dem Löschen der Tour Leer über den Fachdienst: Der Entscheider gibt keine bestehende Tour, Liste und Detail erreichen nichts, das Formular hat keinen Haken und die Kontoantwort keine Sammeltour",
+                deleted == leer && reachAfter.Summaries.Count == 0 && !reachAfter.Detail && reachAfter.Effective.Count == 0
+                && !tours.All(n => n.Name == "label").Any(n => n.Text().Trim() == "Tour Leer") && !tours.All(n => n.Name == "input" && n.Attributes.ContainsKey("checked")).Any()
+                && response.StatusCode == HttpStatusCode.OK && assigned is { Count: 0 },
+                $"Liste [{string.Join(", ", reachAfter.Summaries)}] Detail {reachAfter.Detail} Entscheider [{string.Join(", ", reachAfter.Effective)}] Antwort {(int)response.StatusCode} [{string.Join(", ", assigned ?? [])}]");
+        }
+    }
+
+    // ---- E5: letzter nutzbarer Verwaltungszugang ----
+
+    public static async Task E5_LastAdminStays(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await Grants.SwitchOn(app);
+        await Grants.Role(app, Grants.Kontenpflege, Rights.Admin);
+        await Grants.Account(app, Grants.Alt, [Grants.Kontenpflege]);
+        await Grants.Lock(app, Grants.Alt);
+        await Grants.AddRoles(app, Accounts.SuperUser, "Orga");
+        var admins = new List<string>();
+        foreach (var user in await Accounts.Identity(app, async (users, _) => await users.Users.Select(u => u.UserName!).ToListAsync()))
+            if ((await Grants.AccessOf(app, user)).Grants.ContainsKey(Rights.Admin)) admins.Add(user);
+        checks.That("E5", "Gegeben: Verwaltungsrecht haben nur orga@beispiel.de (Orga) und das gesperrte alt@beispiel.de (Kontenpflege); SuperUser hat die Rolle Orga, aber kein Fachrecht",
+            admins.Order(StringComparer.Ordinal).SequenceEqual([Grants.Alt, Accounts.Orga]) && (await Accounts.RolesOf(app, Accounts.SuperUser)).SequenceEqual(["Orga"]), string.Join(", ", admins));
+
+        var orga = await Grants.RoleId(app, "Orga");
+        var before = await Grants.Snapshot(app);
+        await using (var session = await Editor.Open(services, orga))
+        {
+            await Editor.Tick(session, Rights.Admin, false);
+            await Editor.Save(session);
+            var errors = session.Tree().ById("editor-errors")?.Text().Trim();
+            checks.That("E5", "Oben steht „Danach hätte kein nutzbares Konto mehr das Recht „Benutzer, Rollen und Rechte verwalten“. Nichts wurde gespeichert.“, die Haken bleiben, keine Navigation",
+                errors == Rights.LastAdmin && Editor.Checked(session).Count == 16 && !Editor.Checked(session).Contains(Rights.Admin) && session.Nav.Navigations.Count == 0
+                && session.Tree().ById("editor-errors")?.Attr("role") == "alert", $"{errors}; Haken={Editor.Checked(session).Count}");
+        }
+        await using (var session = await Editor.Open(services, orga))
+        {
+            checks.That("E5", "Die neu geöffnete Rechteseite von Orga zeigt alle 17 Rechte; der Bestand ist unverändert",
+                Editor.Checked(session).Count == 17 && await Grants.Snapshot(app) == before, string.Join(", ", Editor.Checked(session)));
+        }
+
+        // AC4: Regel 5 auch beim Löschen der Rolle und des letzten Kontos, über beide Schreibweisen.
+        using var client = await Grants.ClientOf(app, Accounts.Orga);
+        using var deleteRole = await client.DeleteAsync($"{RolesPath}('{orga}')");
+        await Grants.Account(app, "zweite-orga@beispiel.de", ["Annahme"]);
+        using var deleteRoleSlash = await client.DeleteAsync($"{RolesPath}/{orga}");
+        checks.That("AC4", "Regel 5: Das Löschen der letzten Verwaltungsrolle scheitert in beiden Schreibweisen mit 403 und der Meldung; nichts wurde gelöscht",
+            deleteRole.StatusCode == HttpStatusCode.Forbidden && await Grants.MessageOf(deleteRole) == Rights.LastAdmin
+            && deleteRoleSlash.StatusCode == HttpStatusCode.Forbidden && await Grants.MessageOf(deleteRoleSlash) == Rights.LastAdmin
+            && (await Accounts.RoleNames(app)).Contains("Orga"), $"{(int)deleteRole.StatusCode} {await Grants.MessageOf(deleteRole)} / {(int)deleteRoleSlash.StatusCode}");
+
+        // Parallele Entzüge: zwei Verwaltungskonten nehmen sich gleichzeitig gegenseitig die Rolle Orga.
+        await Grants.AddRoles(app, "zweite-orga@beispiel.de", "Orga");
+        using var other = await Grants.ClientOf(app, "zweite-orga@beispiel.de");
+        var orgaId = (await Accounts.Find(app, Accounts.Orga))!.Id;
+        var otherId = (await Accounts.Find(app, "zweite-orga@beispiel.de"))!.Id;
+        var answers = await Task.WhenAll(
+            client.PatchAsync($"{UsersPath}('{otherId}')", Grants.Json(new { Roles = new[] { new { Name = "Annahme" } } })),
+            other.PatchAsync($"{UsersPath}('{orgaId}')", Grants.Json(new { Roles = new[] { new { Name = "Annahme" } } })));
+        var adminsLeft = 0;
+        foreach (var user in new[] { Accounts.Orga, "zweite-orga@beispiel.de" }) if ((await Grants.AccessOf(app, user)).Grants.ContainsKey(Rights.Admin)) adminsLeft++;
+        checks.That("AC4", "Parallele Änderungen: Nehmen sich zwei Verwaltungskonten gleichzeitig die Verwaltungsrolle, gelingt nur eine; danach hat ein nutzbares Konto weiter das Verwaltungsrecht",
+            answers.Count(a => a.StatusCode == HttpStatusCode.NoContent) == 1 && answers.Count(a => a.StatusCode == HttpStatusCode.Forbidden) == 1 && adminsLeft == 1,
+            string.Join(", ", answers.Select(a => (int)a.StatusCode)) + $"; Verwaltung={adminsLeft}");
+        foreach (var answer in answers) answer.Dispose();
+    }
+
+    // ---- AC2: Entzug wirkt ab der nächsten Aktion, auch mit gültigem Cookie (Verwaltung und Identity-Adressen) ----
+
+    public static async Task AC2_RevokeOnNextAction(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await Grants.SwitchOn(app);
+        var first = await Grants.Role(app, "Konten A", Rights.Admin);
+        var second = await Grants.Role(app, "Konten B", Rights.Admin);
+        const string doppelt = "doppelt@beispiel.de";
+        await Grants.Account(app, doppelt, ["Konten A", "Konten B", "Annahme"]);
+        using var client = await Grants.ClientOf(app, doppelt);
+        async Task<HttpStatusCode> ListStatus()
+        {
+            using var response = await client.GetAsync($"{UsersPath}?$expand=Roles");
+            return response.StatusCode;
+        }
+
+        var before = await ListStatus();
+        await using (var session = await Editor.Open(services, first))
+        {
+            await Editor.Tick(session, Rights.Admin, false);
+            await Editor.Save(session);
+        }
+        var afterFirst = await ListStatus();
+        var accessAfterFirst = await Grants.AccessOf(app, doppelt);
+        await using (var session = await Editor.Open(services, second))
+        {
+            await Editor.Tick(session, Rights.Admin, false);
+            await Editor.Save(session);
+        }
+        using var lastResponse = await client.GetAsync($"{UsersPath}?$expand=Roles");
+        var lastBody = await lastResponse.Content.ReadAsStringAsync();
+        var accessAfterLast = await Grants.AccessOf(app, doppelt);
+        checks.That("AC2", "Ein doppelt vergebenes Recht gilt, solange eine Rolle es gewährt: Nach dem ersten Entzug liefert die Benutzerliste mit demselben Cookie weiter 200, nach dem letzten 403 ohne Konten",
+            before == HttpStatusCode.OK && afterFirst == HttpStatusCode.OK && accessAfterFirst.Has(Rights.Admin)
+            && lastResponse.StatusCode == HttpStatusCode.Forbidden && !lastBody.Contains(Accounts.Orga, StringComparison.Ordinal) && !accessAfterLast.Has(Rights.Admin)
+            && accessAfterLast.Has(Rights.PickupsRead), $"{(int)before} {(int)afterFirst} {(int)lastResponse.StatusCode}");
+
+        // Entzug einer Rolle: Die Orga nimmt dem Konto die Rolle Orga; die nächste Anfrage mit dem bisherigen Cookie wird abgewiesen.
+        await Grants.AddRoles(app, doppelt, "Orga");
+        var withOrga = await ListStatus();
+        using var orga = await Grants.ClientOf(app, Accounts.Orga);
+        var id = (await Accounts.Find(app, doppelt))!.Id;
+        using var patch = await orga.PatchAsync($"{UsersPath}('{id}')", Grants.Json(new { Roles = new[] { new { Name = "Konten A" }, new { Name = "Konten B" }, new { Name = "Annahme" } } }));
+        var withoutOrga = await ListStatus();
+        checks.That("AC2", "Entzug einer Rolle: Mit der Rolle Orga liefert die Benutzerliste 200; nach dem gespeicherten Entzug antwortet dieselbe Anfrage mit dem bisherigen Cookie 403",
+            withOrga == HttpStatusCode.OK && patch.StatusCode == HttpStatusCode.NoContent && withoutOrga == HttpStatusCode.Forbidden
+            && (await Accounts.RolesOf(app, doppelt)).Order(StringComparer.Ordinal).SequenceEqual(["Annahme", "Konten A", "Konten B"]),
+            $"{(int)withOrga} {(int)patch.StatusCode} {(int)withoutOrga}");
+    }
+
+    // ---- AC3: Dateiadressen verlangen immer Anmeldung, technische Adressen das Verwaltungsrecht ----
+
+    public static async Task AC3_FileAndTechnicalAddresses(AppBackend app, Checks checks)
+    {
+        await Grants.SwitchOn(app);
+        var files = new List<string>();
+        foreach (var area in new[] { "registrations", "collectiontours", "distributiontours", "streets", "registrationpoints" })
+            foreach (var format in new[] { "csv", "excel" })
+                files.AddRange([$"export/{area}/{format}", $"export/{area}/{format}(fileName='Liste')", $"export/{area}/{format}?$filter=Id%20ne%20null"]);
+        files.AddRange(["export/collectiontours/t1/registrations/csv", "export/collectiontours/t1/registrations/excel(fileName='Tour')",
+            "export/collectiontours/t1/registrations/pdf", "export/collectiontours/t1/registrations/pdf(fileName='Tour')", "export/distributiontours/d1/streets/pdf"]);
+        using var guest = app.Client();
+        var open = new List<string>();
+        foreach (var file in files)
+        {
+            using var response = await guest.GetAsync(file);
+            if (response.StatusCode != HttpStatusCode.Unauthorized || (await response.Content.ReadAsByteArrayAsync()).Length != 0) open.Add($"{file}: {(int)response.StatusCode}");
+        }
+
+        using var annahme = await Grants.ClientOf(app, Accounts.Annahme);
+        using var orga = await Grants.ClientOf(app, Accounts.Orga);
+        var technical = new List<string>();
+        foreach (var (method, path) in new[] { (HttpMethod.Get, "__ssrsreport"), (HttpMethod.Get, "ssrsproxy/http/127.0.0.1/1/ReportServer"), (HttpMethod.Post, "upload/single"),
+                     (HttpMethod.Post, "upload/multiple"), (HttpMethod.Post, "upload/abc"), (HttpMethod.Post, "upload/image") })
+        {
+            using var request = new HttpRequestMessage(method, path) { Content = method == HttpMethod.Post ? new StringContent("x") : null };
+            using var response = await annahme.SendAsync(request);
+            if (response.StatusCode != HttpStatusCode.Forbidden || await response.Content.ReadAsStringAsync() != Rights.Missing(Rights.Admin)) technical.Add($"{path}: {(int)response.StatusCode}");
+        }
+        using var report = await orga.GetAsync("__ssrsreport");
+        checks.That("AC3", "Ohne Anmeldung antwortet jede Dateiadresse samt Dateinamen- und Parametervariante 401 ohne Datei; Berichte und Uploads antworten einem Konto ohne Verwaltungsrecht 403, mit Verwaltungsrecht gehen sie weiter",
+            open.Count == 0 && technical.Count == 0 && report.StatusCode == HttpStatusCode.OK, $"{string.Join(", ", open)} | {string.Join(", ", technical)} | Orga {(int)report.StatusCode}");
+    }
+
+    // ---- E3, E4, AC4, AC5: Identity-Adressen ----
+
+    public static async Task E3_NoGrantBeyondOwn(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await Stock.SeedMasterData(services);
+        await Grants.SwitchOn(app);
+        await Grants.Role(app, Grants.Kontenpflege, Rights.Admin);
+        await Grants.Account(app, Grants.Verwalter, [Grants.Kontenpflege, "Tourteam"], [Stock.NordId]);
+        var helfer = await Grants.Account(app, Grants.Helfer, ["Tourteam"]);
+        var before = await Grants.Snapshot(app);
+
+        using var client = await Grants.ClientOf(app, Grants.Verwalter);
+        var body = new { Roles = new[] { new { Name = "Tourteam" }, new { Name = "Annahme" } }, CollectionTours = new[] { Stock.SuedId } };
+        using var response = await client.PatchAsync($"{UsersPath}('{helfer}')", Grants.Json(body));
+        var message = await Grants.MessageOf(response);
+        checks.That("E3", "Die Antwort lehnt ab mit „Sie können nur Rechte vergeben, die Sie selbst haben: Abholungen erfassen, Abholungen suchen und lesen, Abholungen korrigieren, Sammeltour Tour Süd.“",
+            response.StatusCode == HttpStatusCode.Forbidden && message == "Sie können nur Rechte vergeben, die Sie selbst haben: Abholungen erfassen, Abholungen suchen und lesen, Abholungen korrigieren, Sammeltour Tour Süd.",
+            $"{(int)response.StatusCode} {message}");
+        checks.That("E3", "helfer@beispiel.de hat weiter nur die Rolle Tourteam und keine Tour; der Bestand ist unverändert",
+            (await Accounts.RolesOf(app, Grants.Helfer)).SequenceEqual(["Tourteam"]) && (await Grants.ToursOf(app, Grants.Helfer)).Count == 0 && await Grants.Snapshot(app) == before,
+            string.Join(", ", await Accounts.RolesOf(app, Grants.Helfer)));
+
+        await app.SignInUi(Grants.Helfer, Accounts.EntryOf(Grants.Helfer));
+        try
+        {
+            await using var session = await UiSession.Start<RegistrationsForCollectionTour>(services, $"collection-tours/{Stock.SuedId}/registrations", signedIn: true);
+            await session.WaitFor(() => session.Tree().ById("denied") is not null || session.PageShown<RegistrationsForCollectionTour>(), "Das Tourdetail antwortet");
+            checks.That("E3", "Sein Tourdetail von Tour Süd zeigt „Kein Zugriff“ ohne Abholung",
+                session.Tree().ById("denied")?.Text().Contains("Kein Zugriff", StringComparison.Ordinal) == true && !session.PageShown<RegistrationsForCollectionTour>(),
+                session.Tree().ById("denied")?.Text());
+        }
+        finally
+        {
+            await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
+        }
+
+        // Regel 3 auch in der Schreibweise mit Schrägstrich und beim Anlegen; Entziehen geht ohne Grenze; Tour Nord darf er vergeben.
+        using var slash = await client.PatchAsync($"{UsersPath}/{helfer}", Grants.Json(body));
+        using var create = await client.PostAsync(UsersPath, Grants.Json(new { Email = "neu-annahme@beispiel.de", Password = Accounts.NewEntry(), Roles = new[] { new { Name = "Annahme" } } }));
+        using var own = await client.PatchAsync($"{UsersPath}('{helfer}')", Grants.Json(new { Roles = new[] { new { Name = "Tourteam" } }, CollectionTours = new[] { Stock.NordId } }));
+        var nord = await Grants.ToursOf(app, Grants.Helfer);
+        using var revoke = await client.PatchAsync($"{UsersPath}('{helfer}')", Grants.Json(new { Roles = Array.Empty<object>(), CollectionTours = Array.Empty<string>() }));
+        checks.That("AC4", "Regel 3: Schrägstrich-Schreibweise und Anlegen mit fremden Rechten 403; Tour Nord, die er selbst erreicht, vergibt er; Entziehen geht ohne Grenze",
+            slash.StatusCode == HttpStatusCode.Forbidden && await Grants.MessageOf(slash) == message && create.StatusCode == HttpStatusCode.Forbidden
+            && await Accounts.Find(app, "neu-annahme@beispiel.de") is null && own.StatusCode == HttpStatusCode.NoContent && nord.SequenceEqual([Stock.NordId])
+            && revoke.StatusCode == HttpStatusCode.NoContent && (await Accounts.RolesOf(app, Grants.Helfer)).Count == 0 && (await Grants.ToursOf(app, Grants.Helfer)).Count == 0,
+            $"Schrägstrich={(int)slash.StatusCode}, anlegen={(int)create.StatusCode} {await Grants.MessageOf(create)}, Nord={(int)own.StatusCode}, entziehen={(int)revoke.StatusCode}");
+
+        // Regel 1: ohne Verwaltungsrecht; Regel 4: Passwort eines Kontos mit Rechten, die der Handelnde nicht hat, und eines Verwaltungskontos.
+        using var annahme = await Grants.ClientOf(app, Accounts.Annahme);
+        using var noAdmin = await annahme.PatchAsync($"{UsersPath}('{helfer}')", Grants.Json(new { Roles = new[] { new { Name = "Annahme" } } }));
+        var annahmeId = (await Accounts.Find(app, Accounts.Annahme))!.Id;
+        var orgaId = (await Accounts.Find(app, Accounts.Orga))!.Id;
+        using var foreignPassword = await client.PatchAsync($"{UsersPath}('{annahmeId}')", Grants.Json(new { Password = Accounts.NewEntry() }));
+        using var adminPassword = await client.PatchAsync($"{UsersPath}('{orgaId}')", Grants.Json(new { Email = "orga-neu@beispiel.de" }));
+        using var deleteForeign = await client.DeleteAsync($"{UsersPath}('{annahmeId}')");
+        checks.That("AC4", "Regeln 1 und 4: ohne Verwaltungsrecht 403 „Ihrem Konto fehlt das Recht …“; Passwort, E-Mail und Löschen eines Kontos mit fremden Rechten oder mit Verwaltungsrecht 403; nichts geändert",
+            noAdmin.StatusCode == HttpStatusCode.Forbidden && await Grants.MessageOf(noAdmin) == Rights.Missing(Rights.Admin)
+            && foreignPassword.StatusCode == HttpStatusCode.Forbidden && await Grants.MessageOf(foreignPassword) == Rights.ForeignAccountCover
+            && adminPassword.StatusCode == HttpStatusCode.Forbidden && await Grants.MessageOf(adminPassword) == Rights.AdminAccountSecret
+            && deleteForeign.StatusCode == HttpStatusCode.Forbidden && await Accounts.CanSignIn(app, Accounts.Annahme, Accounts.EntryOf(Accounts.Annahme))
+            && await Accounts.Find(app, Accounts.Orga) is not null,
+            $"{(int)noAdmin.StatusCode} {await Grants.MessageOf(noAdmin)} | {(int)foreignPassword.StatusCode} | {(int)adminPassword.StatusCode} | {(int)deleteForeign.StatusCode}");
+    }
+
+    public static async Task E4_OwnAccountRefused(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await Grants.SwitchOn(app);
+        await Grants.Role(app, Grants.Kontenpflege, Rights.Admin);
+        var verwalter = await Grants.Account(app, Grants.Verwalter, [Grants.Kontenpflege]);
+        var before = await Grants.Snapshot(app);
+        using var client = await Grants.ClientOf(app, Grants.Verwalter);
+        var body = Grants.Json(new { Roles = new[] { new { Name = Grants.Kontenpflege }, new { Name = "Orga" } } });
+        using var response = await client.PatchAsync($"{UsersPath}('{verwalter}')", body);
+        checks.That("E4", "Die Antwort ist 403 mit „Ihr eigenes Konto ändert ein anderes Konto mit Verwaltungsrecht.“; der Bestand ist unverändert",
+            response.StatusCode == HttpStatusCode.Forbidden && await Grants.MessageOf(response) == Rights.OwnAccount && await Grants.Snapshot(app) == before,
+            $"{(int)response.StatusCode} {await Grants.MessageOf(response)}");
+
+        using var list = await client.GetAsync($"{UsersPath}?$expand=Roles");
+        var accounts = System.Text.Json.JsonDocument.Parse(await list.Content.ReadAsStringAsync()).RootElement.GetProperty("value").EnumerateArray().ToList();
+        var mine = accounts.Single(a => a.GetProperty("UserName").GetString() == Grants.Verwalter);
+        var expected = new[] { "CollectionTours", "Email", "EmailConfirmed", "Id", "LockoutEnd", "Roles", "UserName" };
+        checks.That("E4", "GET /odata/Identity/ApplicationUsers?$expand=Roles zeigt verwalter@beispiel.de weiter nur mit Kontenpflege, je Konto nur Id, UserName, Email, EmailConfirmed, LockoutEnd, Rollen und Sammeltouren",
+            list.StatusCode == HttpStatusCode.OK && mine.GetProperty("Roles").EnumerateArray().Select(r => r.GetProperty("Name").GetString()).SequenceEqual([Grants.Kontenpflege])
+            && accounts.Count >= 5 && accounts.All(a => Grants.FieldsOf(a).SequenceEqual(expected))
+            && accounts.All(a => a.GetProperty("Roles").EnumerateArray().All(r => Grants.FieldsOf(r).SequenceEqual(["Id", "Name"]))),
+            string.Join(" | ", accounts.Select(a => string.Join(",", Grants.FieldsOf(a)))));
+        using var stamp = await client.GetAsync($"{UsersPath}?$expand=Roles&$select=SecurityStamp");
+        checks.That("E4", "Dieselbe Liste mit $select=SecurityStamp antwortet 400", stamp.StatusCode == HttpStatusCode.BadRequest && !(await stamp.Content.ReadAsStringAsync()).Contains("beispiel.de"), $"{(int)stamp.StatusCode}");
+
+        // AC4: auch Löschen und E-Mail des eigenen Kontos in beiden Schreibweisen 403.
+        using var ownDelete = await client.DeleteAsync($"{UsersPath}/{verwalter}");
+        using var ownEmail = await client.PatchAsync($"{UsersPath}/{verwalter}", Grants.Json(new { Email = "verwalter-neu@beispiel.de" }));
+        checks.That("AC4", "Regel 2: Auch Löschen und E-Mail des eigenen Kontos über die Schrägstrich-Schreibweise antworten 403 mit derselben Meldung; der Bestand ist unverändert",
+            ownDelete.StatusCode == HttpStatusCode.Forbidden && await Grants.MessageOf(ownDelete) == Rights.OwnAccount && ownEmail.StatusCode == HttpStatusCode.Forbidden
+            && await Grants.Snapshot(app) == before, $"{(int)ownDelete.StatusCode} {(int)ownEmail.StatusCode}");
+
+        // AC5: andere Erweiterungen und Felder antworten 400, auch an den Rollen; Rollen nur mit Id und Name.
+        var probes = new List<string>();
+        foreach (var (path, status) in new (string, HttpStatusCode)[]
+        {
+            ($"{UsersPath}?$orderby=SecurityStamp", HttpStatusCode.BadRequest), ($"{RolesPath}?$orderby=ConcurrencyStamp desc", HttpStatusCode.BadRequest),
+            ($"{UsersPath}?$skip=-1", HttpStatusCode.BadRequest), ($"{RolesPath}?$top=1&$top=2", HttpStatusCode.BadRequest),
+            ($"{UsersPath}?$select=PasswordHash", HttpStatusCode.BadRequest), ($"{UsersPath}?$expand=Claims", HttpStatusCode.BadRequest),
+            ($"{UsersPath}?$filter=SecurityStamp ne null", HttpStatusCode.BadRequest), ($"{UsersPath}('{verwalter}')?$select=SecurityStamp", HttpStatusCode.BadRequest),
+            ($"{UsersPath}/{verwalter}?$select=ConcurrencyStamp", HttpStatusCode.BadRequest), ($"{RolesPath}?$expand=Users", HttpStatusCode.BadRequest),
+            ($"{RolesPath}?$select=ConcurrencyStamp", HttpStatusCode.BadRequest), ($"{UsersPath}?$select=Email,LockoutEnd", HttpStatusCode.OK), (RolesPath, HttpStatusCode.OK)
+        })
+        {
+            using var probe = await client.GetAsync(path);
+            var text = await probe.Content.ReadAsStringAsync();
+            if (probe.StatusCode != status || text.Contains("SecurityStamp") || text.Contains("PasswordHash") || text.Contains("ConcurrencyStamp") || text.Contains("NormalizedName"))
+                probes.Add($"{path}: {(int)probe.StatusCode}");
+        }
+        foreach (var (path, field) in new[] { (UsersPath, "Email"), (RolesPath, "Name") })
+        {
+            async Task<string?[]> ReadValues(string url)
+            {
+                using var response = await client.GetAsync(url);
+                if (!response.IsSuccessStatusCode) return [];
+                using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                return doc.RootElement.GetProperty("value").EnumerateArray().Select(row => row.GetProperty(field).GetString()).ToArray();
+            }
+
+            var all = await ReadValues(path);
+            var page = await ReadValues($"{path}?$select={field}&$orderby={field} desc,Id&$skip=1&$top=2");
+            checks.That("AC5", $"Sortierung und Seitenabruf für {path} mit erlaubten Feldern",
+                page.Length == 2 && page.SequenceEqual(all.OrderDescending().Skip(1).Take(2)), string.Join(", ", page));
+        }
+        using var roles = await client.GetAsync(RolesPath);
+        var roleFields = System.Text.Json.JsonDocument.Parse(await roles.Content.ReadAsStringAsync()).RootElement.GetProperty("value").EnumerateArray().Select(Grants.FieldsOf).ToList();
+        checks.That("AC5", "Andere Erweiterungen oder Felder in $expand, $select oder $filter antworten 400, an Konten und Rollen; die Rollenliste liefert je Rolle nur Id und Name",
+            probes.Count == 0 && roleFields.Count >= 4 && roleFields.All(f => f.SequenceEqual(["Id", "Name"])), string.Join(" | ", probes));
+
+        await app.SignInUi(Grants.Verwalter, Accounts.EntryOf(Grants.Verwalter));
+        await using (var edit = await Users.OpenEdit(services, Grants.Verwalter))
+        {
+            var initial = await Grants.Snapshot(app);
+            await edit.AskDelete(edit.Tree().ById("delete-user")!);
+            await edit.Answer("confirm-ok", () => edit.StatusLines().Count > 0);
+            checks.That("AC4", "Regel 2 im Formular: Nach Bestätigung bleibt das eigene Konto unverändert und die genaue Ablehnung erscheint",
+                edit.StatusLines().SequenceEqual([Rights.OwnAccount]) && await Grants.Snapshot(app) == initial
+                && edit.Errors.Count == 0, string.Join(" | ", edit.StatusLines()) + edit.ErrorText);
+        }
+
+        await using var roleList = await RoleList.Open(services);
+        var revoked = await Accounts.Identity(app, async (_, manager) =>
+        {
+            var role = await manager.FindByNameAsync(Grants.Kontenpflege);
+            return (await manager.RemoveClaimAsync(role!, new Claim(Rights.ClaimType, Rights.Admin))).Succeeded;
+        });
+        const string proposed = "Tourassistenz";
+        await RoleList.Create(roleList, proposed);
+        var alert = roleList.Tree().ById("save-error");
+        checks.That("AC4", "Regel 1 im offenen Rollenformular: Nach Entzug steht der fehlende Zugriff am Formular, der Name bleibt erhalten und keine Rolle entsteht",
+            revoked && alert?.Text().Trim() == Rights.Missing(Rights.Admin) && alert.Attr("role") == "alert"
+            && roleList.Value("RoleName") == proposed && !(await Accounts.RoleNames(app)).Contains(proposed)
+            && roleList.Js.LastFocus == "save-error" && roleList.Errors.Count == 0, $"{alert?.Text()} {roleList.ErrorText}");
+    }
+
+    public static async Task E2_AccountWithoutRights(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await Grants.SwitchOn(app);
+
+        // Gegeben: neu@beispiel.de registriert sich selbst über „Konto registrieren“ und bestätigt über den Link der E-Mail.
+        var entry = Accounts.NewEntryFor(Grants.Neu);
+        var mailsBefore = Store.Mailbox!.Messages.Count;
+        await using (var register = await UiSession.Start<RegisterApplicationUser>(services, "application-user/register"))
+        {
+            await register.Type("email", Grants.Neu);
+            await register.Type("password", entry);
+            await register.Type("confirm", entry);
+            await register.SubmitForm("Registrieren");
+            await register.WaitFor(() => register.Nav.Navigations.Count > 0 || register.Alert() is not null, "Die Registrierung endet");
+            checks.That("E2", "Gegeben: neu@beispiel.de registriert sich selbst über die Seite „Konto registrieren“; das Konto entsteht ohne Rolle und noch unbestätigt",
+                register.Alert() is null && await Accounts.Find(app, Grants.Neu) is { EmailConfirmed: false } && (await Accounts.RolesOf(app, Grants.Neu)).Count == 0 && register.Errors.Count == 0,
+                $"Meldung={register.Alert()} {register.ErrorText}");
+        }
+        var mail = Store.Mailbox.Messages.Skip(mailsBefore).Single(m => m.To.SequenceEqual([Grants.Neu]));
+        var link = WebUtility.HtmlDecode(Regex.Match(mail.Body, "href=\"([^\"]+)\"").Groups[1].Value);
+        using (var guest = app.Client())
+        using (var confirmed = await guest.GetAsync(link))
+        {
+            checks.That("E2", "Der Bestätigungslink aus der E-Mail bestätigt das selbst registrierte Konto",
+                confirmed.StatusCode == HttpStatusCode.Redirect && await Accounts.Find(app, Grants.Neu) is { EmailConfirmed: true }, $"{(int)confirmed.StatusCode} {AppBackend.LocationOf(confirmed)}");
+        }
+
+        var neu = (await Accounts.Find(app, Grants.Neu))!.Id;
+        var access = await Grants.AccessOf(app, Grants.Neu);
+        checks.That("E2", "Gegeben: Rollenrechte sind eingeschaltet; neu@beispiel.de hat keine Rolle und kein Fachrecht; orga@beispiel.de hat Orga",
+            access is { Active: true, HasAnyRight: false } && (await Accounts.RolesOf(app, Grants.Neu)).Count == 0 && (await Accounts.RolesOf(app, Accounts.Orga)).SequenceEqual(["Orga"]), $"{access.Grants.Count}");
+
+        await app.SignInUi(Grants.Neu, Accounts.EntryOf(Grants.Neu));
+        try
+        {
+            await using var session = await UiSession.Start<ChristmasTreeManager.Components.Pages.Index>(services, string.Empty, signedIn: true);
+            await session.WaitFor(() => session.Tree().ById("no-rights") is not null, "Start zeigt den Hinweis");
+            var start = session.PageNode<ChristmasTreeManager.Components.Pages.Index>();
+            var menu = session.Tree().ById("account-menu")!.All(n => n.Name is "a" or "button").Select(n => n.Text().Trim()).ToList();
+            var nav = session.Tree().All(n => n.HasClass("ctm-nav-link") || n.HasClass("ctm-side-cta") || n.HasClass("ctm-top-cta")).Select(n => n.Text().Trim()).ToList();
+            var tabs = session.Tree().All(n => n.Name == "nav" && n.HasClass("ctm-tabbar")).Single().All(n => n.Name == "a").Select(n => n.Text().Trim()).ToList();
+            checks.That("E2", "Start zeigt nur „Ihr Konto hat noch keine Fachrechte. Bitte wenden Sie sich an die Orga.“, das Menü nur „Profil“ und „Abmelden“",
+                session.Tree().ById("no-rights")?.Text().Trim() == Rights.NoRights && Regex.Replace(start.Text(), @"\s+", string.Empty) == Regex.Replace($"Start{Rights.NoRights}", @"\s+", string.Empty)
+                && start.All(n => n.Name is "a" or "button" or "table").Count() == 0 && menu.SequenceEqual(["Profil", "Abmelden"]) && nav.Count == 0 && tabs.Count == 0 && session.Errors.Count == 0,
+                $"Start=„{Regex.Replace(start.Text(), @"\s+", " ").Trim()}“ Menü=[{string.Join(", ", menu)}] Navigation=[{string.Join(", ", nav)}] unten=[{string.Join(", ", tabs)}] {session.ErrorText}");
+
+            // Das Profil ändert das Passwort wie heute: das Formular der Profilseite, mit dem Cookie des Kontos.
+            var changed = Accounts.NewEntry();
+            await using (var profile = await UiSession.Start<Profile>(services, "profile", signedIn: true))
+            {
+                await profile.WaitFor(() => profile.Tree().All(n => n.Name == "form").Any(), "Die Profilseite ist geladen");
+                await profile.Type("oldPassword", Accounts.EntryOf(Grants.Neu));
+                await profile.Type("newPassword", changed);
+                await profile.Type("confirmPassword", changed);
+                await profile.SubmitForm("Passwort ändern");
+                await profile.WaitFor(() => profile.StatusLines().Count > 0 || profile.Alert() is not null, "Der Passwortwechsel endet");
+                checks.That("E2", "Das Profil ändert das Passwort wie heute: „Passwort geändert.“; Anmeldung mit dem neuen gelingt, mit dem alten nicht",
+                    profile.StatusLines().SequenceEqual(["Passwort geändert."]) && profile.Alert() is null && profile.Errors.Count == 0
+                    && await Accounts.CanSignIn(app, Grants.Neu, changed) && !await Accounts.CanSignIn(app, Grants.Neu, Accounts.EntryOf(Grants.Neu)),
+                    $"Status=[{string.Join(" | ", profile.StatusLines())}] Meldung={profile.Alert()} {profile.ErrorText}");
+            }
+            using var client = app.Client((await app.SignIn(Grants.Neu, changed)).Cookie);
+            using var self = await client.GetAsync($"{UsersPath}('{neu}')?$expand=Roles");
+            var account = System.Text.Json.JsonDocument.Parse(await self.Content.ReadAsStringAsync()).RootElement;
+            checks.That("E2", "GET /odata/Identity/ApplicationUsers('<Id von neu@beispiel.de>')?$expand=Roles liefert 200 nur mit Id, UserName, Email, EmailConfirmed und einer leeren Rollenliste",
+                self.StatusCode == HttpStatusCode.OK && Grants.FieldsOf(account).SequenceEqual(["Email", "EmailConfirmed", "Id", "Roles", "UserName"]) && account.GetProperty("Roles").GetArrayLength() == 0
+                && account.GetProperty("Id").GetString() == neu && account.GetProperty("UserName").GetString() == Grants.Neu, string.Join(",", Grants.FieldsOf(account)));
+            var orga = (await Accounts.Find(app, Accounts.Orga))!.Id;
+            using var foreign = await client.GetAsync($"{UsersPath}('{orga}')?$expand=Roles");
+            using var stamp = await client.GetAsync($"{UsersPath}('{neu}')?$select=SecurityStamp");
+            checks.That("E2", "Für orga@beispiel.de liefert die Adresse 403, für das eigene Konto mit $select=SecurityStamp 400",
+                foreign.StatusCode == HttpStatusCode.Forbidden && !(await foreign.Content.ReadAsStringAsync()).Contains(Accounts.Orga) && stamp.StatusCode == HttpStatusCode.BadRequest,
+                $"{(int)foreign.StatusCode} {(int)stamp.StatusCode}");
+
+            // AC5: dieselben Grenzen in der Schrägstrich-Schreibweise, an der Liste und an den Rollen.
+            using var selfSlash = await client.GetAsync($"{UsersPath}/{neu}?$expand=Roles");
+            using var foreignSlash = await client.GetAsync($"{UsersPath}/{orga}");
+            using var all = await client.GetAsync(UsersPath);
+            using var roles = await client.GetAsync(RolesPath);
+            using var upload = await client.PostAsync("upload/image", new StringContent("x"));
+            checks.That("AC5", "Eigenes Konto auch mit Schrägstrich 200 mit denselben Feldern; fremdes Konto, Benutzerliste und Rollenliste ohne Verwaltungsrecht 403; Upload 403",
+                selfSlash.StatusCode == HttpStatusCode.OK && Grants.FieldsOf(System.Text.Json.JsonDocument.Parse(await selfSlash.Content.ReadAsStringAsync()).RootElement).SequenceEqual(["Email", "EmailConfirmed", "Id", "Roles", "UserName"])
+                && foreignSlash.StatusCode == HttpStatusCode.Forbidden && all.StatusCode == HttpStatusCode.Forbidden && roles.StatusCode == HttpStatusCode.Forbidden && upload.StatusCode == HttpStatusCode.Forbidden,
+                $"{(int)selfSlash.StatusCode} {(int)foreignSlash.StatusCode} {(int)all.StatusCode} {(int)roles.StatusCode} {(int)upload.StatusCode}");
+
+            // Verwaltungsseiten zeigen „Kein Zugriff“ statt der Liste.
+            await using var users = await UiSession.Start<ApplicationUsers>(services, "application-users", signedIn: true);
+            await users.WaitFor(() => users.Tree().ById("denied") is not null, "Kein Zugriff");
+            checks.That("AC5", "Die Benutzerliste zeigt ohne Verwaltungsrecht „Kein Zugriff. Ihrem Konto fehlt das Recht „Benutzer, Rollen und Rechte verwalten“. Bitte wenden Sie sich an die Orga.“ und kein Konto",
+                users.Tree().ById("denied")!.All(n => n.Name == "p").Single().Text().Trim() == Rights.Denied(Rights.Missing(Rights.Admin)) && !users.PageShown<ApplicationUsers>(), users.Tree().ById("denied")!.Text());
+        }
+        finally
+        {
+            await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
+        }
+    }
+
+    // ---- AC3, AC4, AC5: eingebautes Konto, Rollenanlage, Rollenseite, Anmeldestatus und Entwickleranmeldung ----
+
+    public static async Task AC4_BuiltInAccountAndRoleWrites(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await Grants.SwitchOn(app);
+        await Grants.AddRoles(app, Accounts.SuperUser, "Orga");
+        using var orga = await Grants.ClientOf(app, Accounts.Orga);
+
+        // Rollenanlage: ohne Verwaltungsrecht 403 ohne Rolle; mit Recht wartet sie auf die gemeinsame Sperre der Verwaltungsänderungen.
+        using var annahme = await Grants.ClientOf(app, Accounts.Annahme);
+        using var refused = await annahme.PostAsync(RolesPath, Grants.Json(new { Name = "Ohne Recht angelegt" }));
+        await AccountAdministration.Gate.WaitAsync();
+        Task<HttpResponseMessage> pending;
+        bool waited;
+        try
+        {
+            pending = orga.PostAsync(RolesPath, Grants.Json(new { Id = "kasse-pilot", Name = "Kasse" }));
+            waited = await Task.WhenAny(pending, Task.Delay(TimeSpan.FromMilliseconds(500))) != pending && !(await Accounts.RoleNames(app)).Contains("Kasse");
+        }
+        finally
+        {
+            AccountAdministration.Gate.Release();
+        }
+        using var created = await pending;
+        using var duplicate = await orga.PostAsync(RolesPath, Grants.Json(new { Id = "kasse-pilot", Name = "Andere Kasse" }));
+        checks.That("AC4", "Rollenanlage übernimmt eine freie ID, liefert Location und weist die doppelte ID ab",
+            created.Headers.Location?.OriginalString == $"/{RolesPath}('kasse-pilot')" && duplicate.StatusCode == HttpStatusCode.BadRequest
+            && !(await Accounts.RoleNames(app)).Contains("Andere Kasse"), $"{created.Headers.Location} / {duplicate.StatusCode}");
+        checks.That("AC4", "Rollenanlage: ohne Verwaltungsrecht 403 und keine Rolle; mit Verwaltungsrecht unter derselben Sperre und Transaktion wie jede Verwaltungsänderung, die neue Rolle ohne Recht",
+            refused.StatusCode == HttpStatusCode.Forbidden && await Grants.MessageOf(refused) == Rights.Missing(Rights.Admin) && !(await Accounts.RoleNames(app)).Contains("Ohne Recht angelegt")
+            && waited && created.StatusCode == HttpStatusCode.Created && (await Grants.Claims(app))["Kasse"].Count == 0,
+            $"ohne Recht {(int)refused.StatusCode}; gewartet={waited}; angelegt {(int)created.StatusCode}");
+
+        const string address = "location-test@beispiel.de";
+        using var added = await orga.PostAsync(UsersPath, Grants.Json(new { Email = address, Password = Accounts.NewEntry() }));
+        var addedId = (await Accounts.Find(app, address))?.Id;
+        checks.That("AC4", "Kontoanlage liefert die Adresse des gespeicherten Kontos",
+            added.StatusCode == HttpStatusCode.Created && addedId is not null && added.Headers.Location?.OriginalString == $"/{UsersPath}('{addedId}')",
+            $"{added.StatusCode} / {added.Headers.Location}");
+
+        // Die Rollenseite nennt den Grund, wenn das Löschen der letzten Verwaltungsrolle abgelehnt wird.
+        var before = await Grants.Snapshot(app);
+        await using (var list = await RoleList.Open(services))
+        {
+            await list.AskDelete(RoleList.DeleteButton(list, "Orga"));
+            await list.Answer("confirm-ok", () => list.StatusLines().Count > 0);
+            checks.That("AC4", "Rollenseite: Das Löschen der Rolle Orga zeigt „Danach hätte kein nutzbares Konto mehr das Recht „Benutzer, Rollen und Rechte verwalten“. Nichts wurde gespeichert.“; die Rolle bleibt",
+                list.StatusLines().SequenceEqual([Rights.LastAdmin]) && list.StatusKindShown() == "error" && (await Accounts.RoleNames(app)).Contains("Orga")
+                && await Grants.Snapshot(app) == before && list.Errors.Count == 0, $"[{string.Join(" | ", list.StatusLines())}] {list.ErrorText}");
+        }
+
+        // Der Anmeldestatus nennt Name und Rollen, aber nie den Sicherheitsstempel.
+        var stamp = await Accounts.Identity(app, async (users, _) => await users.GetSecurityStampAsync((await users.FindByNameAsync(Accounts.Orga))!));
+        using var state = await orga.PostAsync("Account/CurrentUser", null);
+        var stateBody = await state.Content.ReadAsStringAsync();
+        checks.That("AC5", "Account/CurrentUser liefert Anmeldung, Name und Konto-Id, aber weder den Claim noch den Wert des Sicherheitsstempels",
+            state.StatusCode == HttpStatusCode.OK && stateBody.Contains(Accounts.Orga, StringComparison.Ordinal) && stateBody.Contains(ClaimTypes.NameIdentifier, StringComparison.Ordinal)
+            && !stateBody.Contains("SecurityStamp", StringComparison.OrdinalIgnoreCase) && !stateBody.Contains(stamp!, StringComparison.Ordinal), stateBody);
+
+        // Die Entwickleranmeldung erreicht die technischen Adressen nur bei eingeschalteten Rollenrechten.
+        var none = new Dictionary<string, string>();
+        var tours = new HashSet<string>();
+        checks.That("AC3", "Entwickleranmeldung: technische Adressen vor dem Einschalten und nach einem Abbruch gesperrt, danach erlaubt",
+            !ChristmasTreeManager.Services.Access.Of(false, true, null, "admin", none, tours).MayUseTechnical
+            && ChristmasTreeManager.Services.Access.Of(true, true, null, "admin", none, tours).MayUseTechnical, "MayUseTechnical");
+
+        // Das eingebaute Konto behält seinen Anmeldenamen, auch wenn seine E-Mail geändert wird, und bekommt so kein Fachrecht.
+        var superUserId = (await Accounts.Find(app, Accounts.SuperUser))!.Id;
+        using var email = await orga.PatchAsync($"{UsersPath}('{superUserId}')", Grants.Json(new { Email = "super@beispiel.de", Roles = new[] { new { Name = "Orga" } } }));
+        var stored = await Accounts.Identity(app, async (users, _) => await users.FindByIdAsync(superUserId));
+        var superRoles = await Accounts.Identity(app, async (users, _) => (await users.GetRolesAsync((await users.FindByIdAsync(superUserId))!)).ToList());
+        await using var accessScope = app.Services.CreateAsyncScope();
+        var superAccess = await accessScope.ServiceProvider.GetRequiredService<AccessService>().ForAsync(
+            new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, superUserId), new Claim(ClaimTypes.Name, stored?.UserName ?? string.Empty)], "Pilot")));
+        checks.That("AC4", "SuperUser ohne Fachrecht auch nach einer Änderung seiner E-Mail: Der Anmeldename bleibt „SuperUser“, die Rolle Orga bleibt, kein Recht wirkt",
+            email.StatusCode == HttpStatusCode.NoContent && stored is { UserName: Accounts.SuperUser, Email: "super@beispiel.de" }
+            && superRoles.SequenceEqual(["Orga"]) && superAccess is { Active: true, HasAnyRight: false },
+            $"{(int)email.StatusCode} {await Grants.MessageOf(email)} Name={stored?.UserName} Rechte={superAccess.Grants.Count}");
+    }
+
+    /// <summary>
+    /// Regel 5 auch für die Entwickleranmeldung: Ist nur noch ein Rollenrecht gespeichert, das Verwaltungsrecht, weist der
+    /// Dienst die leere Auswahl ab. Sonst wäre danach kein Rollenrecht mehr gespeichert und die Prüfung aus.
+    /// </summary>
+    public static async Task AC4_DeveloperKeepsLastRight(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await Grants.SwitchOn(app);
+        var kontenpflege = await Grants.Role(app, Grants.Kontenpflege, Rights.Admin);
+        await Grants.Account(app, Grants.Verwalter, [Grants.Kontenpflege]);
+        // Alle übrigen Rollenrechte entfernen: Das Verwaltungsrecht der Kontenpflege ist das letzte gespeicherte.
+        await Accounts.Identity(app, async (_, roles) =>
+        {
+            foreach (var role in roles.Roles.ToList())
+            {
+                if (role.Id == kontenpflege) continue;
+                foreach (var claim in (await roles.GetClaimsAsync(role)).Where(c => c.Type == Rights.ClaimType)) await roles.RemoveClaimAsync(role, claim);
+            }
+            return 0;
+        });
+        var before = await Grants.Snapshot(app);
+
+        var developer = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "admin"), new Claim(Rights.DeveloperClaimType, "admin")], "Pilot"));
+        var decider = new AccessService(app.Services.GetRequiredService<IServiceScopeFactory>(), new DeveloperServices(developer));
+        var acting = await decider.CurrentAsync();
+        var administration = new AccountAdministration(app.Services.GetRequiredService<IServiceScopeFactory>(), decider, app.Services.GetRequiredService<IConfiguration>());
+        var outcome = await administration.SaveRoleRightsAsync(kontenpflege, new Dictionary<string, string>());
+        var after = await Grants.Snapshot(app);
+        var annahme = await Grants.AccessOf(app, Accounts.Annahme);
+        checks.That("AC4", "Entwickleranmeldung, nur noch „Benutzer, Rollen und Rechte verwalten“ gespeichert: Die leere Auswahl wird mit der Meldung von Regel 5 abgewiesen, nichts ändert sich, die Prüfung bleibt eingeschaltet",
+            acting is { Developer: true, Active: true } && !outcome.Ok && outcome.Message == Rights.LastAdmin && after == before
+            && await Grants.RightCount(app, Grants.Kontenpflege) == 1 && annahme.Active && !annahme.Has(Rights.PickupsRead),
+            $"{outcome.Status} {outcome.Message}; gleich={after == before}; Annahme aktiv={annahme.Active}");
+    }
+
+    /// <summary>Die Dienste einer Anfrage mit der Entwickleranmeldung in der Entwicklungsumgebung, für den Entscheider.</summary>
+    private sealed class DeveloperServices(ClaimsPrincipal principal) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) =>
+            serviceType == typeof(IHttpContextAccessor) ? new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = principal } }
+            : serviceType == typeof(IHostEnvironment) ? new DevelopmentEnvironment()
+            : null;
+    }
+
+    private sealed class DevelopmentEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "ChristmasTreeManager";
+        public string ContentRootPath { get; set; } = string.Empty;
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
+    }
+
+    /// <summary>AC5: der Katalog genau wie spezifiziert.</summary>
+    public static void Catalog(Checks checks)
+    {
+        var expected = new (string Id, string Label, string Group)[]
+        {
+            ("abholungen.erfassen", "Abholungen erfassen", "abholungen"), ("abholungen.lesen", "Abholungen suchen und lesen", "abholungen"),
+            ("abholungen.aendern", "Abholungen korrigieren", "abholungen"), ("abholungen.loeschen", "Abholungen löschen", "abholungen"),
+            ("abholungen.exportieren", "Abholungen als Datei ausgeben", "abholungen"), ("geld.kennzahlen", "Einnahmen und Spenden sehen", "geld"),
+            ("sammlung.lesen", "Sammeltouren lesen", "sammlung"), ("sammlung.ausdruck", "Tour als PDF ausdrucken", "sammlung"),
+            ("sammlung.exportieren", "Sammellisten als Datei ausgeben", "sammlung"), ("sammlung.pflegen", "Sammeltouren pflegen", "sammlung"),
+            ("zettel.lesen", "Zettelverteilung lesen und ausgeben", "zettel"), ("zettel.pflegen", "Zettelverteilung pflegen", "zettel"),
+            ("strassen.lesen", "Straßen lesen und ausgeben", "strassen"), ("strassen.pflegen", "Straßen pflegen", "strassen"),
+            ("annahmestellen.lesen", "Annahmestellen lesen und ausgeben", "annahmestellen"), ("annahmestellen.pflegen", "Annahmestellen pflegen", "annahmestellen"),
+            ("verwaltung.konten", "Benutzer, Rollen und Rechte verwalten", "verwaltung")
+        };
+        checks.That("AC5", "Der Katalog hat genau die 17 Rechte mit Kennung, Bezeichnung und Bereich; nur die Sammlungsrechte lesen, PDF und Dateien haben einen Umfang; nur die Verwaltung ist privilegiert",
+            Rights.Catalog.Select(r => (r.Id, r.Label, r.Group)).SequenceEqual(expected)
+            && Rights.Catalog.Where(r => r.Scoped).Select(r => r.Id).SequenceEqual(["sammlung.lesen", "sammlung.ausdruck", "sammlung.exportieren"])
+            && Rights.Catalog.Where(r => r.Privileged).Select(r => r.Id).SequenceEqual(["verwaltung.konten"]),
+            string.Join(", ", Rights.Catalog.Select(r => r.Id)));
+        checks.That("AC5", "Die drei Profilaktionen „Eigenes Profil lesen“, „Eigenes Passwort ändern“ und „Abmelden“ hat jedes Konto; sie stehen nicht im Editor",
+            Rights.ProfileActions.Select(a => (a.Id, a.Label)).SequenceEqual([("konto.profil", "Eigenes Profil lesen"), ("konto.passwort", "Eigenes Passwort ändern"), ("konto.abmelden", "Abmelden")])
+            && Rights.ProfileActions.All(a => Rights.Find(a.Id) is null), string.Join(", ", Rights.ProfileActions.Select(a => a.Id)));
+        checks.That("AC6", "Die Startbelegung: Orga alle 17 Rechte mit „Alle Touren“, Annahme erfassen, lesen und korrigieren, Tourteam Sammeltouren lesen und PDF mit „Zugeordnete Touren“",
+            Rights.Templates.Select(t => t.Template).SequenceEqual(["Orga", "Annahme", "Tourteam"])
+            && Rights.Templates[0].Grants.Count == 17 && Rights.Templates[0].Grants.Values.All(v => v == Rights.AllTours)
+            && Rights.Templates[1].Grants.Keys.Order().SequenceEqual(["abholungen.aendern", "abholungen.erfassen", "abholungen.lesen"])
+            && Rights.Templates[2].Grants.OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Value}").SequenceEqual(["sammlung.ausdruck:zugeordnet", "sammlung.lesen:zugeordnet"]), "Startbelegung");
+    }
+
+    // ---- Vor dem Einschalten: Gleichbehandlung, kein Editor, Technik gesperrt; alle Abbruchgründe ----
+
+    public static async Task BeforeSwitchOn(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        var before = await Grants.Snapshot(app);
+        var orga = await Grants.RoleId(app, "Orga");
+        await using (var list = await RoleList.Open(services))
+        {
+            checks.That("AC4", "Vor dem Einschalten: Die Rollenliste nennt „Rollenrechte sind nicht eingeschaltet: …“ mit allen Gründen und hat weder Spalte noch Knopf „Rechte“",
+                list.Tree().ById("role-note")?.Text().Trim() == RoleList.Note && !list.Tree().All(n => n.Name == "th" && n.Text().Trim() == "Rechte").Any()
+                && !list.Tree().All(n => n.Name == "a" && n.Text().Trim() == "Rechte").Any(), list.Tree().ById("role-note")?.Text());
+        }
+        await using (var session = await Editor.Open(services, orga))
+        {
+            await using var scope = services.CreateAsyncScope();
+            var saved = await scope.ServiceProvider.GetRequiredService<AccountAdministration>().SaveRoleRightsAsync(orga, new Dictionary<string, string> { [Rights.Admin] = Rights.AllTours });
+            checks.That("AC4", "Vor dem Einschalten zeigt /application-role/{Id}/rights keinen Editor; Speichern im Dienst wird abgelehnt, und kein Rollenrecht entsteht",
+                session.Tree().ById("rights-form") is null && session.Tree().ById("denied")!.Text().Contains(Rights.NotActivePrefix, StringComparison.Ordinal)
+                && !saved.Ok && saved.Message.StartsWith(Rights.NotActivePrefix, StringComparison.Ordinal) && await Grants.Snapshot(app) == before, $"{saved.Message}");
+        }
+        using var annahme = await Grants.ClientOf(app, Accounts.Annahme);
+        using var guest = app.Client();
+        using var report = await annahme.GetAsync("__ssrsreport?url=http://127.0.0.1:1/");
+        using var proxy = await annahme.GetAsync("ssrsproxy/http/127.0.0.1/1/ReportServer");
+        using var guestUpload = await guest.PostAsync("upload/single", new StringContent("x"));
+        using var users = await annahme.GetAsync($"{UsersPath}?$expand=Roles");
+        checks.That("AC4", "Vor dem Einschalten: Berichte und Uploads antworten jedem angemeldeten Konto 403 mit dem Hinweis, ohne Anmeldung 401; die Benutzerverwaltung gilt wie heute für jedes Konto",
+            report.StatusCode == HttpStatusCode.Forbidden && await report.Content.ReadAsStringAsync() == Rights.TechnicalLocked && proxy.StatusCode == HttpStatusCode.Forbidden
+            && guestUpload.StatusCode == HttpStatusCode.Unauthorized && users.StatusCode == HttpStatusCode.OK, $"{(int)report.StatusCode} {(int)proxy.StatusCode} {(int)guestUpload.StatusCode} {(int)users.StatusCode}");
+
+        // Jeder Abbruchgrund einzeln und alle zusammen: Meldung, Log, nichts geschrieben.
+        await Grants.Account(app, "unbestaetigt@beispiel.de", ["Orga"]);
+        await Accounts.Identity(app, async (users, _) => { var u = (await users.FindByNameAsync("unbestaetigt@beispiel.de"))!; u.EmailConfirmed = false; await users.UpdateAsync(u); return 0; });
+        await Accounts.Identity(app, async (users, _) => { var u = new ApplicationUser { UserName = "ohne-passwort@beispiel.de", Email = "ohne-passwort@beispiel.de", EmailConfirmed = true }; await users.CreateAsync(u); await users.AddToRoleAsync(u, "Orga"); return 0; });
+        await Grants.Account(app, "gesperrt@beispiel.de", ["Orga"]);
+        await Grants.Lock(app, "gesperrt@beispiel.de");
+        before = await Grants.Snapshot(app);
+        var cases = new (string Name, RightsSettings Settings, string Expected)[]
+        {
+            ("ohne Verwaltungskonto", Grants.SettingsOf(admin: null), "Es ist kein Verwaltungskonto eingetragen."),
+            ("Konto fehlt", Grants.SettingsOf(admin: "fehlt@beispiel.de"), "Das Verwaltungskonto fehlt@beispiel.de gibt es nicht."),
+            ("SuperUser", Grants.SettingsOf(admin: Accounts.SuperUser), "Das Konto „SuperUser“ kann nicht Verwaltungskonto sein."),
+            ("unbestätigt", Grants.SettingsOf(admin: "unbestaetigt@beispiel.de"), "Das Verwaltungskonto unbestaetigt@beispiel.de hat keine bestätigte E-Mail."),
+            ("ohne Passwort", Grants.SettingsOf(admin: "ohne-passwort@beispiel.de"), "Das Verwaltungskonto ohne-passwort@beispiel.de hat kein Passwort."),
+            ("gesperrt", Grants.SettingsOf(admin: "gesperrt@beispiel.de"), "Das Verwaltungskonto gesperrt@beispiel.de ist gesperrt."),
+            ("ohne Orga-Rolle", Grants.SettingsOf(admin: Accounts.Annahme), "Das Verwaltungskonto annahme@beispiel.de hat die Rolle „Orga“ nicht."),
+            ("Vorlage Orga fehlt", Grants.SettingsOf(orga: null), "Für die Vorlage Orga ist keine Rolle eingetragen."),
+            ("Vorlage Annahme fehlt", Grants.SettingsOf(annahme: null), "Für die Vorlage Annahme ist keine Rolle eingetragen."),
+            ("Vorlage Tourteam fehlt", Grants.SettingsOf(tourteam: null), "Für die Vorlage Tourteam ist keine Rolle eingetragen."),
+            ("Rolle doppelt", Grants.SettingsOf(tourteam: "Annahme"), "Eine Rolle ist mehreren Vorlagen zugeordnet."),
+            ("alle zusammen", Grants.SettingsOf(admin: "gesperrt@beispiel.de", annahme: "Orga", tourteam: null),
+                "Das Verwaltungskonto gesperrt@beispiel.de ist gesperrt. Für die Vorlage Tourteam ist keine Rolle eingetragen. Eine Rolle ist mehreren Vorlagen zugeordnet.")
+        };
+        var wrong = new List<string>();
+        foreach (var (name, settings, expected) in cases)
+        {
+            var log = new List<string>();
+            using var factory = LoggerFactory.Create(b => b.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Information).AddProvider(new LogCollector(log)));
+            var message = await RightsTransition.RunAsync(app.Services, settings, factory.CreateLogger<RightsTransition>());
+            if (message != $"Rollenrechte sind nicht eingeschaltet: {expected}" || !log.SequenceEqual([message]) || await Grants.Snapshot(app) != before) wrong.Add($"{name}: {message} / Log=[{string.Join(" | ", log)}]");
+        }
+        checks.That("AC4", "Übergang: Jeder Abbruchgrund einzeln und mehrere zusammen ergeben „Rollenrechte sind nicht eingeschaltet: <Gründe>“ im Log; nichts wird geschrieben, keine Rolle angelegt",
+            wrong.Count == 0 && !(await Accounts.RoleNames(app)).Contains("Tourteam"), string.Join(" | ", wrong));
+    }
+
+    // ---- E6 bis E8: Übergang beim Start der App ----
+
+    /// <summary>Ein eigener Bestand für Starts der App: frische SQLite-Datei, mehrere Starts nacheinander auf derselben Datei.</summary>
+    private static async Task WithStore(Checks checks, string title, Func<Func<string[], Task<AppBackend>>, Task> body)
+    {
+        Console.WriteLine($"--- {title} auf frischem synthetischem Store ---");
+        var workDir = Path.Combine(Path.GetTempPath(), "ctm-pilot-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(workDir);
+        var connection = $"Data Source={Path.Combine(workDir, "ctm-pilot.db")};Pooling=False";
+        var started = new List<AppBackend>();
+        try
+        {
+            await body(async settings =>
+            {
+                foreach (var running in started) await running.DisposeAsync();
+                started.Clear();
+                var app = await AppBackend.Start(workDir, connection, Store.Mailbox!, settings);
+                started.Add(app);
+                return app;
+            });
+        }
+        catch (Exception ex)
+        {
+            checks.Fail("RUN", $"{title}: Unerwarteter Abbruch: {ex}");
+        }
+        finally
+        {
+            foreach (var running in started) { try { await running.DisposeAsync(); } catch (Exception ex) { checks.Fail("RUN", $"{title}: {ex.Message}"); } }
+            try { Directory.Delete(workDir, recursive: true); } catch { /* temporäre Dateien best effort */ }
+        }
+    }
+
+    /// <summary>Der Bestand vor der neuen Version: Rollen ohne Rechte, wie ihn Issue #21 hinterlässt.</summary>
+    private static async Task SeedLegacy(AppBackend app, bool superUserInOrga, bool teamNord)
+    {
+        foreach (var name in new[] { "Orga", "Annahme" }) await Accounts.Identity(app, async (_, roles) => (await roles.CreateAsync(new ApplicationRole { Name = name })).Succeeded);
+        await Grants.Account(app, Accounts.Orga, ["Orga"]);
+        await Grants.Account(app, Accounts.Annahme, ["Annahme"]);
+        if (teamNord) await Grants.Account(app, Accounts.TeamNord, []);
+        if (superUserInOrga)
+        {
+            await Grants.AddRoles(app, Accounts.SuperUser, "Orga");
+            // Das bisherige Passwort des eingebauten Kontos ist für den Lauf ein bekanntes, damit es sich danach anmelden kann.
+            var entry = Accounts.NewEntryFor(Accounts.SuperUser);
+            await Accounts.Identity(app, async (users, _) =>
+            {
+                var superUser = (await users.FindByNameAsync(Accounts.SuperUser))!;
+                return (await users.RemovePasswordAsync(superUser)).Succeeded && (await users.AddPasswordAsync(superUser, entry)).Succeeded;
+            });
+        }
+    }
+
+    public static Task E6_SwitchOnWritesStart(Checks checks) => WithStore(checks, "Übergang: E6", async start =>
+    {
+        var legacy = await start([]);
+        await SeedLegacy(legacy, superUserInOrga: true, teamNord: true);
+        var before = await Grants.Snapshot(legacy);
+        var hashes = await Accounts.Identity(legacy, async (users, _) => await users.Users.ToDictionaryAsync(u => u.UserName!, u => u.PasswordHash));
+        checks.That("E6", "Gegeben: bestehende Datenbank ohne Rollenrechte; Orga mit orga@beispiel.de und SuperUser, Annahme mit annahme@beispiel.de, team-nord@beispiel.de ohne Rolle",
+            (await Grants.Claims(legacy)).Values.All(c => c.Count == 0) && (await Accounts.RolesOf(legacy, Accounts.SuperUser)).SequenceEqual(["Orga"])
+            && (await Accounts.RolesOf(legacy, Accounts.TeamNord)).Count == 0 && legacy.Log.Any(l => l.StartsWith(Rights.NotActivePrefix, StringComparison.Ordinal)), before);
+
+        var app = await start(Grants.Settings());
+        checks.That("E6", "Das Log zeigt „Rollenrechte eingeschaltet: Orga 17 Rechte, Annahme 3 Rechte, Tourteam 2 Rechte.“",
+            app.Log.SequenceEqual(["Rollenrechte eingeschaltet: Orga 17 Rechte, Annahme 3 Rechte, Tourteam 2 Rechte."]), string.Join(" | ", app.Log));
+        var claims = await Grants.Claims(app);
+        var tourteamUsers = await Accounts.Identity(app, async (users, _) => (await users.GetUsersInRoleAsync("Tourteam")).Count);
+        checks.That("E6", "Die Rolle Tourteam ist neu, hat 0 Benutzer und „Sammeltouren lesen“ und „Tour als PDF ausdrucken“ mit „Zugeordnete Touren“",
+            !before.Contains("Rolle Tourteam") && tourteamUsers == 0 && claims["Tourteam"].SequenceEqual(["sammlung.ausdruck:zugeordnet", "sammlung.lesen:zugeordnet"])
+            && claims["Orga"].Count == 17 && claims["Annahme"].SequenceEqual(["abholungen.aendern", "abholungen.erfassen", "abholungen.lesen"]),
+            string.Join(" | ", claims.Select(c => $"{c.Key}: {string.Join(",", c.Value)}")));
+        var signIns = new List<string>();
+        foreach (var email in new[] { Accounts.Orga, Accounts.Annahme, Accounts.TeamNord, Accounts.SuperUser })
+            if (!await Accounts.CanSignIn(app, email, Accounts.EntryOf(email))) signIns.Add(email);
+        var hashesAfter = await Accounts.Identity(app, async (users, _) => await users.Users.ToDictionaryAsync(u => u.UserName!, u => u.PasswordHash));
+        var roles = $"{string.Join(",", await Accounts.RolesOf(app, Accounts.Orga))}/{string.Join(",", await Accounts.RolesOf(app, Accounts.Annahme))}/{string.Join(",", await Accounts.RolesOf(app, Accounts.TeamNord))}";
+        checks.That("E6", "Alle Konten haben ihre bisherigen Rollen und melden sich mit dem bisherigen Passwort an, auch SuperUser; kein Passwort-Hash hat sich geändert",
+            signIns.Count == 0 && roles == "Orga/Annahme/" && hashes.Count == hashesAfter.Count && hashes.All(h => hashesAfter[h.Key] == h.Value), $"{roles}; ohne Anmeldung: {string.Join(", ", signIns)}");
+        var superUser = await Grants.AccessOf(app, Accounts.SuperUser);
+        var orga = await Grants.AccessOf(app, Accounts.Orga);
+        checks.That("E6", "SuperUser bleibt der Rolle Orga zugeordnet, hat aber kein Fachrecht; orga@beispiel.de hat alle 17",
+            (await Accounts.RolesOf(app, Accounts.SuperUser)).SequenceEqual(["Orga"]) && superUser is { Active: true, HasAnyRight: false } && !superUser.Has(Rights.Admin) && orga.Grants.Count == 17,
+            $"SuperUser: {superUser.Grants.Count} Rechte");
+
+        // AC6: Startbelegung je Konto des Testbestands.
+        var annahme = await Grants.AccessOf(app, Accounts.Annahme);
+        var teamNord = await Grants.AccessOf(app, Accounts.TeamNord);
+        var cells = Rights.Catalog.Select(r => $"{r.Id}: {Cell(orga, r)}/{Cell(annahme, r)}/{Cell(teamNord, r)}").ToList();
+        var expected = Rights.Catalog.Select(r => $"{r.Id}: {(r.Scoped ? "Alle Touren" : "Ja")}/{(r.Id is Rights.PickupsCreate or Rights.PickupsRead or Rights.PickupsEdit ? "Ja" : "—")}/—").ToList();
+        checks.That("AC6", "Jede Zelle der Startbelegung je Konto: orga alles mit „Alle Touren“, annahme nur erfassen, lesen, korrigieren, team-nord ohne Rolle nichts",
+            cells.SequenceEqual(expected), string.Join(" | ", cells.Except(expected)));
+    });
+
+    private static string Cell(ChristmasTreeManager.Services.Access access, Right right) => !access.Grants.TryGetValue(right.Id, out var scope) ? "—" : right.Scoped ? Rights.ScopeLabel(scope) : "Ja";
+
+    public static Task E7_IncompleteSetupAborts(Checks checks) => WithStore(checks, "Übergang: E7", async start =>
+    {
+        var legacy = await start([]);
+        await SeedLegacy(legacy, superUserInOrga: false, teamNord: false);
+        var given = await Grants.Snapshot(legacy);
+
+        var first = await start(Grants.Settings(annahme: null));
+        var firstLog = first.Log.ToList();
+        var afterFirst = await Grants.Snapshot(first);
+        await Grants.Lock(first, Accounts.Orga);
+        var locked = await Grants.Snapshot(first);
+
+        var second = await start(Grants.Settings());
+        checks.That("E7", "Start 1 meldet „Rollenrechte sind nicht eingeschaltet: Für die Vorlage Annahme ist keine Rolle eingetragen.“, Start 2 nur „Rollenrechte sind nicht eingeschaltet: Das Verwaltungskonto orga@beispiel.de ist gesperrt.“",
+            firstLog.SequenceEqual(["Rollenrechte sind nicht eingeschaltet: Für die Vorlage Annahme ist keine Rolle eingetragen."])
+            && second.Log.SequenceEqual(["Rollenrechte sind nicht eingeschaltet: Das Verwaltungskonto orga@beispiel.de ist gesperrt."]),
+            $"Start 1: {string.Join(" | ", firstLog)}; Start 2: {string.Join(" | ", second.Log)}");
+        var claims = await Grants.Claims(second);
+        checks.That("E7", "Keine Rolle hat ein Recht, Tourteam fehlt, sonst ist bis auf die Sperre nichts geändert",
+            claims.Values.All(c => c.Count == 0) && !claims.ContainsKey("Tourteam") && afterFirst == given && await Grants.Snapshot(second) == locked
+            && locked == Regex.Replace(given, $@"({Regex.Escape(Accounts.Orga)}: [^|]*?)Sperre=-", "$1Sperre=gesetzt"),
+            await Grants.Snapshot(second));
+
+        using var annahme = await Grants.ClientOf(second, Accounts.Annahme);
+        using var csv = await annahme.GetAsync("export/registrations/csv");
+        using var upload = await annahme.PostAsync("upload/image", new StringContent("x"));
+        using var guest = second.Client();
+        using var anonymous = await guest.GetAsync("export/registrations/csv");
+        var anonymousBody = await anonymous.Content.ReadAsByteArrayAsync();
+        checks.That("E7", "annahme@beispiel.de lädt die Abholungsliste als CSV und bekommt für POST /upload/image 403; ohne Anmeldung liefert /export/registrations/csv 401",
+            csv.StatusCode == HttpStatusCode.OK && csv.Content.Headers.ContentType?.MediaType == "text/csv" && upload.StatusCode == HttpStatusCode.Forbidden
+            && anonymous.StatusCode == HttpStatusCode.Unauthorized && anonymousBody.Length == 0 && AppBackend.LocationOf(anonymous).Length == 0,
+            $"CSV={(int)csv.StatusCode} {csv.Content.Headers.ContentType}, Upload={(int)upload.StatusCode}, Gast={(int)anonymous.StatusCode}");
+    });
+
+    public static Task E8_SecondStartChangesNothing(Checks checks) => WithStore(checks, "Übergang: E8", async start =>
+    {
+        var legacy = await start([]);
+        await SeedLegacy(legacy, superUserInOrga: false, teamNord: false);
+        var first = await start(Grants.Settings());
+        await Accounts.Identity(first, async (_, roles) => (await roles.AddClaimAsync((await roles.FindByNameAsync("Annahme"))!, new Claim(Rights.ClaimType, Rights.PickupsDelete))).Succeeded);
+        var given = await Grants.Snapshot(first);
+        checks.That("E8", "Gegeben: Rollenrechte sind eingeschaltet, Annahme hat danach „Abholungen löschen“ bekommen (4 Rechte)",
+            first.Log.SequenceEqual(["Rollenrechte eingeschaltet: Orga 17 Rechte, Annahme 3 Rechte, Tourteam 2 Rechte."]) && await Grants.RightCount(first, "Annahme") == 4, string.Join(" | ", first.Log));
+
+        var second = await start(Grants.Settings(orga: "Annahme", annahme: "Orga"));
+        checks.That("E8", "Annahme hat weiter 4 Rechte und Orga 17 Rechte; das Log zeigt „Rollenrechte sind schon eingeschaltet. Nichts wurde geändert.“",
+            await Grants.RightCount(second, "Annahme") == 4 && await Grants.RightCount(second, "Orga") == 17 && await Grants.Snapshot(second) == given
+            && second.Log.SequenceEqual(["Rollenrechte sind schon eingeschaltet. Nichts wurde geändert."]), string.Join(" | ", second.Log));
+    });
+}
+
+/// <summary>
+/// Durchsetzung in Fachdienst, Fachseiten und Dateien (Issue #36): die Beispiele E9 bis E12 und die übrigen Nachweise
+/// zu AC2 (Entzug in offener Seite und mit altem Cookie), AC3 (Inventar der Seiten, Dateiadressen und Fachdienstmethoden)
+/// und AC6 (jede Zelle der Startbelegung je Konto über Fachdienst und Adressen).
+/// </summary>
+static class Enforcement
+{
+    public const string Theke = "theke@beispiel.de";
+    public const string Stamm = "stamm@beispiel.de";
+    private const string AhornDenied = "Kein Zugriff. Ihrem Konto fehlt das Recht „Abholungen suchen und lesen“. Bitte wenden Sie sich an die Orga.";
+
+    /// <summary>Der Bestand der Beispiele: Stammdaten, Tour Nord mit „Pritsche 1“, Zettel West mit dem Ahornweg und vier Abholungen mit 6 Bäumen und 58 Euro.</summary>
+    public static async Task SeedStock(IServiceProvider services)
+    {
+        await Stock.SeedMasterData(services);
+        await Store.Query(services, async db =>
+        {
+            (await db.CollectionTours.SingleAsync(t => t.Id == Stock.NordId)).Vehicle = "Pritsche 1";
+            db.DistributionTours.Add(new DistributionTourEntity { Id = Stock.WestId, Name = Stock.WestName });
+            var ahornweg = await db.Streets.SingleAsync(street => street.Id == Stock.Ahornweg);
+            (ahornweg.DistributionTourId, ahornweg.DistributionTourFormCount) = (Stock.WestId, 40u);
+            return await db.SaveChangesAsync();
+        });
+        await Stock.AddPickup(services, "Anna Ahorn", Stock.Ahornweg, 3, "", 5, 2, 20, phone: "0151 0000001", comment: "Baum liegt am Tor", mail: "anna@beispiel.de");
+        await Stock.AddPickup(services, "Erik Eiche", Stock.Eichenstrasse, 12, "", 6, 1, 10);
+        await Stock.AddPickup(services, "Karl Test", Stock.Birkenallee, 21, "", 7, 2, 18, phone: "0151 0000021");
+        await Stock.AddPickup(services, "Mia Platzhalter", Stock.Kastanienweg, 5, "a", 8, 1, 10);
+    }
+
+    /// <summary>Abholungen, Bäume und Euro des Bestands, über einen neuen Datenkontext.</summary>
+    private static Task<string> Totals(IServiceProvider services) => Store.Query(services, async db =>
+        $"{await db.Registrations.CountAsync()} Abholungen, {await db.Registrations.SumAsync(r => (long)r.TreeCount)} Bäume, {await db.Registrations.SumAsync(r => r.Donation)} Euro");
+
+    /// <summary>Öffnet eine Seite als dieses Konto: Die Sitzung trägt seine Anmeldung, Seite und Fachdienst prüfen seine Rechte.</summary>
+    private static async Task<UiSession> Open<TPage>(IServiceProvider services, AppBackend app, string email, string address) where TPage : IComponent
+    {
+        await app.SignInUi(email, Accounts.EntryOf(email));
+        return await UiSession.Start<TPage>(services, address, signedIn: true);
+    }
+
+    /// <summary>Ruft den Fachdienst direkt als dieses Konto auf, wie es eine Blazor-Seite tut.</summary>
+    internal static async Task<T> AsAccount<T>(IServiceProvider services, string email, Func<ApplicationDbService, Task<T>> work)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, email)], "Pilot"));
+        await scope.ServiceProvider.GetRequiredService<SecurityService>().InitializeAsync(new AuthenticationState(principal));
+        return await work(scope.ServiceProvider.GetRequiredService<ApplicationDbService>());
+    }
+
+    /// <summary>Wird die Aktion abgewiesen? Liefert die Meldung der Abweisung oder <c>null</c>, wenn der Fachdienst sie zulässt.</summary>
+    private static async Task<string?> Refusal(Func<Task> action)
+    {
+        try
+        {
+            await action();
+            return null;
+        }
+        catch (AccessDeniedException ex)
+        {
+            return ex.Message;
+        }
+        catch (TargetInvocationException ex) when (ex.InnerException is AccessDeniedException denied)
+        {
+            return denied.Message;
+        }
+        catch (Exception)
+        {
+            // Etwa eine unbekannte Id: Die Prüfung des Rechts war bestanden.
+            return null;
+        }
+    }
+
+    private static List<string> ListNames(UiSession session) => session.Tree().All(n => n.HasClass("ctm-row-title")).Select(n => n.Text().Trim()).ToList();
+
+    private static string? DeniedText(UiSession session) => session.Tree().ById("denied")?.All(n => n.Name == "p").Select(n => n.Text().Trim()).SingleOrDefault();
+
+    private static async Task Search(UiSession session, string text)
+    {
+        await session.Type("q", text);
+        await session.Submit("ctm-searchbar");
+    }
+
+    private static string Text(UiSession session) => Regex.Replace(session.Tree().Text(), @"\s+", " ");
+
+    private static async Task<(HttpStatusCode Status, string Body, bool File)> Get(HttpClient client, string path)
+    {
+        // Wie hinter dem Proxy des Betriebs: Die App ruft beim Vorrendern einer Seite ihre Anmeldung mit diesem Schema ab.
+        // Die App wertet einen Proxy aus (ForwardLimit 1) und entfernt dessen Eintrag; zwei Einträge lassen ihr das
+        // Schema „http“ des Testhosts für den Abruf der Anmeldung.
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add("X-Forwarded-Proto", "http, http");
+        using var response = await client.SendAsync(request);
+        var body = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        return (response.StatusCode, body, response.Content.Headers.ContentDisposition is not null);
+    }
+
+    // ---- E9: Entzug einer von zwei Rollen ----
+
+    public static async Task E9_RoleRevokedWhilePageOpen(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        await Grants.Account(app, Grants.Leitung, ["Orga", "Annahme"]);
+        var (_, cookie, _) = await app.SignIn(Grants.Leitung, Accounts.EntryOf(Grants.Leitung));
+        using var leitung = app.Client(cookie);
+        await using var page = await Open<Registrations>(services, app, Grants.Leitung, "registrations");
+        var before = await Get(leitung, "export/registrations/csv");
+        checks.That("E9", "Gegeben: leitung@beispiel.de hat Orga und Annahme, bleibt angemeldet und hat „Abholungen“ offen; die Datei kommt mit diesem Cookie",
+            ListNames(page).Contains("Anna Ahorn") && before.Status == HttpStatusCode.OK && before.File, $"{(int)before.Status} [{string.Join(", ", ListNames(page))}]");
+
+        await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
+        await using (var form = await Users.OpenEdit(services, Grants.Leitung))
+        {
+            await form.Tick("Orga", false);
+            await form.Save(Pilot.Trigger.SaveButton);
+        }
+        var roles = await Accounts.RolesOf(app, Grants.Leitung);
+
+        await Search(page, "Ahorn");
+        checks.That("E9", "orga@beispiel.de nimmt leitung@beispiel.de im Benutzerformular die Rolle Orga; die nächste Suche nach „Ahorn“ in der offenen Seite zeigt Anna Ahorn",
+            roles.SequenceEqual(["Annahme"]) && ListNames(page).SequenceEqual(["Anna Ahorn"]) && DeniedText(page) is null, $"Rollen=[{string.Join(", ", roles)}] [{string.Join(", ", ListNames(page))}]");
+        var after = await Get(leitung, "export/registrations/csv");
+        checks.That("E9", "GET /export/registrations/csv mit dem bisherigen Cookie liefert 403 ohne Datei",
+            after.Status == HttpStatusCode.Forbidden && !after.File && !after.Body.Contains("Anna", StringComparison.Ordinal), $"{(int)after.Status} {after.Body}");
+        await using var start = await Open<ChristmasTreeManager.Components.Pages.Index>(services, app, Grants.Leitung, "");
+        await start.WaitFor(() => start.Tree().All(n => n.Name == "h2").Any(), "Start ist geladen");
+        checks.That("E9", "Start zeigt „Einnahmen“ und „Spenden“ nicht mehr",
+            !Text(start).Contains("Einnahmen", StringComparison.Ordinal) && !Text(start).Contains("Spenden", StringComparison.Ordinal) && Text(start).Contains("Bäume", StringComparison.Ordinal), Text(start));
+        checks.That("AC2", "E9: Entzug einer Rolle wirkt in der offenen Seite und mit dem bisherigen Cookie ab der nächsten Aktion; die weiter erlaubte Suche gelingt",
+            page.Errors.Count == 0 && start.Errors.Count == 0, page.ErrorText + start.ErrorText);
+    }
+
+    // ---- E10: erster und letzter Entzug eines doppelt vergebenen Rechts ----
+
+    public static async Task E10_DoubleGrantedRead(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        var erfassung = await Grants.Role(app, "Erfassung", Rights.PickupsCreate, Rights.PickupsRead);
+        var kasse = await Grants.Role(app, "Kasse", Rights.PickupsRead, Rights.Money);
+        await Grants.Account(app, Theke, ["Erfassung", "Kasse"]);
+        var (_, cookie, _) = await app.SignIn(Theke, Accounts.EntryOf(Theke));
+        using var theke = app.Client(cookie);
+        await using var page = await Open<Registrations>(services, app, Theke, "registrations");
+        checks.That("E10", "Gegeben: theke@beispiel.de mit Erfassung und Kasse hat die Seite „Abholungen“ offen", ListNames(page).Contains("Anna Ahorn"), string.Join(", ", ListNames(page)));
+
+        async Task Revoke(string roleId)
+        {
+            await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
+            await using var editor = await Editor.Open(services, roleId);
+            await Editor.Tick(editor, Rights.PickupsRead, false);
+            await Editor.Save(editor);
+        }
+
+        await Revoke(erfassung);
+        await Search(page, "Ahorn");
+        checks.That("E10", "Nach dem Entzug in Erfassung zeigt die erste Suche nach „Ahorn“ Anna Ahorn",
+            ListNames(page).SequenceEqual(["Anna Ahorn"]) && DeniedText(page) is null, string.Join(", ", ListNames(page)));
+
+        await Revoke(kasse);
+        await Search(page, "Ahorn");
+        // Der Seitenaufruf /registrations über den Router der App, mit Anmeldeprüfung aus dem bisherigen Cookie von theke@beispiel.de.
+        app.UseUiCookie(Theke, cookie!);
+        await using var routed = await UiSession.Open(services, "registrations", _ => { });
+        await routed.WaitFor(() => routed.Tree().ById("denied") is not null || ListNames(routed).Count > 0 || routed.Nav.Navigations.Count > 0, "Der Seitenaufruf ist beantwortet");
+        // Derselbe Aufruf direkt als HTTP-Anfrage an die App, mit dem bisherigen Cookie: Die Antwort ist die Seite mit der Meldung.
+        var direct = await Get(theke, "registrations");
+        checks.That("E10", "GET /registrations direkt mit dem bisherigen Cookie: Die Antwort zeigt „Kein Zugriff. Ihrem Konto fehlt das Recht „Abholungen suchen und lesen“. Bitte wenden Sie sich an die Orga.“ und keine Abholung",
+            direct.Status == HttpStatusCode.OK && !direct.File && direct.Body.Contains(AhornDenied, StringComparison.Ordinal)
+            && !direct.Body.Contains("Anna Ahorn", StringComparison.Ordinal) && !direct.Body.Contains("Erik Eiche", StringComparison.Ordinal) && !direct.Body.Contains("0151 0000001", StringComparison.Ordinal),
+            $"{(int)direct.Status} {(direct.Body.Length > 400 ? direct.Body[..400] : direct.Body)}");
+        checks.That("E10", "Nach dem Entzug in Kasse zeigen die zweite Suche und GET /registrations mit dem bisherigen Cookie „Kein Zugriff. Ihrem Konto fehlt das Recht „Abholungen suchen und lesen“. Bitte wenden Sie sich an die Orga.“ und keine Zeile",
+            DeniedText(page) == AhornDenied && ListNames(page).Count == 0 && !Text(page).Contains("Anna Ahorn", StringComparison.Ordinal)
+            && DeniedText(routed) == AhornDenied && ListNames(routed).Count == 0 && !Text(routed).Contains("Anna Ahorn", StringComparison.Ordinal) && routed.Nav.Navigations.Count == 0,
+            $"Seite: {DeniedText(page)} [{string.Join(", ", ListNames(page))}]; Aufruf: {DeniedText(routed)} [{string.Join(", ", ListNames(routed))}] {string.Join(", ", routed.Nav.Navigations)}");
+
+        await using var capture = await Open<AddRegistration>(services, app, Theke, "registration/add");
+        await capture.Choose("RegistrationPointId", Stock.PointName);
+        await capture.Type("Customer", "Clara Ceder");
+        await capture.Choose("StreetId", "Ahornweg");
+        await capture.Type("Housenumber", "7");
+        await capture.Type("TreeCount", "1");
+        await capture.Type("Donation", "10");
+        await capture.Save(Pilot.Trigger.SaveButton);
+        var status = capture.Tree().ById("status");
+        checks.That("E10", "Danach bleibt „Abholung erfassen“ nach dem Speichern offen mit „Abholung gespeichert: Clara Ceder, Ahornweg 7. Sie steht auf Tour Nord.“ ohne Link zur Tour",
+            capture.PageShown<AddRegistration>() && capture.Nav.Navigations.Count == 0 && capture.StatusLines().SequenceEqual(["Abholung gespeichert: Clara Ceder, Ahornweg 7. Sie steht auf Tour Nord."])
+            && status?.All(n => n.Name == "a").Any() == false && capture.Value("Customer").Length == 0,
+            $"[{string.Join(" | ", capture.StatusLines())}] Navigationen={capture.Nav.Navigations.Count}");
+        await using var start = await Open<ChristmasTreeManager.Components.Pages.Index>(services, app, Theke, "");
+        await start.WaitFor(() => start.Tree().All(n => n.Name == "h2").Any(), "Start ist geladen");
+        checks.That("E10", "Start zeigt „Einnahmen“ und „Spenden“",
+            Text(start).Contains("Einnahmen", StringComparison.Ordinal) && Text(start).Contains("Spenden", StringComparison.Ordinal), Text(start));
+        checks.That("AC2", "E10: Ein doppelt vergebenes Recht gilt bis zum letzten Entzug; danach weist die offene Seite und GET mit dem bisherigen Cookie ab, Erfassen und Einnahmen gelingen weiter",
+            page.Errors.Count == 0 && capture.Errors.Count == 0 && start.Errors.Count == 0 && (await Totals(services)).StartsWith("5 Abholungen", StringComparison.Ordinal),
+            page.ErrorText + capture.ErrorText + start.ErrorText);
+    }
+
+    // ---- AC2: übrige Zeilen der Tabelle „Entzug wirkt ab der nächsten Fachaktion“ ----
+
+    public static async Task AC2_OpenTourAndNewDeleteRight(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        await Grants.AddRoles(app, Accounts.TeamNord, "Tourteam");
+        await Accounts.Identity(app, async (users, _) => (await users.AddClaimAsync((await users.FindByNameAsync(Accounts.TeamNord))!, new Claim(Rights.TourClaimType, Stock.NordId))).Succeeded);
+        await using var tour = await Open<RegistrationsForCollectionTour>(services, app, Accounts.TeamNord, $"collection-tours/{Stock.NordId}/registrations");
+        await tour.WaitFor(() => tour.Tree().All(n => n.HasClass("ctm-tour-pickup")).Any(), "Tour Nord ist geladen");
+        var before = tour.Tree().All(n => n.HasClass("ctm-tour-pickup")).Count();
+
+        await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
+        await using (var editor = await Editor.Open(services, await Grants.RoleId(app, "Tourteam")))
+        {
+            await Editor.Tick(editor, Rights.ToursPrint, false);
+            await Editor.Tick(editor, Rights.ToursRead, false);
+            await Editor.Save(editor);
+        }
+        await tour.Type("TourPickupSearch", "Ahorn");
+        checks.That("AC2", "team-nord@beispiel.de mit offener Tour Nord: Nach dem Entzug von „Sammeltouren lesen“ zeigt die Suche in der Tour „Kein Zugriff“ und keine Zeilen",
+            before == 2 && DeniedText(tour) == Rights.Denied(Rights.Missing(Rights.ToursRead)) && !tour.Tree().All(n => n.HasClass("ctm-tour-pickup")).Any(),
+            $"vorher {before}; {DeniedText(tour)}");
+
+        await using var list = await Open<Registrations>(services, app, Accounts.Annahme, "registrations");
+        var buttonBefore = list.Tree().All(n => n.Name == "button" && n.Text().Trim() == "Löschen").Count();
+        var annahme = await Grants.RoleId(app, "Annahme");
+        await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
+        await using (var editor = await Editor.Open(services, annahme))
+        {
+            await Editor.Tick(editor, Rights.PickupsDelete, true);
+            await Editor.Save(editor);
+        }
+        var annaId = await Store.Query(services, db => db.Registrations.Where(r => r.Customer == "Anna Ahorn").Select(r => r.Id).SingleAsync());
+        var refused = await Refusal(() => AsAccount(services, Accounts.Annahme, service => service.DeleteRegistration(annaId)));
+        await using var reloaded = await Open<Registrations>(services, app, Accounts.Annahme, "registrations");
+        checks.That("AC2", "annahme@beispiel.de: Annahme bekommt „Abholungen löschen“; Löschen gelingt, der Knopf erscheint beim nächsten Laden",
+            buttonBefore == 0 && refused is null && (await Totals(services)).StartsWith("3 Abholungen", StringComparison.Ordinal)
+            && reloaded.Tree().All(n => n.Name == "button" && n.Text().Trim() == "Löschen").Count() == 3,
+            $"Knöpfe vorher {buttonBefore}; {refused}; {await Totals(services)}");
+    }
+
+    // ---- E11: Tourteam öffnet und druckt die eigene Tour ----
+
+    public static async Task E11_TourTeamPrintsOwnTour(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        await Grants.AddRoles(app, Accounts.TeamNord, "Tourteam");
+        await Accounts.Identity(app, async (users, _) => (await users.AddClaimAsync((await users.FindByNameAsync(Accounts.TeamNord))!, new Claim(Rights.TourClaimType, Stock.NordId))).Succeeded);
+        using var team = await Grants.ClientOf(app, Accounts.TeamNord);
+
+        await using var nord = await Open<RegistrationsForCollectionTour>(services, app, Accounts.TeamNord, $"collection-tours/{Stock.NordId}/registrations");
+        await nord.WaitFor(() => nord.Tree().All(n => n.HasClass("ctm-tour-pickup")).Any(), "Tour Nord ist geladen");
+        var shown = Text(nord);
+        checks.That("E11", "Tour Nord zeigt „Pritsche 1“ und Adresse, Name, Bäume, Kommentar, Telefon, ohne E-Mail, Betrag und „Team bearbeiten“",
+            new[] { "Pritsche 1", "Musterstadt | Ahornweg 3", "Anna Ahorn", "2 Bäume", "Baum liegt am Tor", "Telefon: 0151 0000001", "Musterstadt | Eichenstraße 12", "Erik Eiche", "1 Baum" }.All(t => shown.Contains(t, StringComparison.Ordinal))
+            && !shown.Contains("anna@beispiel.de", StringComparison.Ordinal) && !shown.Contains("E-Mail", StringComparison.Ordinal) && !shown.Contains("€", StringComparison.Ordinal)
+            && !shown.Contains("20,00", StringComparison.Ordinal) && !shown.Contains("Team bearbeiten", StringComparison.Ordinal) && !shown.Contains("Korrigieren", StringComparison.Ordinal), shown);
+
+        await nord.ClickWithoutWaiting(nord.Tree().ById("tour-export")!);
+        await nord.WaitFor(() => nord.Tree().ById("tour-export-format") is not null, "Die Ausgabe ist offen");
+        var formats = nord.Tree().ById("tour-export-format")!.All(n => n.Name == "option").Select(n => n.Text().Trim()).ToList();
+        var preview = Regex.Replace(nord.Tree().ById("tour-export-preview")?.Text() ?? string.Empty, @"\s+", " ");
+        var csv = await Get(team, $"export/collectiontours/{Stock.NordId}/registrations/csv");
+        var excel = await Get(team, $"export/collectiontours/{Stock.NordId}/registrations/excel");
+        checks.That("E11", "In der Ausgabe ist nur PDF wählbar; CSV und Excel der Tour antworten 403",
+            formats.SequenceEqual(["PDF"]) && csv.Status == HttpStatusCode.Forbidden && !csv.File && excel.Status == HttpStatusCode.Forbidden && !excel.File,
+            $"[{string.Join(", ", formats)}] CSV {(int)csv.Status}, Excel {(int)excel.Status}");
+
+        using var pdfResponse = await team.GetAsync($"export/collectiontours/{Stock.NordId}/registrations/pdf");
+        var pdf = pdfResponse.StatusCode == HttpStatusCode.OK ? Regex.Replace(PdfText.Read(await pdfResponse.Content.ReadAsStreamAsync()), @"\s+", " ") : string.Empty;
+        string[] content = ["Sammeltour: Tour Nord", "Pritsche 1", "Ahornweg 3", "Anna Ahorn", "Baum liegt am Tor", "Eichenstraße 12", "Erik Eiche", "Summe Bäume:"];
+        checks.That("E11", "Vorschau und PDF zeigen Kopf, Adresse, Name, Bäume, Kommentar und „Summe Bäume: 3“, ohne Telefon, E-Mail und Betrag",
+            content.All(t => pdf.Contains(t, StringComparison.Ordinal) && preview.Contains(t, StringComparison.Ordinal)) && Regex.IsMatch(pdf, @"Summe Bäume: ?3") && preview.Contains("Summe Bäume: 3", StringComparison.Ordinal)
+            && new[] { "0151", "anna@beispiel.de", "20,00", "€" }.All(t => !pdf.Contains(t, StringComparison.Ordinal) && !preview.Contains(t, StringComparison.Ordinal)),
+            $"PDF: {pdf} | Vorschau: {preview}");
+
+        var filters = new List<string>();
+        foreach (var field in new[] { "Mail", "Phone", "Donation" })
+        {
+            using var filtered = await team.GetAsync($"export/collectiontours/{Stock.NordId}/registrations/pdf?$filter={Uri.EscapeDataString($"{field} ne null")}");
+            filters.Add($"{field}={(int)filtered.StatusCode}");
+        }
+        checks.That("E11", "Filter auf Mail, Phone oder Donation antwortet 400", filters.SequenceEqual(["Mail=400", "Phone=400", "Donation=400"]), string.Join(", ", filters));
+
+        await using var sued = await Open<RegistrationsForCollectionTour>(services, app, Accounts.TeamNord, $"collection-tours/{Stock.SuedId}/registrations");
+        var suedPdf = await Get(team, $"export/collectiontours/{Stock.SuedId}/registrations/pdf");
+        var registrations = await Get(team, "export/registrations/csv");
+        checks.That("E11", "Tour Süd zeigt „Kein Zugriff. Diese Tour ist Ihrem Konto nicht zugeordnet. Bitte wenden Sie sich an die Orga.“ ohne Abholung; ihr PDF und /export/registrations/csv: 403 ohne Datei",
+            DeniedText(sued) == "Kein Zugriff. Diese Tour ist Ihrem Konto nicht zugeordnet. Bitte wenden Sie sich an die Orga." && !sued.Tree().All(n => n.HasClass("ctm-tour-pickup")).Any()
+            && !Text(sued).Contains("Karl Test", StringComparison.Ordinal) && suedPdf.Status == HttpStatusCode.Forbidden && !suedPdf.File && registrations.Status == HttpStatusCode.Forbidden && !registrations.File,
+            $"{DeniedText(sued)}; PDF {(int)suedPdf.Status}; Abholungen {(int)registrations.Status}");
+        await using var list = await Open<CollectionTours>(services, app, Accounts.TeamNord, "collection-tours");
+        await list.WaitFor(() => list.Tree().All(n => n.Attr("data-tour-id") is not null).Any(), "Die Tourliste ist geladen");
+        await using var start = await Open<ChristmasTreeManager.Components.Pages.Index>(services, app, Accounts.TeamNord, "");
+        await start.WaitFor(() => start.Tree().All(n => n.HasClass("ctm-tour-card")).Any(), "Start ist geladen");
+        var listed = list.Tree().All(n => n.Name == "tr" && n.Attr("data-tour-id") is not null).Select(n => n.Attr("data-tour-id")).ToList();
+        var cards = start.Tree().All(n => n.HasClass("ctm-tour-card")).Select(n => n.Attr("data-tour-id")).ToList();
+        checks.That("AC3", "E11: Tourliste und Tourkarten auf Start zeigen team-nord@beispiel.de nur Tour Nord, ohne „Team bearbeiten“, „Neue Sammeltour“ und Export der Liste",
+            listed.SequenceEqual([Stock.NordId]) && cards.SequenceEqual([Stock.NordId]) && !Text(list).Contains("Team bearbeiten", StringComparison.Ordinal)
+            && !Text(list).Contains("Neue Sammeltour", StringComparison.Ordinal) && list.Tree().ById("tour-export") is null && !Text(start).Contains("Einnahmen", StringComparison.Ordinal),
+            $"Liste [{string.Join(", ", listed)}], Start [{string.Join(", ", cards)}]");
+        checks.That("AC3", "E11: Tourdetail, Ausgabe und Dateien folgen dem Umfang „Zugeordnete Touren“; keine Renderfehler",
+            nord.Errors.Count == 0 && sued.Errors.Count == 0 && list.Errors.Count == 0 && start.Errors.Count == 0, nord.ErrorText + sued.ErrorText + list.ErrorText + start.ErrorText);
+    }
+
+    // ---- E12: Abgewiesenes Löschen ändert nichts ----
+
+    public static async Task E12_DeleteWithPickupsRefused(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        await Grants.Role(app, "Stammdaten", Rights.StreetsRead, Rights.StreetsMaintain);
+        await Grants.Account(app, Stamm, ["Stammdaten"]);
+        var given = await Totals(services);
+        const string Message = "Diese Straße hat 1 Abholung. Zum Löschen fehlt Ihnen das Recht „Abholungen löschen“. Nichts wurde gelöscht.";
+
+        await using var streets = await Open<Streets>(services, app, Stamm, "streets");
+        await streets.WaitFor(() => streets.Tree().All(n => n.Name == "button" && n.Attr("aria-label") == "Ahornweg löschen").Any(), "Die Straßenliste ist geladen");
+        await streets.ClickWithoutWaiting(streets.Tree().All(n => n.Name == "button" && n.Attr("aria-label") == "Ahornweg löschen").Single());
+        await streets.WaitFor(() => streets.Tree().All(n => n.Attr("role") == "alertdialog").Any(), "Der Dialog ist offen");
+        var dialog = streets.Tree().All(n => n.Attr("role") == "alertdialog").Single();
+        var dialogText = Regex.Replace(dialog.Text(), @"\s+", " ").Trim();
+        var buttons = dialog.All(n => n.Name == "button").Select(n => n.Text().Trim()).ToList();
+        checks.That("E12", "Der Dialog zeigt nur „Diese Straße hat 1 Abholung. Zum Löschen fehlt Ihnen das Recht „Abholungen löschen“. Nichts wurde gelöscht.“ und „Schließen“, ohne Namen",
+            dialogText.Contains(Message, StringComparison.Ordinal) && buttons.SequenceEqual(["Schließen"]) && !dialogText.Contains("Anna", StringComparison.Ordinal)
+            && dialogText.Replace(Message, string.Empty).Replace("Schließen", string.Empty).Replace("Straße löschen", string.Empty).Trim().Length == 0,
+            $"{dialogText} [{string.Join(", ", buttons)}]");
+
+        var direct = await Refusal(() => AsAccount(services, Stamm, service => service.DeleteStreet(Stock.Ahornweg)));
+        checks.That("E12", "Derselbe Aufruf direkt im Fachdienst wird mit derselben Meldung abgelehnt", direct == Message, direct);
+        var ahornweg = await Store.Query(services, db => db.Streets.AnyAsync(s => s.Id == Stock.Ahornweg));
+        checks.That("E12", "Die Datenbank hat weiter den Ahornweg und vier Abholungen mit 6 Bäumen und 58 Euro",
+            ahornweg && given == "4 Abholungen, 6 Bäume, 58 Euro" && await Totals(services) == given, await Totals(services));
+
+        // Dasselbe für Annahmestellen und für Straßen ohne Abholungen.
+        await Grants.Role(app, "Stellen", Rights.PointsRead, Rights.PointsMaintain);
+        await Grants.Account(app, "stellen@beispiel.de", ["Stellen"]);
+        var point = await Refusal(() => AsAccount(services, "stellen@beispiel.de", service => service.DeleteRegistrationPoint(Stock.PointId)));
+        var lindenstrasse = await Refusal(() => AsAccount(services, Stamm, service => service.DeleteStreet(Stock.Lindenstrasse)));
+        checks.That("AC3", "Löschen mit Abholungen braucht „Abholungen löschen“: Annahmestelle mit 4 Abholungen abgewiesen, Straße ohne Abholungen gelöscht, Bestand sonst unverändert",
+            point == "Diese Annahmestelle hat 4 Abholungen. Zum Löschen fehlt Ihnen das Recht „Abholungen löschen“. Nichts wurde gelöscht." && lindenstrasse is null
+            && !await Store.Query(services, db => db.Streets.AnyAsync(s => s.Id == Stock.Lindenstrasse)) && await Totals(services) == given && streets.Errors.Count == 0,
+            $"{point} | {lindenstrasse} | {await Totals(services)}");
+    }
+
+    // Anders als beim parallelen Verschieben ist die Änderung hier schon bestätigt.
+    // Sitzung A kennt die vorherige Zuordnung noch aus der Erfassung.
+    public static async Task AC3_DeleteAfterMove(IServiceProvider services, AppBackend app, Checks checks, bool street)
+    {
+        await SeedStock(services);
+        await Store.Query(services, async db =>
+        {
+            db.RegistrationPoints.Add(new RegistrationPointEntity { Id = Stock.SecondPointId, Name = Stock.SecondPointName, Address = "Rathausplatz 1, 99999 Musterstadt" });
+            return await db.SaveChangesAsync();
+        });
+        await Grants.SwitchOn(app);
+        await Grants.Role(app, "Pflege", Rights.PickupsCreate,
+            street ? Rights.StreetsRead : Rights.PointsRead, street ? Rights.StreetsMaintain : Rights.PointsMaintain);
+        await Grants.Account(app, Stamm, ["Pflege"]);
+        await AsAccount(services, Stamm, async service =>
+        {
+            var pickup = await service.CreateRegistration(Stamm, new Registration
+            {
+                Customer = "Mia Muster", Housenumber = 7, TreeCount = 2, Donation = 15,
+                StreetId = street ? Stock.Lindenstrasse : Stock.Ahornweg,
+                RegistrationPointId = street ? Stock.PointId : Stock.SecondPointId
+            });
+            async Task Delete(bool checkOnly)
+            {
+                if (street) await service.DeleteStreet(Stock.Lindenstrasse, checkOnly);
+                else await service.DeleteRegistrationPoint(Stock.SecondPointId, checkOnly);
+            }
+            var refusal = await Refusal(() => Delete(false));
+            var original = await Store.Query(services, db => db.Registrations.AnyAsync(r => r.Id == pickup.Id &&
+                r.StreetId == pickup.StreetId && r.RegistrationPointId == pickup.RegistrationPointId && r.TreeCount == 2 && r.Donation == 15));
+            var label = street ? "Straße" : "Annahmestelle";
+            checks.That("AC3", $"{label} ist mit Abholung ohne Löschrecht geschützt",
+                original && refusal?.Contains("Abholungen löschen", StringComparison.Ordinal) == true, refusal ?? "nicht abgewiesen");
+
+            await using (var other = services.CreateAsyncScope())
+            {
+                var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, Accounts.Orga)], "Pilot"));
+                await other.ServiceProvider.GetRequiredService<SecurityService>().InitializeAsync(new AuthenticationState(principal));
+                var db = other.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                await db.Streets.LoadAsync();
+                await db.RegistrationPoints.LoadAsync();
+                if (street) pickup.StreetId = Stock.Ahornweg;
+                else pickup.RegistrationPointId = Stock.PointId;
+                await other.ServiceProvider.GetRequiredService<ApplicationDbService>().UpdateRegistration(Accounts.Orga, pickup.Id!, pickup);
+            }
+
+            await Delete(true);
+            await Delete(false);
+            var preserved = await Store.Query(services, async db =>
+            {
+                var oldExists = street ? await db.Streets.AnyAsync(s => s.Id == Stock.Lindenstrasse)
+                    : await db.RegistrationPoints.AnyAsync(p => p.Id == Stock.SecondPointId);
+                var moved = await db.Registrations.SingleOrDefaultAsync(r => r.Id == pickup.Id);
+                return !oldExists && moved is not null && moved.StreetId == Stock.Ahornweg
+                    && moved.RegistrationPointId == Stock.PointId && moved.TreeCount == 2 && moved.Donation == 15
+                    && await db.Registrations.CountAsync() == 5;
+            });
+            checks.That("AC3", $"Alte {label} löschen erhält die inzwischen verschobene Abholung am neuen Ort",
+                preserved, await Totals(services));
+            return preserved;
+        });
+    }
+
+    /// <summary>
+    /// Die Exportauswahl der offenen Annahmestellenliste: Text, Sortierung und Reihenfolge sind Fachaktionen. Mit zwei
+    /// Rollen, die „Annahmestellen lesen“ gewähren, filtert die Seite nach dem ersten Entzug weiter; nach dem letzten
+    /// zeigt die nächste Eingabe nur die Zugriffsmeldung, ohne Zeilen, Hinweis und Exportlinks. Auch der Zwischenrender
+    /// während der Prüfung leitet keine neue Trefferzahl ab.
+    /// </summary>
+    public static async Task AC2_OpenPointsExportChoice(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Store.Query(services, async db =>
+        {
+            db.RegistrationPoints.Add(new RegistrationPointEntity { Id = Stock.SecondPointId, Name = Stock.SecondPointName, Address = "Rathausplatz 1, 99999 Musterstadt", CreatedBy = "berta.berg@beispiel.de" });
+            (await db.RegistrationPoints.SingleAsync(p => p.Id == Stock.PointId)).CreatedBy = "carl.cedric@beispiel.de";
+            return await db.SaveChangesAsync();
+        });
+        await Grants.SwitchOn(app);
+        const string stellen = "stellen@beispiel.de";
+        var first = await Grants.Role(app, "Stellen lesen A", Rights.PointsRead);
+        var second = await Grants.Role(app, "Stellen lesen B", Rights.PointsRead);
+        await Grants.Account(app, stellen, ["Stellen lesen A", "Stellen lesen B"]);
+        var (_, cookie, _) = await app.SignIn(stellen, Accounts.EntryOf(stellen));
+        using var client = app.Client(cookie);
+        var denied = Rights.Denied(Rights.Missing(Rights.PointsRead));
+        string? Hint(UiSession page) => page.Tree().ById("export-hint")?.Text().Trim();
+        bool ExportLinks(UiSession page) => page.Tree().All(n => n.Name == "a" && n.Attr("href")?.StartsWith("export/", StringComparison.Ordinal) == true).Any();
+        bool OnlyDenial(UiSession page) => DeniedText(page) == denied && ListNames(page).Count == 0 && Hint(page) is null && !ExportLinks(page)
+            && !Text(page).Contains(Stock.SecondPointName, StringComparison.Ordinal) && !Text(page).Contains("berta", StringComparison.Ordinal);
+
+        // Drei offene Seiten, damit Text, Sortierung und Reihenfolge je als erste Aktion nach dem letzten Entzug laufen.
+        await using var text = await Open<RegistrationPoints>(services, app, stellen, "registration-points");
+        await using var sort = await Open<RegistrationPoints>(services, app, stellen, "registration-points");
+        await using var direction = await Open<RegistrationPoints>(services, app, stellen, "registration-points");
+        await text.Type("ExportText", "ber");
+        checks.That("AC2", "Offene Annahmestellen: Vor dem Entzug findet die Auswahl über den Ersteller eine von zwei Annahmestellen",
+            Hint(text) == "Die Dateien enthalten 1 von 2 Annahmestellen, sortiert nach Name aufsteigend." && ListNames(sort).Count == 2 && ListNames(direction).Count == 2,
+            $"{Hint(text)} [{string.Join(", ", ListNames(sort))}]");
+
+        async Task Revoke(string roleId)
+        {
+            await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
+            await using var editor = await Editor.Open(services, roleId);
+            await Editor.Tick(editor, Rights.PointsRead, false);
+            await Editor.Save(editor);
+        }
+
+        await Revoke(first);
+        await text.Type("ExportText", "bert");
+        checks.That("AC2", "Offene Annahmestellen: Nach dem ersten Entzug eines doppelt vergebenen Rechts filtert die Auswahl weiter",
+            Hint(text) == "Die Dateien enthalten 1 von 2 Annahmestellen, sortiert nach Name aufsteigend." && text.Value("ExportText") == "bert" && DeniedText(text) is null && ExportLinks(text),
+            $"{Hint(text)} {DeniedText(text)}");
+
+        await Revoke(second);
+        // Die Eingabe des nächsten Zeichens, während die Prüfung noch auf die Datenbank wartet: Der Zwischenrender zeigt
+        // höchstens den bisherigen Hinweis, keinen zum neuen Text.
+        var (reached, release) = QueryPause.Instance.Arm();
+        string? during;
+        bool held;
+        try
+        {
+            var typing = text.Type("ExportText", "berta");
+            held = await Task.WhenAny(reached, Task.Delay(TimeSpan.FromSeconds(30))) == reached;
+            during = Hint(text);
+            release();
+            await typing;
+        }
+        finally
+        {
+            release();
+            QueryPause.Instance.Disarm();
+        }
+        try { await text.WaitFor(() => DeniedText(text) is not null, "Die Zugriffsmeldung erscheint"); }
+        catch (TimeoutException) { /* die folgende Prüfung meldet die fehlende Zugriffsmeldung */ }
+        checks.That("AC2", "Offene Annahmestellen: Nach dem letzten Entzug zeigt das nächste Zeichen des Erstellernamens nur „Kein Zugriff …“; der Zwischenrender leitet keinen neuen Treffer ab",
+            held && during == "Die Dateien enthalten 1 von 2 Annahmestellen, sortiert nach Name aufsteigend." && OnlyDenial(text) && text.Errors.Count == 0,
+            $"angehalten {held}; während: {during}; danach {DeniedText(text)} [{string.Join(", ", ListNames(text))}] {Hint(text)} {text.ErrorText}");
+
+        await sort.Choose("ExportSort", "Ersteller");
+        await direction.Choose("ExportDirection", "Absteigend");
+        checks.That("AC2", "Offene Annahmestellen: Nach dem letzten Entzug zeigen auch Sortierfeld und Reihenfolge als erste Aktion nur „Kein Zugriff …“",
+            OnlyDenial(sort) && OnlyDenial(direction) && sort.Errors.Count == 0 && direction.Errors.Count == 0,
+            $"{DeniedText(sort)} [{string.Join(", ", ListNames(sort))}]; {DeniedText(direction)} [{string.Join(", ", ListNames(direction))}]");
+
+        var csv = await Get(client, "export/registrationpoints/csv(fileName='RegistrationPoints')");
+        var excel = await Get(client, "export/registrationpoints/excel(fileName='RegistrationPoints')");
+        checks.That("AC2", "Offene Annahmestellen: CSV und Excel mit dem bisherigen Cookie antworten 403 ohne Datei",
+            csv.Status == HttpStatusCode.Forbidden && !csv.File && excel.Status == HttpStatusCode.Forbidden && !excel.File
+            && !csv.Body.Contains(Stock.SecondPointName, StringComparison.Ordinal) && !excel.Body.Contains(Stock.SecondPointName, StringComparison.Ordinal),
+            $"{(int)csv.Status} {(int)excel.Status}");
+    }
+
+    /// <summary>
+    /// Die Tourauswahl der Straßenpflege und des Abholungsfilters ist eine reine Namensauswahl aller Touren. Eine
+    /// zusätzliche Rolle Tourteam mit nur Tour Nord verkleinert sie nicht (größerer Umfang gewinnt); Tourliste, Detail,
+    /// Vorschau und Dateien bleiben auf den Umfang des Tourteams begrenzt.
+    /// </summary>
+    public static async Task AC2_TourChoiceWithTourTeam(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Store.Query(services, async db =>
+        {
+            db.DistributionTours.Add(new DistributionTourEntity { Id = Stock.OstId, Name = Stock.OstName });
+            return await db.SaveChangesAsync();
+        });
+        await Grants.SwitchOn(app);
+        const string pflege = "strassenpflege@beispiel.de", leser = "abholungsleser@beispiel.de";
+        await Grants.Role(app, "Straßenpflege", Rights.StreetsRead, Rights.StreetsMaintain);
+        await Grants.Role(app, "Abholungen lesen", Rights.PickupsRead);
+        await Grants.Account(app, pflege, ["Straßenpflege"]);
+        await Grants.Account(app, leser, ["Abholungen lesen"]);
+        string[] both = [$"{Stock.NordName}={Stock.NordId}", $"{Stock.SuedName}={Stock.SuedId}"];
+
+        List<string> Options(UiSession session, string field) => session.Field(field).All(n => n.Name == "option" && (n.Attr("value") ?? "").Length > 0)
+            .Select(o => $"{o.Text().Trim()}={o.Attr("value")}").ToList();
+        List<string> AddChoices(UiSession session)
+        {
+            var grid = session.Tree().All(n => n.Component is RadzenDropDownDataGrid<string> g && g.Name == "CollectionTourId").Single().Component!;
+            return ((System.Collections.IEnumerable)grid.GetType().GetProperty("Data")!.GetValue(grid)!).Cast<CollectionTour>()
+                .Select(t => $"{t.Name}={t.Id}").Order(StringComparer.Ordinal).ToList();
+        }
+
+        async Task<(List<string> Add, List<string> Edit, string Chosen, List<string> Filter, List<string> South)> Choices()
+        {
+            await using var add = await Open<AddStreet>(services, app, pflege, "street/add");
+            await add.WaitFor(() => add.Tree().All(n => n.Component is RadzenDropDownDataGrid<string>).Any(), "„Straße anlegen“ ist geladen");
+            await using var edit = await Open<EditStreet>(services, app, pflege, $"street/edit/{Stock.Birkenallee}");
+            await edit.WaitFor(() => edit.Tree().All(n => n.Attr("name") == "CollectionTourId").Any(), "Die Birkenallee ist geladen");
+            await using var list = await Open<Registrations>(services, app, leser, "registrations");
+            await list.WaitFor(() => ListNames(list).Count > 0, "Die Abholungen sind geladen");
+            var filter = Options(list, "tour").Where(o => o.Contains("ex-tour", StringComparison.Ordinal)).ToList();
+            // Fehlt Tour Süd in der Auswahl, meldet die folgende Prüfung die leere Trefferliste.
+            var south = new List<string>();
+            if (filter.Contains($"{Stock.SuedName}=tour:{Stock.SuedId}"))
+            {
+                await list.Choose("tour", Stock.SuedName);
+                south = ListNames(list).Order(StringComparer.Ordinal).ToList();
+            }
+            return (AddChoices(add), Options(edit, "CollectionTourId"), edit.ChosenText("CollectionTourId"), filter, south);
+        }
+
+        var before = await Choices();
+        await Grants.AddRoles(app, pflege, "Tourteam");
+        await Grants.AddRoles(app, leser, "Tourteam");
+        await Accounts.Identity(app, async (users, _) =>
+        {
+            foreach (var email in new[] { pflege, leser })
+                if (!(await users.AddClaimAsync((await users.FindByNameAsync(email))!, new Claim(Rights.TourClaimType, Stock.NordId))).Succeeded) return false;
+            return true;
+        });
+        var after = await Choices();
+        string Describe((List<string> Add, List<string> Edit, string Chosen, List<string> Filter, List<string> South) c) =>
+            $"Anlegen [{string.Join(", ", c.Add)}], Bearbeiten [{string.Join(", ", c.Edit)}] gewählt {c.Chosen}, Filter [{string.Join(", ", c.Filter)}], Süd [{string.Join(", ", c.South)}]";
+        foreach (var (label, c) in new[] { ("ohne Tourteam", before), ("mit Tourteam nur für Tour Nord", after) })
+        {
+            checks.That("AC2", $"Tourauswahl {label}: „Straße anlegen“ und „Birkenallee bearbeiten“ bieten Tour Nord und Tour Süd, Tour Süd ist vorausgewählt; der Abholungsfilter bietet beide Touren und filtert Tour Süd",
+                c.Add.SequenceEqual(both) && c.Edit.SequenceEqual(both) && c.Chosen == Stock.SuedName && c.Filter.SequenceEqual([$"{Stock.NordName}=tour:{Stock.NordId}", $"{Stock.SuedName}=tour:{Stock.SuedId}"])
+                && c.South.SequenceEqual(["Karl Test", "Mia Platzhalter"]), Describe(c));
+        }
+
+        // Die Birkenallee bleibt auf Tour Süd speicherbar, mit Zetteltour und Zettelzahl aus #41.
+        await using (var edit = await Open<EditStreet>(services, app, pflege, $"street/edit/{Stock.Birkenallee}"))
+        {
+            await edit.WaitFor(() => edit.Tree().All(n => n.Attr("name") == "CollectionTourId").Any(), "Die Birkenallee ist geladen");
+            await edit.Choose("DistributionTourId", Stock.OstName);
+            await edit.Type("DistributionTourFormCount", "25");
+            await edit.Save(Pilot.Trigger.SaveButton);
+            var stored = await Store.Query(services, db => db.Streets.AsNoTracking().Where(s => s.Id == Stock.Birkenallee)
+                .Select(s => new { s.CollectionTourId, s.DistributionTourId, s.DistributionTourFormCount }).SingleAsync());
+            checks.That("AC2", "Mit Tourteam nur für Tour Nord speichert die Straßenpflege die Birkenallee auf Tour Süd mit Zettel Ost und 25 Zetteln",
+                stored.CollectionTourId == Stock.SuedId && stored.DistributionTourId == Stock.OstId && stored.DistributionTourFormCount == 25
+                && edit.Tree().ById("form-error") is null && edit.Errors.Count == 0, $"{stored} {edit.ErrorText}");
+        }
+
+        // Der Auswahlzweck erteilt kein Recht: Ein reines Tourteam bekommt auch damit nur Tour Nord, ein Konto ohne Fachrecht nichts.
+        await Grants.AddRoles(app, Accounts.TeamNord, "Tourteam");
+        await Accounts.Identity(app, async (users, _) => (await users.AddClaimAsync((await users.FindByNameAsync(Accounts.TeamNord))!, new Claim(Rights.TourClaimType, Stock.NordId))).Succeeded);
+        var teamOnly = await AsAccount(services, Accounts.TeamNord, async service => (await service.GetCollectionTours(forChoice: true)).Select(t => t.Id).ToList());
+        var none = await AsAccount(services, Accounts.TeamSued, service => Refusal(() => service.GetCollectionTours(forChoice: true)));
+        checks.That("AC2", "Der Auswahlzweck allein erteilt kein Recht: team-nord@beispiel.de nur mit Tourteam erhält Tour Nord, ein Konto ohne Fachrecht „Kein Zugriff …“",
+            teamOnly.SequenceEqual([Stock.NordId]) && none == Rights.Denied(Rights.Missing(Rights.ToursRead)), $"[{string.Join(", ", teamOnly)}] {none}");
+
+        // Tourliste, Detail, Ausgabe und Dateien bleiben im Umfang des Tourteams.
+        foreach (var email in new[] { pflege, leser })
+        {
+            var (listed, chosen, detail, pdf, file) = await AsAccount(services, email, async service =>
+                ((await service.GetCollectionTourSummaries()).Select(s => s.Tour.Id).ToList(),
+                 (await service.GetCollectionTours(forChoice: true)).Select(t => t.Id).Order(StringComparer.Ordinal).ToList(),
+                 await Refusal(() => service.GetCollectionTourDetail(Stock.SuedId)),
+                 await Refusal(() => service.GetCollectionTourExport(Stock.SuedId, CollectionTourOutput.Pdf)),
+                 await Refusal(() => service.GetCollectionTourExport(Stock.NordId, CollectionTourOutput.File))));
+            var (_, cookie, _) = await app.SignIn(email, Accounts.EntryOf(email));
+            using var client = app.Client(cookie);
+            var southPdf = await Get(client, $"export/collectiontours/{Stock.SuedId}/registrations/pdf");
+            var listCsv = await Get(client, "export/collectiontours/csv");
+            await using var tours = await Open<CollectionTours>(services, app, email, "collection-tours");
+            await tours.WaitFor(() => tours.Tree().All(n => n.Name == "tr").Count() > 1 || DeniedText(tours) is not null, "Die Tourliste ist geladen");
+            checks.That("AC2", $"{email} mit Tourteam für Tour Nord: Die Auswahl nennt beide Touren, Tourliste nur Tour Nord, Detail, PDF und Vorschau von Tour Süd „Kein Zugriff …“ beziehungsweise 403, ohne Ausgaberecht keine Datei",
+                chosen.SequenceEqual([Stock.NordId, Stock.SuedId]) && listed.SequenceEqual([Stock.NordId])
+                && detail == Rights.Denied(Rights.TourNotAssigned) && pdf == Rights.Denied(Rights.TourNotAssigned)
+                && file == Rights.Denied(Rights.Missing(Rights.ToursExport))
+                && southPdf.Status == HttpStatusCode.Forbidden && !southPdf.File && listCsv.Status == HttpStatusCode.Forbidden && !listCsv.File
+                && Text(tours).Contains(Stock.NordName, StringComparison.Ordinal) && !Text(tours).Contains(Stock.SuedName, StringComparison.Ordinal) && tours.Errors.Count == 0,
+                $"Auswahl [{string.Join(", ", chosen)}] Liste [{string.Join(", ", listed)}] Detail {detail} PDF {pdf} Datei {file} HTTP {(int)southPdf.Status}/{(int)listCsv.Status} {tours.ErrorText}");
+        }
+    }
+
+    /// <summary>
+    /// Korrektur als Annahme in einer frischen Sitzung: Die Abholung hat eine andere Sitzung erfasst, Straßen und
+    /// Annahmestellen hat diese Sitzung nie mit Änderungsverfolgung geladen. Die Rückgabe des Fachdienstes, der Dialog,
+    /// die Liste und der Bestand zeigen den gespeicherten Stand.
+    /// </summary>
+    public static async Task AC3_CorrectAsAnnahme(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        var anna = await Store.Query(services, db => db.Registrations.Where(r => r.Customer == "Anna Ahorn").Select(r => r.Id).SingleAsync());
+        var erik = await Store.Query(services, db => db.Registrations.Where(r => r.Customer == "Erik Eiche").Select(r => r.Id).SingleAsync());
+
+        // Direkt im Fachdienst, in einem neuen Bereich ohne geladene Stammdaten.
+        var direct = await AsAccount(services, Accounts.Annahme, async service =>
+        {
+            var loaded = (await service.GetRegistrationById(erik))!;
+            loaded.Donation = 12;
+            loaded.StreetId = Stock.Kastanienweg;
+            loaded.Housenumber = 4;
+            try { return (Result: await service.UpdateRegistration(Accounts.Annahme, erik, loaded), Error: (string?)null); }
+            catch (Exception ex) { return (Result: (Registration?)null, Error: $"{ex.GetType().Name}: {ex.Message}"); }
+        });
+        checks.That("AC3", "Korrektur als Annahme im Fachdienst: Die Rückgabe trägt Straße, Annahmestelle und Betrag des gespeicherten Stands",
+            direct.Error is null && direct.Result is { } r && r.Id == erik && r.StreetId == Stock.Kastanienweg && r.Street == "Kastanienweg 1-20 | Musterstadt"
+            && r.RegistrationPointId == Stock.PointId && r.RegistrationPointName == Stock.PointName && r.Donation == 12 && r.Housenumber == 4 && r.UpdatedBy == Accounts.Annahme,
+            direct.Error ?? $"{direct.Result?.Street} {direct.Result?.RegistrationPointName} {direct.Result?.Donation}");
+
+        // Über die Liste „Abholungen“ und den Dialog „Abholung bearbeiten“.
+        await using var page = await Open<Registrations>(services, app, Accounts.Annahme, "registrations");
+        await page.WaitFor(() => page.Tree().ById($"edit-{anna}") is not null, "Liste ist geladen");
+        await page.ClickWithoutWaiting(page.Tree().ById($"edit-{anna}")!);
+        await page.WaitFor(() => page.DialogOpen<EditRegistration>(), "Bearbeitungsdialog öffnet sich");
+        await page.ChangeInDialog<EditRegistration>("Donation", "25");
+        await page.SelectDropDownItem<EditRegistration>("StreetId", "Birkenallee 1-30 | Musterstadt");
+        await page.SubmitRadzenDialog<EditRegistration>("Speichern");
+        await page.WaitFor(() => !page.DialogOpen<EditRegistration>() || Text(page).Contains("nicht gespeichert werden", StringComparison.Ordinal), "Dialog antwortet");
+        var row = page.Tree().All(n => n.Name == "tr" && n.All(c => c.HasClass("ctm-row-title") && c.Text().Trim() == "Anna Ahorn").Any())
+            .Select(n => Regex.Replace(n.Text(), @"\s+", " ")).SingleOrDefault() ?? "";
+        checks.That("AC3", "Korrektur als Annahme im Dialog: Der Dialog schließt ohne Fehlermeldung, die Liste zeigt Anna Ahorn an der Birkenallee auf Tour Süd mit 25 Euro",
+            !page.DialogOpen<EditRegistration>() && !Text(page).Contains("Die Abholung konnte nicht gespeichert werden.", StringComparison.Ordinal)
+            && row.Contains("Birkenallee 3", StringComparison.Ordinal) && row.Contains("25,00", StringComparison.Ordinal) && row.Contains(Stock.SuedName, StringComparison.Ordinal) && page.Errors.Count == 0,
+            $"Dialog offen={page.DialogOpen<EditRegistration>()} Zeile=[{row}] {page.ErrorText}");
+
+        var stored = await Store.Query(services, async db => await db.Registrations.AsNoTracking().Where(x => x.Id == anna || x.Id == erik)
+            .Select(x => new { x.Id, x.StreetId, x.RegistrationPointId, x.Donation, x.TreeCount }).ToListAsync());
+        var a = stored.Single(x => x.Id == anna);
+        var e = stored.Single(x => x.Id == erik);
+        checks.That("AC3", "Korrektur als Annahme: Der Bestand aus einem frischen Datenkontext hat Betrag, Straße und Annahmestelle der Korrekturen",
+            a.Donation == 25 && a.StreetId == Stock.Birkenallee && a.RegistrationPointId == Stock.PointId && a.TreeCount == 2
+            && e.Donation == 12 && e.StreetId == Stock.Kastanienweg && e.RegistrationPointId == Stock.PointId && (await Totals(services)) == "4 Abholungen, 6 Bäume, 65 Euro",
+            $"{a} {e} {await Totals(services)}");
+    }
+
+    /// <summary>
+    /// Löschen einer Straße oder Annahmestelle, während eine zweite Sitzung eine Abholung dorthin verschiebt: Zählen und
+    /// Löschen laufen in einer Transaktion mit Sperre. Ohne „Abholungen löschen“ geht keine gespeicherte Abholung verloren,
+    /// egal welche Sitzung zuerst speichert. Beide Sitzungen haben je einen eigenen Datenkontext auf derselben SQLite-Datei.
+    /// </summary>
+    public static async Task AC3_DeleteWhileMovedKeepsPickup(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Store.Query(services, async db =>
+        {
+            db.RegistrationPoints.Add(new RegistrationPointEntity { Id = Stock.SecondPointId, Name = Stock.SecondPointName, Address = "Rathausplatz 1, 99999 Musterstadt" });
+            return await db.SaveChangesAsync();
+        });
+        await Grants.SwitchOn(app);
+        await Grants.Role(app, "Stammdaten", Rights.StreetsRead, Rights.StreetsMaintain);
+        await Grants.Account(app, Stamm, ["Stammdaten"]);
+        await Grants.Role(app, "Stellen", Rights.PointsRead, Rights.PointsMaintain);
+        await Grants.Account(app, "stellen@beispiel.de", ["Stellen"]);
+        var given = await Totals(services);
+        Task<string> PickupOf(string customer) => Store.Query(services, db => db.Registrations.Where(r => r.Customer == customer).Select(r => r.Id).SingleAsync());
+        var erik = await PickupOf("Erik Eiche");
+        var karl = await PickupOf("Karl Test");
+        Task<Registration> Moved(string id, Action<Registration> change) => Store.Query(services, async db =>
+        {
+            var row = Registration.FromEntity(await db.Registrations.Include(r => r.Street).Include(r => r.RegistrationPoint).SingleAsync(r => r.Id == id));
+            change(row);
+            return row;
+        });
+        // Die Sitzung der Orga, die die Abholung verschiebt. Wie im Korrekturformular kennt ihr Datenkontext Straßen und
+        // Annahmestellen schon.
+        async Task<AsyncServiceScope> OrgaSession()
+        {
+            var scope = services.CreateAsyncScope();
+            var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, Accounts.Orga)], "Pilot"));
+            await scope.ServiceProvider.GetRequiredService<SecurityService>().InitializeAsync(new AuthenticationState(principal));
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await db.Streets.LoadAsync();
+            await db.RegistrationPoints.LoadAsync();
+            return scope;
+        }
+        static async Task<string> Outcome(Func<Task> action)
+        {
+            try
+            {
+                await action();
+                return "gespeichert";
+            }
+            catch (AccessDeniedException ex)
+            {
+                return ex.Message;
+            }
+            catch (Exception ex)
+            {
+                return $"Fehler: {ex.GetType().Name}";
+            }
+        }
+
+        // Fall 1: Die Straße ist gezählt (keine Abholung) und das Löschen steht unmittelbar bevor; jetzt speichert die
+        // zweite Sitzung die Verschiebung. Sie muss warten und scheitert am gelöschten Satz, statt mitgelöscht zu werden.
+        var toLinden = await Moved(erik, row => row.StreetId = Stock.Lindenstrasse);
+        var (reached, release) = QueryPause.Instance.Arm(sql => sql.Contains("DELETE FROM \"Streets\"", StringComparison.Ordinal));
+        Task<string> deleting, moving;
+        bool movedDuringDelete;
+        try
+        {
+            deleting = Task.Run(() => Outcome(() => AsAccount(services, Stamm, service => service.DeleteStreet(Stock.Lindenstrasse))));
+            await Task.WhenAny(reached, Task.Delay(TimeSpan.FromSeconds(20)));
+            moving = Task.Run(() => Outcome(async () =>
+            {
+                await using var scope = await OrgaSession();
+                await scope.ServiceProvider.GetRequiredService<ApplicationDbService>().UpdateRegistration(Accounts.Orga, erik, toLinden);
+            }));
+            movedDuringDelete = await Task.WhenAny(moving, Task.Delay(TimeSpan.FromSeconds(1))) == moving;
+        }
+        finally
+        {
+            release();
+            QueryPause.Instance.Disarm();
+        }
+        var (deleted, moved) = (await deleting, await moving);
+        var erikStreet = await Store.Query(services, db => db.Registrations.Where(r => r.Id == erik).Select(r => r.StreetId).SingleOrDefaultAsync());
+        var lindenLeft = await Store.Query(services, db => db.Streets.AnyAsync(s => s.Id == Stock.Lindenstrasse));
+        checks.That("AC3", "Straße löschen, während eine zweite Sitzung eine Abholung dorthin verschiebt: Die Verschiebung wartet und scheitert, die Abholung bleibt an der Eichenstraße, der Bestand hat weiter vier Abholungen mit 6 Bäumen und 58 Euro",
+            reached.IsCompleted && !movedDuringDelete && deleted == "gespeichert" && moved == "Fehler: DbUpdateException"
+            && erikStreet == Stock.Eichenstrasse && !lindenLeft && await Totals(services) == given,
+            $"Pause erreicht: {reached.IsCompleted}; Verschiebung während des Löschens fertig: {movedDuringDelete}; Löschen: {deleted}; Verschieben: {moved}; Straße der Abholung: {erikStreet}; Lindenstraße da: {lindenLeft}; {await Totals(services)}");
+
+        // Fall 2: Die Verschiebung zur zweiten Annahmestelle ist geschrieben, aber noch nicht bestätigt, als das Löschen
+        // beginnt. Das Löschen wartet, zählt danach die Abholung mit und wird abgewiesen.
+        var toRathaus = await Moved(karl, row => row.RegistrationPointId = Stock.SecondPointId);
+        string? movedFirst;
+        Task<string> deletingPoint;
+        bool deletedBeforeCommit;
+        await using (var scope = await OrgaSession())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            movedFirst = await Outcome(() => scope.ServiceProvider.GetRequiredService<ApplicationDbService>().UpdateRegistration(Accounts.Orga, karl, toRathaus));
+            deletingPoint = Task.Run(() => Outcome(() => AsAccount(services, "stellen@beispiel.de", service => service.DeleteRegistrationPoint(Stock.SecondPointId))));
+            deletedBeforeCommit = await Task.WhenAny(deletingPoint, Task.Delay(TimeSpan.FromSeconds(1))) == deletingPoint;
+            await transaction.CommitAsync();
+        }
+        var point = await deletingPoint;
+        var karlPoint = await Store.Query(services, db => db.Registrations.Where(r => r.Id == karl).Select(r => r.RegistrationPointId).SingleOrDefaultAsync());
+        var rathausLeft = await Store.Query(services, db => db.RegistrationPoints.AnyAsync(p => p.Id == Stock.SecondPointId));
+        checks.That("AC3", "Annahmestelle löschen, während eine zweite Sitzung eine Abholung dorthin verschiebt: Das Löschen wartet, zählt die Abholung mit und wird abgewiesen, Annahmestelle und Abholung bleiben",
+            movedFirst == "gespeichert" && !deletedBeforeCommit
+            && point == "Diese Annahmestelle hat 1 Abholung. Zum Löschen fehlt Ihnen das Recht „Abholungen löschen“. Nichts wurde gelöscht."
+            && karlPoint == Stock.SecondPointId && rathausLeft && await Totals(services) == given,
+            $"Verschieben: {movedFirst}; Löschen vor dem Bestätigen fertig: {deletedBeforeCommit}; Löschen: {point}; Annahmestelle der Abholung: {karlPoint}; Rathaus da: {rathausLeft}; {await Totals(services)}");
+    }
+
+    // ---- AC3: Inventar der Fachdienstmethoden und Adressen ----
+
+    private static string Design() => File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "openspec", "changes", "issue-32-rechte-je-rolle", "mockup.html"));
+
+    /// <summary>Das Fachdienst-Inventar des freigegebenen Entwurfs: Methode und die Rechte, von denen eines genügt.</summary>
+    public static List<(string Name, string[] Rights)> ServiceInventory()
+    {
+        var block = Regex.Match(Design(), @"const SERVICE = \[(.*?)\]\.map", RegexOptions.Singleline).Groups[1].Value;
+        return Regex.Matches(block, @"\['(\w+)', \[([^\]]*)\], '[^']*'\]")
+            .Select(m => (m.Groups[1].Value, Regex.Matches(m.Groups[2].Value, "'([^']+)'").Select(r => r.Groups[1].Value).ToArray())).ToList();
+    }
+
+    /// <summary>Die Seiten und GET-Adressen des freigegebenen Entwurfs mit ihrem Modus.</summary>
+    public static List<(string Method, string Path, string Mode)> RouteInventory()
+    {
+        var block = Regex.Match(Design(), @"const ROUTES = \[(.*?)\]\.map", RegexOptions.Singleline).Groups[1].Value;
+        return Regex.Matches(block, @"\['(\w+)', (?:'([^']*)'|""([^""]*)""), (?:'([^']*)'|(ADMIN))")
+            .Select(m => (m.Groups[1].Value, m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value, m.Groups[5].Success ? Rights.Admin : m.Groups[4].Value)).ToList();
+    }
+
+    /// <summary>Ein Konto je Recht, mit genau diesem Recht und dem Leserecht, das der Editor mitsetzt; Umfang „Alle Touren“.</summary>
+    private static async Task<Dictionary<string, string>> OneRightAccounts(AppBackend app)
+    {
+        var accounts = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var right in Rights.Catalog)
+        {
+            var claims = right.Needs.Append(right.Id).Select(id => Rights.ClaimValue(id, Rights.AllTours)).ToArray();
+            await Grants.Role(app, $"Nur {right.Id}", claims);
+            var email = $"nur-{right.Id.Replace('.', '-')}@beispiel.de";
+            await Grants.Account(app, email, [$"Nur {right.Id}"]);
+            accounts[right.Id] = email;
+        }
+
+        return accounts;
+    }
+
+    /// <summary>Argumente für einen Aufruf, der nur die Prüfung erreicht: unbekannte Ids, leere Objekte, kein Löschen.</summary>
+    private static object?[] ArgumentsFor(MethodInfo method, string? right) => method.GetParameters().Select(parameter =>
+        parameter.ParameterType == typeof(string) ? "gibt-es-nicht"
+        // Die Tourauswahl (GetCollectionTours) ist der Zweck der Rechte, die sie gewähren; „Sammeltouren lesen“ prüft die Liste.
+        : parameter.ParameterType == typeof(bool) && parameter.Name == "forChoice" ? right is Rights.PickupsRead or Rights.StreetsMaintain
+        : parameter.ParameterType == typeof(bool) ? true
+        : parameter.ParameterType == typeof(CollectionTourOutput) ? (right == Rights.ToursExport ? CollectionTourOutput.File : CollectionTourOutput.Pdf)
+        : parameter.ParameterType == typeof(CancellationToken) ? CancellationToken.None
+        : (object?)null).ToArray();
+
+    private static async Task Invoke(ApplicationDbService service, MethodInfo method, string? right)
+    {
+        var result = method.Invoke(service, ArgumentsFor(method, right));
+        if (result is Task task) await task;
+    }
+
+    /// <summary>
+    /// Ruft eine Datei ab wie die App im Betrieb: Das PDF einer Zetteltour liest sein Hintergrundbild aus „wwwroot“ im
+    /// Arbeitsverzeichnis, das im Container das Verzeichnis der App ist. Der Lauf startet im Wurzelverzeichnis des Repositorys.
+    /// </summary>
+    private static async Task<(HttpStatusCode Status, string Body, bool File)> FileAsApp(HttpClient client, string path)
+    {
+        var appDirectory = Path.Combine(Rules.RepositoryRoot, "src", "ChristmasTreeManager");
+        var before = Environment.CurrentDirectory;
+        Environment.CurrentDirectory = appDirectory;
+        try
+        {
+            return await Get(client, path);
+        }
+        finally
+        {
+            Environment.CurrentDirectory = before;
+        }
+    }
+
+    public static async Task AC3_Inventory(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        await Grants.Account(app, Grants.Neu, []);
+        var single = await OneRightAccounts(app);
+        var given = await Totals(services);
+
+        var inventory = ServiceInventory();
+        // P4 ergänzt den ursprünglichen Entwurf um die Tourübersicht, das Detail und die Löschprüfung.
+        inventory.Add((nameof(ApplicationDbService.GetDistributionTourSummaries), [Rights.FlyersRead]));
+        inventory.Add((nameof(ApplicationDbService.GetDistributionTourDetail), [Rights.FlyersRead]));
+        inventory.Add((nameof(ApplicationDbService.GetDistributionTourStreetNames), [Rights.FlyersRead]));
+        var methods = typeof(ApplicationDbService).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => !m.IsSpecialName).ToList();
+        var names = methods.Select(m => m.Name).Distinct().Order(StringComparer.Ordinal).ToList();
+        checks.That("AC3", "Jede öffentliche Methode des Fachdienstes steht im Inventar des Entwurfs und umgekehrt",
+            inventory.Count > 30 && names.SequenceEqual(inventory.Select(i => i.Name).Order(StringComparer.Ordinal)), $"Quelltext: {string.Join(", ", names.Except(inventory.Select(i => i.Name)))}; Entwurf: {string.Join(", ", inventory.Select(i => i.Name).Except(names))}");
+
+        var open = new List<string>();
+        var closed = new List<string>();
+        foreach (var (name, rights) in inventory.Where(i => !i.Rights.Contains("technisch")))
+        {
+            var method = methods.Single(m => m.Name == name);
+            var refusal = await Refusal(() => AsAccount(services, Grants.Neu, service => Invoke(service, method, null).ContinueWith(t => t.IsFaulted ? throw t.Exception!.InnerException! : 0)));
+            if (refusal is null) open.Add(name);
+            foreach (var right in rights)
+            {
+                // Mit „Abholungen erfassen“ liest GetPickupRowById nur selbst Erfasstes; das belegt E10.
+                if (name == nameof(ApplicationDbService.GetPickupRowById) && right == Rights.PickupsCreate) continue;
+                var allowed = await Refusal(() => AsAccount(services, single[right], service => Invoke(service, method, right).ContinueWith(t => t.IsFaulted ? throw t.Exception!.InnerException! : 0)));
+                if (allowed is not null) closed.Add($"{name} mit {right}: {allowed}");
+            }
+        }
+        checks.That("AC3", "Jede Methode des Fachdienstes weist ein Konto ohne Fachrecht mit der Zugriffsmeldung ab und lässt jedes ihrer Inventar-Rechte zu",
+            open.Count == 0 && closed.Count == 0, $"offen ohne Recht: {string.Join(", ", open)}; abgewiesen mit Recht: {string.Join(" | ", closed)}");
+        checks.That("AC3", "Abgewiesene und geprüfte Aufrufe lassen den Bestand unverändert", await Totals(services) == given, await Totals(services));
+
+        // Auswahllisten liefern nur, was das Formular braucht.
+        var choices = await AsAccount(services, single[Rights.PickupsCreate], async service =>
+            ((await service.GetRegistrationPoints()).ToList(), (await service.GetStreets()).ToList(), await Refusal(() => service.GetCollectionTours())));
+        checks.That("AC3", "Mit „Abholungen erfassen“ liefern Annahmestellen nur Id und Name und Straßen nur Name, Ort, Bereich und Tour",
+            choices.Item1.All(p => p.Name is not null && string.IsNullOrEmpty(p.Address) && string.IsNullOrEmpty(p.CreatedBy)) && choices.Item2.Count == 5
+            && choices.Item2.All(s => string.IsNullOrEmpty(s.CreatedBy) && s.DistributionTourId is null && s.DistributionTourFormCount == 0)
+            && choices.Item2.Single(s => s.Id == Stock.Ahornweg).CollectionTour?.Name == Stock.NordName && choices.Item3 is not null,
+            $"{choices.Item1.Count} Stellen, {choices.Item2.Count} Straßen, Touren: {choices.Item3}");
+
+        // Seiten: das Recht jeder Seite nach dem Inventar.
+        var routes = RouteInventory();
+        var pages = routes.Where(r => r.Method == "SEITE").Select(r =>
+        {
+            var path = Regex.Replace(r.Path, @"\{[^}]+\}", "x1").TrimStart('/');
+            var need = PageRights.For(path)?.Right;
+            var expected = Rights.Find(r.Mode) is not null ? r.Mode : null;
+            return need == expected ? null : $"{r.Path}: {need ?? "-"} statt {expected ?? "-"}";
+        }).OfType<string>().ToList();
+        checks.That("AC3", "Jede Seite des Inventars verlangt genau ihr Recht; Start, Mehr, Profil, Anmeldung und Registrieren nur die Anmeldung",
+            routes.Count(r => r.Method == "SEITE") > 25 && pages.Count == 0, string.Join(", ", pages));
+
+        // Umgekehrt: Jede Seite des Quelltexts steht im Inventar. Zwei Adressen kamen nach dem Entwurf mit #18 und #20
+        // hinzu; sie folgen dem Recht ihrer Schwesteradresse im Inventar.
+        var later = new Dictionary<string, string?> { ["/registration-point/edit/{Id}"] = Rights.PointsMaintain, ["/street/edit/{Id}"] = Rights.StreetsMaintain, ["/distribution-tour/edit/{Id}"] = Rights.FlyersMaintain, ["/forgot-password"] = null };
+        var listed = routes.Where(r => r.Method == "SEITE").Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var sourcePages = typeof(App).Assembly.GetTypes().SelectMany(t => t.GetCustomAttributes<RouteAttribute>()).Select(a => a.Template).Distinct().ToList();
+        var unlisted = sourcePages.Where(p => !listed.Contains(p)).Select(p =>
+            !later.TryGetValue(p, out var right) ? $"{p}: nicht im Inventar"
+            : PageRights.For(Regex.Replace(p, @"\{[^}]+\}", "x1").TrimStart('/'))?.Right == right ? null
+            : $"{p}: {PageRights.For(p.TrimStart('/'))?.Right ?? "-"} statt {right ?? "-"}").OfType<string>().ToList();
+        checks.That("AC3", "Jede Seite des Quelltexts steht im Inventar; /registration-point/edit/{Id} verlangt „Annahmestellen pflegen“, /forgot-password nur die Anmeldeseite",
+            sourcePages.Count > 25 && unlisted.Count == 0 && later.Keys.All(sourcePages.Contains), string.Join(", ", unlisted));
+
+        // Dateiadressen: ohne ihr Recht 403 ohne Datei, mit ihrem Recht die Datei; Namens- und Parametervarianten gleich.
+        var files = routes.Where(r => r.Method == "GET" && r.Path.StartsWith("/export/", StringComparison.Ordinal)).ToList();
+        var wrong = new List<string>();
+        using var neu = await Grants.ClientOf(app, Grants.Neu);
+        foreach (var (_, path, mode) in files)
+        {
+            var address = path.TrimStart('/').Replace("{collectionTourId}", Stock.NordId).Replace("{distributionTourId}", Stock.WestId);
+            using var owner = await Grants.ClientOf(app, single[mode]);
+            foreach (var variant in new[] { address, $"{address}(fileName='Liste')", $"{address}?$top=1" })
+            {
+                var refused = await Get(neu, variant);
+                var granted = await FileAsApp(owner, variant);
+                // Ein PDF beginnt mit „%PDF“, auch das einer Zetteltour mit dem Hintergrundbild der App.
+                var passed = granted.Status == HttpStatusCode.OK && granted.File
+                    && (!path.EndsWith("/pdf", StringComparison.Ordinal) || granted.Body.StartsWith("%PDF", StringComparison.Ordinal));
+                if (refused.Status != HttpStatusCode.Forbidden || refused.File || !passed)
+                    wrong.Add($"{variant}: ohne {(int)refused.Status}, mit {(int)granted.Status}");
+            }
+        }
+        checks.That("AC3", "Jede Dateiadresse des Inventars samt Dateinamen- und Parametervariante: ohne ihr Recht 403 ohne Datei, mit ihrem Recht die Datei (PDF beginnt mit „%PDF“, auch bei der Zetteltour)",
+            files.Count == 14 && wrong.Count == 0, string.Join(" | ", wrong));
+        using var orga = await Grants.ClientOf(app, Accounts.Orga);
+        var badParameters = new List<string>();
+        foreach (var variant in new[] { "export/registrations/csv?$filter=GibtEsNicht%20eq%201", "export/streets/excel?$orderby=GibtEsNicht", "export/collectiontours/csv?$filter=Donation%20gt%200",
+                     $"export/collectiontours/{Stock.NordId}/registrations/csv?$filter=Donation%20gt%200", $"export/collectiontours/{Stock.NordId}/registrations/pdf?$orderby=Phone" })
+        {
+            var response = await Get(orga, variant);
+            if (response.Status != HttpStatusCode.BadRequest || response.File) badParameters.Add($"{variant}: {(int)response.Status}");
+        }
+        checks.That("AC3", "Parameter auf Felder, die die Ausgabe nicht enthält, antworten 400 ohne Datei", badParameters.Count == 0, string.Join(" | ", badParameters));
+    }
+
+    // ---- AC2, AC3: offene Tourliste, Vorschau gleich Datei, Feldgrenzen der Dateien, Zettel- und Startseite ----
+
+    private static List<string> TourRows(UiSession session) => session.Tree().All(n => n.Name == "tr" && n.Attr("data-tour-id") is not null).Select(n => n.Attr("data-tour-id")!).ToList();
+
+    public static async Task AC2_OpenTourListSearch(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        await Grants.AddRoles(app, Accounts.TeamNord, "Tourteam");
+        var teamNord = (await Accounts.Find(app, Accounts.TeamNord))!.Id;
+        await Accounts.Identity(app, async (users, _) => (await users.AddClaimsAsync((await users.FindByIdAsync(teamNord))!,
+            [new Claim(Rights.TourClaimType, Stock.NordId), new Claim(Rights.TourClaimType, Stock.SuedId)])).Succeeded);
+        await using var list = await Open<CollectionTours>(services, app, Accounts.TeamNord, "collection-tours");
+        await list.WaitFor(() => TourRows(list).Count > 0, "Die Tourliste ist geladen");
+        var before = TourRows(list);
+
+        using var orga = await Grants.ClientOf(app, Accounts.Orga);
+        using var unassign = await orga.PatchAsync($"odata/Identity/ApplicationUsers('{teamNord}')",
+            Grants.Json(new { Roles = new[] { new { Name = "Tourteam" } }, CollectionTours = new[] { Stock.SuedId } }));
+        await list.Type("TourSearch", "Tour");
+        var afterUnassign = TourRows(list);
+        var unassignText = Text(list);
+
+        await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
+        await using (var editor = await Editor.Open(services, await Grants.RoleId(app, "Tourteam")))
+        {
+            await Editor.Tick(editor, Rights.ToursPrint, false);
+            await Editor.Tick(editor, Rights.ToursRead, false);
+            await Editor.Save(editor);
+        }
+        await list.Type("TourSearch", "Süd");
+        checks.That("AC2", "Offene Sammeltourenliste: Nach dem Entzug der Zuordnung zu Tour Nord zeigt die nächste Suche nur Tour Süd, nach dem Entzug von „Sammeltouren lesen“ „Kein Zugriff“ ohne Tour",
+            before.SequenceEqual([Stock.NordId, Stock.SuedId]) && unassign.StatusCode == HttpStatusCode.NoContent && afterUnassign.SequenceEqual([Stock.SuedId]) && !unassignText.Contains("Pritsche 1", StringComparison.Ordinal)
+            && DeniedText(list) == Rights.Denied(Rights.Missing(Rights.ToursRead)) && TourRows(list).Count == 0 && !Text(list).Contains(Stock.SuedName, StringComparison.Ordinal) && list.Errors.Count == 0,
+            $"vorher [{string.Join(", ", before)}], ohne Zuordnung [{string.Join(", ", afterUnassign)}], danach {DeniedText(list)} {list.ErrorText}");
+    }
+
+    /// <summary>
+    /// Blättern, Seitenlänge und Filter der offenen Sammeltourenliste und der allgemeinen Straßenliste sind Fachaktionen:
+    /// Nach einem gespeicherten Entzug zeigen sie den neuen Stand, keine Zeile aus dem vorher geladenen Umfang.
+    /// </summary>
+    public static async Task AC2_OpenListsNextAction(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        await Store.Query(services, async db =>
+        {
+            for (var i = 0; i < 10; i++)
+                db.CollectionTours.Add(new CollectionTourEntity { Id = $"ex-tour-west-{i}", Name = $"Tour West {i}" });
+            return await db.SaveChangesAsync();
+        });
+        const string blaettern = "blaettern@beispiel.de", laenge = "seitenlaenge@beispiel.de", strassen = "strassen@beispiel.de";
+        var all = Rights.ClaimValue(Rights.ToursRead, Rights.AllTours);
+        await Grants.Role(app, "Touren blättern", all);
+        await Grants.Role(app, "Touren Seitenlänge", all);
+        await Grants.Role(app, "Straßen lesen", Rights.StreetsRead);
+        await Grants.Account(app, blaettern, ["Touren blättern"]);
+        await Grants.Account(app, laenge, ["Touren Seitenlänge"], [Stock.NordId]);
+        await Grants.Account(app, strassen, ["Straßen lesen"]);
+        Task<bool> Change(string role, string? remove, string? add) => Accounts.Identity(app, async (_, roles) =>
+        {
+            var found = (await roles.FindByNameAsync(role))!;
+            if (remove is not null && !(await roles.RemoveClaimAsync(found, new Claim(Rights.ClaimType, remove))).Succeeded) return false;
+            return add is null || (await roles.AddClaimAsync(found, new Claim(Rights.ClaimType, add))).Succeeded;
+        });
+
+        // Blättern nach dem Entzug von „Sammeltouren lesen“: die Zugriffsmeldung statt der zweiten Seite.
+        await using (var list = await Open<CollectionTours>(services, app, blaettern, "collection-tours"))
+        {
+            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            var revoked = await Change("Touren blättern", all, null);
+            await list.Click(list.NativeButton("Weiter"));
+            checks.That("AC2", "Offene Sammeltourenliste: Nach dem Entzug von „Sammeltouren lesen“ zeigt „Weiter“ „Kein Zugriff …“ und keine Tour",
+                revoked && DeniedText(list) == Rights.Denied(Rights.Missing(Rights.ToursRead)) && TourRows(list).Count == 0
+                && !Text(list).Contains("Tour West", StringComparison.Ordinal) && list.Errors.Count == 0,
+                $"{DeniedText(list)} [{string.Join(", ", TourRows(list))}] {list.ErrorText}");
+        }
+
+        // Größere Seitenlänge nach dem Wechsel auf „Zugeordnete Touren“: nur die zugeordnete Tour Nord.
+        await using (var list = await Open<CollectionTours>(services, app, laenge, "collection-tours"))
+        {
+            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            var narrowed = await Change("Touren Seitenlänge", all, Rights.ClaimValue(Rights.ToursRead, Rights.AssignedTours));
+            await list.Dispatch(list.Tree().ById("tour-page-size")!, "onchange", new ChangeEventArgs { Value = "50" });
+            checks.That("AC2", "Offene Sammeltourenliste: Nach dem Wechsel auf „Zugeordnete Touren“ zeigt die größere Seitenlänge nur Tour Nord",
+                narrowed && TourRows(list).SequenceEqual([Stock.NordId]) && !Text(list).Contains("Tour West", StringComparison.Ordinal) && list.Errors.Count == 0,
+                $"[{string.Join(", ", TourRows(list))}] {list.ErrorText}");
+        }
+
+        // Zwischenrender (F22): Solange die frische Prüfung einer Aktion noch wartet, rendert die Liste schon einmal. Dieser
+        // Render darf nach dem Entzug keine Tour zeigen, die vorher nicht schon zu sehen war: weder beim Blättern noch bei
+        // größerer Seitenlänge oder einer neuen Suche. Die Abfrage wird dazu angehalten, wie es eine langsame Datenbank tut.
+        const string zwischenWeiter = "zwischen-weiter@beispiel.de", zwischenLaenge = "zwischen-laenge@beispiel.de", zwischenSuche = "zwischen-suche@beispiel.de";
+        await Grants.Role(app, "Touren Zwischenstand Weiter", all);
+        await Grants.Role(app, "Touren Zwischenstand Länge", all);
+        await Grants.Role(app, "Touren Zwischenstand Suche", all);
+        await Grants.Account(app, zwischenWeiter, ["Touren Zwischenstand Weiter"]);
+        await Grants.Account(app, zwischenLaenge, ["Touren Zwischenstand Länge"], [Stock.NordId]);
+        await Grants.Account(app, zwischenSuche, ["Touren Zwischenstand Suche"]);
+        async Task<(bool Held, List<string> During)> Held(UiSession list, Func<Task> action)
+        {
+            var (reached, release) = QueryPause.Instance.Arm();
+            try
+            {
+                await action();
+                var held = await Task.WhenAny(reached, Task.Delay(TimeSpan.FromSeconds(30))) == reached;
+                return (held, TourRows(list));
+            }
+            finally
+            {
+                release();
+                QueryPause.Instance.Disarm();
+            }
+        }
+
+        await using (var list = await Open<CollectionTours>(services, app, zwischenWeiter, "collection-tours"))
+        {
+            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            var shown = TourRows(list);
+            var revoked = await Change("Touren Zwischenstand Weiter", all, null);
+            var (held, during) = await Held(list, () => list.ClickWithoutWaiting(list.NativeButton("Weiter")));
+            await list.WaitFor(() => DeniedText(list) is not null, "Die Zugriffsmeldung erscheint nach dem Entzug");
+            checks.That("AC2", "Offene Sammeltourenliste: Während „Weiter“ die Rechte noch prüft, zeigt die Liste keine neue Tour; danach „Kein Zugriff …“",
+                revoked && held && during.All(shown.Contains) && DeniedText(list) == Rights.Denied(Rights.Missing(Rights.ToursRead)) && TourRows(list).Count == 0 && list.Errors.Count == 0,
+                $"angehalten {held}; vorher [{string.Join(", ", shown)}], während [{string.Join(", ", during)}]; {DeniedText(list)} {list.ErrorText}");
+        }
+
+        await using (var list = await Open<CollectionTours>(services, app, zwischenLaenge, "collection-tours"))
+        {
+            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            var shown = TourRows(list);
+            var narrowed = await Change("Touren Zwischenstand Länge", all, Rights.ClaimValue(Rights.ToursRead, Rights.AssignedTours));
+            var (held, during) = await Held(list, async () =>
+            {
+                var select = list.Tree().ById("tour-page-size")!;
+                _ = list.Dispatch(select, "onchange", new ChangeEventArgs { Value = "50" });
+                await Task.Delay(100);
+            });
+            await list.WaitFor(() => TourRows(list).SequenceEqual([Stock.NordId]), "Nach der Prüfung zeigt die Liste nur Tour Nord");
+            checks.That("AC2", "Offene Sammeltourenliste: Während die größere Seitenlänge die Rechte noch prüft, zeigt die Liste keine neue Tour; danach nur Tour Nord",
+                narrowed && held && during.All(shown.Contains) && list.Errors.Count == 0,
+                $"angehalten {held}; vorher [{string.Join(", ", shown)}], während [{string.Join(", ", during)}]; danach [{string.Join(", ", TourRows(list))}] {list.ErrorText}");
+        }
+
+        await using (var list = await Open<CollectionTours>(services, app, zwischenSuche, "collection-tours"))
+        {
+            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            var shown = TourRows(list);
+            var hidden = Enumerable.Range(0, 10).Select(i => $"ex-tour-west-{i}").First(id => !shown.Contains(id));
+            var name = $"Tour West {hidden["ex-tour-west-".Length..]}";
+            var revoked = await Change("Touren Zwischenstand Suche", all, null);
+            var (held, during) = await Held(list, async () =>
+            {
+                var input = list.Tree().ById("tour-search")!;
+                _ = list.Dispatch(input, "oninput", new ChangeEventArgs { Value = name });
+                await Task.Delay(100);
+            });
+            await list.WaitFor(() => DeniedText(list) is not null, "Die Zugriffsmeldung erscheint nach dem Entzug");
+            checks.That("AC2", "Offene Sammeltourenliste: Während die Suche nach einer noch nicht gezeigten Tour die Rechte prüft, erscheint sie nicht; danach „Kein Zugriff …“",
+                revoked && held && during.All(shown.Contains) && !during.Contains(hidden) && DeniedText(list) == Rights.Denied(Rights.Missing(Rights.ToursRead)) && TourRows(list).Count == 0 && list.Errors.Count == 0,
+                $"angehalten {held}; gesucht {name}; während [{string.Join(", ", during)}]; {DeniedText(list)} {list.ErrorText}");
+        }
+
+        // Filter der allgemeinen Straßenliste: frisch gelesen, nach dem Entzug von „Straßen lesen und ausgeben“ keine Zeile.
+        await using (var streets = await Open<ChristmasTreeManager.Components.Pages.Streets>(services, app, strassen, "streets"))
+        {
+            await streets.WaitFor(() => Text(streets).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßenliste ist geladen");
+            await FilterColumn<Street>(streets, "Name", "Eichen");
+            var filtered = Text(streets);
+            var revoked = await Change("Straßen lesen", Rights.StreetsRead, null);
+            await FilterColumn<Street>(streets, "Name", "weg");
+            checks.That("AC2", "Offene Straßenliste: Der Filter liest frisch (nur Eichenstraße); nach dem Entzug von „Straßen lesen und ausgeben“ zeigt der nächste Filter „Kein Zugriff …“ ohne Zeile",
+                filtered.Contains("Eichenstraße", StringComparison.Ordinal) && !filtered.Contains("Ahornweg", StringComparison.Ordinal)
+                && revoked && DeniedText(streets) == Rights.Denied(Rights.Missing(Rights.StreetsRead))
+                && !Text(streets).Contains("Ahornweg", StringComparison.Ordinal) && !Text(streets).Contains("Eichenstraße", StringComparison.Ordinal) && streets.Errors.Count == 0,
+                $"gefiltert: {filtered.Contains("Ahornweg", StringComparison.Ordinal)}; danach {DeniedText(streets)} {streets.ErrorText}");
+        }
+
+        // Der Filter auf die Spalte einer Verknüpfung wirkt weiter, auch für Straßen ohne Sammeltour (Lindenstraße).
+        await using (var streets = await Open<ChristmasTreeManager.Components.Pages.Streets>(services, app, Accounts.Orga, "streets"))
+        {
+            await streets.WaitFor(() => Text(streets).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßenliste der Orga ist geladen");
+            await streets.Run(() =>
+            {
+                ((RadzenDataGrid<Street>)streets.Tree().All(n => n.Component is RadzenDataGrid<Street>).Single().Component!).OrderBy("CollectionTour.Name");
+                return Task.CompletedTask;
+            });
+            var sorted = Text(streets);
+            await FilterColumn<Street>(streets, "CollectionTour.Name", "Süd");
+            var shown = Text(streets);
+            checks.That("AC2", "Straßenliste: Sortieren nach „Sammlungstour“ und der Filter darauf zeigen ohne Fehler bei einer Straße ohne Tour nur die Straßen von Tour Süd",
+                sorted.Contains("Lindenstraße", StringComparison.Ordinal) && shown.Contains("Birkenallee", StringComparison.Ordinal) && shown.Contains("Kastanienweg", StringComparison.Ordinal)
+                && !shown.Contains("Ahornweg", StringComparison.Ordinal) && !shown.Contains("Lindenstraße", StringComparison.Ordinal) && streets.Errors.Count == 0,
+                $"{shown} {streets.ErrorText}");
+        }
+
+        // Der Filter auf eine Datumsspalte wie bisher: Erstelldatum enthält die Jahreszahl.
+        await using (var streets = await Open<ChristmasTreeManager.Components.Pages.Streets>(services, app, Accounts.Orga, "streets"))
+        {
+            await streets.WaitFor(() => Text(streets).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßenliste der Orga ist geladen");
+            var year = await Store.Query(services, db => db.Streets.Where(s => s.Id == Stock.Ahornweg).Select(s => s.CreatedAt.Year).SingleAsync());
+            await FilterColumn<Street>(streets, "CreatedAt", year.ToString(CultureInfo.InvariantCulture));
+            var shown = Text(streets);
+            checks.That("AC2", "Straßenliste: Der Filter auf „Erstelldatum“ zeigt die Straßen weiter ohne Fehler",
+                shown.Contains("Ahornweg", StringComparison.Ordinal) && shown.Contains("Lindenstraße", StringComparison.Ordinal) && streets.Errors.Count == 0,
+                $"{shown} {streets.ErrorText}");
+        }
+    }
+
+    private static async Task<Node> OpenExport(UiSession session)
+    {
+        await session.ClickWithoutWaiting(session.NativeButton("Exportieren"));
+        await session.WaitFor(() => session.DialogOpen<CollectionTourExportDialog>()
+            && (session.DialogNode<CollectionTourExportDialog>().ById("tour-export-count") is not null || session.DialogNode<CollectionTourExportDialog>().ById("tour-export-denied") is not null), "Der Exportdialog ist geladen");
+        return session.DialogNode<CollectionTourExportDialog>();
+    }
+
+    public static async Task AC3_PreviewEqualsFile(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        const string mix = "mix@beispiel.de";
+        await Grants.Role(app, "Touren lesen", Rights.ClaimValue(Rights.ToursRead, Rights.AllTours));
+        await Grants.Role(app, "Touren ausgeben", Rights.ClaimValue(Rights.ToursRead, Rights.AssignedTours), Rights.ClaimValue(Rights.ToursExport, Rights.AssignedTours));
+        await Grants.Account(app, mix, ["Touren lesen", "Touren ausgeben"], [Stock.SuedId]);
+        using var client = await Grants.ClientOf(app, mix);
+
+        await using var list = await Open<CollectionTours>(services, app, mix, "collection-tours");
+        await list.WaitFor(() => TourRows(list).Count > 0, "Die Tourliste ist geladen");
+        var listed = TourRows(list);
+        var dialog = await OpenExport(list);
+        var count = dialog.ById("tour-export-count")!.Text().Trim();
+        var preview = Regex.Replace(dialog.ById("tour-export-preview")!.Text(), @"\s+", " ");
+        var file = await Get(client, "export/collectiontours/csv");
+        var paged = await Get(client, "export/collectiontours/csv?$top=1");
+        checks.That("AC3", "Lesen für alle Touren, Datei nur für zugeordnete: Die Liste zeigt alle Touren, Vorschau und Datei nur Tour Süd, auch mit $top=1",
+            listed.Count >= 2 && count == "1" && preview.Contains(Stock.SuedName, StringComparison.Ordinal) && !preview.Contains(Stock.NordName, StringComparison.Ordinal)
+            && file.Status == HttpStatusCode.OK && file.Body.Contains(Stock.SuedName, StringComparison.Ordinal) && !file.Body.Contains(Stock.NordName, StringComparison.Ordinal)
+            && file.Body.Trim().Split('\n').Length == 2 && paged.Body.Contains(Stock.SuedName, StringComparison.Ordinal) && paged.Body.Trim().Split('\n').Length == 2,
+            $"Liste [{string.Join(", ", listed)}], Vorschau {count}: {preview}; Datei: {file.Body}; $top=1: {paged.Body}");
+        await list.EscapeRadzenDialog();
+
+        // Im Tourdetail erscheint „Exportieren“ nur, wenn ein Ausgaberecht die geöffnete Tour erreicht: bei Tour Süd, nicht bei Tour Nord.
+        static bool ExportOffered(UiSession session) => session.Tree().All(n => n.Name == "button" && n.Text().Trim() == "Exportieren").Any();
+        await using (var nord = await Open<RegistrationsForCollectionTour>(services, app, mix, $"collection-tours/{Stock.NordId}/registrations"))
+        await using (var sued = await Open<RegistrationsForCollectionTour>(services, app, mix, $"collection-tours/{Stock.SuedId}/registrations"))
+        {
+            await nord.WaitFor(() => nord.Headings().Contains(Stock.NordName), "Tour Nord ist geladen");
+            await sued.WaitFor(() => sued.Headings().Contains(Stock.SuedName), "Tour Süd ist geladen");
+            checks.That("AC3", "Lesen für alle Touren, Ausgabe nur für zugeordnete: Das Tourdetail von Tour Nord zeigt die Tour ohne „Exportieren“, das von Tour Süd mit",
+                !ExportOffered(nord) && ExportOffered(sued) && Text(nord).Contains("Anna Ahorn", StringComparison.Ordinal) && nord.Errors.Count == 0 && sued.Errors.Count == 0,
+                $"Nord {ExportOffered(nord)}, Süd {ExportOffered(sued)} {nord.ErrorText} {sued.ErrorText}");
+        }
+
+        // Nach dem Entzug des Dateirechts zeigt der neu geöffnete Dialog der offenen Liste die Meldung und keine Tour.
+        var mixId = (await Accounts.Find(app, mix))!.Id;
+        using var orga = await Grants.ClientOf(app, Accounts.Orga);
+        using var revoke = await orga.PatchAsync($"odata/Identity/ApplicationUsers('{mixId}')", Grants.Json(new { Roles = new[] { new { Name = "Touren lesen" } } }));
+        dialog = await OpenExport(list);
+        var deniedText = dialog.ById("tour-export-denied")?.Text().Trim();
+        checks.That("AC3", "Nach dem Entzug von „Sammellisten als Datei ausgeben“ zeigt der neu geöffnete Exportdialog „Kein Zugriff …“ ohne Vorschau, Zeilen oder Tour; die Datei antwortet 403",
+            revoke.StatusCode == HttpStatusCode.NoContent && deniedText == Rights.Denied(Rights.Missing(Rights.ToursExport)) && dialog.ById("tour-export-preview") is null
+            && !Regex.Replace(dialog.Text(), @"\s+", " ").Contains("Tour ", StringComparison.Ordinal) && (await Get(client, "export/collectiontours/csv")).Status == HttpStatusCode.Forbidden && list.Errors.Count == 0,
+            $"{(int)revoke.StatusCode} {deniedText} {list.ErrorText}");
+    }
+
+    public static async Task AC3_FileFieldsAndPages(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        using var orga = await Grants.ClientOf(app, Accounts.Orga);
+        string Q(string value) => Uri.EscapeDataString(value);
+        var given = await Totals(services);
+
+        // Auswahl, Erweiterung, Filter und Sortierung auf Felder, die die Datei nicht enthält: 400 ohne Datei.
+        var bad = new List<string>();
+        foreach (var path in new[]
+        {
+            "export/registrations/csv?$select=GibtEsNicht", "export/registrations/excel?$select=Customer,SecurityStamp", "export/streets/csv?$expand=Registrations",
+            $"export/registrationpoints/csv?$filter={Q("x => x.GibtEsNicht == \"a\"")}", "export/distributiontours/excel?$select=Streets",
+            "export/collectiontours/csv?$select=Donation", $"export/collectiontours/{Stock.NordId}/registrations/csv?$select=Donation",
+            $"export/distributiontours/{Stock.WestId}/streets/pdf?$filter={Q("Mail eq 'x'")}", $"export/distributiontours/{Stock.WestId}/streets/pdf?$orderby=Phone",
+            $"export/distributiontours/{Stock.WestId}/streets/pdf?$select=CreatedBy",
+            // Felder einer Verknüpfung, die nur so heißen wie eine Spalte der Datei: der Ersteller der Straße, nicht der Abholung.
+            $"export/registrations/csv?$expand=Street&$filter={Q("x => x.Street.CreatedBy == \"orga@beispiel.de\"")}",
+            $"export/registrations/excel?$filter={Q("it.Street.CreatedBy != null")}", "export/registrations/csv?$orderby=Street.CreatedBy",
+            $"export/registrations/csv?$filter={Q("Street/CreatedBy eq 'x'")}", $"export/streets/csv?$filter={Q("x => x.CollectionTour.CreatedBy != null")}"
+        })
+        {
+            var response = await Get(orga, path);
+            if (response.Status != HttpStatusCode.BadRequest || response.File) bad.Add($"{path}: {(int)response.Status}");
+        }
+
+        // Die Abfragen der Seiten bleiben gültig.
+        var good = new List<string>();
+        foreach (var path in new[]
+        {
+            "export/registrations/csv(fileName='Registrations')?$expand=RegistrationPoint,Street",
+            $"export/streets/csv?$filter={Q($"x => x.DistributionTourId == \"{Stock.WestId}\"")}&$expand=CollectionTour,DistributionTour&$select=Name,City",
+            $"export/registrationpoints/csv?$filter={Q("x => x.Name.Contains(\"a\")")}&$orderby=Name,Id", "export/distributiontours/csv?$filter=true&$select=Name,Staff",
+            $"export/streets/csv?$filter={Q("x => x.CollectionTour.Name.Contains(\"Nord\")")}&$orderby=DistributionTour.Name"
+        })
+        {
+            var response = await Get(orga, path);
+            if (response.Status != HttpStatusCode.OK || !response.File) good.Add($"{path}: {(int)response.Status}");
+        }
+        // Der Name der Straße steht in der Spalte „Street“ der Datei: Filter darauf wirken.
+        var byStreet = await Get(orga, $"export/registrations/csv?$filter={Q("x => x.Street.Name.Contains(\"Ahorn\")")}");
+        checks.That("AC3", "Jede Dateiadresse: $select, $expand, $filter und $orderby auf nicht enthaltene Felder antworten 400 ohne Datei, auch beim PDF einer Zetteltour und für ein gleichnamiges Feld einer Verknüpfung (Street.CreatedBy); die Abfragen der Seiten liefern die Datei",
+            bad.Count == 0 && good.Count == 0 && await Totals(services) == given
+            && byStreet.Status == HttpStatusCode.OK && byStreet.Body.Contains("Anna Ahorn", StringComparison.Ordinal) && !byStreet.Body.Contains("Erik Eiche", StringComparison.Ordinal),
+            $"{string.Join(" | ", bad)} || {string.Join(" | ", good)} || Straße: {(int)byStreet.Status}");
+
+        // Die Schreibweise der Pilotanleitung liefert die Datei: Filter als Ausdruck mit Parameter, Sortierung als Pfad mit
+        // Punkt. Die OData-Schreibweise mit Schrägstrich werten die Dateiadressen nicht aus: 400 ohne Datei statt eines Fehlers.
+        var documented = new List<string>();
+        foreach (var (path, expect) in new[]
+        {
+            ($"export/registrations/csv?$filter={Q("x => x.Street.Name == \"Ahornweg\"")}", "Anna Ahorn"),
+            ($"export/registrations/excel?$orderby=RegistrationPoint.Name", ""),
+            ($"export/registrations/csv?$filter={Q($"x => x.RegistrationPoint.Name == \"{Stock.PointName}\"")}&$orderby=Street.Name", "Anna Ahorn"),
+            ($"export/streets/csv?$filter={Q($"x => x.CollectionTour.Name == \"{Stock.NordName}\"")}", "Eichenstraße"),
+            ($"export/streets/excel?$filter={Q($"x => x.DistributionTour.Name == \"{Stock.WestName}\"")}&$orderby=CollectionTour.Name", "")
+        })
+        {
+            var response = await Get(orga, path);
+            if (response.Status != HttpStatusCode.OK || !response.File || !response.Body.Contains(expect, StringComparison.Ordinal)) documented.Add($"{path}: {(int)response.Status}");
+        }
+        foreach (var path in new[]
+        {
+            $"export/registrations/csv?$filter={Q("Street/Name eq 'Ahornweg'")}", "export/registrations/excel?$orderby=RegistrationPoint/Name",
+            $"export/streets/csv?$filter={Q($"CollectionTour/Name eq '{Stock.NordName}'")}", "export/streets/csv?$orderby=DistributionTour/Name"
+        })
+        {
+            var response = await Get(orga, path);
+            if (response.Status != HttpStatusCode.BadRequest || response.File) documented.Add($"{path}: {(int)response.Status}");
+        }
+        checks.That("AC3", "Filter und Sortierung über Straße, Annahmestelle und Touren in der Schreibweise der Pilotanleitung (x => x.Street.Name == …, $orderby=RegistrationPoint.Name, CollectionTour.Name, DistributionTour.Name) liefern die Datei; die OData-Schreibweise mit Schrägstrich antwortet 400 ohne Datei",
+            documented.Count == 0, string.Join(" | ", documented));
+
+        // Zettelverteilung nur lesen: keine Schreibaktionen und keine Straßendateien.
+        await Grants.Role(app, "Zettel lesen", Rights.FlyersRead);
+        const string zettel = "zettel@beispiel.de";
+        await Grants.Account(app, zettel, ["Zettel lesen"]);
+        static bool HasLink(UiSession session, string prefix) => session.Tree().All(n => n.Name == "a")
+            .Any(n => n.Attr("href")?.StartsWith(prefix, StringComparison.Ordinal) == true);
+        static async Task<string[]> Formats(UiSession session)
+        {
+            await session.ClickWithoutWaiting(session.Tree().ById("tour-export")!);
+            await session.WaitFor(() => session.DialogOpen<DistributionTourExportDialog>(), "Exportdialog geöffnet");
+            return session.Tree().ById("tour-export-format")!.All(n => n.Name == "option").Select(n => n.Text().Trim()).ToArray();
+        }
+        await using (var tours = await Open<DistributionTours>(services, app, zettel, "distribution-tours"))
+        await using (var streets = await Open<StreetsForDistributionTour>(services, app, zettel, $"distribution-tours/{Stock.WestId}/streets"))
+        {
+            await tours.WaitFor(() => Text(tours).Contains(Stock.WestName, StringComparison.Ordinal), "Die Zetteltouren sind geladen");
+            await streets.WaitFor(() => Text(streets).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßen der Zetteltour sind geladen");
+            await using var orgaTours = await Open<DistributionTours>(services, app, Accounts.Orga, "distribution-tours");
+            await orgaTours.WaitFor(() => Text(orgaTours).Contains(Stock.WestName, StringComparison.Ordinal), "Die Zetteltouren der Orga sind geladen");
+            await using var orgaStreets = await Open<StreetsForDistributionTour>(services, app, Accounts.Orga, $"distribution-tours/{Stock.WestId}/streets");
+            await orgaStreets.WaitFor(() => Text(orgaStreets).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßen der Orga sind geladen");
+            var formats = await Formats(streets);
+            var orgaFormats = await Formats(orgaStreets);
+            checks.That("AC3", "Nur Zettelrecht zeigt PDF ohne Pflege, die Orga hat alle Formate und Bearbeitungslinks",
+                !HasLink(tours, "distribution-tour/") && !HasLink(streets, "street/edit/") && !HasLink(streets, "distribution-tour/edit/")
+                && formats.SequenceEqual(["PDF zum Ausdrucken"]) && orgaFormats.SequenceEqual(["PDF zum Ausdrucken", "CSV", "Excel"])
+                && HasLink(orgaTours, "distribution-tour/add") && HasLink(orgaTours, "distribution-tour/edit/") && HasLink(orgaStreets, "street/edit/")
+                && tours.Errors.Count == 0 && streets.Errors.Count == 0,
+                $"{string.Join(", ", formats)} / {string.Join(", ", orgaFormats)} {tours.ErrorText} {streets.ErrorText}");
+        }
+
+        // Start: Das Geldrecht allein liefert nur Tag, Betrag und Bäume; das Leserecht zeigt zuletzt Erfasstes.
+        await Grants.Role(app, "Nur Geld", Rights.Money);
+        const string geld = "geld@beispiel.de";
+        await Grants.Account(app, geld, ["Nur Geld"]);
+        await using (var moneyStart = await Open<ChristmasTreeManager.Components.Pages.Index>(services, app, geld, ""))
+        await using (var readStart = await Open<ChristmasTreeManager.Components.Pages.Index>(services, app, Accounts.Annahme, ""))
+        {
+            await moneyStart.WaitFor(() => moneyStart.Tree().All(n => n.Name == "h2").Any(), "Start mit Geldrecht ist geladen");
+            await readStart.WaitFor(() => readStart.Tree().All(n => n.Name == "h2").Any(), "Start mit Leserecht ist geladen");
+            var recent = readStart.Tree().ById("recent-pickups");
+            var names = recent?.All(n => n.HasClass("ctm-recent-pickup")).Select(n => n.All(c => c.Name == "td").First().Text().Trim()).Order(StringComparer.Ordinal).ToList() ?? [];
+            checks.That("AC3", "Start: Mit dem Leserecht steht „Zuletzt erfasst“ mit den zuletzt erfassten Abholungen samt Adresse, Bäumen und Tour; mit dem Geldrecht allein Einnahmen und Spenden ohne Abholung",
+                names.SequenceEqual(["Anna Ahorn", "Erik Eiche", "Karl Test", "Mia Platzhalter"]) && Text(readStart).Contains("Zuletzt erfasst", StringComparison.Ordinal)
+                && Regex.Replace(recent!.Text(), @"\s+", " ").Contains("Ahornweg 3", StringComparison.Ordinal) && Regex.Replace(recent.Text(), @"\s+", " ").Contains(Stock.NordName, StringComparison.Ordinal)
+                && Text(moneyStart).Contains("Einnahmen", StringComparison.Ordinal) && !Text(moneyStart).Contains("Zuletzt erfasst", StringComparison.Ordinal)
+                && !Text(moneyStart).Contains("Anna Ahorn", StringComparison.Ordinal) && moneyStart.Errors.Count == 0 && readStart.Errors.Count == 0,
+                $"[{string.Join(", ", names)}] {moneyStart.ErrorText} {readStart.ErrorText}");
+        }
+
+        // Der Fachdienst selbst fasst mit dem Geldrecht allein je Tag zusammen: Eine zweite Abholung am 5. Dezember
+        // erscheint nicht als eigener Eintrag, sondern nur in der Tagessumme.
+        await Stock.AddPickup(services, "Zoe Zeder", Stock.Eichenstrasse, 14, "", 5, 3, 25, phone: "0151 0000099");
+        var money = await AsAccount(services, geld, service => service.GetRegistrationEntities());
+        var days = money.Select(r => $"{r.RegistrationDate:dd.MM.}: {r.Donation} Euro, {r.TreeCount} Bäume").ToList();
+        checks.That("AC3", "GetRegistrationEntities mit „Einnahmen und Spenden sehen“ allein: nur Summen je Tag (5. Dezember 45 Euro und 5 Bäume aus zwei Abholungen), ohne einzelne Abholung, Id, Name, Adresse, Kontakt, Kommentar oder Annahmestelle",
+            days.SequenceEqual(["05.12.: 45 Euro, 5 Bäume", "06.12.: 10 Euro, 1 Bäume", "07.12.: 18 Euro, 2 Bäume", "08.12.: 10 Euro, 1 Bäume"])
+            && money.All(r => r.Id.Length == 0 && r.Customer.Length == 0 && r.Phone.Length == 0 && r.Mail.Length == 0 && r.Comment.Length == 0 && r.StreetId.Length == 0
+                && r.RegistrationPointId.Length == 0 && r.Street is null && r.RegistrationPoint is null && r.CreatedBy.Length == 0 && r.RegistrationDate == r.RegistrationDate.Date),
+            string.Join(" | ", days));
+    }
+
+    // ---- AC2, AC3: offene Zetteltouren und die Straßen einer Zetteltour ----
+
+    /// <summary>Setzt in der offenen Radzen-Tabelle der Seite den Filter einer Spalte und lädt sie neu, wie es der Filter der Spaltenüberschrift tut.</summary>
+    private static Task FilterColumn<TItem>(UiSession session, string property, string value) where TItem : notnull => session.Run(async () =>
+    {
+        var grid = (RadzenDataGrid<TItem>)session.Tree().All(n => n.Component is RadzenDataGrid<TItem>).Single().Component!;
+        var column = grid.ColumnsCollection.Single(c => c.Property == property);
+        column.SetFilterOperator(FilterOperator.Contains);
+        await column.SetFilterValueAsync(value);
+        await grid.Reload();
+    });
+
+    public static async Task AC2_OpenFlyerTables(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        await Store.Query(services, async db =>
+        {
+            db.DistributionTours.Add(new DistributionTourEntity { Id = Stock.OstId, Name = Stock.OstName });
+            return await db.SaveChangesAsync();
+        });
+        const string zettel = "zettel@beispiel.de";
+        await Grants.Role(app, "Zettel lesen", Rights.FlyersRead);
+        await Grants.Account(app, zettel, ["Zettel lesen"]);
+
+        // Ein Konto mit Zettelrecht, das außerdem Abholungen erfasst: Das Zetteltourdetail zeigt nur die Straßen der Zetteltour mit Zettelzahl.
+        const string erfassung = "zettel-erfassung@beispiel.de";
+        await Grants.Role(app, "Zettel und Erfassung", Rights.FlyersRead, Rights.PickupsCreate);
+        await Grants.Account(app, erfassung, ["Zettel und Erfassung"]);
+        var others = await Store.Query(services, db => db.Streets.Where(street => street.DistributionTourId != Stock.WestId).Select(street => street.Name).ToListAsync());
+        await using (var detail = await Open<StreetsForDistributionTour>(services, app, erfassung, $"distribution-tours/{Stock.WestId}/streets"))
+        {
+            await detail.WaitFor(() => Text(detail).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßen der Zetteltour sind geladen");
+            var cells = detail.Tree().All(n => n.Name == "td").Select(n => n.Text().Trim()).ToList();
+            checks.That("AC3", "Zettelrecht und „Abholungen erfassen“ ohne Straßenrecht: Das Detail von Zettel West zeigt nur den Ahornweg mit 40 Zetteln, keine Straße einer anderen Tour",
+                others.Count >= 4 && cells.Contains("Ahornweg") && cells.Contains("40") && others.All(name => !cells.Contains(name)) && detail.Errors.Count == 0,
+                $"[{string.Join(", ", cells.Where(c => c.Length > 0))}] {detail.ErrorText}");
+        }
+
+        await using var tours = await Open<DistributionTours>(services, app, zettel, "distribution-tours");
+        await using var streets = await Open<StreetsForDistributionTour>(services, app, zettel, $"distribution-tours/{Stock.WestId}/streets");
+        await tours.WaitFor(() => Text(tours).Contains(Stock.OstName, StringComparison.Ordinal), "Die Zetteltouren sind geladen");
+        await streets.WaitFor(() => Text(streets).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßen der Zetteltour sind geladen");
+        // Entzug: Die Rolle verliert „Zettelverteilung lesen und ausgeben“; beide Seiten bleiben offen.
+        await Accounts.Identity(app, async (_, roles) =>
+        {
+            var role = (await roles.FindByNameAsync("Zettel lesen"))!;
+            return (await roles.RemoveClaimAsync(role, new Claim(Rights.ClaimType, Rights.FlyersRead))).Succeeded;
+        });
+        await tours.Click(tours.Tree().ById("tour-export")!);
+        await streets.Click(streets.Tree().ById("tour-export")!);
+        var expected = Rights.Denied(Rights.Missing(Rights.FlyersRead));
+        checks.That("AC2", "Nach Rechteentzug verweigern Liste und Detail den Export und entfernen die Daten",
+            !tours.DialogOpen<DistributionTourExportDialog>() && !streets.DialogOpen<DistributionTourExportDialog>()
+            && DeniedText(tours) == expected && DeniedText(streets) == expected
+            && !Text(tours).Contains(Stock.WestName, StringComparison.Ordinal) && !Text(streets).Contains("Ahornweg", StringComparison.Ordinal)
+            && tours.Errors.Count == 0 && streets.Errors.Count == 0,
+            $"{DeniedText(tours)} / {DeniedText(streets)} {tours.ErrorText} {streets.ErrorText}");
+    }
+
+    // ---- AC2: Formatwechsel im offenen Exportdialog einer Zetteltour nach Entzug des Straßenrechts (F41) ----
+
+    private const string FlyerStreetEditor = "strassenpflege-marker@beispiel.de";
+
+    private static string Plain(Node node) => Regex.Replace(node.Text(), @"\s+", " ").Trim();
+
+    private static Node Link(Node scope, string label) => scope.All(node => node.Name == "a" && Plain(node) == label).Single();
+
+    private static string Shown(IEnumerable<string?> values) => $"[{string.Join(", ", values)}]";
+
+    /// <summary>
+    /// Mit Zettel- und Straßenrecht öffnet das Konto die PDF-Vorschau von Zettel West. Mit Straßenrecht zeigt CSV die Zeilen
+    /// der Straßendatei samt Bearbeiter. Nach gespeichertem Entzug von „Straßen lesen und ausgeben“ zeigt der Wechsel auf
+    /// CSV oder Excel im offen gebliebenen Dialog nur die Zugriffsmeldung, ohne Vorschau, Bearbeiter und Link; auch der
+    /// Zwischenrender während der Prüfung zeigt keine Tabelle. Die Datei mit dem bisherigen Cookie antwortet 403.
+    /// </summary>
+    public static async Task AC2_OpenFlyerExportFormatChange(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        await Store.Query(services, async db =>
+        {
+            var ahornweg = await db.Streets.SingleAsync(street => street.Id == Stock.Ahornweg);
+            (ahornweg.CreatedBy, ahornweg.UpdatedBy) = (FlyerStreetEditor, FlyerStreetEditor);
+            return await db.SaveChangesAsync();
+        });
+        const string role = "Zettel und Straßen";
+        const string account = "zettel-strassen@beispiel.de";
+        await Grants.Role(app, role, Rights.FlyersRead, Rights.StreetsRead);
+        await Grants.Account(app, account, [role]);
+        Task<bool> StreetsRight(bool granted) => Accounts.Identity(app, async (_, roles) =>
+        {
+            var stored = (await roles.FindByNameAsync(role))!;
+            var claim = new Claim(Rights.ClaimType, Rights.StreetsRead);
+            return (granted ? await roles.AddClaimAsync(stored, claim) : await roles.RemoveClaimAsync(stored, claim)).Succeeded;
+        });
+        static bool HasDownload(Node dialog) => dialog.All(n => n.Name == "a").Any(n => Plain(n) == "Datei herunterladen");
+
+        // Vorher: Mit Straßenrecht zeigt CSV die Zeilen der Straßendatei samt Bearbeiter und den Link auf die Straßendatei.
+        await using (var granted = await Open<StreetsForDistributionTour>(services, app, account, $"distribution-tours/{Stock.WestId}/streets"))
+        {
+            await granted.WaitFor(() => Text(granted).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßen der Zetteltour sind geladen");
+            await granted.ClickWithoutWaiting(granted.Tree().ById("tour-export")!);
+            await granted.WaitFor(() => granted.DialogOpen<DistributionTourExportDialog>() && granted.Tree().ById("tour-export-format") is not null, "Die PDF-Vorschau ist offen");
+            var pdf = Plain(granted.DialogNode<DistributionTourExportDialog>());
+            await granted.Choose("TourExportFormat", "CSV");
+            var dialog = granted.DialogNode<DistributionTourExportDialog>();
+            var href = granted.PathOf(Link(dialog, "Datei herunterladen")) ?? string.Empty;
+            checks.That("AC2", "Zetteltour-Export mit Zettel- und Straßenrecht: PDF-Vorschau ohne Bearbeiter, CSV zeigt die Straßendatei samt Bearbeiter und verlinkt sie",
+                !pdf.Contains(FlyerStreetEditor, StringComparison.Ordinal) && pdf.Contains("Ahornweg", StringComparison.Ordinal)
+                && Plain(dialog.ById("tour-export-preview")!).Contains(FlyerStreetEditor, StringComparison.Ordinal) && Plain(dialog.ById("tour-export-count")!) == "1"
+                && href.StartsWith("/export/streets/csv", StringComparison.Ordinal) && granted.Errors.Count == 0,
+                $"{href} {granted.ErrorText}");
+        }
+
+        var expected = Rights.Denied(Rights.Missing(Rights.StreetsRead));
+        foreach (var (format, path) in new[] { ("CSV", "export/streets/csv"), ("Excel", "export/streets/excel") })
+        {
+            if (format != "CSV") await StreetsRight(true);
+            await using var session = await Open<StreetsForDistributionTour>(services, app, account, $"distribution-tours/{Stock.WestId}/streets");
+            using var client = await Grants.ClientOf(app, account);
+            await session.WaitFor(() => Text(session).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßen der Zetteltour sind geladen");
+            await session.ClickWithoutWaiting(session.Tree().ById("tour-export")!);
+            await session.WaitFor(() => session.DialogOpen<DistributionTourExportDialog>() && session.Tree().ById("tour-export-format") is not null, "Die PDF-Vorschau ist offen");
+            var offered = session.Tree().ById("tour-export-format")!.All(n => n.Name == "option").Select(n => n.Text().Trim()).ToArray();
+
+            // Entzug, während der Dialog offen bleibt; der Wechsel wartet in der Prüfung auf die Datenbank.
+            await StreetsRight(false);
+            var (reached, release) = QueryPause.Instance.Arm();
+            string during;
+            bool held, tableDuring;
+            try
+            {
+                var choosing = session.Choose("TourExportFormat", format);
+                held = await Task.WhenAny(reached, Task.Delay(TimeSpan.FromSeconds(30))) == reached;
+                var open = session.DialogNode<DistributionTourExportDialog>();
+                during = Plain(open);
+                tableDuring = open.All(n => n.Name == "table").Any();
+                release();
+                await choosing;
+            }
+            finally
+            {
+                release();
+                QueryPause.Instance.Disarm();
+            }
+
+            var after = session.DialogNode<DistributionTourExportDialog>();
+            var denied = after.ById("tour-export-denied")?.All(n => n.Name == "p").Select(n => n.Text().Trim()).SingleOrDefault();
+            var file = await Get(client, $"{path}?$filter={Uri.EscapeDataString($"x => x.DistributionTourId == \"{Stock.WestId}\"")}&$orderby=Name,Id");
+            checks.That("AC2", $"Offener Zetteltour-Export: Nach Entzug des Straßenrechts zeigt der Wechsel von PDF auf {format} nur „Kein Zugriff …“, ohne Vorschau, Bearbeiter und Link; der Zwischenrender zeigt keine Tabelle; {path} mit dem bisherigen Cookie 403 ohne Datei",
+                offered.SequenceEqual(["PDF zum Ausdrucken", "CSV", "Excel"]) && held && !tableDuring && !during.Contains(FlyerStreetEditor, StringComparison.Ordinal)
+                && denied == expected && after.ById("tour-export-preview") is null && after.ById("tour-export-count") is null && !HasDownload(after)
+                && !Plain(after).Contains(FlyerStreetEditor, StringComparison.Ordinal) && !Plain(after).Contains("Ahornweg", StringComparison.Ordinal)
+                && file.Status == HttpStatusCode.Forbidden && !file.File && session.Errors.Count == 0,
+                $"Formate [{string.Join(", ", offered)}]; angehalten {held}; Tabelle während {tableDuring}; Meldung {denied}; Datei {(int)file.Status}/{file.File}; {session.ErrorText}");
+        }
+
+        // Ohne Straßenrecht bleibt der Wechsel zurück auf PDF im neu geöffneten Dialog möglich, mit PDF als einzigem Format.
+        await using (var pdfOnly = await Open<StreetsForDistributionTour>(services, app, account, $"distribution-tours/{Stock.WestId}/streets"))
+        {
+            await pdfOnly.WaitFor(() => Text(pdfOnly).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßen der Zetteltour sind geladen");
+            await pdfOnly.ClickWithoutWaiting(pdfOnly.Tree().ById("tour-export")!);
+            await pdfOnly.WaitFor(() => pdfOnly.DialogOpen<DistributionTourExportDialog>() && pdfOnly.Tree().ById("tour-export-format") is not null, "Die PDF-Vorschau ist offen");
+            var dialog = pdfOnly.DialogNode<DistributionTourExportDialog>();
+            var formats = dialog.ById("tour-export-format")!.All(n => n.Name == "option").Select(n => n.Text().Trim()).ToArray();
+            checks.That("AC2", "Ohne Straßenrecht bietet der neu geöffnete Zetteltour-Export nur PDF, mit Ahornweg und Link auf den Ausdruck",
+                formats.SequenceEqual(["PDF zum Ausdrucken"]) && Plain(dialog.ById("tour-export-preview")!).Contains("Ahornweg", StringComparison.Ordinal)
+                && pdfOnly.PathOf(Link(dialog, "Datei herunterladen")) == $"/export/distributiontours/{Stock.WestId}/streets/pdf" && pdfOnly.Errors.Count == 0,
+                $"[{string.Join(", ", formats)}] {pdfOnly.ErrorText}");
+        }
+    }
+
+    // ---- AC3: Felder der Zettelverteilung im Fachdienst (F42) ----
+
+    /// <summary>
+    /// Der Ahornweg gehört zu Zettel West und zu Tour Nord mit Fahrzeug, Fahrer, Teamleitung und Team. Mit
+    /// „Zettelverteilung lesen und ausgeben“ allein liefern Tourdetail, Ausdruck und die Straßen des Fachdienstes nur
+    /// die Felder der Zettelverteilung: keine Sammeltour samt Besetzung, keine Position und keine Bearbeiter. Mit dem
+    /// Straßenrecht bleibt die Straßenliste samt Sammeltour wie bisher.
+    /// </summary>
+    public static async Task AC3_FlyerServiceFields(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        string[] markers = ["Pritsche 1", "Paul Fahrer", "Anna Leitung", "Ben Helfer", Stock.NordName, Stock.NordId, FlyerStreetEditor];
+        await Store.Query(services, async db =>
+        {
+            var nord = await db.CollectionTours.SingleAsync(tour => tour.Id == Stock.NordId);
+            (nord.Driver, nord.TeamLeader, nord.Staff) = ("Paul Fahrer", "Anna Leitung", "Ben Helfer");
+            var ahornweg = await db.Streets.SingleAsync(street => street.Id == Stock.Ahornweg);
+            (ahornweg.CreatedBy, ahornweg.UpdatedBy) = (FlyerStreetEditor, FlyerStreetEditor);
+            return await db.SaveChangesAsync();
+        });
+        const string reader = "strassen-leser@beispiel.de", south = "sued-pflege@beispiel.de";
+        await Grants.Role(app, "Nur Straßen", Rights.StreetsRead);
+        await Grants.Account(app, reader, ["Nur Straßen"]);
+        await Grants.Role(app, "Straßenpflege", Rights.StreetsRead, Rights.StreetsMaintain, Rights.PickupsRead);
+        await Grants.Account(app, south, ["Straßenpflege", "Tourteam"], [Stock.SuedId]);
+        foreach (var email in new[] { Accounts.Annahme, south })
+        {
+            var reference = await AsAccount(services, email, async service =>
+                (await service.GetRegistrationEntities()).Single(r => r.Customer == "Anna Ahorn").Street.CollectionTour);
+            checks.That("AC3", $"Abholung für {email} verweist auf Nord ohne Fahrzeug und Besetzung",
+                reference?.Id == Stock.NordId && reference.Name == Stock.NordName
+                && reference.Vehicle == "" && reference.Driver == "" && reference.TeamLeader == "" && reference.Staff == "", reference?.Name);
+        }
+        static bool ReferenceOnly(Street? street) => street?.CollectionTour is { Vehicle: "", Driver: "", TeamLeader: "", Staff: "" } tour
+            && tour.Id == Stock.NordId && tour.Name == Stock.NordName && street.CollectionTourOrderNumber == 1
+            && street.DistributionTour?.Name == Stock.WestName && street.DistributionTourFormCount == 40;
+        foreach (var email in new[] { reader, south })
+        {
+            var row = await AsAccount(services, email, async service =>
+                (await service.GetStreets(new Radzen.Query { Expand = "CollectionTour,DistributionTour" })).Single(street => street.Id == Stock.Ahornweg));
+            checks.That("AC3", $"Straßenliste für {email} enthält nur den Verweis auf Nord", ReferenceOnly(row), row.Name);
+        }
+        var streetDetail = await AsAccount(services, south, service => service.GetStreetById(Stock.Ahornweg));
+        var north = await AsAccount(services, Accounts.Orga, service => service.GetCollectionTourDetail(Stock.NordId));
+        checks.That("AC3", "Straßenpflege liefert den Verweis, das berechtigte Tourdetail den vollständigen Kopf",
+            ReferenceOnly(streetDetail) && north?.Tour is { Vehicle: "Pritsche 1", Driver: "Paul Fahrer", TeamLeader: "Anna Leitung", Staff: "Ben Helfer" }
+            && await Refusal(() => AsAccount(services, reader, service => service.GetStreetById(Stock.Ahornweg))) is not null
+            && await Refusal(() => AsAccount(services, south, service => service.GetCollectionTourDetail(Stock.NordId))) is not null, streetDetail?.Name);
+
+        const string pickupReader = "liste@beispiel.de";
+        var roleId = await Grants.Role(app, "Nur Abholungen", Rights.PickupsRead);
+        await Grants.Account(app, pickupReader, ["Nur Abholungen"]);
+        await using (var page = await Open<Registrations>(services, app, pickupReader, "registrations"))
+        {
+            foreach (var term in new[] { "0151 0000001", "anna@beispiel.de", "20,00", "Ahorn 20,00" })
+            {
+                await Search(page, term);
+                var count = page.Tree().ById("result-count")?.Text().Trim();
+                checks.That("AC3", $"Suche nach {term} zeigt genau Anna mit Telefon, E-Mail und Betrag",
+                    ListNames(page).SequenceEqual(["Anna Ahorn"]) && count == "1 von 4 Abholungen"
+                    && Text(page).Contains("0151 0000001") && Text(page).Contains("anna@beispiel.de") && Text(page).Contains("20,00"), count);
+            }
+            await Search(page, Stock.Ahornweg);
+            checks.That("AC3", "Die interne Straßen-ID ist kein Suchfeld", ListNames(page).Count == 0
+                && page.Tree().ById("result-count")?.Text().Trim() == "0 von 4 Abholungen", Text(page));
+            await Search(page, "Ahorn");
+            await Accounts.Identity(app, async (_, roles) => (await roles.RemoveClaimAsync((await roles.FindByIdAsync(roleId))!,
+                new Claim(Rights.ClaimType, Rights.PickupsRead))).Succeeded);
+            await Search(page, "Ahorn");
+            checks.That("AC3", "Nach Entzug verschwinden Zeilen, Kontakte, Filter und Trefferzahl bei der nächsten Suche",
+                DeniedText(page) == Rights.Denied(Rights.Missing(Rights.PickupsRead)) && ListNames(page).Count == 0
+                && page.Tree().ById("f-q") is null && page.Tree().ById("f-stelle") is null && page.Tree().ById("f-tour") is null
+                && !Text(page).Contains(Stock.NordName) && !Text(page).Contains(Stock.SuedName)
+                && page.Tree().ById("result-count") is null && !Text(page).Contains("0151 0000001")
+                && !Text(page).Contains("anna@beispiel.de") && page.Errors.Count == 0, Text(page));
+        }
+
+        const string zettel = "zettel@beispiel.de";
+        await Grants.Role(app, "Zettel lesen", Rights.FlyersRead);
+        await Grants.Account(app, zettel, ["Zettel lesen"]);
+
+        var flyerQuery = new Radzen.Query { Filter = $"x => x.DistributionTourId == \"{Stock.WestId}\"", OrderBy = "Name,Id", Expand = "CollectionTour,DistributionTour" };
+        var (detail, export, streets) = await AsAccount(services, zettel, async service =>
+            (await service.GetDistributionTourDetail(Stock.WestId), await service.GetDistributionTourExport(Stock.WestId), (await service.GetStreets(flyerQuery)).ToList()));
+        static bool FlyerOnly(Street street) => street.CollectionTour is null && street.CollectionTourId is null && street.CollectionTourOrderNumber == 0
+            && street.DistributionTour is null && street.CreatedBy is null && street.UpdatedBy is null && street.CreatedAt is null && street.UpdatedAt is null;
+        static string Shape(Street street) => $"{street.Id}|{street.Name}|{street.City}|{street.District}|{street.LowestHouseNumber}|{street.DistributionTourId}|{street.DistributionTourFormCount}";
+        var expected = $"{Stock.Ahornweg}|Ahornweg|{Stock.City}|Nord|3|{Stock.WestId}|40";
+        var serialized = System.Text.Json.JsonSerializer.Serialize(new object?[] { detail, export, streets });
+        var leaked = markers.Where(marker => serialized.Contains(marker, StringComparison.Ordinal)).ToList();
+        checks.That("AC3", "Nur Zettelrecht: GetDistributionTourDetail, GetDistributionTourExport und GetStreets mit Tourfilter liefern den Ahornweg nur mit Name, Ort, Ortsteil, Hausnummern, Zetteltour und 40 Zetteln, ohne Sammeltour Nord samt Fahrzeug, Fahrer, Teamleitung und Team, ohne Position und Bearbeiter",
+            detail is not null && export is not null && detail.Tour.Name == Stock.WestName && export.Name == Stock.WestName
+            && detail.Streets.Select(Shape).SequenceEqual([expected]) && export.Streets.Select(Shape).SequenceEqual([expected]) && streets.Select(Shape).SequenceEqual([expected])
+            && detail.Streets.Concat(export.Streets).Concat(streets).All(FlyerOnly) && leaked.Count == 0,
+            $"durchgereicht: {Shown(leaked)}; {Shown(detail?.Streets.Select(Shape) ?? [])}");
+
+        var full = await AsAccount(services, Accounts.Orga, async service => (await service.GetStreets(flyerQuery)).ToList());
+        checks.That("AC3", "Mit Straßenrecht liefert GetStreets mit demselben Tourfilter weiter den Ahornweg samt Sammeltour Nord, Position und Bearbeiter",
+            full.Count == 1 && full[0].CollectionTour?.Name == Stock.NordName && full[0].CollectionTourOrderNumber == 1 && full[0].CreatedBy == FlyerStreetEditor
+            && full[0].DistributionTour?.Name == Stock.WestName, Shown(full.Select(Shape)));
+    }
+
+    // ---- AC6: jede Zelle der Startbelegung je Konto über Fachdienst und Adressen ----
+
+    public static async Task AC6_EveryCellPerAccount(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        await Grants.AddRoles(app, Accounts.TeamNord, "Tourteam");
+        await Accounts.Identity(app, async (users, _) => (await users.AddClaimAsync((await users.FindByNameAsync(Accounts.TeamNord))!, new Claim(Rights.TourClaimType, Stock.NordId))).Succeeded);
+        await Grants.AddRoles(app, Accounts.TeamSued, "Tourteam");
+        await Grants.Account(app, Grants.Neu, []);
+
+        async Task<string> Cell(string email, HttpClient client, Right right)
+        {
+            if (right.Scoped)
+            {
+                async Task<string> Tour(string tourId) => right.Id switch
+                {
+                    Rights.ToursRead => await Act(email, async s => (await s.GetCollectionTourDetail(tourId))?.Tour.Id == tourId),
+                    Rights.ToursPrint => await Download(client, $"export/collectiontours/{tourId}/registrations/pdf"),
+                    _ => await Download(client, $"export/collectiontours/{tourId}/registrations/csv")
+                };
+                var (nord, sued) = (await Tour(Stock.NordId), await Tour(Stock.SuedId));
+                if (nord.StartsWith("Fehler", StringComparison.Ordinal) || sued.StartsWith("Fehler", StringComparison.Ordinal)) return $"Nord {nord}, Süd {sued}";
+                return nord == "Ja" && sued == "Ja" ? "Alle Touren" : nord == "Ja" || sued == "Ja" ? "Zugeordnete Touren" : "—";
+            }
+
+            // Ein „Ja“ verlangt die gelungene Fachaktion mit gültigen Daten und ihrem Ergebnis, nicht nur die bestandene Prüfung.
+            var k = email.Split('@')[0];
+            return right.Id switch
+            {
+                Rights.PickupsCreate => await Act(email, async s =>
+                {
+                    var created = await s.CreateRegistration(email, new Registration { Customer = $"Matrix {k}", StreetId = Stock.Ahornweg, Housenumber = 9, TreeCount = 1, Donation = 5, RegistrationPointId = Stock.PointId, RegistrationDate = DateTime.UtcNow.Date });
+                    return created.Street == "Ahornweg 3-ꝏ | Musterstadt" && await Store.Query(services, db => db.Registrations.AnyAsync(r => r.Id == created.Id && r.Customer == $"Matrix {k}"));
+                }),
+                Rights.PickupsRead => await Act(email, async s => (await s.GetPickupRows()).Any(r => r.Customer == "Anna Ahorn" && r.Phone == "0151 0000001")),
+                Rights.PickupsEdit => await Act(email, async s =>
+                {
+                    var anna = await Store.Query(services, db => db.Registrations.Where(r => r.Customer == "Anna Ahorn").Select(r => r.Id).SingleAsync());
+                    var loaded = (await s.GetRegistrationById(anna))!;
+                    loaded.Comment = $"geprüft von {k}";
+                    var saved = await s.UpdateRegistration(email, anna, loaded);
+                    return saved.Comment == $"geprüft von {k}" && await Store.Query(services, db => db.Registrations.AnyAsync(r => r.Id == anna && r.Comment == $"geprüft von {k}"));
+                }),
+                Rights.PickupsDelete => await Act(email, async s =>
+                {
+                    var probe = await Stock.AddPickup(services, $"Löschprobe {k}", Stock.Eichenstrasse, 30, "", 9, 1, 1);
+                    await s.DeleteRegistration(probe);
+                    return !await Store.Query(services, db => db.Registrations.AnyAsync(r => r.Id == probe));
+                }),
+                Rights.PickupsExport => await Download(client, "export/registrations/csv"),
+                Rights.Money => await StartShowsMoney(email) ? "Ja" : "—",
+                Rights.ToursMaintain => await Act(email, async s =>
+                {
+                    var tour = await s.CreateCollectionTour(email, new CollectionTour { Name = $"Matrixtour {k}" });
+                    var stored = await Store.Query(services, db => db.CollectionTours.AnyAsync(t => t.Id == tour.Id));
+                    await s.DeleteCollectionTour(tour.Id!);
+                    return stored && !await Store.Query(services, db => db.CollectionTours.AnyAsync(t => t.Id == tour.Id));
+                }),
+                Rights.FlyersRead => await Download(client, "export/distributiontours/csv"),
+                Rights.FlyersMaintain => await Act(email, async s =>
+                {
+                    var tour = await s.CreateDistributionTour(email, new DistributionTour { Name = $"Matrixzettel {k}" });
+                    var stored = await Store.Query(services, db => db.DistributionTours.AnyAsync(t => t.Id == tour.Id));
+                    await s.DeleteDistributionTour(tour.Id!);
+                    return stored && !await Store.Query(services, db => db.DistributionTours.AnyAsync(t => t.Id == tour.Id));
+                }),
+                Rights.StreetsRead => await Download(client, "export/streets/csv"),
+                Rights.StreetsMaintain => await Act(email, async s =>
+                {
+                    var street = await s.CreateStreet(email, new Street { Name = $"Matrixweg {k}", ZipCode = "99999", City = Stock.City, District = "Mitte" });
+                    var stored = await Store.Query(services, db => db.Streets.AnyAsync(x => x.Id == street.Id));
+                    await s.DeleteStreet(street.Id!);
+                    return stored && !await Store.Query(services, db => db.Streets.AnyAsync(x => x.Id == street.Id));
+                }),
+                Rights.PointsRead => await Download(client, "export/registrationpoints/csv"),
+                Rights.PointsMaintain => await Act(email, async s =>
+                {
+                    var point = await s.CreateRegistrationPoint(email, new RegistrationPoint { Name = $"Matrixstelle {k}", Address = "Matrixweg 1, 99999 Musterstadt" });
+                    var stored = await Store.Query(services, db => db.RegistrationPoints.AnyAsync(x => x.Id == point.Id));
+                    await s.DeleteRegistrationPoint(point.Id!);
+                    return stored && !await Store.Query(services, db => db.RegistrationPoints.AnyAsync(x => x.Id == point.Id));
+                }),
+                _ => await Admin(client)
+            };
+        }
+
+        // „Ja“ nur mit gelungenem Ergebnis, „—“ bei der Zugriffsmeldung; jede andere Ausnahme oder ein falsches Ergebnis ist ein Fehler.
+        async Task<string> Act(string email, Func<ApplicationDbService, Task<bool>> action)
+        {
+            try
+            {
+                return await AsAccount(services, email, action) ? "Ja" : "Fehler: falsches Ergebnis";
+            }
+            catch (AccessDeniedException)
+            {
+                return "—";
+            }
+            catch (Exception ex)
+            {
+                return $"Fehler: {ex.GetType().Name} {ex.Message}";
+            }
+        }
+
+        async Task<string> Download(HttpClient client, string path)
+        {
+            var (status, body, file) = await Get(client, path);
+            return status == HttpStatusCode.OK && file && body.Length > 0 ? "Ja" : status == HttpStatusCode.Forbidden && !file ? "—" : $"Fehler: {(int)status}";
+        }
+
+        async Task<string> Admin(HttpClient client)
+        {
+            var (status, body, _) = await Get(client, "odata/Identity/ApplicationUsers");
+            return status == HttpStatusCode.OK && body.Contains(Accounts.Annahme, StringComparison.Ordinal) ? "Ja" : status == HttpStatusCode.Forbidden ? "—" : $"Fehler: {(int)status}";
+        }
+
+        async Task<bool> StartShowsMoney(string email)
+        {
+            await using var start = await Open<ChristmasTreeManager.Components.Pages.Index>(services, app, email, "");
+            await start.WaitFor(() => start.Tree().All(n => n.Name == "h2" || n.Attr("id") == "no-rights").Any(), "Start ist geladen");
+            return Text(start).Contains("Einnahmen", StringComparison.Ordinal);
+        }
+
+        var table = new Dictionary<string, Func<Right, string>>
+        {
+            [Accounts.Orga] = r => r.Scoped ? "Alle Touren" : "Ja",
+            [Accounts.Annahme] = r => r.Id is Rights.PickupsCreate or Rights.PickupsRead or Rights.PickupsEdit ? "Ja" : "—",
+            [Accounts.TeamNord] = r => r.Id is Rights.ToursRead or Rights.ToursPrint ? "Zugeordnete Touren" : "—",
+            [Accounts.TeamSued] = _ => "—",
+            [Grants.Neu] = _ => "—"
+        };
+        var wrong = new List<string>();
+        foreach (var (email, expected) in table)
+        {
+            using var client = await Grants.ClientOf(app, email);
+            foreach (var right in Rights.Catalog)
+            {
+                var cell = await Cell(email, client, right);
+                if (cell != expected(right)) wrong.Add($"{email} {right.Id}: {cell} statt {expected(right)}");
+            }
+        }
+        checks.That("AC6", "Jede Zelle der Startbelegung je Konto über Fachdienst und Adressen, ein „Ja“ nur mit gelungener Fachaktion samt Ergebnis (Erfassen, Korrigieren, Löschen, Anlegen und Löschen von Touren, Zetteltouren, Straßen und Annahmestellen, Dateien mit Inhalt): Orga alles, Annahme erfassen, lesen, korrigieren, Tourteam mit Tour Nord nur diese lesen und drucken, Tourteam ohne Tour und Konto ohne Rolle nichts",
+            wrong.Count == 0, string.Join(" | ", wrong));
+        var signIns = new List<string>();
+        foreach (var email in table.Keys)
+            if (!await Accounts.CanSignIn(app, email, Accounts.EntryOf(email))) signIns.Add(email);
+        checks.That("AC6", "Jedes dieser Konten meldet sich mit seinem bisherigen Passwort an und behält seine Rollen",
+            signIns.Count == 0 && (await Accounts.RolesOf(app, Accounts.Orga)).SequenceEqual(["Orga"]) && (await Accounts.RolesOf(app, Accounts.Annahme)).SequenceEqual(["Annahme"])
+            && (await Accounts.RolesOf(app, Accounts.TeamSued)).SequenceEqual(["Tourteam"]), string.Join(", ", signIns));
+    }
+}
+
 /// <summary>
 /// Umgebung der P5-Suite: eine frische SQLite-Datei für App und Identity, ein Testhost an der Loopback-Adresse und
 /// ein eigenes Test-Postfach. Der Testhost baut den Kontoteil von Program.cs nach (Controller, Identity mit
@@ -7071,6 +10308,9 @@ sealed class AccountLab : IAsyncDisposable
         builder.Services.AddIdentity<ApplicationUser, ApplicationRole>()
             .AddEntityFrameworkStores<IdentityDbContext>()
             .AddDefaultTokenProviders();
+        // Wie in Program.cs: der Entscheider der Rollenrechte und die Verwaltung der Konten.
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<AccessService>().AddScoped<AccountAdministration>();
         builder.Services
             .AddControllers()
             .AddApplicationPart(typeof(AccountController).Assembly)
@@ -7081,6 +10321,7 @@ sealed class AccountLab : IAsyncDisposable
                 var usersType = oDataBuilder.StructuralTypes.First(x => x.ClrType == typeof(ApplicationUser));
                 usersType.AddProperty(typeof(ApplicationUser).GetProperty(nameof(ApplicationUser.Password)));
                 usersType.AddProperty(typeof(ApplicationUser).GetProperty(nameof(ApplicationUser.ConfirmPassword)));
+                usersType.AddCollectionProperty(typeof(ApplicationUser).GetProperty(nameof(ApplicationUser.CollectionTours)));
                 oDataBuilder.EntitySet<ApplicationRole>("ApplicationRoles");
                 o.AddRouteComponents("odata/Identity", oDataBuilder.GetEdmModel()).Count().Filter().OrderBy().Expand().Select().SetMaxTop(null).TimeZone = TimeZoneInfo.Utc;
             });
@@ -7118,6 +10359,9 @@ sealed class AccountLab : IAsyncDisposable
         services.AddScoped<IHttpClientFactory>(sp => new TabHttpClientFactory(sp.GetRequiredService<BrowserTab>(), baseAddress, connection));
         services.AddScoped<SecurityService>();
         services.AddScoped<AuthenticationStateProvider, ApplicationAuthenticationStateProvider>();
+        // Der Entscheider der Rollenrechte liest wie in der App frisch aus dem Identity-Speicher.
+        services.AddDbContext<IdentityDbContext>(options => options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly)));
+        services.AddScoped<AccessService>();
         // Browserdienste ersetzen.
         services.AddScoped<PilotJsRuntime>();
         services.AddScoped<IJSRuntime>(sp => sp.GetRequiredService<PilotJsRuntime>());
@@ -8255,12 +11499,12 @@ static class AccountExamples
 /// Issue #41 (Teil von P3): Straße über ihre ID öffnen und Zetteltour mit Zettelzahl speichern. Die Seite
 /// EditStreet steht unter /street/edit/{Id}; die Straßenliste führt über „Bearbeiten“ dorthin. Jede Prüfung läuft
 /// auf einer frischen SQLite-Datenbank mit dem Testbestand des Entwurfs, der auch Zettel West und Zettel Ost anlegt.
-/// Die bloßen IDs AC1 bis AC4 gehören allein diesem Abschnitt.
+/// Kennungen I41-AC1 bis I41-AC4.
 /// </summary>
 static class StreetPageExamples
 {
     public const string Package = "#41";
-    public static readonly string[] Ids = ["AC1", "AC2", "AC3", "AC4"];
+    public static readonly string[] Ids = ["I41-AC1", "I41-AC2", "I41-AC3", "I41-AC4"];
 
     private const string ListAddress = "http://localhost/streets";
     private const string Linden = "Lindenstraße";
@@ -8281,7 +11525,7 @@ static class StreetPageExamples
                 var empty = await Store.Query(services, async db => await db.Streets.CountAsync() + await db.DistributionTours.CountAsync());
                 await Stock.SeedApprovedStock(services);
                 var tours = await Store.Query(services, db => db.DistributionTours.AsNoTracking().OrderBy(tour => tour.Id).Select(tour => tour.Name).ToListAsync());
-                checks.That("AC4", $"{name}: Frische SQLite-Datenbank; der Test legt Straßen und die Zetteltouren „Zettel Ost“ und „Zettel West“ selbst an",
+                checks.That("I41-AC4", $"{name}: Frische SQLite-Datenbank; der Test legt Straßen und die Zetteltouren „Zettel Ost“ und „Zettel West“ selbst an",
                     databaseWasNew && empty == 0 && tours.SequenceEqual([Stock.OstName, Stock.WestName]), $"neu={databaseWasNew}, vorher={empty}, Touren={Shown(tours)}");
                 await test(services, checks);
             });
@@ -8289,7 +11533,7 @@ static class StreetPageExamples
 
         await AccountLab.Run(checks, "Straße bearbeiten (#41): Aufruf über den Router der App, als Gast und angemeldet", lab => ThroughRouter(lab, checks));
         Sources(checks);
-        checks.That("AC4", "G5: Kein Ablauf der Straßenseite hat eine E-Mail ausgelöst; das Test-Postfach ist unverändert",
+        checks.That("I41-AC4", "G5: Kein Ablauf der Straßenseite hat eine E-Mail ausgelöst; das Test-Postfach ist unverändert",
             mailbox.Messages.Count == mailsBefore, $"vorher={mailsBefore}, nachher={mailbox.Messages.Count}");
     }
 
@@ -8352,38 +11596,38 @@ static class StreetPageExamples
         var links = EditLinks(session);
         var expected = stored.Values.Select(street => $"{street.Name} ({street.District}) bearbeiten -> street/edit/{Uri.EscapeDataString(street.Id)}").Order(StringComparer.Ordinal).ToList();
         var shown = links.Select(link => $"{link.Attr("aria-label")} -> {link.Attr("href")}").Order(StringComparer.Ordinal).ToList();
-        checks.That("AC1", "Jede Zeile der Straßenliste hat den sichtbaren Link „Bearbeiten“; sein zugänglicher Name nennt Straßenname und Ortsteil, sein Ziel ist /street/edit/ mit der kodierten ID",
+        checks.That("I41-AC1", "Jede Zeile der Straßenliste hat den sichtbaren Link „Bearbeiten“; sein zugänglicher Name nennt Straßenname und Ortsteil, sein Ziel ist /street/edit/ mit der kodierten ID",
             links.Count == stored.Count && shown.SequenceEqual(expected) && EditLink(session, specialId).Attr("href") == "street/edit/p41%20stra%C3%9Fe%20%C3%A4", Shown(shown));
         var grid = session.PageNode<Streets>().All(node => node.Component is RadzenDataGrid<Street>).Single().Component as RadzenDataGrid<Street>;
-        checks.That("AC1", "Der Link ist ein Link mit Ziel in Knopfform (ctm-btn) ohne tabindex und damit per Tastatur erreichbar; die Liste braucht keinen Doppelklick mehr",
+        checks.That("I41-AC1", "Der Link ist ein Link mit Ziel in Knopfform (ctm-btn) ohne tabindex und damit per Tastatur erreichbar; die Liste braucht keinen Doppelklick mehr",
             links.All(link => link.HasClass("ctm-btn") && link.Attr("tabindex") is null && link.Attr("href") is { Length: > 0 }) && grid is { RowDoubleClick.HasDelegate: false }
             && session.PageNode<Streets>().All(node => node.Events.ContainsKey("ondblclick")).Count() == 0, $"Doppelklick am Gitter={grid?.RowDoubleClick.HasDelegate}");
 
         await session.Follow<EditStreet>(EditLink(session, Stock.Lindenstrasse));
         var back = session.Tree().All(node => node.Name == "a" && node.HasClass("ctm-back")).Select(link => $"{link.Text().Trim()} -> {session.PathOf(link)}").SingleOrDefault();
-        checks.That("AC1", "„Bearbeiten“ der Lindenstraße öffnet ihre eigene Seite „Lindenstraße bearbeiten“ mit ihrer ID in der Adresse und ihren gespeicherten Angaben; kein Dialog",
+        checks.That("I41-AC1", "„Bearbeiten“ der Lindenstraße öffnet ihre eigene Seite „Lindenstraße bearbeiten“ mit ihrer ID in der Adresse und ihren gespeicherten Angaben; kein Dialog",
             session.Nav.Uri == $"http://localhost/{LindenAddress}" && session.PageShown<EditStreet>() && Heading(session) == $"{Linden} bearbeiten" && FormShows(session) == LindenShown
             && session.OpenedDialogs.Count == 0 && back == "Alle Straßen -> /streets" && session.Errors.Count == 0,
             $"{session.Nav.Uri} | {Heading(session)} | {FormShows(session)} | Rückweg={back} {session.ErrorText}");
 
         // Direkter Aufruf in einer neuen Sitzung: nur die Adresse, keine Parameter eines Dialogs.
         await using var direct = await UiSession.Start<EditStreet>(services, LindenAddress, signedIn: true);
-        checks.That("AC1", "Direkter Aufruf von /street/edit/ex-st-lindenstrasse in einer neuen Sitzung zeigt dieselbe Straße mit denselben Angaben, ohne Dialog",
+        checks.That("I41-AC1", "Direkter Aufruf von /street/edit/ex-st-lindenstrasse in einer neuen Sitzung zeigt dieselbe Straße mit denselben Angaben, ohne Dialog",
             Heading(direct) == $"{Linden} bearbeiten" && FormShows(direct) == FormShows(session) && direct.OpenedDialogs.Count == 0 && direct.Nav.Navigations.Count == 0 && direct.Errors.Count == 0,
             $"{Heading(direct)} | {FormShows(direct)} {direct.ErrorText}");
 
         // Neuladen: dieselbe Adresse noch einmal, nachdem im Formular etwas geändert, aber nicht gespeichert wurde.
         await direct.Type("DistributionTourFormCount", "77");
         await using var reloaded = await UiSession.Start<EditStreet>(services, new Uri(direct.Nav.Uri).PathAndQuery.TrimStart('/'), signedIn: true);
-        checks.That("AC1", "Neuladen derselben Adresse zeigt wieder die gespeicherte Lindenstraße; nicht gespeicherte Eingaben und Dialogzustand gehen nicht mit",
+        checks.That("I41-AC1", "Neuladen derselben Adresse zeigt wieder die gespeicherte Lindenstraße; nicht gespeicherte Eingaben und Dialogzustand gehen nicht mit",
             Heading(reloaded) == $"{Linden} bearbeiten" && FormShows(reloaded) == LindenShown && reloaded.OpenedDialogs.Count == 0 && reloaded.Errors.Count == 0, FormShows(reloaded));
 
         await using var special = await List(services);
         await special.Follow<EditStreet>(EditLink(special, specialId));
-        checks.That("AC1", "Eine ID mit Leerzeichen und Umlaut kommt über den Link unverändert auf der Seite an: „Ulmenweg bearbeiten“",
+        checks.That("I41-AC1", "Eine ID mit Leerzeichen und Umlaut kommt über den Link unverändert auf der Seite an: „Ulmenweg bearbeiten“",
             new Uri(special.Nav.Uri).AbsolutePath == "/street/edit/p41%20stra%C3%9Fe%20%C3%A4" && Heading(special) == "Ulmenweg bearbeiten" && special.Value("District") == "Süd" && special.Errors.Count == 0,
             $"{special.Nav.Uri} | {Heading(special)} {special.ErrorText}");
-        checks.That("AC1", "Liste und Seiten: Keine Renderfehler, nichts gespeichert",
+        checks.That("I41-AC1", "Liste und Seiten: Keine Renderfehler, nichts gespeichert",
             session.Errors.Count == 0 && OthersUnchanged(stored, await Stored(services)), session.ErrorText);
     }
 
@@ -8396,19 +11640,19 @@ static class StreetPageExamples
         var page = session.PageNode<EditStreet>();
         string[] labels = ["Name", "ZipCode", "City", "District", "LowestHouseNumber", "HighestHouseNumber", "CollectionTourId", "CollectionTourOrderNumber", "DistributionTourId", "DistributionTourFormCount"];
         var labelTexts = labels.Select(field => session.LabelOf($"f-{field}")).ToList();
-        checks.That("AC2", "Die Seite beschriftet jedes Feld mit verknüpfter Beschriftung: Straßenname, Postleitzahl, Ort, Ortsteil, Hausnummer von und bis, Sammeltour, Position auf der Tour, Zetteltour, Anzahl Zettel",
+        checks.That("I41-AC2", "Die Seite beschriftet jedes Feld mit verknüpfter Beschriftung: Straßenname, Postleitzahl, Ort, Ortsteil, Hausnummer von und bis, Sammeltour, Position auf der Tour, Zetteltour, Anzahl Zettel",
             labelTexts.SequenceEqual(["Straßenname", "Postleitzahl", "Ort", "Ortsteil", "Hausnummer von", "Hausnummer bis", "Sammeltour", "Position auf der Tour", "Zetteltour", "Anzahl Zettel"])
             && Markup.FieldsWithoutLabel(page).Count == 0, Shown(labelTexts));
-        checks.That("AC2", "Die Seite zeigt die gespeicherte Lindenstraße: Adresse, Hausnummern, Sammeltour „Keine“ mit Position 0, Zetteltour „Keine“ mit 0 Zetteln",
+        checks.That("I41-AC2", "Die Seite zeigt die gespeicherte Lindenstraße: Adresse, Hausnummern, Sammeltour „Keine“ mit Position 0, Zetteltour „Keine“ mit 0 Zetteln",
             Heading(session) == $"{Linden} bearbeiten" && FormShows(session) == LindenShown, FormShows(session));
         var offered = session.Field("DistributionTourId").All(node => node.Name == "option").Select(option => $"{option.Text().Trim()}={option.Attr("value")}").ToList();
         var collection = session.Field("CollectionTourId").All(node => node.Name == "option").Select(option => $"{option.Text().Trim()}={option.Attr("value")}").ToList();
-        checks.That("AC2", "Zur Wahl stehen die vorhandenen Touren: Zetteltour „Keine“, Zettel Ost, Zettel West; Sammeltour „Keine“, Tour Nord, Tour Süd",
+        checks.That("I41-AC2", "Zur Wahl stehen die vorhandenen Touren: Zetteltour „Keine“, Zettel Ost, Zettel West; Sammeltour „Keine“, Tour Nord, Tour Süd",
             offered.SequenceEqual(["Keine=", $"{Stock.OstName}={Stock.OstId}", $"{Stock.WestName}={Stock.WestId}"])
             && collection.SequenceEqual(["Keine=", $"{Stock.NordName}={Stock.NordId}", $"{Stock.SuedName}={Stock.SuedId}"]), $"{Shown(offered)} {Shown(collection)}");
         var buttons = page.All(node => node.Name is "button" or "a").Select(node => $"<{node.Name} class=\"{node.Attr("class")}\">{node.Text().Trim()}").ToList();
         var actions = page.All(node => node.HasClass("ctm-form-actions")).SingleOrDefault();
-        checks.That("AC2", "P3-Muster: „Speichern“ und „Abbrechen“ zur Liste stehen in der klebenden Aktionsleiste; jede Schaltfläche und jeder Link nutzt ctm-btn; kein positives tabindex",
+        checks.That("I41-AC2", "P3-Muster: „Speichern“ und „Abbrechen“ zur Liste stehen in der klebenden Aktionsleiste; jede Schaltfläche und jeder Link nutzt ctm-btn; kein positives tabindex",
             actions is not null && actions.HasClass("sticky") && actions.All(node => node.Name == "button" && node.Attr("type") == "submit" && node.Text().Trim() == "Speichern").Count() == 1
             && actions.All(node => node.Name == "a" && node.Text().Trim() == "Abbrechen" && session.PathOf(node) == "/streets").Count() == 1
             && page.All(node => node.Name is "button" or "a").All(node => node.HasClass("ctm-btn")) && Markup.PositiveTabIndexes(session.Tree()).Count == 0, Shown(buttons));
@@ -8418,32 +11662,32 @@ static class StreetPageExamples
         await session.Type("DistributionTourFormCount", "20");
         await session.Save(Pilot.Trigger.SaveButton);
         await session.Save(Pilot.Trigger.SaveButton);
-        checks.That("AC2", "„Speichern“ wechselt genau einmal zur Liste „/streets“, ohne Fehlermeldung",
+        checks.That("I41-AC2", "„Speichern“ wechselt genau einmal zur Liste „/streets“, ohne Fehlermeldung",
             session.Nav.Navigations.SequenceEqual([(ListAddress, false)]) && session.Tree().ById("form-error") is null && session.VisibleErrors().Count == 0,
             Shown(session.Nav.Navigations.Select(navigation => navigation.Uri)));
         await session.Show<Streets>();
-        checks.That("AC2", "Die Statusausgabe der Liste meldet „Straße gespeichert: Lindenstraße.“",
+        checks.That("I41-AC2", "Die Statusausgabe der Liste meldet „Straße gespeichert: Lindenstraße.“",
             session.Tree().ById("status")?.Attr("role") == "status" && session.StatusLines().SequenceEqual([$"Straße gespeichert: {Linden}."]), Shown(session.StatusLines()));
 
         // Frischer Datenkontext: Zuordnung und Anzahl stehen gemeinsam, alles andere ist unverändert.
         var after = await Stored(services);
         var linden = after[Stock.Lindenstrasse];
         var old = before[Stock.Lindenstrasse];
-        checks.That("AC2", "Neu gelesen: Die Lindenstraße steht auf Zettel Ost mit 20 Zetteln",
+        checks.That("I41-AC2", "Neu gelesen: Die Lindenstraße steht auf Zettel Ost mit 20 Zetteln",
             linden.DistributionTourId == Stock.OstId && linden.DistributionTourFormCount == 20, Full(linden));
-        checks.That("AC2", "Unveränderte Felder bleiben: Name, Adresse, Hausnummern, Sammeltour und Position der Lindenstraße wie vorher; Ersteller und Erstelldatum bleiben, das Änderungsdatum ist neu",
+        checks.That("I41-AC2", "Unveränderte Felder bleiben: Name, Adresse, Hausnummern, Sammeltour und Position der Lindenstraße wie vorher; Ersteller und Erstelldatum bleiben, das Änderungsdatum ist neu",
             Core(linden) == Core(old) && linden.CreatedBy == old.CreatedBy && linden.CreatedAt == old.CreatedAt && linden.UpdatedAt > old.UpdatedAt && linden.UpdatedBy.Length > 0,
             $"vorher {Full(old)} | nachher {Full(linden)}");
-        checks.That("AC2", "Der Kastanienweg und alle anderen Straßen sind unverändert; es entsteht keine neue Straße",
+        checks.That("I41-AC2", "Der Kastanienweg und alle anderen Straßen sind unverändert; es entsteht keine neue Straße",
             OthersUnchanged(before, after, Stock.Lindenstrasse) && Full(after[Stock.Kastanienweg]) == Full(before[Stock.Kastanienweg]), Full(after[Stock.Kastanienweg]));
 
         await using var again = await Edit(services, Stock.Lindenstrasse);
-        checks.That("AC2", "Erneuter Aufruf der Seite zeigt „Zettel Ost“ und 20, die übrigen Angaben wie vorher",
+        checks.That("I41-AC2", "Erneuter Aufruf der Seite zeigt „Zettel Ost“ und 20, die übrigen Angaben wie vorher",
             FormShows(again) == "Lindenstraße, 99999 Musterstadt-Mitte, 1-50, Sammeltour Keine Position 0, Zetteltour Zettel Ost Zettel 20", FormShows(again));
         await using var kastanie = await Edit(services, Stock.Kastanienweg);
-        checks.That("AC2", "Die Seite des Kastanienwegs zeigt weiter Tour Süd an Position 2 und Zettel Ost mit 30 Zetteln",
+        checks.That("I41-AC2", "Die Seite des Kastanienwegs zeigt weiter Tour Süd an Position 2 und Zettel Ost mit 30 Zetteln",
             FormShows(kastanie) == "Kastanienweg, 99999 Musterstadt-Süd, 1-20, Sammeltour Tour Süd Position 2, Zetteltour Zettel Ost Zettel 30", FormShows(kastanie));
-        checks.That("AC2", "Speichern: Keine Renderfehler, kein Dialog", session.Errors.Count == 0 && again.Errors.Count == 0 && session.OpenedDialogs.Count == 0, session.ErrorText + again.ErrorText);
+        checks.That("I41-AC2", "Speichern: Keine Renderfehler, kein Dialog", session.Errors.Count == 0 && again.Errors.Count == 0 && session.OpenedDialogs.Count == 0, session.ErrorText + again.ErrorText);
 
         // Gespeicherte Angaben mit Leerzeichen am Rand bleiben Zeichen für Zeichen erhalten, wenn nur die Zetteltour geändert wird.
         const string paddedId = "p41-leerzeichen";
@@ -8459,7 +11703,7 @@ static class StreetPageExamples
         await padded.Save(Pilot.Trigger.SaveButton);
         var paddedAfter = await Stored(services);
         var birke = paddedAfter[paddedId];
-        checks.That("AC2", "Nur Zetteltour und Zettelzahl geändert: Straßenname, Postleitzahl, Ort und Ortsteil mit Leerzeichen am Rand stehen neu gelesen unverändert in SQLite",
+        checks.That("I41-AC2", "Nur Zetteltour und Zettelzahl geändert: Straßenname, Postleitzahl, Ort und Ortsteil mit Leerzeichen am Rand stehen neu gelesen unverändert in SQLite",
             birke.DistributionTourId == Stock.WestId && birke.DistributionTourFormCount == 5 && Core(birke) == Core(paddedBefore[paddedId])
             && OthersUnchanged(paddedBefore, paddedAfter, paddedId) && padded.Errors.Count == 0,
             $"vorher „{Core(paddedBefore[paddedId])}“ | nachher „{Full(birke)}“ {padded.ErrorText}");
@@ -8477,12 +11721,12 @@ static class StreetPageExamples
         var cancel = session.PageNode<EditStreet>().All(node => node.Name == "a" && node.Text().Trim() == "Abbrechen").Single();
         await session.Follow<Streets>(cancel);
 
-        checks.That("AC2", "„Abbrechen“ führt ohne Speichern zur Liste; keine Meldung in der Statusausgabe",
+        checks.That("I41-AC2", "„Abbrechen“ führt ohne Speichern zur Liste; keine Meldung in der Statusausgabe",
             session.Nav.Uri == ListAddress && session.PageShown<Streets>() && session.StatusLines().Count == 0 && session.Errors.Count == 0, $"{session.Nav.Uri} {Shown(session.StatusLines())}");
-        checks.That("AC2", "Nach „Abbrechen“ ist der Bestand unverändert: Name, Touren und Zettelzahl des Kastanienwegs wie vorher, alle anderen Straßen ebenso",
+        checks.That("I41-AC2", "Nach „Abbrechen“ ist der Bestand unverändert: Name, Touren und Zettelzahl des Kastanienwegs wie vorher, alle anderen Straßen ebenso",
             OthersUnchanged(before, await Stored(services)), Full((await Stored(services))[Stock.Kastanienweg]));
         await using var again = await Edit(services, Stock.Kastanienweg);
-        checks.That("AC2", "Neu geöffnet zeigt die Seite den Ausgangsstand des Kastanienwegs",
+        checks.That("I41-AC2", "Neu geöffnet zeigt die Seite den Ausgangsstand des Kastanienwegs",
             FormShows(again) == "Kastanienweg, 99999 Musterstadt-Süd, 1-20, Sammeltour Tour Süd Position 2, Zetteltour Zettel Ost Zettel 30", FormShows(again));
     }
 
@@ -8493,20 +11737,20 @@ static class StreetPageExamples
         await using var session = await UiSession.Start<StreetsForDistributionTour>(services, $"distribution-tours/{Stock.OstId}/streets", signedIn: true);
         var detail = session.PageNode<StreetsForDistributionTour>();
         var link = detail.All(node => node.Name == "a" && node.Text().Trim() == "Bearbeiten" && node.Attr("aria-label") == "Kastanienweg bearbeiten").SingleOrDefault();
-        checks.That("AC2", "Im Zetteltourdetail führt „Bearbeiten“ in der Zeile des Kastanienwegs auf /street/edit/ mit seiner ID; kein Doppelklick öffnet mehr einen Dialog",
+        checks.That("I41-AC2", "Im Zetteltourdetail führt „Bearbeiten“ in der Zeile des Kastanienwegs auf /street/edit/ mit seiner ID; kein Doppelklick öffnet mehr einen Dialog",
             link is not null && session.PathOf(link) == $"/street/edit/{Stock.Kastanienweg}" && detail.All(node => node.Events.ContainsKey("ondblclick")).Count() == 0,
             link is null ? "kein Link" : session.PathOf(link)!);
         if (link is null) return;
 
         await session.Follow<EditStreet>(link);
-        checks.That("AC2", "Der Link öffnet die Seite „Kastanienweg bearbeiten“ mit den gespeicherten Angaben, ohne Dialog",
+        checks.That("I41-AC2", "Der Link öffnet die Seite „Kastanienweg bearbeiten“ mit den gespeicherten Angaben, ohne Dialog",
             session.PageShown<EditStreet>() && Heading(session) == "Kastanienweg bearbeiten" && session.OpenedDialogs.Count == 0
             && FormShows(session) == "Kastanienweg, 99999 Musterstadt-Süd, 1-20, Sammeltour Tour Süd Position 2, Zetteltour Zettel Ost Zettel 30", FormShows(session));
         session.Nav.Navigations.Clear();
         await session.Type("DistributionTourFormCount", "31");
         await session.Save(Pilot.Trigger.SaveButton);
         var after = await Stored(services);
-        checks.That("AC2", "„Speichern“ auf der Seite speichert 31 Zettel für den Kastanienweg und führt zur Straßenliste; die übrigen Straßen bleiben unverändert",
+        checks.That("I41-AC2", "„Speichern“ auf der Seite speichert 31 Zettel für den Kastanienweg und führt zur Straßenliste; die übrigen Straßen bleiben unverändert",
             after[Stock.Kastanienweg].DistributionTourFormCount == 31 && after[Stock.Kastanienweg].DistributionTourId == Stock.OstId && Core(after[Stock.Kastanienweg]) == Core(before[Stock.Kastanienweg])
             && OthersUnchanged(before, after, Stock.Kastanienweg) && session.Nav.Navigations.SequenceEqual([(ListAddress, false)]) && session.Errors.Count == 0,
             $"{Full(after[Stock.Kastanienweg])} {session.ErrorText}");
@@ -8531,15 +11775,15 @@ static class StreetPageExamples
             ("CollectionTourOrderNumber", "Bitte eine ganze Zahl angeben."), ("DistributionTourFormCount", "Bitte eine ganze Zahl angeben.")
         ];
         var shown = expected.Select(item => $"{item.Field}: {session.ErrorAt(item.Field) ?? "keine"}").ToList();
-        checks.That("AC3", "Wie bisher sind Straßenname, Postleitzahl, Ort, Ortsteil und beide Hausnummern Pflicht, Position und Zettelzahl ganze Zahlen ab 0; die Meldungen stehen deutsch am Feld, auch bei Eingaben nur aus Leerzeichen",
+        checks.That("I41-AC3", "Wie bisher sind Straßenname, Postleitzahl, Ort, Ortsteil und beide Hausnummern Pflicht, Position und Zettelzahl ganze Zahlen ab 0; die Meldungen stehen deutsch am Feld, auch bei Eingaben nur aus Leerzeichen",
             expected.All(item => session.ErrorAt(item.Field) == item.Message), Shown(shown));
         bool Flagged(string field) => session.Field(field).Attr("aria-invalid") == "true" && (session.Field(field).Attr("aria-describedby") ?? string.Empty).Split(' ').Contains($"f-{field}-err")
             && session.Tree().ById($"f-{field}-err")?.Attr("role") == "alert";
         var summary = session.Tree().ById("err-summary");
-        checks.That("AC3", "Jedes fehlerhafte Feld ist als ungültig markiert und mit seiner Meldung verknüpft; die Fehlerliste ist ein Alarm, der Fokus geht in den Straßennamen",
+        checks.That("I41-AC3", "Jedes fehlerhafte Feld ist als ungültig markiert und mit seiner Meldung verknüpft; die Fehlerliste ist ein Alarm, der Fokus geht in den Straßennamen",
             expected.All(item => Flagged(item.Field)) && summary?.Attr("role") == "alert" && summary.All(node => node.Name == "button").Count() == expected.Length
             && session.Js.LastFocus == "f-Name" && session.Field("DistributionTourId").Attr("aria-invalid") is null, $"{summary?.Text()} Fokus={session.Js.LastFocus}");
-        checks.That("AC3", "Bei ungültigen Eingaben bleibt die Seite stehen und speichert nichts; die Eingaben bleiben stehen",
+        checks.That("I41-AC3", "Bei ungültigen Eingaben bleibt die Seite stehen und speichert nichts; die Eingaben bleiben stehen",
             session.Nav.Navigations.Count == 0 && session.PageShown<EditStreet>() && session.Value("CollectionTourOrderNumber") == "zwei" && OthersUnchanged(before, await Stored(services)),
             Shown(session.Nav.Navigations.Select(navigation => navigation.Uri)));
 
@@ -8553,7 +11797,7 @@ static class StreetPageExamples
         await session.Type("CollectionTourOrderNumber", "0");
         await session.Type("DistributionTourFormCount", "4294967296");
         await session.Save(Pilot.Trigger.SaveButton);
-        checks.That("AC3", "Eine Zettelzahl über dem Wertebereich gilt als ungültig: nur diese Meldung, nichts gespeichert",
+        checks.That("I41-AC3", "Eine Zettelzahl über dem Wertebereich gilt als ungültig: nur diese Meldung, nichts gespeichert",
             session.VisibleErrors().SequenceEqual(["Bitte eine ganze Zahl angeben."]) && session.ErrorAt("DistributionTourFormCount") is not null && session.Nav.Navigations.Count == 0
             && OthersUnchanged(before, await Stored(services)), Shown(session.VisibleErrors()));
 
@@ -8566,10 +11810,10 @@ static class StreetPageExamples
         await kastanie.Save(Pilot.Trigger.SaveButton);
         var after = await Stored(services);
         var saved = after[Stock.Kastanienweg];
-        checks.That("AC3", "Sammeltour und Zetteltour bleiben freiwillig: „Keine“ mit leerer Position und Zettelzahl speichert ohne Tour mit 0, die übrigen Straßen bleiben",
+        checks.That("I41-AC3", "Sammeltour und Zetteltour bleiben freiwillig: „Keine“ mit leerer Position und Zettelzahl speichert ohne Tour mit 0, die übrigen Straßen bleiben",
             kastanie.Nav.Navigations.SequenceEqual([(ListAddress, false)]) && saved is { CollectionTourId: null, DistributionTourId: null, CollectionTourOrderNumber: 0, DistributionTourFormCount: 0, Name: "Kastanienweg", District: "Süd" }
             && OthersUnchanged(before, after, Stock.Kastanienweg), Full(saved));
-        checks.That("AC3", "Feldregeln: Keine Renderfehler", session.Errors.Count == 0 && kastanie.Errors.Count == 0, session.ErrorText + kastanie.ErrorText);
+        checks.That("I41-AC3", "Feldregeln: Keine Renderfehler", session.Errors.Count == 0 && kastanie.Errors.Count == 0, session.ErrorText + kastanie.ErrorText);
     }
 
     private static async Task UnknownId(IServiceProvider services, Checks checks)
@@ -8581,13 +11825,13 @@ static class StreetPageExamples
             var page = session.PageNode<EditStreet>();
             var links = page.All(node => node.Name == "a").ToList();
             var back = session.Tree().All(node => node.Name == "a" && node.HasClass("ctm-back")).Select(link => session.PathOf(link)).SingleOrDefault();
-            checks.That("AC3", $"Adresse „/{address}“ zeigt „Straße nicht gefunden“ mit dem Hinweis „Diese Straße gibt es nicht (mehr)“ und dem Rückweg „Alle Straßen“, ohne Formular, Feld oder Schaltfläche",
+            checks.That("I41-AC3", $"Adresse „/{address}“ zeigt „Straße nicht gefunden“ mit dem Hinweis „Diese Straße gibt es nicht (mehr)“ und dem Rückweg „Alle Straßen“, ohne Formular, Feld oder Schaltfläche",
                 Heading(session) == "Straße nicht gefunden" && page.All(node => node.Name == "h2").Select(node => node.Text().Trim()).SequenceEqual(["Diese Straße gibt es nicht (mehr)"])
                 && links.Count == 1 && links[0].Text().Trim() == "Alle Straßen" && session.PathOf(links[0]) == "/streets" && back == "/streets"
                 && page.All(node => node.Name is "form" or "input" or "select" or "button").Count() == 0 && session.Errors.Count == 0,
                 $"{Heading(session)} | {page.Text().Trim()} {session.ErrorText}");
         }
-        checks.That("AC3", "Unbekannte IDs schreiben nichts: alle Straßen unverändert", OthersUnchanged(before, await Stored(services)), "Bestand geändert");
+        checks.That("I41-AC3", "Unbekannte IDs schreiben nichts: alle Straßen unverändert", OthersUnchanged(before, await Stored(services)), "Bestand geändert");
     }
 
     private static async Task FailedSaves(IServiceProvider services, Checks checks)
@@ -8602,10 +11846,10 @@ static class StreetPageExamples
             await gone.Save(Pilot.Trigger.SaveButton);
             var alert = gone.Tree().ById("form-error");
             var after = await Stored(services);
-            checks.That("AC3", "Wurde die Straße inzwischen gelöscht, meldet die Seite als Alarm „Die Straße konnte nicht gespeichert werden.“; keine Navigation, die Eingaben bleiben",
+            checks.That("I41-AC3", "Wurde die Straße inzwischen gelöscht, meldet die Seite als Alarm „Die Straße konnte nicht gespeichert werden.“; keine Navigation, die Eingaben bleiben",
                 alert?.Attr("role") == "alert" && alert.Text().Contains("Die Straße konnte nicht gespeichert werden.") && alert.Text().Contains("Ihre Eingaben stehen noch da.")
                 && gone.Js.LastFocus == "form-error" && gone.Nav.Navigations.Count == 0 && gone.Value("DistributionTourFormCount") == "12" && gone.Errors.Count == 0, alert?.Text() ?? "kein Hinweis");
-            checks.That("AC3", "Kein Schreibzugriff auf eine andere Straße: Die gelöschte Straße entsteht nicht neu, alle anderen sind unverändert",
+            checks.That("I41-AC3", "Kein Schreibzugriff auf eine andere Straße: Die gelöschte Straße entsteht nicht neu, alle anderen sind unverändert",
                 !after.ContainsKey("p41-st-wegfall") && before.Where(pair => pair.Key != "p41-st-wegfall").All(pair => Full(pair.Value) == Full(after[pair.Key])), Shown(after.Keys));
         }
 
@@ -8622,7 +11866,7 @@ static class StreetPageExamples
         await Store.Query(services, db => db.DistributionTours.Where(tour => tour.Id == "p41-zettel-weg").ExecuteDeleteAsync());
         await session.Save(Pilot.Trigger.SaveButton);
         var rejected = await Stored(services);
-        checks.That("AC3", "Lehnt die Datenbank die Zetteltour ab, speichert sie auch die Zettelzahl nicht: Die Lindenstraße bleibt ohne Zetteltour mit 0 Zetteln; die Seite meldet den Fehler und bleibt stehen",
+        checks.That("I41-AC3", "Lehnt die Datenbank die Zetteltour ab, speichert sie auch die Zettelzahl nicht: Die Lindenstraße bleibt ohne Zetteltour mit 0 Zetteln; die Seite meldet den Fehler und bleibt stehen",
             session.Tree().ById("form-error")?.Attr("role") == "alert" && session.Nav.Navigations.Count == 0 && OthersUnchanged(before, rejected)
             && rejected[Stock.Lindenstrasse] is { DistributionTourId: null, DistributionTourFormCount: 0 }, Full(rejected[Stock.Lindenstrasse]));
 
@@ -8632,7 +11876,7 @@ static class StreetPageExamples
         await session.Type("DistributionTourFormCount", "33");
         await session.Save(Pilot.Trigger.SaveButton);
         var after2 = await Stored(services);
-        checks.That("AC3", "Danach speichert dieselbe Sitzung den Kastanienweg mit 33 Zetteln; die abgelehnte Änderung der Lindenstraße wird nicht nachträglich geschrieben",
+        checks.That("I41-AC3", "Danach speichert dieselbe Sitzung den Kastanienweg mit 33 Zetteln; die abgelehnte Änderung der Lindenstraße wird nicht nachträglich geschrieben",
             session.Nav.Navigations.LastOrDefault() == (ListAddress, false) && after2[Stock.Kastanienweg].DistributionTourFormCount == 33
             && Full(after2[Stock.Lindenstrasse]) == Full(before[Stock.Lindenstrasse]) && OthersUnchanged(before, after2, Stock.Kastanienweg) && session.Errors.Count == 0,
             $"{Full(after2[Stock.Lindenstrasse])} | {Full(after2[Stock.Kastanienweg])} {session.ErrorText}");
@@ -8655,7 +11899,7 @@ static class StreetPageExamples
         await using var browser = new Browser(lab);
         var page = await browser.Load(LindenAddress);
         var text = Regex.Replace(page.Tree().Text(), @"\s+", " ");
-        checks.That("AC3", "Gast: Der Router der App leitet /street/edit/ex-st-lindenstrasse zur Anmeldung weiter, mit der Adresse als Ziel; die Seite zeigt keine Straße und kein Formular",
+        checks.That("I41-AC3", "Gast: Der Router der App leitet /street/edit/ex-st-lindenstrasse zur Anmeldung weiter, mit der Adresse als Ziel; die Seite zeigt keine Straße und kein Formular",
             page.PageShown<Login>() && !page.PageShown<EditStreet>() && browser.History.SequenceEqual([LindenAddress, $"Login?redirectUrl={Uri.EscapeDataString(LindenAddress)}"])
             && !text.Contains(Linden) && page.Tree().All(node => node.Name == "input" && node.Attr("name") == "DistributionTourFormCount").Count() == 0,
             Shown(browser.History));
@@ -8665,12 +11909,12 @@ static class StreetPageExamples
         await page.SubmitForm("Anmelden");
         page = await browser.Follow();
         await page.WaitFor(() => Heading(page) == $"{Linden} bearbeiten" || page.Errors.Count > 0, "Die Seite der Lindenstraße hat gelesen");
-        checks.That("AC1", "Über den Router der App: Nach der Anmeldung öffnet die Adresse direkt die Seite „Lindenstraße bearbeiten“ mit den gespeicherten Angaben",
+        checks.That("I41-AC1", "Über den Router der App: Nach der Anmeldung öffnet die Adresse direkt die Seite „Lindenstraße bearbeiten“ mit den gespeicherten Angaben",
             page.PageShown<EditStreet>() && browser.History[^1] == LindenAddress && Heading(page) == $"{Linden} bearbeiten" && FormShows(page) == LindenShown && page.Errors.Count == 0,
             $"{Shown(browser.History)} | {Heading(page)} | {FormShows(page)} {page.ErrorText}");
 
         page = await browser.Load("street/edit/gibt-es-nicht");
-        checks.That("AC3", "Angemeldet über den Router: Eine unbekannte ID zeigt „Straße nicht gefunden“ ohne Formular; nichts wurde geschrieben",
+        checks.That("I41-AC3", "Angemeldet über den Router: Eine unbekannte ID zeigt „Straße nicht gefunden“ ohne Formular; nichts wurde geschrieben",
             page.PageShown<EditStreet>() && Heading(page) == "Straße nicht gefunden" && page.Tree().All(node => node.Name == "form").Count() == 0
             && OthersUnchanged(before, await Stored(lab.Ui)), $"{Heading(page)} {page.ErrorText}");
     }
@@ -8680,17 +11924,17 @@ static class StreetPageExamples
     private static void Sources(Checks checks)
     {
         var routes = typeof(EditStreet).GetCustomAttributes<RouteAttribute>().Select(route => route.Template).Order(StringComparer.Ordinal).ToList();
-        checks.That("AC4", "Die Seite hat die Routen /street/edit (sicherer Einstieg ohne ID) und /street/edit/{Id} und verlangt wie die Straßenliste die Anmeldung",
+        checks.That("I41-AC4", "Die Seite hat die Routen /street/edit (sicherer Einstieg ohne ID) und /street/edit/{Id} und verlangt wie die Straßenliste die Anmeldung",
             routes.SequenceEqual(["/street/edit", "/street/edit/{Id}"]) && typeof(EditStreet).GetCustomAttributes<AuthorizeAttribute>().Any() && typeof(Streets).GetCustomAttributes<AuthorizeAttribute>().Any(),
             Shown(routes));
 
         var guide = File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "docs", "product", "ctm-pilot.md"));
         var section = Regex.Match(guide, @"### Straßen bearbeiten\n(?<body>.*?)\n### ", RegexOptions.Singleline).Groups["body"].Value;
-        checks.That("AC4", "Die Anleitung beschreibt im Abschnitt „Straßen bearbeiten“ den Einstieg für #19: Listenweg „Bearbeiten“, die Route /street/edit/{Id} der Seite, den Link mit kodierter ID, das Beispiel und den Rückweg",
+        checks.That("I41-AC4", "Die Anleitung beschreibt im Abschnitt „Straßen bearbeiten“ den Einstieg für #19: Listenweg „Bearbeiten“, die Route /street/edit/{Id} der Seite, den Link mit kodierter ID, das Beispiel und den Rückweg",
             section.Contains("**Bearbeiten**") && section.Contains("`/street/edit/{Id}`") && routes.Contains("/street/edit/{Id}") && section.Contains("Uri.EscapeDataString")
             && section.Contains($"`/{LindenAddress}`") && section.Contains("**Alle Straßen**") && section.Contains("`/streets`") && section.Contains("#19"),
             section.Length == 0 ? "Abschnitt fehlt" : section[..Math.Min(section.Length, 200)]);
-        checks.That("AC4", "Die Anleitung schickt für die Straßenliste nicht mehr zum Doppelklick, sondern zu „Bearbeiten“",
+        checks.That("I41-AC4", "Die Anleitung schickt für die Straßenliste nicht mehr zum Doppelklick, sondern zu „Bearbeiten“",
             !guide.Contains("wie bisher per Doppelklick") && guide.Contains("Auf der Seite *Straßen* öffnet **Bearbeiten** in der Zeile die Seite der Straße"), "alter Doppelklick-Hinweis gefunden");
     }
 }

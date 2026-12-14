@@ -58,11 +58,11 @@ public static class PickupListSelection
         return string.IsNullOrEmpty(criteria.CollectionTourId) || string.Equals(row.CollectionTourId, criteria.CollectionTourId, StringComparison.Ordinal);
     }
 
-    /// <summary>Jedes Wort muss in Name, Straße mit Hausnummer und Zusatz, Telefon oder Kommentar vorkommen.</summary>
+    /// <summary>Jedes Wort muss in Name, Straße mit Hausnummer und Zusatz, Telefon, E-Mail, Betrag oder Kommentar vorkommen.</summary>
     private static bool MatchesSearch(PickupRow row, string[] words)
     {
         if (words.Length == 0) return true;
-        var haystack = string.Join(' ', row.Customer, row.Address, row.Phone, row.Comment);
+        var haystack = string.Join(' ', row.Customer, row.Address, row.Phone, row.Mail, row.Donation.ToString("C", CultureInfo.GetCultureInfo("de-DE")), row.Comment);
         return words.All(word => German.IndexOf(haystack, word, CompareOptions.IgnoreCase) >= 0);
     }
 
