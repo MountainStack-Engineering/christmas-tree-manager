@@ -859,7 +859,7 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
     public async Task<IQueryable<StreetEntity>> GetStreetEntities()
     {
         await Require(Rights.StreetsRead);
-        return (await _context.Streets.AsNoTracking().ToListAsync()).AsQueryable();
+        return _context.Streets.AsNoTracking();
     }
 
     /// <summary>
