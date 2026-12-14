@@ -5,7 +5,14 @@
 @inject DialogService Dialogs
 @inject IJSRuntime JS
 @inject ILogger<DistributionTourForm> Logger
+@inject AccessService AccessService
 
+@if (denied is not null)
+{
+    <div class="ctm-denied" id="denied" role="alert"><p>@denied</p></div>
+}
+else
+{
 <PageTitle>@Title – Christbaum Manager</PageTitle>
 <div class="ctm-page">
     <div class="ctm-page-head">
@@ -70,8 +77,11 @@
         </div>
     }
 </div>
+}
 
 @code {
+    private string? denied;
+
     private const string ListHref = "distribution-tours";
     private const string NameId = "f-Name";
     private const string NameMessage = "Bitte Tournamen angeben.";
@@ -96,6 +106,12 @@
     // Die Initialisierung liest nur: Die Seite wird beim direkten Aufruf zuerst auf dem Server vorgerendert.
     protected override async Task OnInitializedAsync()
     {
+        var access = await AccessService.CurrentAsync();
+        if (!access.Has(Rights.FlyersMaintain))
+        {
+            denied = access.DeniedText(Rights.FlyersMaintain);
+            return;
+        }
         if (Id is not null)
         {
             var tour = string.IsNullOrWhiteSpace(Id) ? null : await ApplicationDbService.GetDistributionTourById(Id);
@@ -149,6 +165,11 @@
                     ? await ApplicationDbService.CreateDistributionTour(Security.UserName, tour)
                     : await ApplicationDbService.UpdateDistributionTour(Security.UserName, Id, tour);
             }
+            catch (AccessDeniedException ex)
+            {
+                denied = ex.Message;
+                return;
+            }
             catch (Exception ex)
             {
                 // Zum Beispiel wurde die Tour inzwischen gelöscht. Eingaben bleiben, ein neuer Versuch ist möglich.
@@ -199,6 +220,10 @@
         catch (DistributionTourHasStreetsException ex)
         {
             await ShowBlocked(ex.Streets);
+        }
+        catch (AccessDeniedException ex)
+        {
+            denied = ex.Message;
         }
         catch (Exception ex)
         {

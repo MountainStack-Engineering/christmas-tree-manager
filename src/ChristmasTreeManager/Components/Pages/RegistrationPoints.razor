@@ -3,8 +3,19 @@
 
 @attribute [Authorize]
 @inject ApplicationDbService ApplicationDbService
+@inject AccessService AccessService
 
 <PageTitle>Annahmestellen – Christbaum Manager</PageTitle>
+@if (denied is not null)
+{
+    @* Das Recht fehlt seit dem Öffnen der Seite: die Zugriffsmeldung statt Zeilen, Hinweis und Exportlinks. *@
+    <div class="ctm-denied" id="denied" role="alert">
+        <h1 id="page-title" tabindex="-1">Kein Zugriff</h1>
+        <p>@denied</p>
+    </div>
+}
+else
+{
 <div class="ctm-page">
     <div class="ctm-page-head">
         <div>
@@ -22,7 +33,10 @@
                     <span class="ctm-hint" id="export-hint">@ExportHint</span>
                 }
             </div>
+            @if (Shows(Rights.PointsMaintain))
+            {
             <a class="ctm-btn primary" href="registration-point/add"><CtmIcon Name="plus" />Neue Annahmestelle</a>
+            }
         </div>
     </div>
 
@@ -35,7 +49,10 @@
         <div class="ctm-empty">
             <h2>Noch keine Annahmestelle</h2>
             <p>Ohne Annahmestelle lässt sich keine Abholung erfassen. Legen Sie zuerst eine an.</p>
+            @if (Shows(Rights.PointsMaintain))
+            {
             <a class="ctm-btn primary" href="registration-point/add">Neue Annahmestelle</a>
+            }
         </div>
     }
     else
@@ -46,12 +63,12 @@
             <div class="ctm-fields">
                 <div class="ctm-field span-6">
                     <label for="f-ExportText">Enthält</label>
-                    <input id="f-ExportText" name="ExportText" type="search" autocomplete="off" aria-describedby="f-ExportText-hint" disabled="@(!RendererInfo.IsInteractive)" @bind="exportText" @bind:event="oninput" />
+                    <input id="f-ExportText" name="ExportText" type="search" autocomplete="off" aria-describedby="f-ExportText-hint" disabled="@(!RendererInfo.IsInteractive)" value="@exportText" @oninput="e => SetExportText(e.Value as string)" />
                     <p class="ctm-hint" id="f-ExportText-hint">Name, Adresse, Ersteller oder Bearbeiter. Groß- und Kleinschreibung zählt.</p>
                 </div>
                 <div class="ctm-field span-3">
                     <label for="f-ExportSort">Sortieren nach</label>
-                    <select id="f-ExportSort" name="ExportSort" disabled="@(!RendererInfo.IsInteractive)" @bind="exportSort">
+                    <select id="f-ExportSort" name="ExportSort" disabled="@(!RendererInfo.IsInteractive)" value="@exportSort" @onchange="e => SetExportSort(e.Value as string)">
                         @foreach (var sort in ExportSorts)
                         {
                             <option value="@sort.Property">@sort.Label</option>
@@ -60,7 +77,7 @@
                 </div>
                 <div class="ctm-field span-3">
                     <label for="f-ExportDirection">Reihenfolge</label>
-                    <select id="f-ExportDirection" name="ExportDirection" disabled="@(!RendererInfo.IsInteractive)" @bind="exportDirection">
+                    <select id="f-ExportDirection" name="ExportDirection" disabled="@(!RendererInfo.IsInteractive)" value="@exportDirection" @onchange="e => SetExportDirection(e.Value as string)">
                         <option value="@Ascending">Aufsteigend</option>
                         <option value="@Descending">Absteigend</option>
                     </select>
@@ -87,7 +104,10 @@
                             <td class="num" data-label="Abholungen">@point.PickupCount</td>
                             <td class="action-cell">
                                 <div class="ctm-row-actions">
+                                    @if (Shows(Rights.PointsMaintain))
+                                    {
                                     <a class="ctm-btn small" href="@($"registration-point/edit/{Uri.EscapeDataString(point.Id)}")" aria-label="@($"{point.Name} bearbeiten")"><CtmIcon Name="edit" />Bearbeiten</a>
+                                    }
                                 </div>
                             </td>
                         </tr>
@@ -97,6 +117,7 @@
         </div>
     }
 </div>
+}
 
 @code {
     private sealed record PointRow(string Id, string Name, string Address, int PickupCount, string CreatedBy, string UpdatedBy);
@@ -105,6 +126,11 @@
     private const string Descending = "desc";
 
     // Die Reihenfolge folgt ausdrücklich den deutschen Namensregeln, nicht der Kultur des Servers.
+    // Anlegen und Bearbeiten nur mit „Annahmestellen pflegen“; vor dem Einschalten wie heute.
+    private Access? access;
+
+    private bool Shows(string right) => access is null || access.Has(right);
+
     private static readonly System.Globalization.CompareInfo German = System.Globalization.CultureInfo.GetCultureInfo("de-DE").CompareInfo;
 
     // Die Spalten der bisherigen Liste, nach denen sich die Datei sortieren lässt.
@@ -140,18 +166,69 @@
         }
     }
 
-    protected override async Task OnInitializedAsync()
+    private string? denied;
+
+    // Die gewünschte Auswahl. Text, Sortierung, Reihenfolge, Hinweis und Links übernimmt die Seite erst zusammen mit
+    // den frisch gelesenen Annahmestellen: Ein Zwischenrender während der Prüfung leitet so keine neue Trefferzahl
+    // aus dem alten Stand ab.
+    private string pendingText = string.Empty;
+    private string pendingSort = ExportSorts[0].Property;
+    private string pendingDirection = Ascending;
+    private int loads;
+
+    /// <summary>Jede Eingabe der Auswahl ist eine Fachaktion: Sie prüft das Recht und liest die Annahmestellen frisch.</summary>
+    private async Task SetExportText(string? value)
     {
-        // Frisch gelesen, ohne Änderungsverfolgung; die Zahl der Abholungen zählt die Datenbank.
-        var rows = await ApplicationDbService.GetRegistrationPointEntities().AsNoTracking()
-            .Select(point => new PointRow(point.Id, point.Name, point.Address, point.Registrations.Count, point.CreatedBy, point.UpdatedBy))
-            .ToListAsync();
-        rows.Sort((a, b) =>
+        pendingText = value ?? string.Empty;
+        await LoadAsync();
+    }
+
+    private async Task SetExportSort(string? value)
+    {
+        pendingSort = value ?? ExportSorts[0].Property;
+        await LoadAsync();
+    }
+
+    private async Task SetExportDirection(string? value)
+    {
+        pendingDirection = value ?? Ascending;
+        await LoadAsync();
+    }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var load = ++loads;
+        var fresh = access;
+        List<PointRow>? rows = null;
+        string? refusal = null;
+        try
         {
-            var byName = German.Compare(a.Name, b.Name, System.Globalization.CompareOptions.IgnoreCase);
-            return byName != 0 ? byName : string.CompareOrdinal(a.Id, b.Id);
-        });
+            // Frisch gelesen, ohne Änderungsverfolgung; die Zahl der Abholungen zählt die Datenbank.
+            fresh = await AccessService.CurrentAsync();
+            rows = await (await ApplicationDbService.GetRegistrationPointEntities()).AsNoTracking()
+                .Select(point => new PointRow(point.Id, point.Name, point.Address, point.Registrations.Count, point.CreatedBy, point.UpdatedBy))
+                .ToListAsync();
+            rows.Sort((a, b) =>
+            {
+                var byName = German.Compare(a.Name, b.Name, System.Globalization.CompareOptions.IgnoreCase);
+                return byName != 0 ? byName : string.CompareOrdinal(a.Id, b.Id);
+            });
+        }
+        catch (AccessDeniedException ex)
+        {
+            refusal = ex.Message;
+        }
+
+        // Eine spätere Aktion hat schon neu gelesen: Ihr Stand gilt, nicht dieser ältere.
+        if (load != loads) return;
+        access = fresh;
         points = rows;
+        denied = refusal;
+        exportText = pendingText;
+        exportSort = pendingSort;
+        exportDirection = pendingDirection;
     }
 
     /// <summary>

@@ -1,6 +1,7 @@
 @page "/more"
 
 @attribute [Authorize]
+@inject AccessService AccessService
 
 <PageTitle>Mehr – Christbaum Manager</PageTitle>
 <div class="ctm-page">
@@ -10,17 +11,32 @@
         </div>
     </div>
     <div class="ctm-stack">
+        @if (Shows(Rights.FlyersRead) || Shows(Rights.StreetsRead) || Shows(Rights.PointsRead))
+        {
         <section class="ctm-stack" aria-labelledby="more-data">
             <h2 id="more-data" class="ctm-section-title">Touren und Stammdaten</h2>
+            @if (Shows(Rights.FlyersRead))
+            {
             <a class="ctm-task" href="distribution-tours"><CtmIcon Name="flyer" /><strong>Zettelverteilung</strong></a>
+            }
+            @if (Shows(Rights.StreetsRead))
+            {
             <a class="ctm-task" href="streets"><CtmIcon Name="road" /><strong>Straßen</strong></a>
+            }
+            @if (Shows(Rights.PointsRead))
+            {
             <a class="ctm-task" href="registration-points"><CtmIcon Name="pin" /><strong>Annahmestellen</strong></a>
+            }
         </section>
+        }
         <section class="ctm-stack" aria-labelledby="more-account">
             <h2 id="more-account" class="ctm-section-title">Konto</h2>
             <a class="ctm-task" href="profile"><CtmIcon Name="user" /><strong>Profil und Passwort</strong></a>
+            @if (Shows(Rights.Admin))
+            {
             <a class="ctm-task" href="application-users"><CtmIcon Name="users" /><strong>Benutzer</strong></a>
             <a class="ctm-task" href="application-roles"><CtmIcon Name="shield" /><strong>Rollen</strong></a>
+            }
             <button type="button" class="ctm-btn block" @onclick="Logout"><CtmIcon Name="logout" />Abmelden</button>
         </section>
     </div>
@@ -29,6 +45,13 @@
 @code {
     [Inject]
     protected SecurityService Security { get; set; } = null!;
+
+    // „Mehr“ zeigt nur Einträge, für die das Konto ein Recht hat; vor dem Einschalten alle wie heute.
+    private Access? access;
+
+    private bool Shows(string right) => access is null || access.Has(right);
+
+    protected override async Task OnInitializedAsync() => access = await AccessService.CurrentAsync();
 
     private void Logout() => Security.Logout();
 }

@@ -221,7 +221,7 @@
             return;
         }
 
-        var collection = (await ApplicationDbService.GetCollectionTours()).ToList();
+        var collection = (await ApplicationDbService.GetCollectionTours(forChoice: true)).ToList();
         var distribution = (await ApplicationDbService.GetDistributionTours()).ToList();
         if (Id != id) return;
 

@@ -24,6 +24,8 @@ public sealed record PickupRow
 
     public string Phone { get; init; } = string.Empty;
 
+    public string Mail { get; init; } = string.Empty;
+
     public string Comment { get; init; } = string.Empty;
 
     public uint TreeCount { get; init; }
@@ -58,6 +60,7 @@ public sealed record PickupRow
         Housenumber = entity.Housenumber,
         HousenumberPostfix = entity.HousenumberPostfix,
         Phone = entity.Phone ?? string.Empty,
+        Mail = entity.Mail ?? string.Empty,
         Comment = entity.Comment ?? string.Empty,
         TreeCount = entity.TreeCount,
         Donation = entity.Donation,

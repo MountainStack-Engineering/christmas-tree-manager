@@ -1,3 +1,4 @@
+@inject AccessService AccessService
 @inject DialogService Dialogs
 @inject IJSRuntime JS
 
@@ -10,12 +11,22 @@
     /// <summary>Die geöffnete Zetteltour mit ihren Straßen; in der Liste nicht gesetzt.</summary>
     [Parameter] public DistributionTourDetail? Detail { get; set; }
 
+    [Parameter] public EventCallback<string> OnDenied { get; set; }
+
     private async Task Open()
     {
+        var access = await AccessService.CurrentAsync();
+        if (!access.Has(Rights.FlyersRead))
+        {
+            await OnDenied.InvokeAsync(access.DeniedText(Rights.FlyersRead));
+            return;
+        }
+
         await Dialogs.OpenAsync<DistributionTourExportDialog>(Detail is null ? "Exportieren: Zetteltouren" : $"Exportieren: {Detail.Tour.Name}", new Dictionary<string, object?>
         {
             [nameof(DistributionTourExportDialog.Tours)] = Tours ?? [],
-            [nameof(DistributionTourExportDialog.Detail)] = Detail
+            [nameof(DistributionTourExportDialog.Detail)] = Detail,
+            [nameof(DistributionTourExportDialog.CanReadStreets)] = access.Has(Rights.StreetsRead)
         }, new DialogOptions { ShowClose = false, CloseDialogOnEsc = true, Width = "min(48rem, 95vw)" });
         // Nach dem Schließen, auch mit Esc, steht der Fokus wieder auf dem Auslöser.
         await JS.InvokeVoidAsync("ctmForm.focus", "tour-export");

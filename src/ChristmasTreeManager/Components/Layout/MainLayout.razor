@@ -4,6 +4,7 @@
 @inject NavigationManager NavigationManager
 @inject WorkspaceSession Session
 @inject IJSRuntime JSRuntime
+@inject AccessService AccessService
 
 <PageTitle>Christbaum Manager</PageTitle>
 <div class="ctm-app">
@@ -18,7 +19,10 @@
             }
             <a class="ctm-brand" href="./"><span class="ctm-brand-mark"><CtmIcon Name="tree" /></span><span>Christbaum Manager</span></a>
             <span class="ctm-grow"></span>
-            <a class="ctm-btn primary ctm-top-cta" href="registration/add"><CtmIcon Name="plus" /><span class="ctm-cta-text">Abholung erfassen</span></a>
+            @if (Shows(Rights.PickupsCreate))
+            {
+                <a class="ctm-btn primary ctm-top-cta" href="registration/add"><CtmIcon Name="plus" /><span class="ctm-cta-text">Abholung erfassen</span></a>
+            }
             @if (Security.IsAuthenticated())
             {
                 <div class="ctm-account" @onkeydown="AccountKeyDown">
@@ -27,8 +31,11 @@
                     </button>
                     <div class="ctm-menu" id="account-menu" hidden="@(!accountOpen)">
                         <a href="profile"><CtmIcon Name="user" />Profil</a>
-                        <a href="application-users"><CtmIcon Name="users" />Benutzer</a>
-                        <a href="application-roles"><CtmIcon Name="shield" />Rollen</a>
+                        @if (Shows(Rights.Admin))
+                        {
+                            <a href="application-users"><CtmIcon Name="users" />Benutzer</a>
+                            <a href="application-roles"><CtmIcon Name="shield" />Rollen</a>
+                        }
                         <button type="button" @onclick="Logout"><CtmIcon Name="logout" />Abmelden</button>
                     </div>
                 </div>
@@ -36,12 +43,15 @@
         </header>
         <nav class="ctm-sidebar" aria-label="Hauptmenü">
             <a class="ctm-brand" href="./"><span class="ctm-brand-mark"><CtmIcon Name="tree" /></span><span>Christbaum Manager</span></a>
-            <a class="ctm-btn primary ctm-side-cta" href="registration/add"><CtmIcon Name="plus" />Abholung erfassen</a>
-            @foreach (var group in NavGroups)
+            @if (Shows(Rights.PickupsCreate))
+            {
+                <a class="ctm-btn primary ctm-side-cta" href="registration/add"><CtmIcon Name="plus" />Abholung erfassen</a>
+            }
+            @foreach (var group in NavGroups.Where(g => g.Items.Any(Shows)))
             {
                 <div class="ctm-nav-group">
                     <p class="ctm-nav-title">@group.Title</p>
-                    @foreach (var item in group.Items)
+                    @foreach (var item in group.Items.Where(Shows))
                     {
                         <a class="ctm-nav-link" href="@item.Href" aria-current="@(item.Key == currentKey ? "page" : null)"><CtmIcon Name="@item.Icon" /><span>@item.Label</span></a>
                     }
@@ -70,21 +80,34 @@
                     </div>
                 }
             </div>
-            @Body
+            @if (denied is not null)
+            {
+                @* Ohne das Recht der Seite: die Zugriffsmeldung statt der Seite, ohne ihre Daten. *@
+                <div class="ctm-page">
+                    <div class="ctm-denied" id="denied" role="alert">
+                        <h1 id="page-title" tabindex="-1">Kein Zugriff</h1>
+                        <p>@denied</p>
+                    </div>
+                </div>
+            }
+            else if (!checking)
+            {
+                @Body
+            }
         </main>
         <nav class="ctm-tabbar" aria-label="Hauptmenü unten">
-            @foreach (var tab in Tabs)
+            @foreach (var tab in Tabs.Where(Shows))
             {
-                <a href="@tab.Href" aria-current="@(tab.Keys.Contains(currentKey) ? "page" : null)"><CtmIcon Name="@tab.Icon" /><span>@tab.Label</span></a>
+                <a href="@HrefOf(tab)" aria-current="@(tab.Keys.Contains(currentKey) ? "page" : null)"><CtmIcon Name="@tab.Icon" /><span>@tab.Label</span></a>
             }
         </nav>
     </div>
 </div>
 
 @code {
-    private sealed record NavItem(string Key, string Href, string Label, string Icon);
+    private sealed record NavItem(string Key, string Href, string Label, string Icon, string? Right = null);
     private sealed record NavGroup(string Title, NavItem[] Items);
-    private sealed record Tab(string[] Keys, string Href, string Label, string Icon);
+    private sealed record Tab(string[] Keys, string Href, string Label, string Icon, string[]? AnyRight = null);
     private sealed record BackLink(string Href, string Label);
 
     // Menüpunkte späterer Pakete führen bis dahin auf die heutigen Seiten.
@@ -93,22 +116,22 @@
         new("Arbeit",
         [
             new("start", "./", "Start", "home"),
-            new("abholungen", "registrations", "Abholungen", "list"),
-            new("sammlung", "collection-tours", "Sammlung", "truck"),
-            new("zettel", "distribution-tours", "Zettelverteilung", "flyer")
+            new("abholungen", "registrations", "Abholungen", "list", Rights.PickupsRead),
+            new("sammlung", "collection-tours", "Sammlung", "truck", Rights.ToursRead),
+            new("zettel", "distribution-tours", "Zettelverteilung", "flyer", Rights.FlyersRead)
         ]),
         new("Stammdaten",
         [
-            new("strassen", "streets", "Straßen", "road"),
-            new("annahmestellen", "registration-points", "Annahmestellen", "pin")
+            new("strassen", "streets", "Straßen", "road", Rights.StreetsRead),
+            new("annahmestellen", "registration-points", "Annahmestellen", "pin", Rights.PointsRead)
         ])
     ];
 
     private static readonly Tab[] Tabs =
     [
         new(["start"], "./", "Start", "home"),
-        new(["abholungen"], "registrations", "Abholungen", "list"),
-        new(["sammlung", "zettel"], "collection-tours", "Touren", "truck"),
+        new(["abholungen"], "registrations", "Abholungen", "list", [Rights.PickupsRead]),
+        new(["sammlung", "zettel"], "collection-tours", "Touren", "truck", [Rights.ToursRead, Rights.FlyersRead]),
         new(["mehr", "strassen", "annahmestellen", "profil", "benutzer", "rollen"], "more", "Mehr", "more")
     ];
 
@@ -118,6 +141,10 @@
     private string currentKey = string.Empty;
     private BackLink? back;
     private bool accountOpen;
+    // Der Stand der Rechte, vor jeder Seite frisch gelesen; bis dahin bleibt der Inhalt leer.
+    private Access? access;
+    private bool checking = true;
+    private string? denied;
 
     protected override void OnInitialized()
     {
@@ -125,6 +152,26 @@
         Session.Changed += OnSessionChanged;
         ReadLocation();
     }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Jede Seite, die der Rahmen zeigt, prüft ihr Recht neu, auch in einer schon offenen Sitzung.
+        checking = true;
+        denied = null;
+        access = await AccessService.CurrentAsync();
+        denied = PageRights.DeniedText(access, NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
+        checking = false;
+    }
+
+    /// <summary>Vor dem Einschalten zeigt der Rahmen alles wie heute; danach nur, wofür das Konto ein Recht hat.</summary>
+    private bool Shows(string right) => access is null || !access.Active || access.Has(right);
+
+    private bool Shows(NavItem item) => item.Right is not null ? Shows(item.Right) : access is null || !access.Active || access.HasAnyRight;
+
+    private bool Shows(Tab tab) => tab.AnyRight is { } rights ? rights.Any(Shows) : access is null || !access.Active || access.HasAnyRight;
+
+    /// <summary>„Touren“ führt zur Sammlung, ohne deren Recht zur Zettelverteilung.</summary>
+    private string HrefOf(Tab tab) => tab.Keys.Contains("sammlung") && !Shows(Rights.ToursRead) ? "distribution-tours" : tab.Href;
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
     {

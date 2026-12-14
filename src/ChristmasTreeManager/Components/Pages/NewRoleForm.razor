@@ -4,7 +4,11 @@
 @inject ILogger<NewRoleForm> Logger
 
 <form class="ctm-form ctm-section" novalidate @onsubmit="CreateAsync">
-    @if (saveFailed)
+    @if (refusal is not null)
+    {
+        <div class="ctm-err-summary" id="save-error" role="alert" tabindex="-1">@refusal</div>
+    }
+    else if (saveFailed)
     {
         <div class="ctm-err-summary" id="save-error" role="alert" tabindex="-1">
             <p><strong>Die Rolle konnte nicht angelegt werden.</strong> Der Name steht noch im Feld. Bitte versuchen Sie es noch einmal.</p>
@@ -55,6 +59,7 @@
 
     private string name = string.Empty;
     private string? error;
+    private string? refusal;
     private bool saveFailed;
     private bool busy;
     private string? focusAfterRender;
@@ -75,6 +80,7 @@
         try
         {
             saveFailed = false;
+            refusal = null;
             error = null;
             Session.ClearStatus();
 
@@ -90,6 +96,12 @@
             {
                 // Ob es den Namen schon gibt, entscheidet der Identity-Speicher, ohne Unterschied zwischen Groß- und Kleinschreibung.
                 await Security.CreateRole(new ApplicationRole { Name = roleName });
+            }
+            catch (AccessDeniedException ex)
+            {
+                refusal = ex.Message;
+                focusAfterRender = "save-error";
+                return;
             }
             catch (Exception ex)
             {

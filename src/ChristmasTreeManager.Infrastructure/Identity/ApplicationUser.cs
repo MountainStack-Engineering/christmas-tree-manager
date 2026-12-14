@@ -17,4 +17,8 @@ public partial class ApplicationUser : IdentityUser
     public string? ConfirmPassword { get; set; }
 
     public ICollection<ApplicationRole> Roles { get; set; } = [];
+
+    /// <summary>Die zugeordneten Sammeltouren (Ids). Sie stehen als Konto-Claims im Identity-Speicher, nicht in einer eigenen Spalte.</summary>
+    [NotMapped]
+    public List<string>? CollectionTours { get; set; }
 }
