@@ -1,22 +1,49 @@
 @inject DialogService Dialogs
+@inject AccessService AccessService
+@inject ApplicationDbService ApplicationDbService
 
-@{
-    var isPdf = Detail is not null && format == Pdf;
-    var extension = format == Excel ? "xlsx" : format;
-    var filename = Detail is null ? DistributionTourFiles.ListName : DistributionTourFiles.DetailName(Detail.Tour.Name);
-    var streets = Detail?.Streets ?? [];
-    var count = Detail is null ? Tours.Count : streets.Count;
-    var sum = Detail?.FormCount ?? 0;
+@*
+    Beim Öffnen prüft „Exportieren“ das Zettelrecht frisch. Jeder Formatwechsel prüft die Rechte erneut und liest die Zeilen
+    des neuen Formats frisch über den Fachdienst: PDF mit dem Zettelrecht, CSV und Excel des Tourdetails mit dem
+    Straßenrecht, dieselben Zeilen wie die Datei. Erst danach gelten Format, Vorschau und Link. Fehlt ein Recht inzwischen,
+    zeigt der Dialog nur die Zugriffsmeldung, ohne Vorschau und ohne Link.
+*@
+@if (denied is not null)
+{
+    <div class="ctm-tour-export">
+        <div class="ctm-denied" id="tour-export-denied" role="alert">
+            <p>@denied</p>
+        </div>
+        <div class="ctm-actions">
+            <button type="button" class="ctm-btn" @onclick="@(() => Dialogs.Close())">Schließen</button>
+        </div>
+    </div>
 }
+else if (detail is null && Detail is not null)
+{
+    <div class="ctm-tour-export">
+        <p role="status" id="tour-export-missing">Diese Tour gibt es nicht (mehr).</p>
+        <div class="ctm-actions">
+            <button type="button" class="ctm-btn" @onclick="@(() => Dialogs.Close())">Schließen</button>
+        </div>
+    </div>
+}
+else
+{
+    var isPdf = detail is not null && format == Pdf;
+    var extension = format == Excel ? "xlsx" : format;
+    var filename = detail is null ? DistributionTourFiles.ListName : DistributionTourFiles.DetailName(detail.Tour.Name);
+    var count = rows.Count;
+    var sum = detail is null ? 0 : isPdf ? detail.FormCount : rows.Cast<Street>().Sum(street => (long)street.DistributionTourFormCount);
 <div class="ctm-tour-export">
     <div class="ctm-field">
         <label for="tour-export-format">Format</label>
-        <select id="tour-export-format" name="TourExportFormat" @bind="format">
-            @if (Detail is not null)
+        <select id="tour-export-format" name="TourExportFormat" value="@format" @onchange="ChangeFormat">
+            @if (detail is not null)
             {
                 <option value="@Pdf">PDF zum Ausdrucken</option>
             }
-            @if (Detail is null || CanReadStreets)
+            @if (detail is null || mayStreets)
             {
                 <option value="@Csv">CSV</option>
                 <option value="@Excel">Excel</option>
@@ -26,14 +53,14 @@
 
     <dl class="ctm-tour-team">
         <div><dt>Umfang</dt><dd id="tour-export-scope">@Scope(count, sum)</dd></div>
-        <div><dt>Reihenfolge</dt><dd>@(Detail is null ? "Nach Namen" : "Nach Straßennamen")</dd></div>
+        <div><dt>Reihenfolge</dt><dd>@(detail is null ? "Nach Namen" : "Nach Straßennamen")</dd></div>
         <div><dt>Dateiname</dt><dd id="tour-export-filename">@filename.@extension</dd></div>
         <div><dt>Zeilen</dt><dd id="tour-export-count">@count</dd></div>
     </dl>
 
     @if (isPdf)
     {
-        var tour = Detail!.Tour;
+        var tour = detail!.Tour;
         <section id="tour-export-preview" aria-label="Vorschau">
             <h2>Zetteltour: @tour.Name</h2>
             <p>Team: @tour.Staff</p>
@@ -45,7 +72,7 @@
             {
                 <p>Jede Zeile steht zweimal nebeneinander, zum Auseinanderschneiden.</p>
             }
-            @foreach (var street in streets.Take(PreviewRows))
+            @foreach (var street in detail.Streets.Take(PreviewRows))
             {
                 <p class="ctm-tour-export-row"><span>@street.City, @street.Name, @street.DistributionTourFormCount</span> · <span>@street.City, @street.Name, @street.DistributionTourFormCount</span></p>
             }
@@ -54,8 +81,7 @@
     }
     else
     {
-        var columns = ExportService.GetProperties(Detail is null ? typeof(DistributionTour) : typeof(Street)).ToList();
-        var rows = Detail is null ? Tours.Take(PreviewRows).Cast<object>() : streets.Take(PreviewRows).Cast<object>();
+        var columns = ExportService.GetProperties(detail is null ? typeof(DistributionTour) : typeof(Street)).ToList();
         @if (count == 0)
         {
             <p>Keine Zeilen. Die Datei enthält nur die Spaltenköpfe.</p>
@@ -67,7 +93,7 @@
                     <tr>@foreach (var column in columns) { <th scope="col">@column.Key</th> }</tr>
                 </thead>
                 <tbody>
-                    @foreach (var row in rows)
+                    @foreach (var row in rows.Take(PreviewRows))
                     {
                         <tr class="ctm-tour-export-row">
                             @foreach (var column in columns)
@@ -89,6 +115,7 @@
         <button type="button" class="ctm-btn" @onclick="@(() => Dialogs.Close())">Schließen</button>
     </div>
 </div>
+}
 
 @code {
     private const string Pdf = "pdf";
@@ -105,15 +132,89 @@
     [Parameter] public bool CanReadStreets { get; set; }
 
     private string format = Csv;
+    private DistributionTourDetail? detail;
+    private List<object> rows = [];
+    private bool mayStreets;
+    private string? denied;
+    private int changes;
 
     protected override void OnInitialized()
     {
-        if (Detail is not null) format = Pdf;
+        // Die Daten beim Öffnen hat „Exportieren“ eben mit dem frisch geprüften Zettelrecht übergeben.
+        detail = Detail;
+        mayStreets = CanReadStreets;
+        if (detail is not null)
+        {
+            format = Pdf;
+            rows = detail.Streets.Cast<object>().ToList();
+        }
+        else
+        {
+            rows = Tours.Cast<object>().ToList();
+        }
     }
 
-    private string Scope(int count, long sum) => Detail is null
+    /// <summary>
+    /// Ein neues Format gilt erst nach frischer Prüfung und mit frisch gelesenen Zeilen. Bis dahin bleibt der bisherige
+    /// Stand sichtbar; ein überholtes Ergebnis ersetzt weder ein neueres noch eine Ablehnung.
+    /// </summary>
+    private async Task ChangeFormat(ChangeEventArgs args)
+    {
+        var chosen = args.Value?.ToString();
+        var next = chosen is Pdf or Excel ? chosen : Csv;
+        var version = ++changes;
+        try
+        {
+            var access = await AccessService.CurrentAsync();
+            if (!access.Has(Rights.FlyersRead)) throw new AccessDeniedException(access.DeniedText(Rights.FlyersRead));
+
+            DistributionTourDetail? loadedDetail = null;
+            List<object> loadedRows;
+            if (Detail is null)
+            {
+                loadedRows = (await ApplicationDbService.GetDistributionTours(new Query { OrderBy = "Name, Id" })).Cast<object>().ToList();
+            }
+            else if (next == Pdf)
+            {
+                loadedDetail = await ApplicationDbService.GetDistributionTourDetail(Detail.Tour.Id!);
+                loadedRows = (loadedDetail?.Streets ?? []).Cast<object>().ToList();
+            }
+            else
+            {
+                if (!access.Has(Rights.StreetsRead)) throw new AccessDeniedException(access.DeniedText(Rights.StreetsRead));
+                loadedDetail = await ApplicationDbService.GetDistributionTourDetail(Detail.Tour.Id!);
+                loadedRows = loadedDetail is null ? [] : (await ApplicationDbService.GetStreets(StreetFileQuery(Detail.Tour.Id!))).Cast<object>().ToList();
+            }
+
+            if (version != changes || denied is not null) return;
+            format = next;
+            detail = loadedDetail;
+            rows = loadedRows;
+            mayStreets = access.Has(Rights.StreetsRead);
+        }
+        catch (AccessDeniedException ex)
+        {
+            if (version != changes) return;
+            detail = null;
+            rows = [];
+            denied = ex.Message;
+        }
+    }
+
+    /// <summary>Dieselbe Auswahl wie die Straßendatei aus <see cref="Href"/>: Straßen der Zetteltour nach Namen und ID.</summary>
+    private static Query StreetFileQuery(string id) => new()
+    {
+        Filter = $"x => x.DistributionTourId == {Literal(id)}",
+        OrderBy = "Name,Id",
+        Expand = "CollectionTour,DistributionTour"
+    };
+
+    /// <summary>Die ID als Zeichenkette im Filterausdruck; Rückstrich und Anführungszeichen sind maskiert.</summary>
+    private static string Literal(string id) => $"\"{id.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"";
+
+    private string Scope(int count, long sum) => detail is null
         ? $"{(count == 1 ? "1 Zetteltour" : $"Alle {count} Zetteltouren")}, nach Namen sortiert"
-        : $"{Detail.Tour.Name}: {count} {(count == 1 ? "Straße" : "Straßen")}, {sum} Zettel insgesamt, nach Straßennamen sortiert";
+        : $"{detail.Tour.Name}: {count} {(count == 1 ? "Straße" : "Straßen")}, {sum} Zettel insgesamt, nach Straßennamen sortiert";
 
     /// <summary>
     /// Die bisherigen Adressen. Die Tourliste kommt ohne weitere Angabe nach Namen. Die Straßendateien des Tourdetails
@@ -121,14 +222,12 @@
     /// </summary>
     private string Href()
     {
-        if (Detail is null) return $"export/distributiontours/{format}";
+        if (detail is null) return $"export/distributiontours/{format}";
 
-        var id = Detail.Tour.Id!;
+        var id = detail.Tour.Id!;
         if (format == Pdf) return $"export/distributiontours/{Uri.EscapeDataString(id)}/streets/pdf";
 
-        // Die ID steht als Zeichenkette im Filterausdruck; Rückstrich und Anführungszeichen sind maskiert.
-        var literal = $"\"{id.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"";
-        var filter = Uri.EscapeDataString($"x => x.DistributionTourId == {literal}");
-        return $"export/streets/{format}(fileName='{DistributionTourFiles.DetailName(Detail.Tour.Name)}')?$filter={filter}&$orderby=Name,Id&$expand=CollectionTour,DistributionTour";
+        var filter = Uri.EscapeDataString($"x => x.DistributionTourId == {Literal(id)}");
+        return $"export/streets/{format}(fileName='{DistributionTourFiles.DetailName(detail.Tour.Name)}')?$filter={filter}&$orderby=Name,Id&$expand=CollectionTour,DistributionTour";
     }
 }

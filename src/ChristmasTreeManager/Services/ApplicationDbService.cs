@@ -587,20 +587,33 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
     }
 
     /// <summary>
-    /// Die Straßen einer Zetteltour nach Namen, bei gleichem Namen nach ID, mit geladenen Tourbeziehungen.
-    /// Tourdetail, Vorschau und Ausdruck lesen dieselbe Auswahl; die Straßendateien binden sie über Filter und Sortierung.
+    /// Die Straßen einer Zetteltour nach Namen, bei gleichem Namen nach ID, nur mit den Feldern der Zettelverteilung.
+    /// Tourdetail, PDF-Vorschau und Ausdruck lesen dieselbe Auswahl; die Straßendateien lesen ihre Zeilen mit dem Straßenrecht über <see cref="GetStreets"/>.
     /// </summary>
     private async Task<List<Street>> GetDistributionTourStreets(string distributionTourId, CancellationToken cancellationToken)
     {
-        var streets = await _context.Streets.AsNoTracking()
+        return await FlyerStreets(_context.Streets.AsNoTracking()
             .Where(street => street.DistributionTourId == distributionTourId)
-            .Include(street => street.DistributionTour)
-            .Include(street => street.CollectionTour)
-            .OrderBy(street => street.Name).ThenBy(street => street.Id)
+            .OrderBy(street => street.Name).ThenBy(street => street.Id))
             .ToListAsync(cancellationToken);
-
-        return streets.Select(Street.FromEntity).ToList();
     }
+
+    /// <summary>
+    /// Die Felder einer Straße, die „Zettelverteilung lesen und ausgeben“ zeigt: Name, Postleitzahl, Ort, Ortsteil,
+    /// Hausnummern, Zetteltour und Zettelzahl. Sammeltour samt Besetzung, Position und Bearbeiter fehlen.
+    /// </summary>
+    private static IQueryable<Street> FlyerStreets(IQueryable<StreetEntity> streets) => streets.Select(street => new Street
+    {
+        Id = street.Id,
+        ZipCode = street.ZipCode,
+        City = street.City,
+        District = street.District,
+        Name = street.Name,
+        LowestHouseNumber = street.LowestHouseNumber,
+        HighestHouseNumber = street.HighestHouseNumber,
+        DistributionTourId = street.DistributionTourId,
+        DistributionTourFormCount = street.DistributionTourFormCount
+    });
 
     public async Task<DistributionTourDetail?> GetDistributionTourDetail(string id, CancellationToken cancellationToken = default)
     {
@@ -877,7 +890,16 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
             })).AsQueryable();
         }
 
-        var items = current.Has(Rights.StreetsRead) ? _context.Streets.AsQueryable() : _context.Streets.Where(street => street.DistributionTourId != null);
+        if (!current.Has(Rights.StreetsRead))
+        {
+            // Mit „Zettelverteilung lesen und ausgeben“ ohne Straßenrecht: nur Straßen mit Zetteltour und nur deren Felder
+            // für die Zettelverteilung, ohne verknüpfte Sammeltour; geladene Beziehungen entfallen.
+            var flyerItems = _context.Streets.AsNoTracking().Where(street => street.DistributionTourId != null);
+            if (query is not null) ApplyQuery(ref flyerItems, query);
+            return FlyerStreets(flyerItems);
+        }
+
+        var items = _context.Streets.AsQueryable();
 
         if (query is not null)
         {

@@ -364,6 +364,16 @@ await Store.RunWithApp(checks, "Offene Zetteltouren und Straßen einer Zetteltou
     await Accounts.Seed(app);
     await Enforcement.AC2_OpenFlyerTables(services, app, checks);
 });
+await Store.RunWithApp(checks, "Formatwechsel im offenen Zetteltour-Export nach Entzug des Straßenrechts: AC2", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC2_OpenFlyerExportFormatChange(services, app, checks);
+});
+await Store.RunWithApp(checks, "Felder der Zettelverteilung im Fachdienst: AC3", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.AC3_FlyerServiceFields(services, app, checks);
+});
 await Store.RunWithApp(checks, "Tourteam druckt die eigene Tour: E11, AC3", async (services, app) =>
 {
     await Accounts.Seed(app);
@@ -9822,6 +9832,165 @@ static class Enforcement
             && !Text(tours).Contains(Stock.WestName, StringComparison.Ordinal) && !Text(streets).Contains("Ahornweg", StringComparison.Ordinal)
             && tours.Errors.Count == 0 && streets.Errors.Count == 0,
             $"{DeniedText(tours)} / {DeniedText(streets)} {tours.ErrorText} {streets.ErrorText}");
+    }
+
+    // ---- AC2: Formatwechsel im offenen Exportdialog einer Zetteltour nach Entzug des Straßenrechts (F41) ----
+
+    private const string FlyerStreetEditor = "strassenpflege-marker@beispiel.de";
+
+    private static string Plain(Node node) => Regex.Replace(node.Text(), @"\s+", " ").Trim();
+
+    private static Node Link(Node scope, string label) => scope.All(node => node.Name == "a" && Plain(node) == label).Single();
+
+    private static string Shown(IEnumerable<string?> values) => $"[{string.Join(", ", values)}]";
+
+    /// <summary>
+    /// Mit Zettel- und Straßenrecht öffnet das Konto die PDF-Vorschau von Zettel West. Mit Straßenrecht zeigt CSV die Zeilen
+    /// der Straßendatei samt Bearbeiter. Nach gespeichertem Entzug von „Straßen lesen und ausgeben“ zeigt der Wechsel auf
+    /// CSV oder Excel im offen gebliebenen Dialog nur die Zugriffsmeldung, ohne Vorschau, Bearbeiter und Link; auch der
+    /// Zwischenrender während der Prüfung zeigt keine Tabelle. Die Datei mit dem bisherigen Cookie antwortet 403.
+    /// </summary>
+    public static async Task AC2_OpenFlyerExportFormatChange(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        await Store.Query(services, async db =>
+        {
+            var ahornweg = await db.Streets.SingleAsync(street => street.Id == Stock.Ahornweg);
+            (ahornweg.CreatedBy, ahornweg.UpdatedBy) = (FlyerStreetEditor, FlyerStreetEditor);
+            return await db.SaveChangesAsync();
+        });
+        const string role = "Zettel und Straßen";
+        const string account = "zettel-strassen@beispiel.de";
+        await Grants.Role(app, role, Rights.FlyersRead, Rights.StreetsRead);
+        await Grants.Account(app, account, [role]);
+        Task<bool> StreetsRight(bool granted) => Accounts.Identity(app, async (_, roles) =>
+        {
+            var stored = (await roles.FindByNameAsync(role))!;
+            var claim = new Claim(Rights.ClaimType, Rights.StreetsRead);
+            return (granted ? await roles.AddClaimAsync(stored, claim) : await roles.RemoveClaimAsync(stored, claim)).Succeeded;
+        });
+        static bool HasDownload(Node dialog) => dialog.All(n => n.Name == "a").Any(n => Plain(n) == "Datei herunterladen");
+
+        // Vorher: Mit Straßenrecht zeigt CSV die Zeilen der Straßendatei samt Bearbeiter und den Link auf die Straßendatei.
+        await using (var granted = await Open<StreetsForDistributionTour>(services, app, account, $"distribution-tours/{Stock.WestId}/streets"))
+        {
+            await granted.WaitFor(() => Text(granted).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßen der Zetteltour sind geladen");
+            await granted.ClickWithoutWaiting(granted.Tree().ById("tour-export")!);
+            await granted.WaitFor(() => granted.DialogOpen<DistributionTourExportDialog>() && granted.Tree().ById("tour-export-format") is not null, "Die PDF-Vorschau ist offen");
+            var pdf = Plain(granted.DialogNode<DistributionTourExportDialog>());
+            await granted.Choose("TourExportFormat", "CSV");
+            var dialog = granted.DialogNode<DistributionTourExportDialog>();
+            var href = granted.PathOf(Link(dialog, "Datei herunterladen")) ?? string.Empty;
+            checks.That("AC2", "Zetteltour-Export mit Zettel- und Straßenrecht: PDF-Vorschau ohne Bearbeiter, CSV zeigt die Straßendatei samt Bearbeiter und verlinkt sie",
+                !pdf.Contains(FlyerStreetEditor, StringComparison.Ordinal) && pdf.Contains("Ahornweg", StringComparison.Ordinal)
+                && Plain(dialog.ById("tour-export-preview")!).Contains(FlyerStreetEditor, StringComparison.Ordinal) && Plain(dialog.ById("tour-export-count")!) == "1"
+                && href.StartsWith("/export/streets/csv", StringComparison.Ordinal) && granted.Errors.Count == 0,
+                $"{href} {granted.ErrorText}");
+        }
+
+        var expected = Rights.Denied(Rights.Missing(Rights.StreetsRead));
+        foreach (var (format, path) in new[] { ("CSV", "export/streets/csv"), ("Excel", "export/streets/excel") })
+        {
+            if (format != "CSV") await StreetsRight(true);
+            await using var session = await Open<StreetsForDistributionTour>(services, app, account, $"distribution-tours/{Stock.WestId}/streets");
+            using var client = await Grants.ClientOf(app, account);
+            await session.WaitFor(() => Text(session).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßen der Zetteltour sind geladen");
+            await session.ClickWithoutWaiting(session.Tree().ById("tour-export")!);
+            await session.WaitFor(() => session.DialogOpen<DistributionTourExportDialog>() && session.Tree().ById("tour-export-format") is not null, "Die PDF-Vorschau ist offen");
+            var offered = session.Tree().ById("tour-export-format")!.All(n => n.Name == "option").Select(n => n.Text().Trim()).ToArray();
+
+            // Entzug, während der Dialog offen bleibt; der Wechsel wartet in der Prüfung auf die Datenbank.
+            await StreetsRight(false);
+            var (reached, release) = QueryPause.Instance.Arm();
+            string during;
+            bool held, tableDuring;
+            try
+            {
+                var choosing = session.Choose("TourExportFormat", format);
+                held = await Task.WhenAny(reached, Task.Delay(TimeSpan.FromSeconds(30))) == reached;
+                var open = session.DialogNode<DistributionTourExportDialog>();
+                during = Plain(open);
+                tableDuring = open.All(n => n.Name == "table").Any();
+                release();
+                await choosing;
+            }
+            finally
+            {
+                release();
+                QueryPause.Instance.Disarm();
+            }
+
+            var after = session.DialogNode<DistributionTourExportDialog>();
+            var denied = after.ById("tour-export-denied")?.All(n => n.Name == "p").Select(n => n.Text().Trim()).SingleOrDefault();
+            var file = await Get(client, $"{path}?$filter={Uri.EscapeDataString($"x => x.DistributionTourId == \"{Stock.WestId}\"")}&$orderby=Name,Id");
+            checks.That("AC2", $"Offener Zetteltour-Export: Nach Entzug des Straßenrechts zeigt der Wechsel von PDF auf {format} nur „Kein Zugriff …“, ohne Vorschau, Bearbeiter und Link; der Zwischenrender zeigt keine Tabelle; {path} mit dem bisherigen Cookie 403 ohne Datei",
+                offered.SequenceEqual(["PDF zum Ausdrucken", "CSV", "Excel"]) && held && !tableDuring && !during.Contains(FlyerStreetEditor, StringComparison.Ordinal)
+                && denied == expected && after.ById("tour-export-preview") is null && after.ById("tour-export-count") is null && !HasDownload(after)
+                && !Plain(after).Contains(FlyerStreetEditor, StringComparison.Ordinal) && !Plain(after).Contains("Ahornweg", StringComparison.Ordinal)
+                && file.Status == HttpStatusCode.Forbidden && !file.File && session.Errors.Count == 0,
+                $"Formate [{string.Join(", ", offered)}]; angehalten {held}; Tabelle während {tableDuring}; Meldung {denied}; Datei {(int)file.Status}/{file.File}; {session.ErrorText}");
+        }
+
+        // Ohne Straßenrecht bleibt der Wechsel zurück auf PDF im neu geöffneten Dialog möglich, mit PDF als einzigem Format.
+        await using (var pdfOnly = await Open<StreetsForDistributionTour>(services, app, account, $"distribution-tours/{Stock.WestId}/streets"))
+        {
+            await pdfOnly.WaitFor(() => Text(pdfOnly).Contains("Ahornweg", StringComparison.Ordinal), "Die Straßen der Zetteltour sind geladen");
+            await pdfOnly.ClickWithoutWaiting(pdfOnly.Tree().ById("tour-export")!);
+            await pdfOnly.WaitFor(() => pdfOnly.DialogOpen<DistributionTourExportDialog>() && pdfOnly.Tree().ById("tour-export-format") is not null, "Die PDF-Vorschau ist offen");
+            var dialog = pdfOnly.DialogNode<DistributionTourExportDialog>();
+            var formats = dialog.ById("tour-export-format")!.All(n => n.Name == "option").Select(n => n.Text().Trim()).ToArray();
+            checks.That("AC2", "Ohne Straßenrecht bietet der neu geöffnete Zetteltour-Export nur PDF, mit Ahornweg und Link auf den Ausdruck",
+                formats.SequenceEqual(["PDF zum Ausdrucken"]) && Plain(dialog.ById("tour-export-preview")!).Contains("Ahornweg", StringComparison.Ordinal)
+                && pdfOnly.PathOf(Link(dialog, "Datei herunterladen")) == $"/export/distributiontours/{Stock.WestId}/streets/pdf" && pdfOnly.Errors.Count == 0,
+                $"[{string.Join(", ", formats)}] {pdfOnly.ErrorText}");
+        }
+    }
+
+    // ---- AC3: Felder der Zettelverteilung im Fachdienst (F42) ----
+
+    /// <summary>
+    /// Der Ahornweg gehört zu Zettel West und zu Tour Nord mit Fahrzeug, Fahrer, Teamleitung und Team. Mit
+    /// „Zettelverteilung lesen und ausgeben“ allein liefern Tourdetail, Ausdruck und die Straßen des Fachdienstes nur
+    /// die Felder der Zettelverteilung: keine Sammeltour samt Besetzung, keine Position und keine Bearbeiter. Mit dem
+    /// Straßenrecht bleibt die Straßenliste samt Sammeltour wie bisher.
+    /// </summary>
+    public static async Task AC3_FlyerServiceFields(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await SeedStock(services);
+        await Grants.SwitchOn(app);
+        string[] markers = ["Pritsche 1", "Paul Fahrer", "Anna Leitung", "Ben Helfer", Stock.NordName, Stock.NordId, FlyerStreetEditor];
+        await Store.Query(services, async db =>
+        {
+            var nord = await db.CollectionTours.SingleAsync(tour => tour.Id == Stock.NordId);
+            (nord.Driver, nord.TeamLeader, nord.Staff) = ("Paul Fahrer", "Anna Leitung", "Ben Helfer");
+            var ahornweg = await db.Streets.SingleAsync(street => street.Id == Stock.Ahornweg);
+            (ahornweg.CreatedBy, ahornweg.UpdatedBy) = (FlyerStreetEditor, FlyerStreetEditor);
+            return await db.SaveChangesAsync();
+        });
+        const string zettel = "zettel@beispiel.de";
+        await Grants.Role(app, "Zettel lesen", Rights.FlyersRead);
+        await Grants.Account(app, zettel, ["Zettel lesen"]);
+
+        var flyerQuery = new Radzen.Query { Filter = $"x => x.DistributionTourId == \"{Stock.WestId}\"", OrderBy = "Name,Id", Expand = "CollectionTour,DistributionTour" };
+        var (detail, export, streets) = await AsAccount(services, zettel, async service =>
+            (await service.GetDistributionTourDetail(Stock.WestId), await service.GetDistributionTourExport(Stock.WestId), (await service.GetStreets(flyerQuery)).ToList()));
+        static bool FlyerOnly(Street street) => street.CollectionTour is null && street.CollectionTourId is null && street.CollectionTourOrderNumber == 0
+            && street.DistributionTour is null && street.CreatedBy is null && street.UpdatedBy is null && street.CreatedAt is null && street.UpdatedAt is null;
+        static string Shape(Street street) => $"{street.Id}|{street.Name}|{street.City}|{street.District}|{street.LowestHouseNumber}|{street.DistributionTourId}|{street.DistributionTourFormCount}";
+        var expected = $"{Stock.Ahornweg}|Ahornweg|{Stock.City}|Nord|3|{Stock.WestId}|40";
+        var serialized = System.Text.Json.JsonSerializer.Serialize(new object?[] { detail, export, streets });
+        var leaked = markers.Where(marker => serialized.Contains(marker, StringComparison.Ordinal)).ToList();
+        checks.That("AC3", "Nur Zettelrecht: GetDistributionTourDetail, GetDistributionTourExport und GetStreets mit Tourfilter liefern den Ahornweg nur mit Name, Ort, Ortsteil, Hausnummern, Zetteltour und 40 Zetteln, ohne Sammeltour Nord samt Fahrzeug, Fahrer, Teamleitung und Team, ohne Position und Bearbeiter",
+            detail is not null && export is not null && detail.Tour.Name == Stock.WestName && export.Name == Stock.WestName
+            && detail.Streets.Select(Shape).SequenceEqual([expected]) && export.Streets.Select(Shape).SequenceEqual([expected]) && streets.Select(Shape).SequenceEqual([expected])
+            && detail.Streets.Concat(export.Streets).Concat(streets).All(FlyerOnly) && leaked.Count == 0,
+            $"durchgereicht: {Shown(leaked)}; {Shown(detail?.Streets.Select(Shape) ?? [])}");
+
+        var full = await AsAccount(services, Accounts.Orga, async service => (await service.GetStreets(flyerQuery)).ToList());
+        checks.That("AC3", "Mit Straßenrecht liefert GetStreets mit demselben Tourfilter weiter den Ahornweg samt Sammeltour Nord, Position und Bearbeiter",
+            full.Count == 1 && full[0].CollectionTour?.Name == Stock.NordName && full[0].CollectionTourOrderNumber == 1 && full[0].CreatedBy == FlyerStreetEditor
+            && full[0].DistributionTour?.Name == Stock.WestName, Shown(full.Select(Shape)));
     }
 
     // ---- AC6: jede Zelle der Startbelegung je Konto über Fachdienst und Adressen ----
