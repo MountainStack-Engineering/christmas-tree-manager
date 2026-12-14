@@ -4,12 +4,14 @@
 #:project ../../src/ChristmasTreeManager/ChristmasTreeManager.csproj
 
 // CTM: Abholpilot, Arbeitsoberfläche, Sammlung und Annahmestellen (Issues #9, #16, #17 und #18),
-// Benutzer und Rollen (Issue #21, Paket P6 der Spezifikation 14), dazu Anmeldung und Profil (Issue #20, Paket P5).
+// Benutzer und Rollen (Issue #21, Paket P6 der Spezifikation 14), Anmeldung und Profil (Issue #20, Paket P5),
+// die Seite zum Bearbeiten einer Straße über ihre ID (Issue #41, Teil von P3) und die Zettelverteilung (Issue #19, Paket P4).
 //
 // Browserloser Durchlauftest gegen das App-Projekt. Er rendert die echten Blazor-Komponenten im
 // gemeinsamen Rahmen (MainLayout mit der Seite „Abholung erfassen“, der Abholungsliste und „Mehr“,
-// dazu RegistrationsForCollectionTour und die Seiten der Annahmestellen: Liste, „Neue Annahmestelle“
-// und Bearbeiten) serverseitig, löst die Formularereignisse wie der Browser aus
+// dazu RegistrationsForCollectionTour, die Seiten der Annahmestellen: Liste, „Neue Annahmestelle“
+// und Bearbeiten, und die Seiten der Zettelverteilung: Tourliste, „Neue Zetteltour“, Bearbeiten und
+// Tourdetail samt Exportdialog) serverseitig, löst die Formularereignisse wie der Browser aus
 // und nutzt die echte EF-Core-Speicherung in frischen, temporären SQLite-Datenbanken mit
 // synthetischen Daten. Nur die Browserdienste (JavaScript-Interop, Navigation) sind ersetzt.
 //
@@ -22,13 +24,19 @@
 // baut den Kontoteil von Program.cs nach: AccountController, Identity und Cookie-Sitzungen der App auf
 // SQLite, mit einem eigenen Test-Postfach.
 //
+// Die P4-Suite (Issue #19) bedient Tourliste, Formular, Tourdetail und Exportdialog der Zettelverteilung und lädt
+// jede Datei über die Adresse des Dialogs durch den echten ExportController: CSV und Excel werden gelesen, im PDF
+// der Text samt seiner Position auf der Seite.
+//
 // Kennzeichen: Die Beispiele des Pakets P1 heißen P1-E1 bis P1-E7, die des Pakets P2 P2-E1 bis P2-E12, das des
-// Pakets P3 P3-E6, die des Pakets P6 P6-E1 bis P6-E6. Die bloßen IDs E1 bis E9 und P5-K1 bis P5-K5 gehören
-// allein der P5-Suite (Issue #20).
+// Pakets P3 P3-E6, die des Pakets P5 P5-E1 bis P5-E9, die des Pakets P6 P6-E1 bis P6-E6. Die bloßen IDs E1 bis E11
+// gehören zusammen mit P4-K1 bis P4-K4 allein der P4-Suite (Issue #19). Die bloßen IDs AC1 bis AC4 gehören allein der
+// Suite für Issue #41 (Straße über ihre ID öffnen, Teil von P3); die Prüfungen des Pilots aus Issue #9 heißen Pilot-AC1
+// bis Pilot-AC3.
 //
 // Aufruf aus dem Repository-Wurzelverzeichnis:
 //   dotnet run --file tests/ctm-pilot/RunPickupPilot.cs
-// Exitcode 0 = alle Prüfungen grün und jede Kriteriums-ID der fünf Suiten geprüft, 1 = mindestens eine Abweichung.
+// Exitcode 0 = alle Prüfungen grün und jede Kriteriums-ID der sechs Suiten geprüft, 1 = mindestens eine Abweichung.
 //
 // Derselbe Lauf gehört zum Release-Build der Projektmappe (tests/ctm-pilot-build/CtmPilot.csproj) und
 // damit zur Prüfung „verify“ der CI: Eine Abweichung lässt den Build scheitern.
@@ -103,30 +111,30 @@ await using var mailbox = new TestMailbox();
 Store.Mailbox = mailbox;
 await Store.Run(checks, "Testkonfiguration: Test-Postfach, P1-K8", (services, _) => Mail.MailboxReceivesWhatTheAppSettingsSend(services, checks, mailbox));
 
-// AC3: Der Pilotdurchlauf läuft zweimal, jedes Mal auf einem neuen, frischen synthetischen Store.
+// Pilot-AC3: Der Pilotdurchlauf läuft zweimal, jedes Mal auf einem neuen, frischen synthetischen Store.
 foreach (var run in new[] { 1, 2 })
 {
     await Store.Run(checks, $"Pilot-Durchlauf {run} von 2", async (services, databaseWasNew) =>
     {
-        checks.That("AC3", $"Durchlauf {run}: Store ist neu", databaseWasNew, "Datenbankdatei existiert bereits");
+        checks.That("Pilot-AC3", $"Durchlauf {run}: Store ist neu", databaseWasNew, "Datenbankdatei existiert bereits");
         await Pilot.CreateDatabaseWithSyntheticData(services, checks, run);
         // Straßen wie in der Anleitung über Straßen -> Add mit gewählter Sammlungstour anlegen.
         await Pilot.CreateStreetThroughForm(services, checks, Synthetic.TargetStreetName, Synthetic.TargetTourName, Synthetic.TargetTourId);
         await Pilot.CreateStreetThroughForm(services, checks, Synthetic.OtherStreetName, Synthetic.OtherTourName, Synthetic.OtherTourId);
 
-        // AC2: fehlende Straße über „Speichern“, fehlende Hausnummer über „Speichern & neu“, beide über Strg+Enter.
+        // Pilot-AC2: fehlende Straße über „Speichern“, fehlende Hausnummer über „Speichern & neu“, beide über Strg+Enter.
         await Pilot.MissingAddressScenario(services, checks, Pilot.MissingField.Street, Pilot.Trigger.SaveButton);
         await Pilot.MissingAddressScenario(services, checks, Pilot.MissingField.Housenumber, Pilot.Trigger.SaveAndNewButton);
         await Pilot.MissingAddressScenario(services, checks, Pilot.MissingField.Street, Pilot.Trigger.CtrlEnterHotKey);
         await Pilot.MissingAddressScenario(services, checks, Pilot.MissingField.Housenumber, Pilot.Trigger.CtrlEnterHotKey);
 
-        // AC1 + AC3: gültige Abholung mit zwei Bäumen, danach Solltour und Gegentour über neuen Kontext.
+        // Pilot-AC1 + Pilot-AC3: gültige Abholung mit zwei Bäumen, danach Solltour und Gegentour über neuen Kontext.
         var pickupId = await Pilot.ValidPickupScenario(services, checks);
         if (pickupId is not null) pickupIds.Add(pickupId);
     });
 }
 
-checks.That("AC3", "Beide Durchläufe haben je eine eigene Abholung erzeugt", pickupIds.Count == 2 && pickupIds.Distinct().Count() == 2,
+checks.That("Pilot-AC3", "Beide Durchläufe haben je eine eigene Abholung erzeugt", pickupIds.Count == 2 && pickupIds.Distinct().Count() == 2,
     $"Abhol-IDs: [{string.Join(", ", pickupIds)}]");
 
 // Beispiele P1-E1 bis P1-E5 und die Regeln der Erfassung, auf einem eigenen frischen Bestand.
@@ -248,16 +256,21 @@ checks.Package = "P2";
 await CollectionExamples.Run(checks);
 checks.Package = "P3";
 await RegistrationPointExamples.Run(checks, mailbox);
+// Issue #41: Straße über ihre ID öffnen und Zetteltour mit Zettelzahl speichern. Die bloßen IDs AC1 bis AC4 gehören allein diesem Abschnitt.
+checks.Package = StreetPageExamples.Package;
+await StreetPageExamples.Run(checks, mailbox);
+// P4 (Issue #19): Zettelverteilung. Die bloßen IDs E1 bis E11 gehören allein diesem Paket.
+checks.Package = "P4";
+await DistributionExamples.Run(checks, mailbox);
 checks.Package = "P1";
 Mail.NoFlowSentMail(checks, mailbox);
 
 // P5 (Issue #20): Anmeldung und Profil. Eigene Testhosts mit eigenem Test-Postfach; das Postfach oben bleibt unberührt.
-// Die bloßen IDs E1 bis E9 gehören allein diesem Paket.
+// Die Beispiele laufen als P5-E1 bis P5-E9.
 checks.Package = "P5";
 await AccountExamples.RunAll(checks);
 
 // Die Zuordnung im Nachweis prüft der Lauf erst, wenn alle Pakete gelaufen sind.
-checks.Package = "P3";
 checks.EvidenceKeepsExamplesApart();
 
 return checks.Report();
@@ -384,7 +397,7 @@ static class Pilot
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var existing = await db.Registrations.CountAsync() + await db.Streets.CountAsync() + await db.CollectionTours.CountAsync() + await db.RegistrationPoints.CountAsync();
-        checks.That("AC3", $"Durchlauf {run}: Store startet ohne Abholungen, Straßen, Touren und Annahmestellen", existing == 0, $"vorhandene Einträge={existing}");
+        checks.That("Pilot-AC3", $"Durchlauf {run}: Store startet ohne Abholungen, Straßen, Touren und Annahmestellen", existing == 0, $"vorhandene Einträge={existing}");
 
         db.RegistrationPoints.Add(new RegistrationPointEntity { Id = Synthetic.RegistrationPointId, Name = Synthetic.RegistrationPointName, Address = "Testweg 1" });
         db.CollectionTours.Add(new CollectionTourEntity { Id = Synthetic.TargetTourId, Name = Synthetic.TargetTourName });
@@ -406,13 +419,13 @@ static class Pilot
             await session.SelectDropDownItem<AddStreet>("CollectionTourId", tourName);
             await session.SubmitRadzenDialog<AddStreet>("Speichern");
 
-            checks.That("AC3", $"{name}: Dialog schließt nach dem Speichern", !session.DialogOpen<AddStreet>() && session.ClosedResults.Count == 1 && session.ClosedResults[0] is Street,
+            checks.That("Pilot-AC3", $"{name}: Dialog schließt nach dem Speichern", !session.DialogOpen<AddStreet>() && session.ClosedResults.Count == 1 && session.ClosedResults[0] is Street,
                 $"offen={session.DialogOpen<AddStreet>()}, Ergebnisse={session.ClosedResults.Count}");
-            checks.That("AC3", $"{name}: Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
+            checks.That("Pilot-AC3", $"{name}: Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
         }
 
         var street = await Store.Query(services, db => db.Streets.AsNoTracking().SingleOrDefaultAsync(s => s.Name == streetName));
-        checks.That("AC3", $"{name}: Gespeicherte Straße ist der gewählten Sammlungstour zugeordnet", street?.CollectionTourId == tourId,
+        checks.That("Pilot-AC3", $"{name}: Gespeicherte Straße ist der gewählten Sammlungstour zugeordnet", street?.CollectionTourId == tourId,
             street is null ? "keine Straße" : $"CollectionTourId={street.CollectionTourId ?? "null"}");
     }
 
@@ -434,39 +447,39 @@ static class Pilot
         var (field, label, message) = missing == MissingField.Street ? ("StreetId", "Straße", StreetMessage) : ("Housenumber", "Hausnummer", HousenumberMessage);
         var otherField = missing == MissingField.Street ? "Housenumber" : "StreetId";
 
-        checks.That("AC2", $"{name}: Feldmeldung nennt die fehlende Angabe", session.ErrorAt(field) == message, $"Meldung an {field}: {session.ErrorAt(field) ?? "keine"}");
-        checks.That("AC2", $"{name}: Keine Meldung an der ausgefüllten Adressangabe", session.ErrorAt(otherField) is null, $"Meldung an {otherField}: {session.ErrorAt(otherField)}");
-        checks.That("AC2", $"{name}: Beschriftung gehört zum leeren Adressfeld", session.LabelOf($"f-{field}") == label, $"Beschriftung von f-{field}: {session.LabelOf($"f-{field}") ?? "keine"}");
-        checks.That("AC2", $"{name}: Alle Pflichtfeldmeldungen auf Deutsch", session.VisibleErrors().Count > 0 && session.VisibleErrors().All(t => t.StartsWith("Bitte ")),
+        checks.That("Pilot-AC2", $"{name}: Feldmeldung nennt die fehlende Angabe", session.ErrorAt(field) == message, $"Meldung an {field}: {session.ErrorAt(field) ?? "keine"}");
+        checks.That("Pilot-AC2", $"{name}: Keine Meldung an der ausgefüllten Adressangabe", session.ErrorAt(otherField) is null, $"Meldung an {otherField}: {session.ErrorAt(otherField)}");
+        checks.That("Pilot-AC2", $"{name}: Beschriftung gehört zum leeren Adressfeld", session.LabelOf($"f-{field}") == label, $"Beschriftung von f-{field}: {session.LabelOf($"f-{field}") ?? "keine"}");
+        checks.That("Pilot-AC2", $"{name}: Alle Pflichtfeldmeldungen auf Deutsch", session.VisibleErrors().Count > 0 && session.VisibleErrors().All(t => t.StartsWith("Bitte ")),
             $"[{string.Join(", ", session.VisibleErrors())}]");
-        checks.That("AC2", $"{name}: Keine Fehlermeldung zur Erstellung", session.Tree().ById("save-error") is null, "Fehlerhinweis sichtbar");
+        checks.That("Pilot-AC2", $"{name}: Keine Fehlermeldung zur Erstellung", session.Tree().ById("save-error") is null, "Fehlerhinweis sichtbar");
         // Früher „Dialog bleibt offen“: Die Seite bleibt stehen und navigiert nicht.
-        checks.That("AC2", $"{name}: Seite bleibt, keine Navigation", session.PageShown<AddRegistration>() && session.Nav.Navigations.Count == 0,
+        checks.That("Pilot-AC2", $"{name}: Seite bleibt, keine Navigation", session.PageShown<AddRegistration>() && session.Nav.Navigations.Count == 0,
             $"Seite offen={session.PageShown<AddRegistration>()}, Navigationen=[{string.Join(", ", session.Nav.Navigations.Select(n => n.Uri))}]");
         // Früher „Kein weiterer Dialog öffnet sich“: Die Seite öffnet gar keinen Dialog.
-        checks.That("AC2", $"{name}: Kein Dialog öffnet sich", session.OpenedDialogs.Count == 0, $"geöffnete Dialoge={session.OpenedDialogs.Count}");
+        checks.That("Pilot-AC2", $"{name}: Kein Dialog öffnet sich", session.OpenedDialogs.Count == 0, $"geöffnete Dialoge={session.OpenedDialogs.Count}");
 
         // Übrige Eingaben bleiben erhalten (an der Formulargrenze, also in den gerenderten Feldern).
-        checks.That("AC2", $"{name}: Annahmestelle bleibt erhalten", session.ChosenText("RegistrationPointId") == Synthetic.RegistrationPointName, session.ChosenText("RegistrationPointId"));
-        checks.That("AC2", $"{name}: Name bleibt erhalten", session.Value("Customer") == Synthetic.Customer, session.Value("Customer"));
-        checks.That("AC2", $"{name}: Zusatz bleibt erhalten", session.Value("HousenumberPostfix") == Synthetic.HousenumberPostfix, session.Value("HousenumberPostfix"));
-        checks.That("AC2", $"{name}: Baumanzahl bleibt erhalten", session.Value("TreeCount") == Synthetic.TreeCount.ToString(), session.Value("TreeCount"));
-        checks.That("AC2", $"{name}: Betrag bleibt erhalten", session.Value("Donation") == Synthetic.Donation, session.Value("Donation"));
+        checks.That("Pilot-AC2", $"{name}: Annahmestelle bleibt erhalten", session.ChosenText("RegistrationPointId") == Synthetic.RegistrationPointName, session.ChosenText("RegistrationPointId"));
+        checks.That("Pilot-AC2", $"{name}: Name bleibt erhalten", session.Value("Customer") == Synthetic.Customer, session.Value("Customer"));
+        checks.That("Pilot-AC2", $"{name}: Zusatz bleibt erhalten", session.Value("HousenumberPostfix") == Synthetic.HousenumberPostfix, session.Value("HousenumberPostfix"));
+        checks.That("Pilot-AC2", $"{name}: Baumanzahl bleibt erhalten", session.Value("TreeCount") == Synthetic.TreeCount.ToString(), session.Value("TreeCount"));
+        checks.That("Pilot-AC2", $"{name}: Betrag bleibt erhalten", session.Value("Donation") == Synthetic.Donation, session.Value("Donation"));
         if (missing == MissingField.Street)
-            checks.That("AC2", $"{name}: Hausnummer bleibt erhalten", session.Value("Housenumber") == Synthetic.Housenumber.ToString(), session.Value("Housenumber"));
+            checks.That("Pilot-AC2", $"{name}: Hausnummer bleibt erhalten", session.Value("Housenumber") == Synthetic.Housenumber.ToString(), session.Value("Housenumber"));
         else
-            checks.That("AC2", $"{name}: Straße bleibt erhalten", session.ChosenText("StreetId").StartsWith(Synthetic.TargetStreetName), session.ChosenText("StreetId"));
+            checks.That("Pilot-AC2", $"{name}: Straße bleibt erhalten", session.ChosenText("StreetId").StartsWith(Synthetic.TargetStreetName), session.ChosenText("StreetId"));
 
         // Neuer Datenkontext: Datenbank und beide Touren bleiben leer.
         var count = await Store.PickupCount(services);
-        checks.That("AC2", $"{name}: Keine Abholung gespeichert", count == 0, $"Abholungen={count}");
+        checks.That("Pilot-AC2", $"{name}: Keine Abholung gespeichert", count == 0, $"Abholungen={count}");
         foreach (var tourId in new[] { Synthetic.TargetTourId, Synthetic.OtherTourId })
         {
             var rows = await TourView.Rows(services, tourId);
-            checks.That("AC2", $"{name}: Tour {tourId} bleibt leer", rows.Count == 0, $"Zeilen={rows.Count}");
+            checks.That("Pilot-AC2", $"{name}: Tour {tourId} bleibt leer", rows.Count == 0, $"Zeilen={rows.Count}");
         }
 
-        checks.That("AC2", $"{name}: Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
+        checks.That("Pilot-AC2", $"{name}: Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
     }
 
     /// <summary>Erfasst die gültige Abholung und liefert ihre gespeicherte ID.</summary>
@@ -486,24 +499,24 @@ static class Pilot
             await session.Save(Trigger.SaveButton);
             var savedId = (await Store.Query(services, db => db.Registrations.AsNoTracking().Select(r => r.Id).ToListAsync())).FirstOrDefault();
 
-            checks.That("AC1", $"{name}: Keine Fehlermeldung zur Erstellung", session.Tree().ById("save-error") is null && session.VisibleErrors().Count == 0, "Fehlerhinweis sichtbar");
+            checks.That("Pilot-AC1", $"{name}: Keine Fehlermeldung zur Erstellung", session.Tree().ById("save-error") is null && session.VisibleErrors().Count == 0, "Fehlerhinweis sichtbar");
             // Früher „Dialog schließt mit Ergebnis“: Die Seite wechselt zur Liste und übergibt nur die ID.
-            checks.That("AC1", $"{name}: Wechsel zur Liste", session.Nav.Navigations.Count == 1 && session.Nav.Navigations[0] == ($"http://localhost/registrations?saved={savedId}", false),
+            checks.That("Pilot-AC1", $"{name}: Wechsel zur Liste", session.Nav.Navigations.Count == 1 && session.Nav.Navigations[0] == ($"http://localhost/registrations?saved={savedId}", false),
                 $"Navigationen=[{string.Join(", ", session.Nav.Navigations)}]");
             await session.Show<Registrations>();
-            checks.That("AC1", $"{name}: Erfolgsmeldung", session.StatusLines().FirstOrDefault() == $"Abholung gespeichert: {Synthetic.Customer}, {Synthetic.TargetStreetName} {Synthetic.Housenumber}{Synthetic.HousenumberPostfix}. Sie steht auf {Synthetic.TargetTourName}.",
+            checks.That("Pilot-AC1", $"{name}: Erfolgsmeldung", session.StatusLines().FirstOrDefault() == $"Abholung gespeichert: {Synthetic.Customer}, {Synthetic.TargetStreetName} {Synthetic.Housenumber}{Synthetic.HousenumberPostfix}. Sie steht auf {Synthetic.TargetTourName}.",
                 $"Statusausgabe: [{string.Join(" | ", session.StatusLines())}]");
-            checks.That("AC1", $"{name}: Kein Dialog öffnet sich", session.OpenedDialogs.Count == 0, $"geöffnete Dialoge={session.OpenedDialogs.Count}");
-            checks.That("AC1", $"{name}: Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
+            checks.That("Pilot-AC1", $"{name}: Kein Dialog öffnet sich", session.OpenedDialogs.Count == 0, $"geöffnete Dialoge={session.OpenedDialogs.Count}");
+            checks.That("Pilot-AC1", $"{name}: Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
         }
 
         // Erneut laden über einen neuen Kontext.
         var targetStreetId = await Store.Query(services, db => db.Streets.Where(s => s.Name == Synthetic.TargetStreetName).Select(s => s.Id).SingleAsync());
         var stored = await Store.Query(services, db => db.Registrations.AsNoTracking().ToListAsync());
-        checks.That("AC1", $"{name}: Genau eine Abholung gespeichert", stored.Count == 1, $"Abholungen={stored.Count}");
+        checks.That("Pilot-AC1", $"{name}: Genau eine Abholung gespeichert", stored.Count == 1, $"Abholungen={stored.Count}");
         var row = stored.FirstOrDefault();
         var pickupId = row?.Id;
-        checks.That("AC1", $"{name}: Gespeicherte Adresse samt Zusatz und Baumanzahl",
+        checks.That("Pilot-AC1", $"{name}: Gespeicherte Adresse samt Zusatz und Baumanzahl",
             row is not null && row.StreetId == targetStreetId && row.Housenumber == Synthetic.Housenumber
             && row.HousenumberPostfix == Synthetic.HousenumberPostfix && row.TreeCount == Synthetic.TreeCount
             && row.RegistrationPointId == Synthetic.RegistrationPointId && row.Customer == Synthetic.Customer,
@@ -511,17 +524,17 @@ static class Pilot
 
         // Beide Touren unabhängig über ihre IDs öffnen (je eigener Scope und Datenkontext).
         var target = await TourView.Rows(services, Synthetic.TargetTourId);
-        checks.That("AC1", $"Solltour {Synthetic.TargetTourId} zeigt genau eine Abholung", target.Count == 1, $"Zeilen={target.Count}");
-        checks.That("AC1", "Adresse und Anzahl in der Solltour",
+        checks.That("Pilot-AC1", $"Solltour {Synthetic.TargetTourId} zeigt genau eine Abholung", target.Count == 1, $"Zeilen={target.Count}");
+        checks.That("Pilot-AC1", "Adresse und Anzahl in der Solltour",
             target.Count == 1 && target[0].Address == Synthetic.ExpectedAddress && target[0].Count == Synthetic.TreeCount.ToString(),
             string.Join("; ", target.Select(r => $"Adresse='{r.Address}' Anzahl='{r.Count}'")));
-        checks.That("AC3", $"Abhol-ID genau einmal in Solltour {Synthetic.TargetTourId}",
+        checks.That("Pilot-AC3", $"Abhol-ID genau einmal in Solltour {Synthetic.TargetTourId}",
             pickupId is not null && target.Count(r => r.Id == pickupId) == 1, $"Abhol-ID={pickupId ?? "keine"}, IDs=[{string.Join(", ", target.Select(r => r.Id))}]");
 
         var other = await TourView.Rows(services, Synthetic.OtherTourId);
-        checks.That("AC3", $"Gegentour {Synthetic.OtherTourId} zeigt die Abholung nicht",
+        checks.That("Pilot-AC3", $"Gegentour {Synthetic.OtherTourId} zeigt die Abholung nicht",
             other.Count == 0 && other.All(r => r.Address != Synthetic.ExpectedAddress), $"Zeilen={other.Count}");
-        checks.That("AC3", $"Abhol-ID keinmal in Gegentour {Synthetic.OtherTourId}",
+        checks.That("Pilot-AC3", $"Abhol-ID keinmal in Gegentour {Synthetic.OtherTourId}",
             pickupId is not null && other.All(r => r.Id != pickupId), $"Abhol-ID={pickupId ?? "keine"}, IDs=[{string.Join(", ", other.Select(r => r.Id))}]");
 
         return pickupId;
@@ -4856,6 +4869,1113 @@ static class RegistrationPointExamples
 }
 
 // Übergibt HTTP-Anfragen ohne Netzwerkverbindung an die echte ASP.NET-Core-Pipeline.
+/// <summary>
+/// Zettelverteilung aus Paket P4 (Issue #19): die Beispiele E1 bis E11 und die Kriterien P4-K1 bis P4-K4. Jeder Fall läuft
+/// auf einer eigenen frischen SQLite-Datenbank mit dem freigegebenen Testbestand: Zettel West (Jugendgruppe A) mit Ahornweg
+/// (40 Zettel), Eichenstraße (35) und Birkenallee (25), Zettel Ost (Jugendgruppe B) mit Kastanienweg (30), die Lindenstraße
+/// ohne Zetteltour. Der Test bedient die gerenderten Seiten und lädt jede Datei über die Adresse, die der Exportdialog nennt.
+/// </summary>
+static class DistributionExamples
+{
+    private const string ListHeader = "Id,Name,Staff,CreatedBy,UpdatedBy,UpdatedAt,CreatedAt";
+    private const string StreetHeader = "Id,ZipCode,City,District,Name,DisplayName,LowestHouseNumber,HighestHouseNumber,DistributionTourId,DistributionTourFormCount,CollectionTourId,CollectionTourOrderNumber,CreatedBy,UpdatedBy,UpdatedAt,CreatedAt";
+    private const int StreetId = 0, StreetName = 4, StreetDisplayName = 5, StreetTourId = 8, StreetForms = 9, StreetCollectionTourId = 10;
+    private const string SuedId = "p4-zettel-sued";
+    private const string SuedName = "Zettel Süd";
+    private const string EmptyDetail = "Dieser Tour ist noch keine Straße zugeordnet";
+    private const string NameMessage = "Bitte Tournamen angeben.";
+    private const string ListAddress = "http://localhost/distribution-tours";
+
+    public static async Task Run(Checks checks, TestMailbox mailbox)
+    {
+        QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+        var mailsBefore = mailbox.Messages.Count;
+        foreach (var (test, name) in new (Func<IServiceProvider, Checks, Task> Test, string Name)[]
+        {
+            (P4_E1_CreateTour, "E1"), (P4_E2_EditStaff, "E2"), (P4_E3_AssignStreetInStreetForm, "E3"), (P4_E4_DetailTable, "E4"),
+            (P4_E5_BlockedDelete, "E5"), (P4_E6_ListCsv, "E6"), (P4_E7_ListExcel, "E7"), (P4_E8_DetailPdf, "E8"),
+            (P4_E9_DetailCsv, "E9"), (P4_E10_DetailExcel, "E10"), (P4_E11_EmptyPdf, "E11"),
+            (ListDetailAndEmptyStates, "Liste, Detail und Leerzustände, P4-K1, P4-K2"), (FormMessagesAndGuards, "Formular, P4-K1"),
+            (DeleteFreeTourAndRecheck, "Löschen, P4-K1"), (OneOrderEverywhere, "eine Reihenfolge für alle Ausgaben, P4-K2, P4-K3"),
+            (ExportRules, "Exportregeln, P4-K3"), (DownloadsOverHttp, "Downloads über HTTP, P4-K3, P4-K4"), (SharedRules, "gemeinsame Regeln, P4-K4")
+        })
+        {
+            await Store.Run(checks, $"Zettelverteilung: {name}", async (services, databaseWasNew) =>
+            {
+                if (!databaseWasNew) throw new InvalidOperationException("Der Abschnitt braucht eine frische Datenbank.");
+                await Stock.SeedApprovedStock(services);
+                await test(services, checks);
+            });
+        }
+
+        // G5: Die Abschnitte liefen auf frischen SQLite-Datenbanken mit dem Test-Postfach; keiner hat eine E-Mail ausgelöst.
+        checks.That("P4-K4", "G5: Kein Ablauf der Zettelverteilung hat eine E-Mail ausgelöst; das Test-Postfach ist unverändert",
+            mailbox.Messages.Count == mailsBefore, $"vorher={mailsBefore}, nachher={mailbox.Messages.Count}");
+    }
+
+    // ---- Seiten und ihre Angaben ----
+
+    private static Task<UiSession> List(IServiceProvider services) =>
+        UiSession.Start<DistributionTours>(services, "distribution-tours", signedIn: true);
+
+    private static Task<UiSession> Add(IServiceProvider services) =>
+        UiSession.Start<AddDistributionTour>(services, "distribution-tour/add", signedIn: true);
+
+    private static Task<UiSession> Edit(IServiceProvider services, string id) =>
+        UiSession.Start<EditDistributionTour>(services, $"distribution-tour/edit/{Uri.EscapeDataString(id)}", signedIn: true);
+
+    private static Task<UiSession> Detail(IServiceProvider services, string id = Stock.WestId) =>
+        UiSession.Start<StreetsForDistributionTour>(services, $"distribution-tours/{Uri.EscapeDataString(id)}/streets", signedIn: true);
+
+    private static string Shown(IEnumerable<string?> values) => $"[{string.Join(", ", values)}]";
+
+    private static string Plain(Node node) => Regex.Replace(node.Text(), @"\s+", " ").Trim();
+
+    private static Node Link(Node scope, string label) => scope.All(node => node.Name == "a" && Plain(node) == label).Single();
+
+    private static string? Heading(UiSession session) => session.Tree().ById("page-title") is { } title ? Plain(title) : null;
+
+    private static List<Node> Cards(UiSession session) =>
+        session.PageNode<DistributionTours>().All(node => node.Name == "article" && node.Attr("data-tour-id") is not null).ToList();
+
+    private static string CardName(Node card) => Plain(card.All(node => node.Name == "h2").Single());
+
+    private static string[] Badges(Node card) => card.All(node => node.HasClass("ctm-badge")).Select(Plain).ToArray();
+
+    /// <summary>Die Zeilen der Tabelle im Tourdetail: ID, Straßenname und Zettelzahl je Straße.</summary>
+    private static List<(string? Id, string Name, string Forms)> StreetRows(Node page) =>
+        page.All(node => node.Name == "tbody").SelectMany(body => body.All(node => node.Name == "tr"))
+            .Select(row => (row.Attr("data-street-id"), Plain(row.All(node => node.HasClass("ctm-row-title")).Single()),
+                Plain(row.All(node => node.Name == "td" && node.Attr("data-label") == "Zettel").Single()))).ToList();
+
+    private static List<Node> FooterCells(Node page) =>
+        page.All(node => node.Name == "tfoot").SelectMany(foot => foot.All(node => node.Name == "td")).ToList();
+
+    private static string? Part(Node page, string id) => page.ById(id) is { } part ? Plain(part) : null;
+
+    private static Node? Empty(Node page) => page.All(node => node.HasClass("ctm-empty")).SingleOrDefault();
+
+    private static List<Node> Dialogs(UiSession session) => session.Tree().All(node => node.Attr("role") == "dialog").ToList();
+
+    private static Task<List<string>> TourNames(IServiceProvider services) =>
+        Store.Query(services, db => db.DistributionTours.AsNoTracking().OrderBy(tour => tour.Name).ThenBy(tour => tour.Id).Select(tour => tour.Name).ToListAsync());
+
+    private static Task AddTour(IServiceProvider services, string id, string name, string staff) => Store.Query(services, async db =>
+    {
+        db.DistributionTours.Add(new DistributionTourEntity { Id = id, Name = name, Staff = staff });
+        return await db.SaveChangesAsync();
+    });
+
+    private static Task Assign(IServiceProvider services, string streetId, string? tourId, uint forms) =>
+        Store.Query(services, db => db.Streets.Where(street => street.Id == streetId).ExecuteUpdateAsync(set => set
+            .SetProperty(street => street.DistributionTourId, tourId).SetProperty(street => street.DistributionTourFormCount, forms)));
+
+    /// <summary>Tour und Straßen als Text, um „bleibt unverändert“ über einen neuen Datenkontext zu belegen.</summary>
+    private static Task<string> Snapshot(IServiceProvider services) => Store.Query(services, async db =>
+        JsonSerializer.Serialize(new
+        {
+            Tours = await db.DistributionTours.AsNoTracking().OrderBy(tour => tour.Id).ToListAsync(),
+            Streets = await db.Streets.AsNoTracking().OrderBy(street => street.Id).ToListAsync()
+        }));
+
+    /// <summary>Die Links „Bearbeiten“ in den Zeilen der Tabelle des Tourdetails, je Straße einer.</summary>
+    private static List<Node> RowEditLinks(Node page) =>
+        page.All(node => node.Name == "tbody").SelectMany(body => body.All(node => node.Name == "a" && Plain(node) == "Bearbeiten")).ToList();
+
+    private static async Task SaveTour(UiSession session)
+    {
+        await session.SubmitForm("Speichern");
+        await session.Show<StreetsForDistributionTour>();
+    }
+
+    // ---- Exportdialog und Download ----
+
+    private sealed record ExportRun(FileStreamResult File, string Href, string Name, int Count, string Scope, string Preview, Node[] Rows);
+
+    /// <summary>Öffnet „Exportieren“, wählt das Format und lädt die Datei über die Adresse von „Datei herunterladen“.</summary>
+    private static async Task<ExportRun> Export(IServiceProvider services, UiSession session, string format, bool openDialog = true)
+    {
+        if (openDialog)
+        {
+            await session.ClickWithoutWaiting(session.NativeButton("Exportieren"));
+            await session.WaitFor(session.DialogOpen<DistributionTourExportDialog>, "Exportdialog öffnet sich");
+        }
+        await session.Choose("TourExportFormat", format);
+        var dialog = session.DialogNode<DistributionTourExportDialog>();
+        var preview = dialog.ById("tour-export-preview")!;
+        var href = session.PathOf(Link(dialog, "Datei herunterladen"))!;
+        return new(await Download(services, href), href, Plain(dialog.ById("tour-export-filename")!),
+            int.Parse(Plain(dialog.ById("tour-export-count")!), CultureInfo.InvariantCulture), Plain(dialog.ById("tour-export-scope")!),
+            Plain(preview), preview.All(node => node.HasClass("ctm-tour-export-row")).ToArray());
+    }
+
+    /// <summary>
+    /// Ruft die Adresse des Links über den echten ExportController auf: Die Route bestimmt Aktion und Parameter,
+    /// der Abfrageteil (Filter, Sortierung, geladene Beziehungen) geht wie im Browser an die Anfrage.
+    /// </summary>
+    private static async Task<FileStreamResult> Download(IServiceProvider services, string href)
+    {
+        var address = href.Split('?', 2);
+        var path = Uri.UnescapeDataString(address[0]).TrimStart('/');
+        var (method, match) = typeof(ExportController).GetMethods()
+            .SelectMany(action => action.GetCustomAttributes<HttpGetAttribute>().Select(route => (Method: action,
+                Match: Regex.Match(path, "^" + Regex.Replace(Regex.Escape(route.Template!.TrimStart('/')), @"\\\{(\w+)}", "(?<$1>[^/']+)") + "$"))))
+            .Single(route => route.Match.Success);
+        await using var scope = services.CreateAsyncScope();
+        var controller = new ExportController(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService())
+        {
+            ControllerContext = new() { HttpContext = new DefaultHttpContext() }
+        };
+        if (address.Length == 2) controller.Request.QueryString = new QueryString("?" + address[1]);
+        var arguments = method.GetParameters().Select(parameter => match.Groups[parameter.Name!] is { Success: true } group ? (object?)group.Value : null).ToArray();
+        return await (Task<FileStreamResult>)method.Invoke(controller, arguments)!;
+    }
+
+    private static async Task<(string Raw, List<string[]> Rows)> Csv(ExportRun export) => await CollectionExamples.ReadCsv(export.File);
+
+    private static List<string[]> Excel(ExportRun export, out List<(string Value, bool IsNumber)[]> cells)
+    {
+        cells = CollectionExamples.ReadExcel(export.File);
+        return cells.Select(row => row.Select(cell => cell.Value).ToArray()).ToList();
+    }
+
+    private static List<List<PdfText.Run>> Pdf(ExportRun export)
+    {
+        using var stream = export.File.FileStream;
+        return PdfText.Lines(stream);
+    }
+
+    private static List<string> Texts(List<List<PdfText.Run>> lines) => lines.Select(PdfText.LineText).ToList();
+
+    /// <summary>Die Tabellenvorschau zeigt Dateiname, Zeilenzahl und die ersten drei Zeilen der Datei.</summary>
+    private static bool PreviewMatches(ExportRun export, List<string[]> rows)
+    {
+        var previewRows = export.Rows.Select(row => row.Children.Where(cell => cell.Name == "td").Select(cell => cell.Text().Trim()).ToArray());
+        var expected = rows.Skip(1).Take(3).ToList();
+        return export.Name == export.File.FileDownloadName && export.Count == rows.Count - 1 && export.Rows.Length == expected.Count
+            && previewRows.Zip(expected).All(pair => pair.First.SequenceEqual(pair.Second));
+    }
+
+    /// <summary>
+    /// Eine Straßenzeile des Ausdrucks steht zweimal nebeneinander: Ort, Straße und Zettelzahl links, dieselben drei Angaben
+    /// auf derselben Höhe rechts daneben, jede um denselben Abstand nach rechts versetzt.
+    /// </summary>
+    private static bool TwiceSideBySide(List<PdfText.Run> line, params string[] cells)
+    {
+        var half = cells.Length;
+        if (!line.Select(run => run.Text).SequenceEqual(cells.Concat(cells))) return false;
+        var shifts = Enumerable.Range(0, half).Select(index => line[index + half].X - line[index].X).ToList();
+        return shifts.All(shift => shift > 100 && Math.Abs(shift - shifts[0]) < 1) && line.Take(half).Max(run => run.X) < line.Skip(half).Min(run => run.X);
+    }
+
+    // ---- Beispiele E1 bis E11 ----
+
+    private static async Task P4_E1_CreateTour(IServiceProvider services, Checks checks)
+    {
+        var given = await TourNames(services);
+        checks.That("E1", "Gegeben: die Zetteltouren Zettel Ost und Zettel West", given.SequenceEqual([Stock.OstName, Stock.WestName]), Shown(given));
+
+        await using var session = await List(services);
+        await session.Follow<AddDistributionTour>(Link(session.PageNode<DistributionTours>(), "Neue Zetteltour"));
+        var formTitle = Heading(session);
+        await session.Type("Name", SuedName);
+        await session.Type("Staff", "Jugendgruppe C");
+        await session.SubmitForm("Speichern");
+        var created = await Store.Query(services, db => db.DistributionTours.AsNoTracking().SingleOrDefaultAsync(tour => tour.Name == SuedName));
+        checks.That("E1", "Die Orga legt über „Neue Zetteltour“ die Tour „Zettel Süd“ mit Mitarbeiter „Jugendgruppe C“ an und klickt „Speichern“",
+            formTitle == "Neue Zetteltour" && created is { Staff: "Jugendgruppe C" } && (await TourNames(services)).Count == 3 && session.OpenedDialogs.Count == 0,
+            $"Seite={formTitle}, gespeichert={created?.Name}/{created?.Staff} {session.ErrorText}");
+
+        await session.Show<StreetsForDistributionTour>();
+        checks.That("E1", "Die Statusausgabe zeigt „Tour gespeichert: Zettel Süd.“",
+            session.StatusLines().SequenceEqual(["Tour gespeichert: Zettel Süd."]) && session.StatusKindShown() == "ok" && session.Tree().ById("status")?.Attr("role") == "status", Shown(session.StatusLines()));
+        var page = session.PageNode<StreetsForDistributionTour>();
+        var empty = Empty(page);
+        checks.That("E1", "Das Tourdetail zeigt „Dieser Tour ist noch keine Straße zugeordnet“ mit dem Link „Straßen öffnen“",
+            Heading(session) == SuedName && session.Nav.Uri == $"{ListAddress}/{created?.Id}/streets" && empty is not null
+            && Plain(empty.All(node => node.Name == "h2").Single()) == EmptyDetail
+            && empty.All(node => node.Name == "a").Select(link => $"{Plain(link)} -> {session.PathOf(link)}").SequenceEqual(["Straßen öffnen -> /streets"])
+            && page.All(node => node.Name == "table").Count() == 0, $"{Heading(session)} {session.Nav.Uri} {(empty is null ? "kein Leerzustand" : Plain(empty))}");
+
+        await using var list = await List(services);
+        var cards = Cards(list);
+        checks.That("E1", "Die Tourliste zeigt Zettel Ost, Zettel Süd, Zettel West in dieser Reihenfolge",
+            cards.Select(CardName).SequenceEqual([Stock.OstName, SuedName, Stock.WestName]), Shown(cards.Select(CardName)));
+        var sued = cards.SingleOrDefault(card => card.Attr("data-tour-id") == created?.Id);
+        checks.That("E1", "Zettel Süd steht in der Tourliste mit „0 Straßen“ und „0 Zettel“",
+            sued is not null && Badges(sued).SequenceEqual(["0 Straßen", "0 Zettel"]), sued is null ? "keine Karte" : Shown(Badges(sued)));
+        checks.That("E1", "Keine Renderfehler", session.Errors.Count == 0 && list.Errors.Count == 0, session.ErrorText + list.ErrorText);
+
+        checks.That("P4-K1", "Anlegen: Die neue Tour steht mit dem bisherigen Audit-Benutzer und ihrem Erstelldatum in der Datenbank; die Liste führt mit benannten Links zu Detail und Bearbeiten",
+            created is { CreatedBy: "Anonymous" } && created.CreatedAt > DateTime.UtcNow.AddMinutes(-10) && sued is not null
+            && list.PathOf(Link(sued, "Straßen öffnen")) == $"/distribution-tours/{created.Id}/streets" && Link(sued, "Straßen öffnen").Attr("aria-label") == "Straßen öffnen: Zettel Süd"
+            && list.PathOf(Link(sued, "Bearbeiten")) == $"/distribution-tour/edit/{created.Id}" && Link(sued, "Bearbeiten").Attr("aria-label") == "Zettel Süd bearbeiten",
+            $"Ersteller={created?.CreatedBy}");
+    }
+
+    private static async Task P4_E2_EditStaff(IServiceProvider services, Checks checks)
+    {
+        await using var session = await Detail(services);
+        var before = Part(session.PageNode<StreetsForDistributionTour>(), "tour-staff");
+        await session.Follow<EditDistributionTour>(Link(session.PageNode<StreetsForDistributionTour>().All(node => node.HasClass("ctm-page-head")).Single(), "Bearbeiten"));
+        checks.That("E2", "Gegeben: Zettel West mit Mitarbeiter „Jugendgruppe A“; „Bearbeiten“ öffnet die Seite „Zettel West bearbeiten“ mit dem Mitarbeiter im Feld",
+            before == "Mitarbeiter Jugendgruppe A" && Heading(session) == "Zettel West bearbeiten" && session.Nav.Uri == $"http://localhost/distribution-tour/edit/{Stock.WestId}"
+            && session.Value("Name") == Stock.WestName && session.Value("Staff") == "Jugendgruppe A" && session.OpenedDialogs.Count == 0, $"{before} | {Heading(session)} | {session.Value("Staff")}");
+
+        await session.Type("Staff", "Pfadfinder West");
+        await SaveTour(session);
+        var page = session.PageNode<StreetsForDistributionTour>();
+        checks.That("E2", "Nach dem Speichern zeigt das Tourdetail „Mitarbeiter Pfadfinder West“",
+            Heading(session) == Stock.WestName && Part(page, "tour-staff") == "Mitarbeiter Pfadfinder West" && session.StatusLines().SequenceEqual(["Tour gespeichert: Zettel West."]),
+            $"{Part(page, "tour-staff")} {Shown(session.StatusLines())}");
+
+        var export = await Export(services, session, "PDF");
+        var print = Texts(Pdf(export));
+        checks.That("E2", "Der PDF-Ausdruck von Zettel West enthält „Team: Pfadfinder West“",
+            print.Contains("Team: Pfadfinder West") && print.Contains("Zetteltour: Zettel West") && !print.Any(line => line.Contains("Jugendgruppe A")) && export.File.FileDownloadName == "zetteltour-zettel-west.pdf",
+            Shown(print));
+        var stored = await Store.Query(services, db => db.DistributionTours.AsNoTracking().SingleAsync(tour => tour.Id == Stock.WestId));
+        checks.That("P4-K1", "Team bearbeiten: Dieselbe Tour trägt den neuen Mitarbeiter und den Bearbeiter; Name und Straßen bleiben",
+            stored is { Name: Stock.WestName, Staff: "Pfadfinder West", UpdatedBy: "Anonymous" } && (await TourNames(services)).Count == 2
+            && StreetRows(page).Select(row => row.Name).SequenceEqual(["Ahornweg", "Birkenallee", "Eichenstraße"]) && session.Errors.Count == 0, $"{stored.Staff} {session.ErrorText}");
+    }
+
+    /// <summary>
+    /// E3 führt über das Straßenformular aus P3 (Seite „Straße bearbeiten“ unter /street/edit/{Id}): Die Orga öffnet die
+    /// Lindenstraße über „Bearbeiten“ in der Straßenliste, wählt Zettel Ost, trägt 20 Zettel ein und speichert. Danach
+    /// lädt der Test Tourdetail und Start in neuen Sitzungen.
+    /// </summary>
+    private static async Task P4_E3_AssignStreetInStreetForm(IServiceProvider services, Checks checks)
+    {
+        const string example = "Die Orga setzt im Formular der Lindenstraße die Zetteltour „Zettel Ost“ und 20 Zettel und speichert; das Tourdetail zeigt Kastanienweg mit 30 und Lindenstraße mit 20 Zetteln und die Summe 50, und der Start nennt keine Straße ohne Zetteltour mehr";
+        var streets = await Store.Query(services, db => db.Streets.AsNoTracking().Where(street => street.Id == Stock.Kastanienweg || street.Id == Stock.Lindenstrasse).ToListAsync());
+        var kastanie = streets.Single(street => street.Id == Stock.Kastanienweg);
+        var linde = streets.Single(street => street.Id == Stock.Lindenstrasse);
+        await using var startBefore = await UiSession.Start<ChristmasTreeManager.Components.Pages.Index>(services, "", signedIn: true);
+        var hintBefore = startBefore.Tree().ById("streets-without-distribution-tour") is { } shownBefore ? Plain(shownBefore) : null;
+        checks.That("E3", "Gegeben: Zettel Ost mit Kastanienweg (30 Zettel) und die Lindenstraße ohne Zetteltour; der Start nennt sie als einzige Straße ohne Zetteltour",
+            kastanie is { DistributionTourId: Stock.OstId, DistributionTourFormCount: 30 } && linde.DistributionTourId is null
+            && await Store.Query(services, db => db.Streets.CountAsync(street => street.DistributionTourId == Stock.OstId)) == 1
+            && await Store.Query(services, db => db.Streets.CountAsync(street => street.DistributionTourId == null)) == 1
+            && hintBefore == "1 Straßen ohne Zetteltour Straßen zuordnen",
+            $"Kastanienweg={kastanie.DistributionTourId}/{kastanie.DistributionTourFormCount}, Lindenstraße={linde.DistributionTourId ?? "ohne"}, Start: {hintBefore ?? "kein Hinweis"}");
+
+        // P4-K2: „Bearbeiten“ der Detailzeile führt über die ID der Straße zur Seite aus P3.
+        await using var detail = await Detail(services, Stock.OstId);
+        var links = RowEditLinks(detail.PageNode<StreetsForDistributionTour>());
+        checks.That("P4-K2", "„Bearbeiten“ in der Zeile des Kastanienwegs führt zur Seite „Straße bearbeiten“ aus P3 unter /street/edit/ mit der ID dieser Straße und heißt für Vorleseprogramme „Kastanienweg bearbeiten“",
+            links.Select(link => $"{link.Attr("aria-label")} -> {detail.PathOf(link)}").SequenceEqual([$"Kastanienweg bearbeiten -> /street/edit/{Stock.Kastanienweg}"])
+            && links.All(link => link.HasClass("ctm-btn") && link.Attr("tabindex") is null),
+            Shown(links.Select(link => $"{link.Attr("aria-label")} -> {detail.PathOf(link)}")));
+        await detail.Follow<EditStreet>(links.Single());
+        checks.That("P4-K2", "Der Link öffnet die Seite „Kastanienweg bearbeiten“ mit Zettel Ost und 30 Zetteln im Formular",
+            detail.PageShown<EditStreet>() && Heading(detail) == "Kastanienweg bearbeiten" && detail.ChosenText("DistributionTourId") == Stock.OstName
+            && detail.Value("DistributionTourFormCount") == "30" && detail.OpenedDialogs.Count == 0 && detail.Errors.Count == 0,
+            $"{Heading(detail)} {detail.ChosenText("DistributionTourId")} {detail.Value("DistributionTourFormCount")} {detail.ErrorText}");
+
+        // E3: das Straßenformular aus P3 über die Straßenliste.
+        await using var session = await UiSession.Start<Streets>(services, "streets", signedIn: true);
+        var lindenLink = session.PageNode<Streets>().All(node => node.Name == "a" && Plain(node) == "Bearbeiten" && node.Attr("href") == $"street/edit/{Uri.EscapeDataString(Stock.Lindenstrasse)}").Single();
+        await session.Follow<EditStreet>(lindenLink);
+        session.Nav.Navigations.Clear();
+        var opened = Heading(session);
+        await session.Choose("DistributionTourId", Stock.OstName);
+        await session.Type("DistributionTourFormCount", "20");
+        await session.Save(Pilot.Trigger.SaveButton);
+        checks.That("E3", "Im Formular der Lindenstraße („Lindenstraße bearbeiten“) Zetteltour „Zettel Ost“ und 20 Zettel eintragen und speichern: die Seite führt ohne Fehler zur Straßenliste",
+            opened == "Lindenstraße bearbeiten" && session.Nav.Navigations.SequenceEqual([("http://localhost/streets", false)]) && session.VisibleErrors().Count == 0 && session.Errors.Count == 0,
+            $"{opened} {Shown(session.Nav.Navigations.Select(navigation => navigation.Uri))} {session.ErrorText}");
+        var saved = await Store.Query(services, db => db.Streets.AsNoTracking().SingleAsync(street => street.Id == Stock.Lindenstrasse));
+        checks.That("E3", "Neu gelesen: Die Lindenstraße steht auf Zettel Ost mit 20 Zetteln",
+            saved is { DistributionTourId: Stock.OstId, DistributionTourFormCount: 20 }, $"{saved.DistributionTourId}/{saved.DistributionTourFormCount}");
+
+        // Erneut geladen: Tourdetail und Start in neuen Sitzungen.
+        await using var reloaded = await Detail(services, Stock.OstId);
+        var page = reloaded.PageNode<StreetsForDistributionTour>();
+        var rows = StreetRows(page);
+        checks.That("E3", "Das Tourdetail von Zettel Ost zeigt Kastanienweg mit 30 und Lindenstraße mit 20 Zetteln",
+            Heading(reloaded) == Stock.OstName && rows.Select(row => (row.Name, row.Forms)).SequenceEqual([("Kastanienweg", "30"), ("Lindenstraße", "20")]),
+            Shown(rows.Select(row => $"{row.Name} {row.Forms}")));
+        checks.That("E3", "Das Tourdetail von Zettel Ost zeigt die Summe 50",
+            FooterCells(page).Select(Plain).SequenceEqual(["Summe", "50"]) && Part(page, "tour-form-count") == "50 Zettel" && Part(page, "tour-street-count") == "2 Straßen",
+            $"{Shown(FooterCells(page).Select(Plain))} {Part(page, "tour-form-count")}");
+        var reloadedLinks = RowEditLinks(page).Select(link => $"{link.Attr("aria-label")} -> {reloaded.PathOf(link)}").ToList();
+        checks.That("P4-K2", "Nach dem Speichern hat auch die neue Zeile der Lindenstraße „Bearbeiten“ mit ihrer ID und ihrem Namen",
+            reloadedLinks.SequenceEqual([$"Kastanienweg bearbeiten -> /street/edit/{Stock.Kastanienweg}", $"Lindenstraße bearbeiten -> /street/edit/{Stock.Lindenstrasse}"]), Shown(reloadedLinks));
+        await using var start = await UiSession.Start<ChristmasTreeManager.Components.Pages.Index>(services, "", signedIn: true);
+        checks.That("E3", "Der Start nennt keine Straße ohne Zetteltour mehr",
+            start.Tree().ById("streets-without-distribution-tour") is null && !start.Tree().Text().Contains("ohne Zetteltour") && start.Errors.Count == 0 && reloaded.Errors.Count == 0,
+            start.ErrorText + reloaded.ErrorText);
+    }
+
+    private static async Task P4_E4_DetailTable(IServiceProvider services, Checks checks)
+    {
+        var given = await Store.Query(services, db => db.Streets.AsNoTracking().Where(street => street.DistributionTourId == Stock.WestId)
+            .OrderBy(street => street.Id).Select(street => $"{street.Name} {street.DistributionTourFormCount}").ToListAsync());
+        checks.That("E4", "Gegeben: Zettel West mit Ahornweg (40 Zettel), Eichenstraße (35) und Birkenallee (25)",
+            given.Order(StringComparer.Ordinal).SequenceEqual(["Ahornweg 40", "Birkenallee 25", "Eichenstraße 35"]), Shown(given));
+
+        await using var session = await Detail(services);
+        var page = session.PageNode<StreetsForDistributionTour>();
+        var rows = StreetRows(page);
+        checks.That("E4", "Die Tabelle des Tourdetails zeigt Ahornweg, Birkenallee und Eichenstraße mit ihren Zettelzahlen 40, 25 und 35",
+            Heading(session) == Stock.WestName && rows.Select(row => (row.Name, row.Forms)).SequenceEqual([("Ahornweg", "40"), ("Birkenallee", "25"), ("Eichenstraße", "35")]),
+            Shown(rows.Select(row => $"{row.Name} {row.Forms}")));
+        var footer = FooterCells(page);
+        checks.That("E4", "In der Fußzeile steht die Summe 100",
+            footer.Select(Plain).SequenceEqual(["Summe", "100"]) && page.All(node => node.Name == "tfoot").Count() == 1, Shown(footer.Select(Plain)));
+        checks.That("E4", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
+        checks.That("P4-K2", "Der Kopf des Tourdetails nennt Mitarbeiter, Straßenzahl und Zettelsumme; Kastanienweg der Gegentour fehlt",
+            Part(page, "tour-staff") == "Mitarbeiter Jugendgruppe A" && Part(page, "tour-street-count") == "3 Straßen" && Part(page, "tour-form-count") == "100 Zettel"
+            && rows.All(row => row.Name != "Kastanienweg") && rows.Select(row => row.Id).SequenceEqual([Stock.Ahornweg, Stock.Birkenallee, Stock.Eichenstrasse]),
+            $"{Part(page, "tour-staff")} · {Part(page, "tour-street-count")} · {Part(page, "tour-form-count")}");
+        var links = RowEditLinks(page).Select(link => $"{link.Attr("aria-label")} -> {session.PathOf(link)}").ToList();
+        checks.That("P4-K2", "Jede Straßenzeile hat „Bearbeiten“ zur Seite „Straße bearbeiten“ aus P3: Ziel /street/edit/ mit der ID der Straße, zugänglicher Name „Straße bearbeiten“, in der Reihenfolge der Tabelle",
+            links.SequenceEqual([$"Ahornweg bearbeiten -> /street/edit/{Stock.Ahornweg}", $"Birkenallee bearbeiten -> /street/edit/{Stock.Birkenallee}", $"Eichenstraße bearbeiten -> /street/edit/{Stock.Eichenstrasse}"])
+            && typeof(EditStreet).GetCustomAttributes<RouteAttribute>().Any(route => route.Template == "/street/edit/{Id}"), Shown(links));
+    }
+
+    private static async Task P4_E5_BlockedDelete(IServiceProvider services, Checks checks)
+    {
+        var before = await Snapshot(services);
+        var given = await Store.Query(services, db => db.Streets.AsNoTracking().Where(street => street.DistributionTourId == Stock.OstId).Select(street => street.Name).ToListAsync());
+        await using var session = await Edit(services, Stock.OstId);
+        checks.That("E5", "Gegeben: Zettel Ost mit der Straße Kastanienweg; geöffnet ist „Zettel Ost bearbeiten“",
+            given.SequenceEqual(["Kastanienweg"]) && Heading(session) == "Zettel Ost bearbeiten", $"{Shown(given)} {Heading(session)}");
+
+        await session.ClickWithoutWaiting(session.NativeButton("Löschen"));
+        await session.WaitFor(() => session.OpenedDialogs.Count == 1, "Sperrdialog");
+        var dialog = Dialogs(session).Single();
+        const string message = "„Zettel Ost“ hat noch 1 Straße: Kastanienweg. Ordnen Sie diese Straße zuerst einer anderen Tour oder keiner Tour zu. Danach lässt sich die Tour löschen.";
+        var text = dialog.All(node => node.Name == "p").Select(node => node.Text().Trim()).ToList();
+        checks.That("E5", "Der Dialog „Tour kann nicht gelöscht werden“ zeigt wörtlich den freigegebenen Text",
+            session.OpenedDialogs.Single() == "Tour kann nicht gelöscht werden" && text.SequenceEqual([message]), $"{session.OpenedDialogs.Single()}: {Shown(text)}");
+        var buttons = dialog.All(node => node.Name == "button").Select(Plain).ToList();
+        checks.That("E5", "Der Dialog bietet nur „Schließen“", buttons.SequenceEqual(["Schließen"]) && dialog.All(node => node.Name == "a").Count() == 0, Shown(buttons));
+
+        await session.ClickWithoutWaiting(session.NativeButton("Schließen"));
+        await session.WaitFor(() => session.Js.LastFocus == "delete-tour", "Fokus zurück auf Löschen");
+        checks.That("E5", "Zettel Ost und Kastanienweg bleiben unverändert",
+            before == await Snapshot(services) && session.PageShown<EditDistributionTour>() && session.Nav.Navigations.Count == 0 && Dialogs(session).Count == 0, "Bestand weicht ab");
+        checks.That("E5", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
+        checks.That("P4-K4", "Der Sperrdialog schließt mit Esc, hat keine Schließen-Ecke, und der Fokus geht zurück auf „Löschen“",
+            session.LastDialogOptions is { CloseDialogOnEsc: true, ShowClose: false } && session.Js.LastFocus == "delete-tour"
+            && !session.Tree().ById("delete-tour")!.Attributes.ContainsKey("disabled"), $"Fokus={session.Js.LastFocus}");
+    }
+
+    private static async Task P4_E6_ListCsv(IServiceProvider services, Checks checks)
+    {
+        var given = await Store.Query(services, db => db.DistributionTours.AsNoTracking().OrderBy(tour => tour.Name).Select(tour => $"{tour.Name} ({tour.Staff})").ToListAsync());
+        checks.That("E6", "Gegeben: Zettel Ost (Jugendgruppe B) und Zettel West (Jugendgruppe A)", given.SequenceEqual(["Zettel Ost (Jugendgruppe B)", "Zettel West (Jugendgruppe A)"]), Shown(given));
+
+        await using var session = await List(services);
+        var export = await Export(services, session, "CSV");
+        var (raw, rows) = await Csv(export);
+        checks.That("E6", "Die Kopfzeile der CSV-Datei lautet „Id,Name,Staff,CreatedBy,UpdatedBy,UpdatedAt,CreatedAt“",
+            raw.Split('\n', 2)[0].TrimEnd('\r') == ListHeader, raw.Split('\n', 2)[0]);
+        checks.That("E6", "Danach folgen genau zwei Zeilen, zuerst Zettel Ost, dann Zettel West",
+            rows.Count == 3 && rows.All(row => row.Length == 7) && rows.Skip(1).Select(row => row[1]).SequenceEqual([Stock.OstName, Stock.WestName])
+            && rows.Skip(1).Select(row => row[0]).SequenceEqual([Stock.OstId, Stock.WestId]), Shown(rows.Select(row => string.Join("|", row))));
+        checks.That("P4-K3", "Tourliste als CSV: Der Dialog nennt Umfang, Dateiname „zetteltouren.csv“ und Zeilenzahl; die Vorschau zeigt die Zeilen der Datei",
+            PreviewMatches(export, rows) && export.Name == "zetteltouren.csv" && export.Scope == "Alle 2 Zetteltouren, nach Namen sortiert"
+            && export.Href == "/export/distributiontours/csv" && session.Errors.Count == 0, $"{export.Name} | {export.Scope} | {export.Href} {session.ErrorText}");
+    }
+
+    private static async Task P4_E7_ListExcel(IServiceProvider services, Checks checks)
+    {
+        await using var session = await List(services);
+        var export = await Export(services, session, "Excel");
+        var rows = Excel(export, out _);
+        checks.That("E7", "Die Excel-Datei hat die sieben Spalten der CSV-Datei",
+            rows.Count > 0 && rows[0].SequenceEqual(ListHeader.Split(',')) && rows.All(row => row.Length == 7), rows.Count == 0 ? "leer" : string.Join(",", rows[0]));
+        checks.That("E7", "Sie hat genau zwei Datenzeilen: Zettel Ost mit Staff „Jugendgruppe B“ und Zettel West mit Staff „Jugendgruppe A“",
+            rows.Count == 3 && rows.Skip(1).Select(row => (row[1], row[2])).SequenceEqual([(Stock.OstName, "Jugendgruppe B"), (Stock.WestName, "Jugendgruppe A")]),
+            Shown(rows.Skip(1).Select(row => string.Join("|", row))));
+        checks.That("P4-K3", "Tourliste als Excel: Dateiname „zetteltouren.xlsx“, gültige Excel-Datei, Vorschau wie die Datei",
+            PreviewMatches(export, rows) && export.Name == "zetteltouren.xlsx" && export.Href == "/export/distributiontours/excel"
+            && export.File.ContentType == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" && session.Errors.Count == 0, $"{export.Name} | {export.Href} {session.ErrorText}");
+    }
+
+    private static async Task P4_E8_DetailPdf(IServiceProvider services, Checks checks)
+    {
+        var given = await Store.Query(services, db => db.Streets.AsNoTracking().Where(street => street.DistributionTourId == Stock.WestId)
+            .OrderBy(street => street.Name).Select(street => $"{street.City}, {street.Name}, {street.DistributionTourFormCount}").ToListAsync());
+        await using var session = await Detail(services);
+        checks.That("E8", "Gegeben: Zettel West mit Team „Jugendgruppe A“ und den Straßen Ahornweg (40), Eichenstraße (35) und Birkenallee (25) in Musterstadt",
+            given.SequenceEqual(["Musterstadt, Ahornweg, 40", "Musterstadt, Birkenallee, 25", "Musterstadt, Eichenstraße, 35"])
+            && Part(session.PageNode<StreetsForDistributionTour>(), "tour-staff") == "Mitarbeiter Jugendgruppe A", Shown(given));
+
+        var export = await Export(services, session, "PDF");
+        var lines = Pdf(export);
+        var print = Texts(lines);
+        checks.That("E8", "Der Ausdruck zeigt „Zetteltour: Zettel West“ und „Team: Jugendgruppe A“",
+            print.Take(2).SequenceEqual(["Zetteltour: Zettel West", "Team: Jugendgruppe A"]), Shown(print));
+        checks.That("E8", "Dann folgt je Straße eine Zeile „Musterstadt, Ahornweg, 40“, „Musterstadt, Birkenallee, 25“, „Musterstadt, Eichenstraße, 35“, die zweimal nebeneinander steht",
+            lines.Count == 6 && TwiceSideBySide(lines[2], "Musterstadt", "Ahornweg", "40") && TwiceSideBySide(lines[3], "Musterstadt", "Birkenallee", "25")
+            && TwiceSideBySide(lines[4], "Musterstadt", "Eichenstraße", "35"),
+            Shown(lines.Select(line => string.Join(" ", line.Select(run => $"{run.Text}@{run.X:F0}/{run.Top:F0}")))));
+        checks.That("E8", "Am Ende steht zweimal „Summe Zettel: 100“",
+            lines.Count == 6 && TwiceSideBySide(lines[5], "Summe Zettel:", "100"), lines.Count == 0 ? "leer" : PdfText.LineText(lines[^1]));
+        checks.That("P4-K3", "Tourdetail als PDF: Dateiname „zetteltour-zettel-west.pdf“; die Vorschau zeigt Kopf, Team, die Zeilen doppelt und zweimal die Summe wie der Ausdruck",
+            export.Name == "zetteltour-zettel-west.pdf" && export.Name == export.File.FileDownloadName && export.Count == 3 && export.Rows.Length == 3
+            && export.Href == $"/export/distributiontours/{Stock.WestId}/streets/pdf"
+            && export.Preview.Contains("Zetteltour: Zettel West") && export.Preview.Contains("Team: Jugendgruppe A")
+            && export.Rows.Select(Plain).SequenceEqual(given.Select(row => $"{row} · {row}")) && export.Preview.Contains("Summe Zettel: 100 · Summe Zettel: 100")
+            && export.Scope == "Zettel West: 3 Straßen, 100 Zettel insgesamt, nach Straßennamen sortiert" && session.Errors.Count == 0, $"{export.Name} | {export.Scope} | {export.Preview} {session.ErrorText}");
+    }
+
+    private static async Task P4_E9_DetailCsv(IServiceProvider services, Checks checks)
+    {
+        var ahorn = await Store.Query(services, db => db.Streets.AsNoTracking().SingleAsync(street => street.Id == Stock.Ahornweg));
+        var kastanie = await Store.Query(services, db => db.Streets.AsNoTracking().SingleAsync(street => street.Id == Stock.Kastanienweg));
+        checks.That("E9", "Gegeben: Zettel West, der Ahornweg gilt ab Hausnummer 3 ohne Obergrenze; Kastanienweg gehört zu Zettel Ost",
+            ahorn is { DistributionTourId: Stock.WestId, LowestHouseNumber: 3, HighestHouseNumber: uint.MaxValue } && kastanie.DistributionTourId == Stock.OstId,
+            $"Ahornweg {ahorn.LowestHouseNumber}-{ahorn.HighestHouseNumber}, Kastanienweg {kastanie.DistributionTourId}");
+
+        await using var session = await Detail(services);
+        var export = await Export(services, session, "CSV");
+        var (raw, rows) = await Csv(export);
+        checks.That("E9", "Die Datei hat die 16 Spalten des Straßenexports",
+            raw.Split('\n', 2)[0].TrimEnd('\r') == StreetHeader && rows.Count > 0 && rows[0].Length == 16 && rows.All(row => row.Length == 16)
+            && rows[0].SequenceEqual(ExportService.GetProperties(typeof(Street)).Select(column => column.Key)), raw.Split('\n', 2)[0]);
+        checks.That("E9", "Sie hat genau drei Zeilen Ahornweg, Birkenallee, Eichenstraße mit DistributionTourFormCount 40, 25 und 35",
+            rows.Count == 4 && rows.Skip(1).Select(row => (row[StreetName], row[StreetForms])).SequenceEqual([("Ahornweg", "40"), ("Birkenallee", "25"), ("Eichenstraße", "35")]),
+            Shown(rows.Skip(1).Select(row => $"{row[StreetName]} {row[StreetForms]}")));
+        checks.That("E9", "DisplayName lautet bei Ahornweg „Ahornweg 3-ꝏ | Musterstadt“", rows.Count > 1 && rows[1][StreetDisplayName] == "Ahornweg 3-ꝏ | Musterstadt", rows.Count > 1 ? rows[1][StreetDisplayName] : "keine Zeile");
+        checks.That("E9", "Kastanienweg fehlt", !raw.Contains("Kastanienweg") && rows.All(row => row[StreetId] != Stock.Kastanienweg), raw);
+        checks.That("P4-K3", "Tourdetail als CSV: Dateiname „zetteltour-zettel-west.csv“, Vorschau wie die Datei; die Spalten der Tourzuordnung sind gefüllt, weil die Tourbeziehungen geladen sind",
+            PreviewMatches(export, rows) && export.Name == "zetteltour-zettel-west.csv" && export.File.ContentType == "text/csv"
+            && rows.Skip(1).All(row => row[StreetTourId] == Stock.WestId) && rows.Skip(1).Select(row => row[StreetCollectionTourId]).SequenceEqual([Stock.NordId, Stock.SuedId, Stock.NordId])
+            && export.Href.StartsWith("/export/streets/csv(fileName='zetteltour-zettel-west')?", StringComparison.Ordinal) && session.Errors.Count == 0, $"{export.Name} | {export.Href} {session.ErrorText}");
+    }
+
+    private static async Task P4_E10_DetailExcel(IServiceProvider services, Checks checks)
+    {
+        await using var session = await Detail(services);
+        var export = await Export(services, session, "Excel");
+        var rows = Excel(export, out var cells);
+        checks.That("E10", "Es entsteht eine Excel-Datei mit den 16 Spalten des Straßenexports",
+            export.File.ContentType == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" && export.File.FileDownloadName == "zetteltour-zettel-west.xlsx"
+            && rows.Count > 0 && rows[0].SequenceEqual(StreetHeader.Split(',')) && rows.All(row => row.Length == 16), rows.Count == 0 ? "leer" : string.Join(",", rows[0]));
+        checks.That("E10", "Sie hat genau drei Datenzeilen Ahornweg, Birkenallee, Eichenstraße",
+            rows.Count == 4 && rows.Skip(1).Select(row => row[StreetName]).SequenceEqual(["Ahornweg", "Birkenallee", "Eichenstraße"]), Shown(rows.Skip(1).Select(row => row[StreetName])));
+        checks.That("E10", "DistributionTourFormCount steht als Zahl 40, 25 und 35 darin",
+            cells.Count == 4 && cells.Skip(1).Select(row => row[StreetForms]).SequenceEqual([("40", true), ("25", true), ("35", true)]),
+            Shown(cells.Skip(1).Select(row => $"{row[StreetForms].Value} Zahl={row[StreetForms].IsNumber}")));
+        checks.That("P4-K3", "Tourdetail als Excel: Die Aktion liefert eine Datei (bisher geschah nichts); Dateiname „zetteltour-zettel-west.xlsx“, Vorschau wie die Datei, Kastanienweg fehlt",
+            PreviewMatches(export, rows) && export.Name == "zetteltour-zettel-west.xlsx" && rows.All(row => row[StreetName] != "Kastanienweg")
+            && export.Href.StartsWith("/export/streets/excel(fileName='zetteltour-zettel-west')?", StringComparison.Ordinal) && session.Errors.Count == 0, $"{export.Name} | {export.Href} {session.ErrorText}");
+    }
+
+    private static async Task P4_E11_EmptyPdf(IServiceProvider services, Checks checks)
+    {
+        await AddTour(services, SuedId, SuedName, "Jugendgruppe C");
+        await using var session = await Detail(services, SuedId);
+        var page = session.PageNode<StreetsForDistributionTour>();
+        checks.That("E11", "Gegeben: die Zetteltour „Zettel Süd“ mit Mitarbeiter „Jugendgruppe C“ und ohne Straße",
+            Heading(session) == SuedName && Part(page, "tour-staff") == "Mitarbeiter Jugendgruppe C" && Part(page, "tour-street-count") == "0 Straßen" && Empty(page) is not null,
+            $"{Heading(session)} {Part(page, "tour-staff")} {Part(page, "tour-street-count")}");
+
+        var export = await Export(services, session, "PDF");
+        var print = Texts(Pdf(export));
+        checks.That("E11", "Der Ausdruck zeigt „Zetteltour: Zettel Süd“ und „Team: Jugendgruppe C“", print.Take(2).SequenceEqual(["Zetteltour: Zettel Süd", "Team: Jugendgruppe C"]), Shown(print));
+        checks.That("E11", "Er enthält keine Straßenzeile und zweimal „Summe Zettel: 0“", print.Skip(2).SequenceEqual(["Summe Zettel: 0 Summe Zettel: 0"]) && print.Count == 3, Shown(print));
+        checks.That("P4-K3", "Leerer Ausdruck: Dateiname „zetteltour-zettel-sued.pdf“; die Vorschau nennt 0 Zeilen, Kopf, Team und zweimal die Summe 0",
+            export.Name == "zetteltour-zettel-sued.pdf" && export.Name == export.File.FileDownloadName && export.Count == 0 && export.Rows.Length == 0
+            && export.Preview.Contains("Zetteltour: Zettel Süd") && export.Preview.Contains("Team: Jugendgruppe C") && export.Preview.Contains("Summe Zettel: 0 · Summe Zettel: 0")
+            && export.Preview.Contains("Keine Zeilen. Der Ausdruck enthält nur Kopf, Team und die Summe 0.") && session.Errors.Count == 0, $"{export.Name} | {export.Preview} {session.ErrorText}");
+    }
+
+    // ---- Kriterien P4-K1 bis P4-K4 über die Beispiele hinaus ----
+
+    private static async Task ListDetailAndEmptyStates(IServiceProvider services, Checks checks)
+    {
+        await AddTour(services, SuedId, SuedName, "   ");
+        await using var list = await List(services);
+        var cards = Cards(list);
+        string[] Line(Node card) => [CardName(card), Plain(card.All(node => node.HasClass("ctm-muted")).Single()), .. Badges(card)];
+        checks.That("P4-K1", "Die Tourliste zeigt je Tour Name, Mitarbeiter, Straßenzahl und Zettelzahl nach Namen; ohne Mitarbeiter steht „Mitarbeiter offen“",
+            cards.Select(card => string.Join(" | ", Line(card))).SequenceEqual(["Zettel Ost | Mitarbeiter Jugendgruppe B | 1 Straße | 30 Zettel", "Zettel Süd | Mitarbeiter offen | 0 Straßen | 0 Zettel",
+                "Zettel West | Mitarbeiter Jugendgruppe A | 3 Straßen | 100 Zettel"]), Shown(cards.Select(card => string.Join(" | ", Line(card)))));
+        var actions = cards.SelectMany(card => card.All(node => node.Name == "a").Select(link => $"{link.Attr("aria-label")} -> {list.PathOf(link)}")).ToList();
+        checks.That("P4-K1", "Jede Tour hat die sichtbaren Aktionen „Straßen öffnen“ und „Bearbeiten“; gleichlautende Aktionen tragen den Namen ihrer Tour als zugänglichen Namen",
+            actions.SequenceEqual(new[] { (Stock.OstId, Stock.OstName), (SuedId, SuedName), (Stock.WestId, Stock.WestName) }.SelectMany(tour => new[]
+                { $"Straßen öffnen: {tour.Item2} -> /distribution-tours/{tour.Item1}/streets", $"{tour.Item2} bearbeiten -> /distribution-tour/edit/{tour.Item1}" }))
+            && cards.All(card => card.All(node => node.Name == "a").Select(Plain).SequenceEqual(["Straßen öffnen", "Bearbeiten"])), Shown(actions));
+        var head = list.PageNode<DistributionTours>().All(node => node.HasClass("ctm-page-head")).Single();
+        checks.That("P4-K1", "Im Kopf der Liste stehen „Exportieren“ und „Neue Zetteltour“ zur eigenen Seite; die Liste öffnet keinen Dialog",
+            Heading(list) == "Zetteltouren" && list.PathOf(Link(head, "Neue Zetteltour")) == "/distribution-tour/add" && head.All(node => node.Name == "button").Select(Plain).SequenceEqual(["Exportieren"])
+            && list.OpenedDialogs.Count == 0 && list.Errors.Count == 0, list.ErrorText);
+
+        await using var detail = await Detail(services, SuedId);
+        var page = detail.PageNode<StreetsForDistributionTour>();
+        var empty = Empty(page);
+        checks.That("P4-K2", "Leeres Tourdetail: „Mitarbeiter offen“, 0 Straßen, 0 Zettel und der Leerzustand mit dem Link „Straßen öffnen“ zur Straßenliste",
+            Part(page, "tour-staff") == "Mitarbeiter offen" && Part(page, "tour-street-count") == "0 Straßen" && Part(page, "tour-form-count") == "0 Zettel"
+            && empty is not null && Plain(empty.All(node => node.Name == "h2").Single()) == EmptyDetail && detail.PathOf(Link(empty, "Straßen öffnen")) == "/streets"
+            && page.All(node => node.Name == "table").Count() == 0, empty is null ? "kein Leerzustand" : Plain(empty));
+        checks.That("P4-K2", "Der Kopf des Tourdetails bietet „Exportieren“ und „Bearbeiten“ der Tour mit dem zugänglichen Namen „Zettel Süd bearbeiten“",
+            detail.PathOf(Link(page, "Bearbeiten")) == $"/distribution-tour/edit/{SuedId}" && Link(page, "Bearbeiten").Attr("aria-label") == "Zettel Süd bearbeiten"
+            && page.All(node => node.Name == "button").Select(Plain).SequenceEqual(["Exportieren"]), Link(page, "Bearbeiten").Attr("aria-label"));
+
+        // Eine Straße: Einzahl im Kopf, Hausnummernbereich wie im Entwurf.
+        await using var ost = await Detail(services, Stock.OstId);
+        await using var west = await Detail(services);
+        string Ranges(UiSession session) => string.Join(", ", session.PageNode<StreetsForDistributionTour>().All(node => node.Name == "td" && node.Attr("data-label") == "Nummern").Select(Plain));
+        checks.That("P4-K2", "Das Tourdetail zeigt je Straße Ortsteil und Hausnummernbereich („ab 3“, „1–30“) und zählt eine einzelne Straße in der Einzahl",
+            Part(ost.PageNode<StreetsForDistributionTour>(), "tour-street-count") == "1 Straße" && Ranges(ost) == "1–20" && Ranges(west) == "ab 3, 1–30, 1–60"
+            && west.PageNode<StreetsForDistributionTour>().All(node => node.Name == "td" && node.Attr("data-label") == "Ortsteil").Select(Plain).SequenceEqual(["Nord", "Süd", "Nord"]),
+            $"{Ranges(ost)} | {Ranges(west)}");
+
+        // Tour nicht (mehr) vorhanden: Detail und Bearbeiten zeigen den Rückweg.
+        foreach (var (name, open) in new (string, Func<Task<UiSession>>)[]
+        {
+            ("Tourdetail mit unbekannter ID", () => Detail(services, "gibt-es-nicht")), ("Bearbeiten mit unbekannter ID", () => Edit(services, "gibt-es-nicht")),
+            ("Bearbeiten ohne ID", () => UiSession.Start<EditDistributionTour>(services, "distribution-tour/edit", signedIn: true))
+        })
+        {
+            await using var unknown = await open();
+            var content = unknown.Tree().All(node => node.HasClass("ctm-page")).Single();
+            var hint = Empty(content);
+            checks.That(name.StartsWith("Tourdetail", StringComparison.Ordinal) ? "P4-K2" : "P4-K1", $"{name}: „Tour nicht gefunden“ mit dem Rückweg „Alle Zetteltouren“, ohne Tabelle und ohne Formular",
+                Heading(unknown) == "Tour nicht gefunden" && hint is not null && Plain(hint.All(node => node.Name == "h2").Single()) == "Diese Tour gibt es nicht (mehr)"
+                && hint.All(node => node.Name == "a").Select(link => $"{Plain(link)} -> {unknown.PathOf(link)}").SequenceEqual(["Alle Zetteltouren -> /distribution-tours"])
+                && content.All(node => node.Name is "form" or "table").Count() == 0 && unknown.Errors.Count == 0, $"{Heading(unknown)} {unknown.ErrorText}");
+        }
+
+        // Dieselbe geöffnete Seite lädt bei einer anderen Tour-ID den neuen Bestand.
+        await using var scope = services.CreateAsyncScope();
+        await using var renderer = new PilotRenderer(scope.ServiceProvider);
+        var component = await renderer.RenderRoot<StreetsForDistributionTour>(new() { ["distributionTourId"] = Stock.WestId });
+        await renderer.SetParameters(component, new() { ["distributionTourId"] = Stock.OstId });
+        var other = await renderer.Tree(component);
+        checks.That("P4-K2", "Das bereits geöffnete Tourdetail zeigt bei einer neuen Tour-ID die Straßen der neuen Tour",
+            Part(other, "page-title") == Stock.OstName && StreetRows(other).Select(row => row.Name).SequenceEqual(["Kastanienweg"]) && renderer.Errors.Count == 0,
+            Shown(StreetRows(other).Select(row => row.Name)));
+
+        // Leere Tourliste zuletzt: Die übrigen Ansichten sind schon gerendert.
+        await Store.Query(services, db => db.Streets.ExecuteUpdateAsync(set => set.SetProperty(street => street.DistributionTourId, (string?)null)));
+        await Store.Query(services, db => db.DistributionTours.ExecuteDeleteAsync());
+        await using var none = await List(services);
+        var noTours = Empty(none.PageNode<DistributionTours>());
+        checks.That("P4-K1", "Ohne Zetteltouren zeigt die Liste „Noch keine Zetteltour“ mit „Neue Zetteltour“",
+            noTours is not null && Plain(noTours.All(node => node.Name == "h2").Single()) == "Noch keine Zetteltour" && none.PathOf(Link(noTours, "Neue Zetteltour")) == "/distribution-tour/add"
+            && Cards(none).Count == 0 && none.Errors.Count == 0, noTours is null ? "kein Leerzustand" : Plain(noTours));
+    }
+
+    private static async Task FormMessagesAndGuards(IServiceProvider services, Checks checks)
+    {
+        var before = await TourNames(services);
+        await using var session = await Add(services);
+        await session.Type("Staff", "Jugendgruppe C");
+        await session.Save(Pilot.Trigger.SaveButton);
+        var field = session.Field("Name");
+        var summary = session.Tree().ById("err-summary");
+        checks.That("P4-K1", "Ohne Namen steht unter „Name der Tour“ die Meldung „Bitte Tournamen angeben.“; die Seite bleibt, der Mitarbeiter bleibt stehen, und es entsteht keine Tour",
+            session.ErrorAt("Name") == NameMessage && session.VisibleErrors().SequenceEqual([NameMessage]) && session.Value("Staff") == "Jugendgruppe C"
+            && session.Nav.Navigations.Count == 0 && (await TourNames(services)).SequenceEqual(before), $"{session.ErrorAt("Name")} {Shown(session.VisibleErrors())}");
+        checks.That("P4-K4", "Feldfehler: Das Feld ist als ungültig markiert und mit der Meldung verknüpft, die Meldung und die Fehlerliste sind ein Alarm, der Fokus geht ins Feld",
+            field.Attr("aria-invalid") == "true" && field.Attr("aria-describedby") == "f-Name-err" && session.Tree().ById("f-Name-err")?.Attr("role") == "alert"
+            && summary?.Attr("role") == "alert" && Plain(summary).Contains("Name der Tour: Bitte Tournamen angeben.") && session.Js.LastFocus == "f-Name", $"Fokus={session.Js.LastFocus}");
+        await session.Click(summary!.All(node => node.Name == "button").Single());
+
+        await session.Type("Name", "   ");
+        await session.Save(Pilot.Trigger.SaveButton);
+        checks.That("P4-K1", "Ein Name nur aus Leerzeichen gilt als fehlend", session.ErrorAt("Name") == NameMessage && (await TourNames(services)).SequenceEqual(before) && session.Value("Name") == "   ", session.ErrorAt("Name"));
+
+        // Leerraum fällt weg; zweimaliges Absenden ergibt eine Tour.
+        await session.Type("Name", "  Zettel Süd ");
+        await session.Type("Staff", "  Jugendgruppe C  ");
+        await session.Save(Pilot.Trigger.SaveButton);
+        await session.Save(Pilot.Trigger.SaveButton);
+        var stored = await Store.Query(services, db => db.DistributionTours.AsNoTracking().Where(tour => tour.Name == SuedName).ToListAsync());
+        checks.That("P4-K1", "Name und Mitarbeiter stehen ohne Leerraum in der Datenbank; zweimaliges Absenden erzeugt genau eine Tour und eine Navigation zum Tourdetail",
+            stored is [{ Staff: "Jugendgruppe C" }] && session.Nav.Navigations.SequenceEqual([($"{ListAddress}/{stored[0].Id}/streets", false)]) && session.Errors.Count == 0,
+            $"Touren={stored.Count}, Navigationen={session.Nav.Navigations.Count} {session.ErrorText}");
+
+        // Wurde die Tour inzwischen gelöscht, bleiben Seite und Eingaben mit einem deutschen Hinweis stehen.
+        await using var edit = await Edit(services, stored[0].Id);
+        await Store.Query(services, db => db.DistributionTours.Where(tour => tour.Id == stored[0].Id).ExecuteDeleteAsync());
+        await edit.Type("Staff", "Pfadfinder Süd");
+        await edit.Save(Pilot.Trigger.SaveButton);
+        var failure = edit.Tree().ById("form-error");
+        checks.That("P4-K1", "Wurde die Tour inzwischen gelöscht, zeigt die Seite einen deutschen Hinweis als Alarm; die Eingaben bleiben, es entsteht keine Tour",
+            failure?.Attr("role") == "alert" && Plain(failure).StartsWith("Die Tour konnte nicht gespeichert werden.", StringComparison.Ordinal) && edit.Value("Staff") == "Pfadfinder Süd"
+            && edit.Nav.Navigations.Count == 0 && edit.Js.LastFocus == "form-error" && (await TourNames(services)).SequenceEqual(before) && edit.Errors.Count == 0,
+            failure is null ? "kein Hinweis" : Plain(failure));
+
+        // Abbrechen führt ohne Speichern zurück: aus „Neue Zetteltour“ zur Liste, aus „Bearbeiten“ zum Tourdetail.
+        await using var add = await Add(services);
+        await using var west = await Edit(services, Stock.WestId);
+        checks.That("P4-K1", "„Abbrechen“ führt aus „Neue Zetteltour“ zur Liste und aus „Bearbeiten“ zum Tourdetail",
+            add.PathOf(Link(add.PageNode<AddDistributionTour>(), "Abbrechen")) == "/distribution-tours"
+            && west.PathOf(Link(west.PageNode<EditDistributionTour>(), "Abbrechen")) == $"/distribution-tours/{Stock.WestId}/streets", west.PathOf(Link(west.PageNode<EditDistributionTour>(), "Abbrechen")));
+
+        // Der Dienst selbst nimmt keine Tour ohne Namen an.
+        await using var scope = services.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<ApplicationDbService>();
+        var rejected = 0;
+        try { await service.CreateDistributionTour("test", new DistributionTour { Name = " " }); } catch (ArgumentException) { rejected++; }
+        try { await service.UpdateDistributionTour("test", Stock.WestId, new DistributionTour { Name = "" }); } catch (ArgumentException) { rejected++; }
+        checks.That("P4-K1", "Auch der Dienst lehnt eine Tour ohne Namen beim Anlegen und beim Ändern ab", rejected == 2 && (await TourNames(services)).SequenceEqual(before), $"abgelehnt={rejected}");
+    }
+
+    private static async Task DeleteFreeTourAndRecheck(IServiceProvider services, Checks checks)
+    {
+        const string freeId = "p4-zettel-frei";
+        await AddTour(services, freeId, "Zettel Frei", "Jugendgruppe D");
+        await using var scope = services.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<ApplicationDbService>();
+        var blocked = false;
+        try { await service.DeleteDistributionTour(Stock.WestId); }
+        catch (DistributionTourHasStreetsException ex) { blocked = ex.Streets.SequenceEqual(["Ahornweg", "Birkenallee", "Eichenstraße"]); }
+        checks.That("P4-K1", "Der Dienst löscht eine Tour mit Straßen nicht und nennt ihre Straßen nach Namen; Tour und Straßen bleiben",
+            blocked && await Store.Query(services, db => db.Streets.CountAsync(street => street.DistributionTourId == Stock.WestId)) == 3
+            && (await TourNames(services)).Contains(Stock.WestName), $"gesperrt={blocked}");
+
+        // Zwei Straßen: Mehrzahl an beiden Stellen des Dialogs.
+        await Assign(services, Stock.Lindenstrasse, Stock.OstId, 20);
+        await using (var ost = await Edit(services, Stock.OstId))
+        {
+            await ost.ClickWithoutWaiting(ost.NativeButton("Löschen"));
+            await ost.WaitFor(() => ost.OpenedDialogs.Count == 1, "Sperrdialog mit zwei Straßen");
+            var text = Dialogs(ost).Single().All(node => node.Name == "p").Select(node => node.Text().Trim()).ToList();
+            checks.That("P4-K1", "Mit zwei Straßen nennt der Sperrdialog beide nach Namen und steht an beiden Stellen in der Mehrzahl",
+                text.SequenceEqual(["„Zettel Ost“ hat noch 2 Straßen: Kastanienweg, Lindenstraße. Ordnen Sie diese Straßen zuerst einer anderen Tour oder keiner Tour zu. Danach lässt sich die Tour löschen."])
+                && Dialogs(ost).Single().All(node => node.Name == "button").Select(Plain).SequenceEqual(["Schließen"]), Shown(text));
+            var escaped = await ost.EscapeRadzenDialog();
+            await ost.WaitFor(() => ost.Js.LastFocus == "delete-tour" && Dialogs(ost).Count == 0, "Sperrdialog schließt mit Esc");
+            checks.That("P4-K4", "Der Sperrdialog schließt mit Esc und gibt den Fokus an „Löschen“ zurück; die Tour bleibt",
+                escaped && ost.Js.LastFocus == "delete-tour" && (await TourNames(services)).Contains(Stock.OstName) && ost.Errors.Count == 0, $"Esc={escaped} {ost.ErrorText}");
+        }
+        await Assign(services, Stock.Lindenstrasse, null, 0);
+
+        // Freie Tour: Rückfrage, Abbrechen, Esc, erneute Belegungsprüfung beim Bestätigen, dann Löschen.
+        await using var session = await Edit(services, freeId);
+        await session.ClickWithoutWaiting(session.NativeButton("Löschen"));
+        await session.WaitFor(() => session.OpenedDialogs.Count == 1, "Rückfrage");
+        var question = Dialogs(session).Single();
+        checks.That("P4-K1", "Eine Tour ohne Straßen braucht eine Bestätigung: Die Rückfrage „Tour löschen?“ nennt die Tour und bietet „Abbrechen“ und „Tour löschen“",
+            session.OpenedDialogs.Single() == "Tour löschen?" && Plain(question).Contains("„Zettel Frei“ wird gelöscht. Ihr ist keine Straße zugeordnet, Abholungen sind nicht betroffen. Das lässt sich nicht rückgängig machen.")
+            && question.All(node => node.Name == "button").Select(Plain).SequenceEqual(["Abbrechen", "Tour löschen"]) && session.LastDialogOptions is { CloseDialogOnEsc: true, ShowClose: false },
+            $"{session.OpenedDialogs.Single()}: {Plain(question)}");
+        Node Button(string text) => Dialogs(session).Single().All(node => node.Name == "button" && Plain(node) == text).Single();
+        int FocusOnDelete() => session.Js.FocusCalls.Count(target => target == "delete-tour");
+        await session.ClickWithoutWaiting(Button("Abbrechen"));
+        await session.WaitFor(() => FocusOnDelete() == 1, "Fokus nach Abbrechen");
+        await session.ClickWithoutWaiting(session.NativeButton("Löschen"));
+        await session.WaitFor(() => session.OpenedDialogs.Count == 2, "Rückfrage nach erneutem Öffnen");
+        var escapedQuestion = await session.EscapeRadzenDialog();
+        await session.WaitFor(() => FocusOnDelete() == 2, "Fokus nach Esc");
+        checks.That("P4-K1", "Abbrechen und Esc schließen die Rückfrage, lassen die Tour bestehen und geben den Fokus an „Löschen“ zurück",
+            escapedQuestion && (await TourNames(services)).Contains("Zettel Frei") && Dialogs(session).Count == 0 && session.PageShown<EditDistributionTour>() && session.Nav.Navigations.Count == 0,
+            $"Esc={escapedQuestion}, Touren={Shown(await TourNames(services))}");
+
+        // Zwischen Rückfrage und Löschbefehl ordnet ein zweiter Datenkontext der Tour eine Straße zu.
+        await session.ClickWithoutWaiting(session.NativeButton("Löschen"));
+        await session.WaitFor(() => session.OpenedDialogs.Count == 3, "Rückfrage vor der Zuordnung");
+        await Assign(services, Stock.Lindenstrasse, freeId, 20);
+        await session.ClickWithoutWaiting(Button("Tour löschen"));
+        await session.WaitFor(() => session.OpenedDialogs.Count == 4, "Sperre nach geänderter Zuordnung");
+        var recheck = Dialogs(session).Single().All(node => node.Name == "p").Select(node => node.Text().Trim()).ToList();
+        var kept = await Store.Query(services, db => db.Streets.AsNoTracking().SingleAsync(street => street.Id == Stock.Lindenstrasse));
+        checks.That("P4-K1", "Der Dienst prüft die Belegung beim Löschen erneut: Eine Zuordnung zwischen Rückfrage und Löschbefehl sperrt die Tour, und die Straße bleibt mit Tour und Zettelzahl erhalten",
+            session.OpenedDialogs.Last() == "Tour kann nicht gelöscht werden"
+            && recheck.SequenceEqual(["„Zettel Frei“ hat noch 1 Straße: Lindenstraße. Ordnen Sie diese Straße zuerst einer anderen Tour oder keiner Tour zu. Danach lässt sich die Tour löschen."])
+            && kept is { DistributionTourId: freeId, DistributionTourFormCount: 20 } && (await TourNames(services)).Contains("Zettel Frei"), Shown(recheck));
+        await session.ClickWithoutWaiting(session.NativeButton("Schließen"));
+        await session.WaitFor(() => Dialogs(session).Count == 0, "Sperre geschlossen");
+
+        // Der Fremdschlüssel schützt auch den direkten Löschbefehl ohne Vorabprüfung.
+        var foreignKey = false;
+        try { await Store.Query(services, db => db.DistributionTours.Where(tour => tour.Id == freeId).ExecuteDeleteAsync()); }
+        catch (System.Data.Common.DbException) { foreignKey = true; }
+        checks.That("P4-K1", "Der bestehende Fremdschlüssel lässt den direkten Löschbefehl für eine belegte Tour nicht zu; es gibt keine neue Migration",
+            foreignKey && (await TourNames(services)).Contains("Zettel Frei"), $"abgelehnt={foreignKey}");
+
+        await Assign(services, Stock.Lindenstrasse, null, 0);
+        await session.ClickWithoutWaiting(session.NativeButton("Löschen"));
+        await session.WaitFor(() => session.OpenedDialogs.Count == 5, "Rückfrage der freien Tour");
+        await session.ClickWithoutWaiting(Button("Tour löschen"));
+        await session.WaitFor(() => session.Nav.Uri == ListAddress, "Löschen öffnet die Tourliste");
+        await session.Show<DistributionTours>();
+        checks.That("P4-K1", "Bestätigt löscht die freie Tour endgültig und führt zur Tourliste mit „Tour gelöscht: Zettel Frei.“; die übrigen Touren und alle Straßen bleiben",
+            (await TourNames(services)).SequenceEqual([Stock.OstName, Stock.WestName]) && session.StatusLines().SequenceEqual(["Tour gelöscht: Zettel Frei."])
+            && Cards(session).Select(CardName).SequenceEqual([Stock.OstName, Stock.WestName]) && await Store.Query(services, db => db.Streets.CountAsync()) == 5
+            && session.Errors.Count == 0, $"{Shown(await TourNames(services))} {Shown(session.StatusLines())} {session.ErrorText}");
+
+        // Ein Tourname mit Markup-Zeichen steht überall als Text da, auch in beiden Dialogen.
+        const string markupId = "p4-zettel-markup";
+        const string markupName = "<b>Fett</b> & Söhne";
+        await AddTour(services, markupId, markupName, "Team");
+        await using var literal = await Edit(services, markupId);
+        await literal.ClickWithoutWaiting(literal.NativeButton("Löschen"));
+        await literal.WaitFor(() => literal.OpenedDialogs.Count == 1, "Rückfrage mit Markup-Zeichen");
+        var asked = Dialogs(literal).Single();
+        var askedText = Plain(asked.ById("confirm-text")!);
+        await literal.ClickWithoutWaiting(asked.ById("confirm-cancel")!);
+        await Assign(services, Stock.Lindenstrasse, markupId, 1);
+        await literal.ClickWithoutWaiting(literal.NativeButton("Löschen"));
+        await literal.WaitFor(() => literal.OpenedDialogs.Count == 2, "Sperrdialog mit Markup-Zeichen");
+        var locked = Dialogs(literal).Single();
+        await using var cards = await List(services);
+        checks.That("P4-K4", "Ein Tourname mit Markup-Zeichen erscheint in Überschrift, Tourliste, Rückfrage und Sperrdialog wörtlich als Text",
+            Heading(literal) == $"{markupName} bearbeiten" && askedText.StartsWith($"„{markupName}“ wird gelöscht.", StringComparison.Ordinal) && asked.All(node => node.Name == "b").Count() == 0
+            && Plain(locked.All(node => node.Name == "p").Single()).StartsWith($"„{markupName}“ hat noch 1 Straße: Lindenstraße.", StringComparison.Ordinal) && locked.All(node => node.Name == "b").Count() == 0
+            && Cards(cards).Select(CardName).Contains(markupName) && cards.PageNode<DistributionTours>().All(node => node.Name == "b").Count() == 0 && literal.Errors.Count == 0,
+            $"{Heading(literal)} | {askedText} {literal.ErrorText}");
+    }
+
+    /// <summary>
+    /// Eine Regel für Liste, Detail, Vorschau, CSV, Excel und PDF: nach Namen, bei gleichem Namen nach ID. Der Bestand
+    /// unterscheidet sie von der Reihenfolge des Anlegens und von einer Sortierung allein nach ID.
+    /// </summary>
+    private static async Task OneOrderEverywhere(IServiceProvider services, Checks checks)
+    {
+        // Zwei Touren „Zettel Nord“: Die später angelegte hat die kleinere ID. „Zettel Anfang“ hat die größte ID und steht nach Namen vorn.
+        await AddTour(services, "p4-tour-b", "Zettel Nord", "Team B");
+        await AddTour(services, "p4-tour-a", "Zettel Nord", "Team A");
+        await AddTour(services, "p4-tour-z", "Zettel Anfang", "Team Z");
+        string[] tourIds = ["p4-tour-z", "p4-tour-a", "p4-tour-b", Stock.OstId, Stock.WestId];
+        // Zwei Straßen „Ahornweg“ in Zettel West: Die später angelegte hat die kleinere ID. Der Zedernweg hat die kleinste ID und steht nach Namen hinten.
+        await Store.Query(services, async db =>
+        {
+            db.Streets.Add(new StreetEntity { Id = "ex-st-0-zedernweg", Name = "Zedernweg", City = Stock.City, ZipCode = "99999", District = "West", DistributionTourId = Stock.WestId, DistributionTourFormCount = 5 });
+            db.Streets.Add(new StreetEntity { Id = "ex-st-a-ahornweg", Name = "Ahornweg", City = "Probedorf", ZipCode = "99998", District = "Dorf", DistributionTourId = Stock.WestId, DistributionTourFormCount = 7 });
+            return await db.SaveChangesAsync();
+        });
+        string[] streetIds = ["ex-st-a-ahornweg", Stock.Ahornweg, Stock.Birkenallee, Stock.Eichenstrasse, "ex-st-0-zedernweg"];
+
+        await using var list = await List(services);
+        var cardIds = Cards(list).Select(card => card.Attr("data-tour-id")).ToList();
+        var listCsv = await Export(services, list, "CSV");
+        var (_, listCsvRows) = await Csv(listCsv);
+        var listExcel = await Export(services, list, "Excel", openDialog: false);
+        var listExcelRows = Excel(listExcel, out _);
+        checks.That("P4-K1", "Tourliste: nach Namen, bei gleichem Namen nach ID, unabhängig von der Reihenfolge des Anlegens",
+            cardIds.SequenceEqual(tourIds), Shown(cardIds));
+        checks.That("P4-K3", "Tourliste: Vorschau, CSV und Excel stehen in derselben Reihenfolge wie die Liste",
+            listCsvRows.Skip(1).Select(row => row[0]).SequenceEqual(tourIds) && listExcelRows.Skip(1).Select(row => row[0]).SequenceEqual(tourIds)
+            && PreviewMatches(listCsv, listCsvRows) && PreviewMatches(listExcel, listExcelRows) && listCsv.Count == 5,
+            $"CSV {Shown(listCsvRows.Skip(1).Select(row => row[0]))} Excel {Shown(listExcelRows.Skip(1).Select(row => row[0]))}");
+        var more = list.DialogNode<DistributionTourExportDialog>().ById("tour-export-more");
+        checks.That("P4-K3", "Die Vorschau zeigt die ersten drei Zeilen und nennt die übrigen: „… und 2 weitere Zeilen.“", more is not null && Plain(more) == "… und 2 weitere Zeilen.", more is null ? "kein Hinweis" : Plain(more));
+
+        await using var detail = await Detail(services);
+        var rowIds = StreetRows(detail.PageNode<StreetsForDistributionTour>()).Select(row => row.Id).ToList();
+        var csv = await Export(services, detail, "CSV");
+        var (_, csvRows) = await Csv(csv);
+        var excel = await Export(services, detail, "Excel", openDialog: false);
+        var excelRows = Excel(excel, out _);
+        var pdf = await Export(services, detail, "PDF", openDialog: false);
+        var print = Pdf(pdf);
+        checks.That("P4-K2", "Tourdetail: nach Straßennamen, bei gleichem Namen nach ID; die Summe zählt alle fünf Straßen",
+            rowIds.SequenceEqual(streetIds) && FooterCells(detail.PageNode<StreetsForDistributionTour>()).Select(Plain).SequenceEqual(["Summe", "112"]), Shown(rowIds));
+        checks.That("P4-K3", "Tourdetail: CSV und Excel stehen samt Vorschau in der Reihenfolge der Tabelle",
+            csvRows.Skip(1).Select(row => row[StreetId]).SequenceEqual(streetIds) && excelRows.Skip(1).Select(row => row[StreetId]).SequenceEqual(streetIds)
+            && PreviewMatches(csv, csvRows) && PreviewMatches(excel, excelRows),
+            $"CSV {Shown(csvRows.Skip(1).Select(row => row[StreetId]))} Excel {Shown(excelRows.Skip(1).Select(row => row[StreetId]))}");
+        checks.That("P4-K3", "Tourdetail: Der Ausdruck und seine Vorschau stehen in derselben Reihenfolge und nennen zweimal die Summe 112",
+            print.Count == 8 && TwiceSideBySide(print[2], "Probedorf", "Ahornweg", "7") && TwiceSideBySide(print[3], "Musterstadt", "Ahornweg", "40")
+            && TwiceSideBySide(print[4], "Musterstadt", "Birkenallee", "25") && TwiceSideBySide(print[5], "Musterstadt", "Eichenstraße", "35")
+            && TwiceSideBySide(print[6], "Musterstadt", "Zedernweg", "5") && TwiceSideBySide(print[7], "Summe Zettel:", "112")
+            && pdf.Rows.Select(Plain).SequenceEqual(["Probedorf, Ahornweg, 7 · Probedorf, Ahornweg, 7", "Musterstadt, Ahornweg, 40 · Musterstadt, Ahornweg, 40", "Musterstadt, Birkenallee, 25 · Musterstadt, Birkenallee, 25"])
+            && pdf.Count == 5 && pdf.Preview.Contains("Summe Zettel: 112 · Summe Zettel: 112"), Shown(Texts(print)));
+        checks.That("P4-K3", "Eine Reihenfolge für alle Ausgaben: Keine Renderfehler", list.Errors.Count == 0 && detail.Errors.Count == 0, list.ErrorText + detail.ErrorText);
+    }
+
+    private static async Task ExportRules(IServiceProvider services, Checks checks)
+    {
+        // CSV maskiert Komma, Anführungszeichen und Zeilenumbruch: Jede Angabe bleibt ein Feld.
+        const string staff = "Jugendgruppe \"B\", Team 2\nund Eltern";
+        await Store.Query(services, db => db.DistributionTours.Where(tour => tour.Id == Stock.OstId).ExecuteUpdateAsync(set => set.SetProperty(tour => tour.Staff, staff)));
+        await using var list = await List(services);
+        var listCsv = await Export(services, list, "CSV");
+        var (raw, rows) = await Csv(listCsv);
+        checks.That("P4-K3", "CSV setzt ein Feld mit Komma, Anführungszeichen und Zeilenumbruch in Anführungszeichen; die Zeile behält ihre sieben Spalten",
+            rows.Count == 3 && rows.All(row => row.Length == 7) && rows[1][2] == staff && raw.Contains("\"Jugendgruppe \"\"B\"\", Team 2\nund Eltern\"") && PreviewMatches(listCsv, rows), raw);
+
+        // Leere Auswahl: nur die Kopfzeile, als CSV und als Excel.
+        await AddTour(services, SuedId, SuedName, "Jugendgruppe C");
+        await using var sued = await Detail(services, SuedId);
+        var emptyCsv = await Export(services, sued, "CSV");
+        var (emptyRaw, emptyRows) = await Csv(emptyCsv);
+        var hint = Plain(sued.DialogNode<DistributionTourExportDialog>());
+        var emptyExcel = await Export(services, sued, "Excel", openDialog: false);
+        var emptyExcelRows = Excel(emptyExcel, out _);
+        checks.That("P4-K3", "Eine leere Auswahl ergibt nur die Kopfzeile: Das Tourdetail ohne Straßen liefert als CSV und als Excel genau die 16 Spaltenköpfe, und der Dialog sagt das vorher",
+            emptyRows.Count == 1 && emptyRaw.TrimEnd('\r', '\n') == StreetHeader && emptyExcelRows.Count == 1 && emptyExcelRows[0].SequenceEqual(StreetHeader.Split(','))
+            && hint.Contains("Keine Zeilen. Die Datei enthält nur die Spaltenköpfe.") && emptyCsv.Count == 0 && emptyCsv.Rows.Length == 0
+            && emptyCsv.Name == "zetteltour-zettel-sued.csv" && emptyExcel.Name == "zetteltour-zettel-sued.xlsx" && emptyExcel.File.FileDownloadName == emptyExcel.Name,
+            $"{emptyRaw} | {emptyCsv.Name} | {emptyExcel.Name}");
+
+        // Der Dialog des Tourdetails bietet PDF, CSV und Excel, der der Liste CSV und Excel.
+        string[] Formats(UiSession session) => session.Field("TourExportFormat").All(node => node.Name == "option").Select(Plain).ToArray();
+        checks.That("P4-K3", "Formatwahl: Die Tourliste bietet CSV und Excel, das Tourdetail PDF, CSV und Excel; das Tourdetail öffnet mit dem Ausdruck",
+            Formats(list).SequenceEqual(["CSV", "Excel"]) && Formats(sued).SequenceEqual(["PDF zum Ausdrucken", "CSV", "Excel"])
+            && list.OpenedDialogs.SequenceEqual(["Exportieren: Zetteltouren"]) && sued.OpenedDialogs.SequenceEqual(["Exportieren: Zettel Süd"]), $"{Shown(Formats(list))} {Shown(Formats(sued))}");
+
+        // Der Export des Tourdetails folgt der Tour: Jede der drei Dateien von Zettel West enthält genau deren Straßen.
+        await using var west = await Detail(services);
+        var westCsv = await Export(services, west, "CSV");
+        var (_, westRows) = await Csv(westCsv);
+        var westExcel = await Export(services, west, "Excel", openDialog: false);
+        var westExcelRows = Excel(westExcel, out _);
+        var westPdf = Texts(Pdf(await Export(services, west, "PDF", openDialog: false)));
+        checks.That("P4-K3", "Der Export des Tourdetails folgt der Tour: PDF, CSV und Excel von Zettel West enthalten Ahornweg, Birkenallee und Eichenstraße, nie Kastanienweg oder Lindenstraße",
+            westRows.Skip(1).Select(row => row[StreetName]).SequenceEqual(["Ahornweg", "Birkenallee", "Eichenstraße"]) && westExcelRows.Skip(1).Select(row => row[StreetName]).SequenceEqual(["Ahornweg", "Birkenallee", "Eichenstraße"])
+            && westPdf.Count == 6 && new[] { "Kastanienweg", "Lindenstraße" }.All(other => !westPdf.Any(line => line.Contains(other)) && westRows.All(row => row[StreetName] != other) && westExcelRows.All(row => row[StreetName] != other)),
+            Shown(westPdf));
+
+        // Die bisherigen Adressen behalten ihre Möglichkeiten: ausdrücklicher Dateiname, Sortierung, Zeilenlimit, alle Straßen ohne Angabe.
+        await using var scope = services.CreateAsyncScope();
+        ExportController Controller(string query) => new(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService())
+        {
+            ControllerContext = new() { HttpContext = new DefaultHttpContext { Request = { QueryString = new QueryString(query) } } }
+        };
+        var legacy = await Controller("?$orderBy=Name%20desc&$top=1").ExportDistributionToursToCSV(fileName: "touren-probe");
+        var (_, legacyRows) = await CollectionExamples.ReadCsv(legacy);
+        var allStreets = await Controller(string.Empty).ExportStreetsToCSV();
+        var (_, allStreetRows) = await CollectionExamples.ReadCsv(allStreets);
+        var plain = await Controller(string.Empty).ExportDistributionToursToExcel();
+        checks.That("P4-K3", "Die bisherigen Adressen behalten ihre Möglichkeiten: ausdrücklicher Dateiname, Sortierung und Zeilenlimit für Zetteltouren; der allgemeine Straßenexport liefert ohne Angabe weiter alle Straßen",
+            legacy.FileDownloadName == "touren-probe.csv" && legacyRows.Count == 2 && legacyRows[1][1] == Stock.WestName
+            && allStreets.FileDownloadName == "Export.csv" && allStreetRows.Count == 6 && allStreetRows[0].Length == 16 && plain.FileDownloadName == "zetteltouren.xlsx",
+            $"{legacy.FileDownloadName} {legacyRows.Count} | {allStreets.FileDownloadName} {allStreetRows.Count} | {plain.FileDownloadName}");
+
+        checks.That("P4-K3", "Dateinamen nach dem Entwurf: „zetteltouren“ und „zetteltour-“ mit dem Tournamen, Umlaute als ae, oe, ue und ß als ss",
+            DistributionTourFiles.ListName == "zetteltouren" && DistributionTourFiles.DetailName("Zettel Süd") == "zetteltour-zettel-sued" && DistributionTourFiles.DetailName("Straße Ödland / Übersee") == "zetteltour-strasse-oedland-uebersee"
+            && DistributionTourFiles.DetailName(" ") == "zetteltour" && CollectionTourFiles.DetailName("Tour Süd") == "sammeltour-tour-sued",
+            DistributionTourFiles.DetailName("Straße Ödland / Übersee"));
+        checks.That("P4-K3", "Exportregeln: Keine Renderfehler", list.Errors.Count == 0 && sued.Errors.Count == 0 && west.Errors.Count == 0, list.ErrorText + sued.ErrorText + west.ErrorText);
+    }
+
+    /// <summary>
+    /// Die fünf Adressen des Exportdialogs über die Anfragepipeline von ASP.NET Core: Routen mit Dateiname, Abfrageteil
+    /// und Anhang. Die Adressen der Zettelverteilung behalten ihre heutige Zugriffsregel; P4 ändert sie nicht.
+    /// </summary>
+    private static async Task DownloadsOverHttp(IServiceProvider services, Checks checks)
+    {
+        await using var list = await List(services);
+        await using var detail = await Detail(services);
+        var links = new List<(string Name, string Href)>();
+        foreach (var format in new[] { "CSV", "Excel" })
+        {
+            var export = await Export(services, list, format, openDialog: links.Count == 0);
+            links.Add((export.Name, export.Href));
+        }
+        foreach (var format in new[] { "PDF", "CSV", "Excel" })
+        {
+            var export = await Export(services, detail, format, openDialog: links.Count == 2);
+            links.Add((export.Name, export.Href));
+        }
+
+        var connection = await Store.Query(services, db => Task.FromResult(db.Database.GetConnectionString()));
+        var builder = WebApplication.CreateBuilder();
+        var server = new PilotHttpServer();
+        builder.Services.AddSingleton<IServer>(server);
+        builder.Logging.ClearProviders();
+        builder.Services.AddControllers().AddApplicationPart(typeof(ExportController).Assembly);
+        builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddCookie(IdentityConstants.ApplicationScheme);
+        builder.Services.AddAuthorization();
+        builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
+        builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connection));
+        builder.Services.AddScoped<ApplicationDbService>();
+        builder.Services.AddScoped<ExportService>();
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapControllers();
+        await app.StartAsync();
+
+        var options = app.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(IdentityConstants.ApplicationScheme);
+        var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, "Pilot")], IdentityConstants.ApplicationScheme);
+        var cookie = options.TicketDataFormat.Protect(new AuthenticationTicket(new ClaimsPrincipal(identity), IdentityConstants.ApplicationScheme));
+        foreach (var (name, href) in links)
+        {
+            var signedIn = await server.Get(href, $"{options.Cookie.Name}={cookie}");
+            checks.That("P4-K3", $"HTTP-Download als angemeldete Orga liefert die Datei „{name}“ als Anhang: {href.Split('?')[0]}",
+                signedIn.StatusCode == StatusCodes.Status200OK && signedIn.Size > 0 && signedIn.Disposition.StartsWith("attachment;", StringComparison.Ordinal)
+                && signedIn.Disposition.Contains($"filename={name}", StringComparison.Ordinal), $"{signedIn.StatusCode} {signedIn.Disposition}");
+        }
+        await app.StopAsync();
+
+        // G2: Adressen und Zugriffsregel der Zettel-Downloads sind die bisherigen. Die Seiten selbst verlangen die Anmeldung.
+        string[] Templates(string name, params Type[] parameters) => typeof(ExportController).GetMethod(name, parameters)!.GetCustomAttributes<HttpGetAttribute>().Select(route => route.Template!).ToArray();
+        bool Protected(string name, params Type[] parameters) => typeof(ExportController).GetMethod(name, parameters)!.IsDefined(typeof(AuthorizeAttribute));
+        (string Name, Type[] Parameters, string[] Routes)[] actions =
+        [
+            (nameof(ExportController.ExportDistributionToursToCSV), [typeof(string)], ["/export/distributiontours/csv", "/export/distributiontours/csv(fileName='{fileName}')"]),
+            (nameof(ExportController.ExportDistributionToursToExcel), [typeof(string)], ["/export/distributiontours/excel", "/export/distributiontours/excel(fileName='{fileName}')"]),
+            (nameof(ExportController.ExportDistributionToursToPDF), [typeof(string), typeof(string)], ["export/distributiontours/{distributionTourId}/streets/pdf", "export/distributiontours/{distributionTourId}/streets/pdf(fileName='{fileName}')"]),
+            (nameof(ExportController.ExportStreetsToCSV), [typeof(string)], ["/export/streets/csv", "/export/streets/csv(fileName='{fileName}')"]),
+            (nameof(ExportController.ExportStreetsToExcel), [typeof(string)], ["/export/streets/excel", "/export/streets/excel(fileName='{fileName}')"])
+        ];
+        var changed = actions.Where(action => !Templates(action.Name, action.Parameters).SequenceEqual(action.Routes) || Protected(action.Name, action.Parameters)).Select(action => action.Name).ToList();
+        checks.That("P4-K4", "G2: Die fünf Adressen der Zettel-Downloads sind die bisherigen und behalten ihre heutige Zugriffsregel; P4 ändert an ihnen kein Schutzattribut, die Sammel-Downloads verlangen weiter die Anmeldung",
+            changed.Count == 0 && typeof(ExportController).IsDefined(typeof(AuthorizeAttribute)) == false
+            && Protected(nameof(ExportController.ExportCollectionToursToCSV), typeof(string)) && Protected(nameof(ExportController.ExportCollectionToursToPDF), typeof(string), typeof(string)), Shown(changed));
+        checks.That("P4-K4", "Downloads über HTTP: Keine Renderfehler", list.Errors.Count == 0 && detail.Errors.Count == 0, list.ErrorText + detail.ErrorText);
+    }
+
+    private static async Task SharedRules(IServiceProvider services, Checks checks)
+    {
+        await AddTour(services, SuedId, SuedName, string.Empty);
+        await using var list = await List(services);
+        await using var add = await Add(services);
+        await using var addInvalid = await Add(services);
+        await addInvalid.Save(Pilot.Trigger.SaveButton);
+        await using var edit = await Edit(services, Stock.WestId);
+        await using var detail = await Detail(services);
+        await using var emptyDetail = await Detail(services, SuedId);
+        await using var unknownDetail = await Detail(services, "gibt-es-nicht");
+        await using var unknownEdit = await Edit(services, "gibt-es-nicht");
+        var configuration = services.GetRequiredService<IConfiguration>();
+
+        var forms = new (string Name, UiSession Session, Node Page)[]
+        {
+            ("Neue Zetteltour", add, add.PageNode<AddDistributionTour>()), ("Neue Zetteltour mit Fehler", addInvalid, addInvalid.PageNode<AddDistributionTour>()),
+            ("Bearbeiten", edit, edit.PageNode<EditDistributionTour>())
+        };
+        (string Name, UiSession Session, Node Page)[] views =
+        [
+            .. forms, ("Tourliste", list, list.PageNode<DistributionTours>()), ("Tourdetail", detail, detail.PageNode<StreetsForDistributionTour>()),
+            ("leeres Tourdetail", emptyDetail, emptyDetail.PageNode<StreetsForDistributionTour>()), ("Tour nicht gefunden", unknownDetail, unknownDetail.PageNode<StreetsForDistributionTour>()),
+            ("Bearbeiten ohne Tour", unknownEdit, unknownEdit.PageNode<EditDistributionTour>())
+        ];
+
+        // Exportdialoge beider Ansichten gehören zu den geprüften Flächen.
+        await detail.ClickWithoutWaiting(detail.NativeButton("Exportieren"));
+        await detail.WaitFor(detail.DialogOpen<DistributionTourExportDialog>, "Exportdialog des Tourdetails");
+        var dialog = detail.DialogNode<DistributionTourExportDialog>();
+        var dialogOptions = detail.LastDialogOptions;
+
+        // G1: Schaltflächen und Links in Knopfform mit einer Klasse des Rahmens und mindestens 44 Pixeln.
+        var used = new HashSet<string>();
+        var unstyled = new List<string>();
+        foreach (var (name, scope) in views.Select(view => (view.Name, view.Page)).Append(("Exportdialog", dialog)))
+        {
+            foreach (var control in scope.All(node => node.Name is "button" or "a"))
+            {
+                var classes = (control.Attr("class") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal).ToArray();
+                if (classes.Contains("ctm-btn") || classes.Contains("ctm-link-btn")) used.Add(string.Join(" ", classes));
+                else unstyled.Add($"{name}: <{control.Name} class=\"{control.Attr("class")}\">{control.Text().Trim()}");
+            }
+        }
+        var small = Rules.ButtonClassesBelow44(used);
+        var css = File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "src", "ChristmasTreeManager", "wwwroot", "css", "site.css"));
+        checks.That("P4-K4", "G1: Jede Schaltfläche und jeder Link in Knopfform der Zettelverteilung nutzt ctm-btn oder ctm-link-btn, auch im Exportdialog",
+            unstyled.Count == 0 && new[] { "ctm-btn", "ctm-btn primary", "ctm-btn ghost", "ctm-btn danger", "ctm-link-btn" }.All(used.Contains), $"{Shown(unstyled)} verwendet={Shown(used)}");
+        checks.That("P4-K4", $"G1: Keine der {used.Count} verwendeten Klassenkombinationen liegt unter 44 Pixeln; Felder, die Formatwahl und die Schaltflächen der Rückfrage sind ebenfalls mindestens 44 Pixel hoch",
+            small.Count == 0 && Regex.IsMatch(Rules.StyleBody(".ctm-field input, .ctm-field select, .ctm-field textarea"), @"min-height:\s*44px")
+            && Regex.IsMatch(css, @"\.ctm-app \.rz-dialog-confirm-buttons button\s*\{[^}]*min-height:\s*44px"), Shown(small));
+
+        // G1: Tabelle des Tourdetails mit Beschriftungen für die Kartenansicht, Summenzeile mit Beschriftung je Zelle.
+        var table = detail.PageNode<StreetsForDistributionTour>().All(node => node.Name == "table").Single();
+        var cells = table.All(node => node.Name == "tbody").Single().All(node => node.Name == "tr").Select(row => row.Children.Where(child => child.Name == "td").ToList()).ToList();
+        var footer = FooterCells(detail.PageNode<StreetsForDistributionTour>());
+        checks.That("P4-K4", "G1: Die Tabelle des Tourdetails nutzt ctm-table mit unsichtbarer Beschriftung, Spaltenköpfen, title-cell, data-label „Ortsteil“, „Nummern“ und „Zettel“ und der Aktionszelle mit „Bearbeiten“ in jeder Zeile",
+            table.HasClass("ctm-table") && table.All(node => node.Name == "caption").Single() is var caption && caption.HasClass("ctm-sr-only") && Plain(caption) == "Straßen der Tour"
+            && table.All(node => node.Name == "th").Select(header => $"{Plain(header)}/{header.Attr("scope")}").SequenceEqual(["Straße/col", "Ortsteil/col", "Hausnummern/col", "Zettel/col", "Aktion/col"])
+            && cells.Count == 3 && cells.All(row => row[0].HasClass("title-cell") && row[1].Attr("data-label") == "Ortsteil" && row[2].Attr("data-label") == "Nummern"
+                && row[3].Attr("data-label") == "Zettel" && row[3].HasClass("num") && row.Count == 5 && row[4].HasClass("action-cell")), Shown(cells.SelectMany(row => row.Select(cell => $"{cell.Attr("class")}/{cell.Attr("data-label")}"))));
+        checks.That("P4-K4", "G1: Die Summenzeile trägt eine Beschriftung je Zelle („Summe“, „Zettel“); am Smartphone wird sie zur letzten Karte ohne doppelte Beschriftung",
+            footer.Select(cell => $"{cell.Attr("data-label")}={Plain(cell)}").SequenceEqual(["Summe=Summe", "Zettel=100"]) && footer[0].HasClass("title-cell") && footer[0].Attr("colspan") == "3" && footer[1].HasClass("num")
+            && Rules.StyleBody(".ctm-table tfoot td").Contains("font-weight: 700") && Rules.StyleBody(".ctm-table tfoot", phone: true) == "display: block; width: 100%;"
+            && Rules.StyleBody(".ctm-table td.title-cell::before", phone: true) == "content: none;" && Rules.StyleBody(".ctm-table td[data-label]::before", phone: true).Contains("content: attr(data-label)")
+            && Rules.StyleBody(".ctm-table thead", phone: true) == "display: none;", $"{Shown(footer.Select(cell => $"{cell.Attr("data-label")}={Plain(cell)}"))} {Rules.StyleBody(".ctm-table tfoot", phone: true)}");
+        checks.That("P4-K4", "G1: Keine Ansicht braucht einen Doppelklick oder ein Datengitter; die Aktionen sind sichtbare Links und Schaltflächen",
+            views.All(view => !view.Page.All(node => node.Events.ContainsKey("ondblclick")).Any() && !view.Page.All(node => node.Component is RadzenDataGrid<Street> or RadzenDataGrid<DistributionTour> or RadzenSplitButton).Any()),
+            Shown(views.Where(view => view.Page.All(node => node.Events.ContainsKey("ondblclick")).Any()).Select(view => view.Name)));
+
+        // G1: Formulare mit Speicherleiste und verknüpften Beschriftungen.
+        var bars = forms.Select(form => (form.Name, Bars: form.Page.All(node => node.HasClass("ctm-form-actions") && node.HasClass("sticky")).ToList())).ToList();
+        checks.That("P4-K4", "G1: Die Aktionsleiste jedes Formulars trägt ctm-form-actions sticky mit „Speichern“ und „Abbrechen“; „Löschen“ steht nur beim Bearbeiten",
+            bars.All(form => form.Bars.Count == 1 && form.Bars[0].All(node => node.Name == "button" && node.Attr("type") == "submit" && Plain(node) == "Speichern").Count() == 1
+                && form.Bars[0].All(node => node.Name == "a" && Plain(node) == "Abbrechen").Count() == 1)
+            && bars.Select(form => form.Bars[0].All(node => node.Name == "button" && Plain(node) == "Löschen").Count()).SequenceEqual([0, 0, 1])
+            && Rules.StyleBody(".ctm-form-actions.sticky", phone: true).Contains("position: sticky") && forms.All(form => form.Page.All(node => node.HasClass("ctm-form-layout") && node.HasClass("single")).Count() == 1),
+            Shown(bars.Select(form => $"{form.Name}: {form.Bars.Count}")));
+        var unlabelled = forms.SelectMany(form => Markup.FieldsWithoutLabel(form.Page).Select(field => $"{form.Name}: {field}")).Concat(Markup.FieldsWithoutLabel(dialog).Select(field => $"Exportdialog: {field}")).ToList();
+        checks.That("P4-K4", "G1: Jedes Feld hat eine verknüpfte Beschriftung: „Name der Tour“ als Pflichtfeld, „Mitarbeiter“ mit Hinweis, im Exportdialog „Format“",
+            unlabelled.Count == 0 && forms.All(form => form.Page.All(node => node.Name is "input" or "select" or "textarea").Select(field => form.Session.LabelOf(field.Attr("id")!)).SequenceEqual(["Name der Tour", "Mitarbeiter"])
+                && form.Session.Field("Name").Attr("aria-required") == "true" && form.Session.Field("Staff").Attr("aria-describedby") == "f-Staff-hint")
+            && detail.LabelOf("tour-export-format") == "Format", Shown(unlabelled));
+
+        // Eine Straße darf ohne Zetteltour bleiben (E5: „einer anderen Tour oder keiner Tour“). Hinweis und Anleitung sagen das.
+        const string streetHint = "Straßen ordnen Sie bei den Straßen zu. Dort heben Sie die Zuordnung auch wieder auf. Jede Straße gehört zu höchstens einer Zetteltour.";
+        var streetHints = forms.Select(form => (form.Name, Texts: form.Page.All(node => node.Name == "p" && node.HasClass("ctm-hint") && node.Attr("id") is null).Select(Plain).ToList())).ToList();
+        var guide = File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "docs", "product", "ctm-pilot.md"));
+        var guideSection = Regex.Match(guide, @"^## Zettelverteilung planen und drucken\s*$(.*?)(?=^## |\z)", RegexOptions.Multiline | RegexOptions.Singleline).Groups[1].Value;
+        checks.That("P4-K4", "Der Hinweis unter den Feldern jedes Tourformulars und die Anleitung nennen das Aufheben der Zuordnung; keiner sagt, jede Straße sei genau einer Tour zugeordnet",
+            streetHints.All(form => form.Texts.SequenceEqual([streetHint])) && guideSection.Contains("darf auch ohne Zetteltour bleiben") && guideSection.Contains("hebt die Zuordnung auf")
+            && !guideSection.Contains("genau einer Tour"),
+            $"{Shown(streetHints.Select(form => $"{form.Name}: {string.Join(" | ", form.Texts)}"))}; Anleitung nennt „genau einer Tour“: {guideSection.Contains("genau einer Tour")}");
+        var tabIndexes = views.SelectMany(view => Markup.PositiveTabIndexes(view.Session.Tree())).ToList();
+        checks.That("P4-K4", "G1: Kein positives tabindex im Rahmen, auf den Seiten der Zettelverteilung und im Exportdialog; der blaue Fokusrahmen gilt im ganzen Rahmen",
+            tabIndexes.Count == 0 && Regex.IsMatch(Rules.StyleBody(".ctm-app :focus-visible"), @"outline:\s*3px solid var\(--ctm-focus\)"), Shown(tabIndexes));
+
+        // G1: Der Exportdialog schließt mit Esc und gibt den Fokus an „Exportieren“ zurück.
+        var escaped = await detail.EscapeRadzenDialog();
+        await detail.WaitFor(() => detail.Js.LastFocus == "tour-export" && !detail.DialogOpen<DistributionTourExportDialog>(), "Fokus zurück auf Exportieren");
+        await list.ClickWithoutWaiting(list.NativeButton("Exportieren"));
+        await list.WaitFor(list.DialogOpen<DistributionTourExportDialog>, "Exportdialog der Tourliste");
+        await list.ClickWithoutWaiting(list.NativeButton("Schließen"));
+        await list.WaitFor(() => list.Js.LastFocus == "tour-export" && !list.DialogOpen<DistributionTourExportDialog>(), "Fokus zurück auf Exportieren der Liste");
+        checks.That("P4-K4", "G1: Der Exportdialog schließt mit Esc und mit „Schließen“, hat keine Schließen-Ecke, und der Fokus geht zurück auf „Exportieren“",
+            escaped && dialogOptions is { CloseDialogOnEsc: true, ShowClose: false } && detail.Js.LastFocus == "tour-export" && list.Js.LastFocus == "tour-export"
+            && detail.Tree().ById("tour-export") is not null && list.Tree().ById("tour-export") is not null, $"Esc={escaped}, Fokus={detail.Js.LastFocus}/{list.Js.LastFocus}");
+
+        // Rahmen: Statusausgabe, aktiver Menüeintrag, Rückweg, auch am Smartphone über „Mehr“.
+        string? Back(UiSession session) => session.Tree().All(node => node.Name == "a" && node.HasClass("ctm-back")).Select(link => $"{Plain(link)} -> {session.PathOf(link)}").SingleOrDefault();
+        string? Current(UiSession session, string menu) => session.Tree().All(node => node.Name == "nav" && node.Attr("aria-label") == menu).Single()
+            .All(node => node.Name == "a" && node.Attr("aria-current") == "page").Select(Plain).SingleOrDefault();
+        checks.That("P4-K4", "G1: Jede Ansicht steht im gemeinsamen Rahmen mit Statusausgabe; aktiv sind „Zettelverteilung“ links und „Touren“ unten",
+            views.All(view => view.Session.Tree().Component is MainLayout && view.Session.Tree().ById("status")?.Attr("role") == "status"
+                && Current(view.Session, "Hauptmenü") == "Zettelverteilung" && Current(view.Session, "Hauptmenü unten") == "Touren"),
+            Shown(views.Select(view => $"{view.Name}: {Current(view.Session, "Hauptmenü")}/{Current(view.Session, "Hauptmenü unten")}")));
+        checks.That("P4-K4", "G1: Die Unterseiten zeigen im Rahmen den Rückweg „Alle Zetteltouren“ zur Liste, die Liste selbst keinen",
+            views.Where(view => view.Session != list).All(view => Back(view.Session) == "Alle Zetteltouren -> /distribution-tours") && Back(list) is null,
+            Shown(views.Select(view => $"{view.Name}: {Back(view.Session) ?? "keiner"}")));
+        await using var more = await UiSession.Start<More>(services, "more", signedIn: true);
+        checks.That("P4-K4", "G1: Am Smartphone führt „Mehr“ weiter zur Zettelverteilung",
+            more.PageNode<More>().All(node => node.Name == "a" && Plain(node) == "Zettelverteilung").Select(link => more.PathOf(link)).SequenceEqual(["/distribution-tours"]), "Eintrag fehlt");
+
+        // G2: Adressen, Anmeldepflicht und Datenmodell bleiben.
+        string[] Routes(Type page) => page.GetCustomAttributes<RouteAttribute>().Select(route => route.Template).Order(StringComparer.Ordinal).ToArray();
+        checks.That("P4-K4", "G2: Die bisherigen Adressen bleiben und verlangen die Anmeldung; Bearbeiten nimmt die ID zusätzlich aus der Adresse",
+            Routes(typeof(DistributionTours)).SequenceEqual(["/distribution-tours"]) && Routes(typeof(AddDistributionTour)).SequenceEqual(["/distribution-tour/add"])
+            && Routes(typeof(EditDistributionTour)).SequenceEqual(["/distribution-tour/edit", "/distribution-tour/edit/{Id}"])
+            && Routes(typeof(StreetsForDistributionTour)).SequenceEqual(["/distribution-tours/{distributionTourId}/streets"])
+            && new[] { typeof(DistributionTours), typeof(AddDistributionTour), typeof(EditDistributionTour), typeof(StreetsForDistributionTour) }.All(page => page.IsDefined(typeof(AuthorizeAttribute))),
+            Shown(Routes(typeof(EditDistributionTour))));
+        var migrations = await Store.Query(services, db => Task.FromResult(db.Database.GetMigrations().ToList()));
+        var columns = (string.Join(",", ExportService.GetProperties(typeof(DistributionTour)).Select(column => column.Key)), string.Join(",", ExportService.GetProperties(typeof(Street)).Select(column => column.Key)));
+        checks.That("P4-K4", "G2: Keine Migration und keine neuen Felder: Die Anwendungsdatenbank hat weiter ihre vier Migrationen, die Exporte behalten 7 und 16 Spalten",
+            migrations.SequenceEqual(["20240104124449_Initial", "20240104225724_AddHousnumberPostfix", "20240106204445_AddTeamLeader", "20240107220741_AddFormCount"])
+            && columns == (ListHeader, StreetHeader), $"{Shown(migrations)} {columns.Item1}");
+
+        // Die englischen Resttexte und alten Namen der bisherigen Seiten kommen nicht mehr vor.
+        string[] leftovers = ["Add", "Export", "is required", "Cannot save", "Item no longer available", "Another user", "Reload", "Close", "Abbruch", "Error", "Verteiltour", "Sammlungstour", "Zetteltour Anzahl", "Id"];
+        bool Has(Node scope, string word) => Regex.IsMatch(scope.Text() + " " + string.Join(" ", scope.All(node => node.Attr("aria-label") is not null).Select(node => node.Attr("aria-label"))) + " ",
+            $@"(?<![\p{{L}}]){Regex.Escape(word)}(?![\p{{L}}])");
+        // Im Exportdialog ist „Id“ ein Spaltenkopf der Datei und bleibt.
+        var found = views.SelectMany(view => leftovers.Where(word => Has(view.Page, word)).Select(word => $"{view.Name}: {word}"))
+            .Concat(leftovers.Where(word => word != "Id" && Has(dialog, word)).Select(word => $"Exportdialog: {word}")).ToList();
+        checks.That("P4-K4", "Die englischen Resttexte und alten Bezeichnungen der bisherigen Seiten kommen auf keiner Ansicht mehr vor", found.Count == 0, Shown(found));
+
+        // G5: echte Komponenten im echten Rahmen, frische SQLite-Datenbank mit dem freigegebenen Testbestand, Test-Postfach statt Mailserver.
+        var stock = await Store.Query(services, async db => $"{await db.DistributionTours.CountAsync()} Zetteltouren, {await db.Streets.CountAsync()} Straßen, {await db.Registrations.CountAsync()} Abholungen, {await db.Registrations.SumAsync(pickup => (long)pickup.TreeCount)} Bäume");
+        checks.That("P4-K4", "G5: Die Prüfungen rendern die echten Seiten im Rahmen gegen eine frische SQLite-Datenbank mit dem freigegebenen Testbestand; die Mail-Einstellungen zeigen auf das Test-Postfach",
+            list.PageShown<DistributionTours>() && add.PageShown<AddDistributionTour>() && edit.PageShown<EditDistributionTour>() && detail.PageShown<StreetsForDistributionTour>()
+            && await Store.Query(services, db => Task.FromResult(db.Database.ProviderName)) == "Microsoft.EntityFrameworkCore.Sqlite" && stock == "3 Zetteltouren, 5 Straßen, 4 Abholungen, 6 Bäume"
+            && IPAddress.TryParse(configuration.GetValue<string>("Smtp:Host"), out var host) && IPAddress.IsLoopback(host) && configuration.GetValue<int>("Smtp:Port") == Store.Mailbox?.Port,
+            $"{stock}, Smtp={configuration.GetValue<string>("Smtp:Host")}:{configuration.GetValue<int>("Smtp:Port")}");
+        var errors = views.Where(view => view.Session.Errors.Count > 0).Select(view => $"{view.Name}: {view.Session.ErrorText}").ToList();
+        checks.That("P4-K4", "Gemeinsame Regeln: Keine Renderfehler auf den acht Ansichten", errors.Count == 0 && views.Length == 8, Shown(errors));
+    }
+}
+
 sealed class PilotHttpServer : IServer
 {
     private Func<IFeatureCollection, Task> process = null!;
@@ -4878,7 +5998,9 @@ sealed class PilotHttpServer : IServer
     public async Task<(int StatusCode, string Disposition, long Size)> Get(string path, string? cookie = null)
     {
         using var body = new MemoryStream();
-        var request = new HttpRequestFeature { Method = "GET", Scheme = "https", Path = path };
+        // Eine Adresse mit Abfrageteil kommt wie vom Browser: Pfad entschlüsselt, der Abfrageteil so, wie er im Link steht.
+        var address = path.Split('?', 2);
+        var request = new HttpRequestFeature { Method = "GET", Scheme = "https", Path = Uri.UnescapeDataString(address[0]), QueryString = address.Length == 2 ? "?" + address[1] : string.Empty };
         request.Headers.Host = "ctm.test";
         if (cookie is not null) request.Headers.Cookie = cookie;
         var response = new HttpResponseFeature();
@@ -4943,6 +6065,98 @@ static class PdfText
             }
         }
         return Regex.Replace(text.ToString(), @"\s+", " ").Trim();
+    }
+
+    /// <summary>Ein zusammenhängendes Textstück des Ausdrucks mit seinem Anfang auf der Seite, in Punkt von links und von oben.</summary>
+    public sealed record Run(string Text, double X, double Top);
+
+    /// <summary>
+    /// Die Zeilen des Ausdrucks von oben nach unten, je Zeile die Textstücke von links nach rechts. Textstücke gehören zur
+    /// selben Zeile, wenn ihre Grundlinien höchstens <paramref name="tolerance"/> Punkt auseinanderliegen.
+    /// </summary>
+    public static List<List<Run>> Lines(Stream file, double tolerance = 4)
+    {
+        var lines = new List<List<Run>>();
+        foreach (var run in Runs(file).OrderBy(run => run.Top).ThenBy(run => run.X))
+        {
+            if (lines.Count > 0 && Math.Abs(lines[^1][0].Top - run.Top) <= tolerance) lines[^1].Add(run);
+            else lines.Add([run]);
+        }
+        return lines.Select(line => line.OrderBy(run => run.X).ToList()).ToList();
+    }
+
+    public static string LineText(IEnumerable<Run> line) => string.Join(" ", line.Select(run => run.Text));
+
+    /// <summary>
+    /// Liest die Textstücke samt Position: verfolgt die Transformationsmatrix (q, Q, cm) und die Textmatrix (Tm) des
+    /// Inhaltsstroms. Ein Textstück reicht von BT bis ET; seine Position ist der Anfang der Grundlinie.
+    /// </summary>
+    public static List<Run> Runs(Stream file)
+    {
+        using var buffer = new MemoryStream();
+        file.CopyTo(buffer);
+        var pdf = Encoding.Latin1.GetString(buffer.ToArray());
+        if (!pdf.StartsWith("%PDF-", StringComparison.Ordinal)) throw new InvalidDataException("PDF-Kopf fehlt.");
+
+        var objects = Regex.Matches(pdf, @"(?m)^(\d+) 0 obj\r?\n(.*?)\r?\nendobj", RegexOptions.Singleline)
+            .ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value);
+        var fonts = new Dictionary<string, Dictionary<string, string>>();
+        foreach (Match reference in Regex.Matches(pdf, @"/(F\d+)\s+(\d+) 0 R"))
+        {
+            var font = reference.Groups[1].Value;
+            if (fonts.ContainsKey(font)) continue;
+            var mapId = Regex.Match(objects[reference.Groups[2].Value], @"/ToUnicode\s+(\d+) 0 R");
+            if (mapId.Success) fonts.Add(font, ReadMap(DecodeStream(objects[mapId.Groups[1].Value])));
+        }
+        var height = Regex.Match(pdf, @"/MediaBox\s*\[\s*[\d.]+\s+[\d.]+\s+[\d.]+\s+([\d.]+)\s*\]") is { Success: true } box
+            ? double.Parse(box.Groups[1].Value, CultureInfo.InvariantCulture) : throw new InvalidDataException("Seitengröße fehlt.");
+
+        const string Number = @"(-?(?:\d+\.?\d*|\.\d+))";
+        var matrix = string.Join(@"\s+", Enumerable.Repeat(Number, 6));
+        var operators = new Regex($@"(?<save>(?<![\w/<])q(?![\w>]))|(?<restore>(?<![\w/<])Q(?![\w>]))|{matrix}\s+(?<kind>cm|Tm)(?![\w>])|/(?<font>F\d+)\s+[\d.]+\s+Tf|<(?<glyph>[0-9A-Fa-f]+)>\s*Tj|\[(?<glyphs>[^\]]*)\]\s*TJ|(?<begin>(?<![\w/<])BT(?![\w>]))|(?<end>(?<![\w/<])ET(?![\w>]))");
+        var runs = new List<Run>();
+        foreach (Match content in Regex.Matches(pdf, @"/Contents\s+(\d+) 0 R"))
+        {
+            // Matrizen als (a, b, c, d, e, f); ein Punkt (x, y) liegt bei (a·x + c·y + e, b·x + d·y + f).
+            double[] page = [1, 0, 0, 1, 0, 0];
+            var saved = new Stack<double[]>();
+            double[]? start = null;
+            Dictionary<string, string>? map = null;
+            StringBuilder? text = null;
+            foreach (Match op in operators.Matches(DecodeStream(objects[content.Groups[1].Value])))
+            {
+                if (op.Groups["save"].Success) saved.Push(page);
+                else if (op.Groups["restore"].Success) page = saved.Count > 0 ? saved.Pop() : page;
+                else if (op.Groups["kind"].Success)
+                {
+                    var m = Enumerable.Range(1, 6).Select(index => double.Parse(op.Groups[index].Value, CultureInfo.InvariantCulture)).ToArray();
+                    if (op.Groups["kind"].Value == "cm")
+                        page = [m[0] * page[0] + m[1] * page[2], m[0] * page[1] + m[1] * page[3], m[2] * page[0] + m[3] * page[2], m[2] * page[1] + m[3] * page[3],
+                            m[4] * page[0] + m[5] * page[2] + page[4], m[4] * page[1] + m[5] * page[3] + page[5]];
+                    else if (text is not null && start is null)
+                        start = [page[0] * m[4] + page[2] * m[5] + page[4], page[1] * m[4] + page[3] * m[5] + page[5]];
+                }
+                else if (op.Groups["font"].Success) map = fonts.GetValueOrDefault(op.Groups["font"].Value);
+                else if (op.Groups["begin"].Success) (text, start) = (new StringBuilder(), null);
+                else if (op.Groups["end"].Success)
+                {
+                    if (text is not null && text.ToString().Trim() is { Length: > 0 } shown)
+                        runs.Add(new Run(shown, start?[0] ?? page[4], height - (start?[1] ?? page[5])));
+                    text = null;
+                }
+                else if (map is not null && text is not null)
+                {
+                    var glyphs = op.Groups["glyph"].Success ? new[] { op.Groups["glyph"].Value }
+                        : Regex.Matches(op.Groups["glyphs"].Value, @"<([0-9A-Fa-f]+)>").Select(match => match.Groups[1].Value);
+                    foreach (var glyph in glyphs)
+                    {
+                        foreach (var code in Regex.Matches(glyph.ToUpperInvariant(), ".{4}").Select(match => match.Value))
+                            text.Append(map.GetValueOrDefault(code, "\uFFFD"));
+                    }
+                }
+            }
+        }
+        return runs;
     }
 
     private static string DecodeStream(string obj)
@@ -5547,17 +6761,21 @@ static partial class Markup
 sealed class Checks
 {
     // Jede Suite hat ihre eigene Pflichtliste: Jede dieser IDs braucht mindestens eine Prüfung, sonst endet der Lauf mit Fehler.
-    // Die Beispiele der Pakete P1, P2, P3 und P6 tragen ihr Paketkennzeichen; E1 bis E9 ohne Vorsatz sind die Beispiele aus P5 (Issue #20).
+    // Die Beispiele der Pakete P1, P2, P3, P5 und P6 tragen ihr Paketkennzeichen; E1 bis E11 ohne Vorsatz sind die Beispiele aus P4 (Issue #19).
     private static readonly string[] P6Ids = ["P6-E1", "P6-E2", "P6-E3", "P6-E4", "P6-E5", "P6-E6", "P6-K1", "P6-K2", "P6-K3", "P6-K4"];
-    private static readonly string[] P5Ids = ["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "P5-K1", "P5-K2", "P5-K3", "P5-K4", "P5-K5"];
+    private static readonly string[] P5Ids = ["P5-E1", "P5-E2", "P5-E3", "P5-E4", "P5-E5", "P5-E6", "P5-E7", "P5-E8", "P5-E9", "P5-K1", "P5-K2", "P5-K3", "P5-K4", "P5-K5"];
+    private static readonly string[] P4Examples = ["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "E10", "E11"];
+    private static readonly string[] P4Ids = [.. P4Examples, "P4-K1", "P4-K2", "P4-K3", "P4-K4"];
     private static readonly (string Name, string[] Ids)[] Suites =
     [
-        ("P1 und Pilot", ["P1-E1", "P1-E2", "P1-E3", "P1-E4", "P1-E5", "P1-E6", "P1-E7", "P1-K1", "P1-K2", "P1-K3", "P1-K4", "P1-K8", "AC1", "AC2", "AC3"]),
+        ("P1 und Pilot", ["P1-E1", "P1-E2", "P1-E3", "P1-E4", "P1-E5", "P1-E6", "P1-E7", "P1-K1", "P1-K2", "P1-K3", "P1-K4", "P1-K8", "Pilot-AC1", "Pilot-AC2", "Pilot-AC3"]),
         ("P2", ["P2-K1", "P2-K2", "P2-K3", "P2-K4", "P2-K5",
             "P2-E1", "P2-E2", "P2-E3", "P2-E4", "P2-E5", "P2-E6", "P2-E7", "P2-E8", "P2-E9", "P2-E10", "P2-E11", "P2-E12"]),
         ("P3", ["P3-K3", "P3-K6", "P3-E6"]),
+        ("P4", P4Ids),
         ("P6", P6Ids),
-        ("P5", P5Ids)
+        ("P5", P5Ids),
+        ("#41", StreetPageExamples.Ids)
     ];
 
     // Unerwarteter Abbruch eines Abschnitts; gehört zu keiner Suite und ist immer ein Fehler.
@@ -5583,18 +6801,26 @@ sealed class Checks
         foreach (var id in _results.Select(r => r.Id).Distinct().Where(id => id != AbortId && Suites.All(s => !s.Ids.Contains(id))).ToList())
             That(id, "Die ID gehört zu einer Suite", false, "unbekannte ID");
 
-        // Die IDs der Pakete P6 und P5 sind nur mit ihren Fällen belegt, und kein Fall eines anderen Pakets läuft unter ihnen.
+        // Die IDs der Pakete P6, P5 und P4 sind nur mit ihren Fällen belegt, und kein Fall eines anderen Pakets läuft unter ihnen.
         (List<string> Foreign, List<string> Unused) Own(string[] ids, string package) =>
             (_results.Where(r => r.Id != AbortId && ids.Contains(r.Id) != (r.Package == package)).Select(r => $"[{r.Id}] {r.Check} ({r.Package})").ToList(),
             ids.Where(id => !_results.Any(r => r.Id == id && r.Package == package)).ToList());
         var p6 = Own(P6Ids, "P6");
         var p5 = Own(P5Ids, "P5");
+        var issue41 = Own(StreetPageExamples.Ids, StreetPageExamples.Package);
+        var p4 = Own(P4Ids, "P4");
         Package = "P6";
         That("P6-K4", "Jede der zehn IDs des Pakets P6 (P6-E1 bis P6-E6, P6-K1 bis P6-K4) ist mindestens einmal und nur mit Fällen des Pakets P6 belegt; die Beispiele des Pakets P1 laufen als P1-E1 bis P1-E7",
             p6.Foreign.Count == 0 && p6.Unused.Count == 0 && P6Ids.Length == 10, $"fremd: {string.Join(" | ", p6.Foreign)}; ohne Prüfung: {string.Join(", ", p6.Unused)}");
         Package = "P5";
-        That("P5-K5", "Jede der vierzehn IDs des Pakets P5 (E1 bis E9, P5-K1 bis P5-K5) ist mindestens einmal und nur mit Fällen des Pakets P5 belegt; die gleichnamigen Beispiele der anderen Pakete laufen mit Paketkennzeichen",
+        That("P5-K5", "Jede der vierzehn IDs des Pakets P5 (P5-E1 bis P5-E9, P5-K1 bis P5-K5) ist mindestens einmal und nur mit Fällen des Pakets P5 belegt; die gleichnamigen Beispiele der anderen Pakete laufen unter ihren eigenen Kennungen",
             p5.Foreign.Count == 0 && p5.Unused.Count == 0 && P5Ids.Length == 14, $"fremd: {string.Join(" | ", p5.Foreign)}; ohne Prüfung: {string.Join(", ", p5.Unused)}");
+        Package = StreetPageExamples.Package;
+        That("AC4", "Jede der vier IDs von Issue #41 (AC1 bis AC4) ist mindestens einmal und nur mit den Straßenprüfungen von #41 belegt; die Prüfungen des Pilots aus Issue #9 laufen als Pilot-AC1 bis Pilot-AC3",
+            issue41.Foreign.Count == 0 && issue41.Unused.Count == 0 && StreetPageExamples.Ids.Length == 4, $"fremd: {string.Join(" | ", issue41.Foreign)}; ohne Prüfung: {string.Join(", ", issue41.Unused)}");
+        Package = "P4";
+        That("P4-K4", "Jede der fünfzehn IDs des Pakets P4 (E1 bis E11, P4-K1 bis P4-K4) ist mindestens einmal und nur mit Fällen des Pakets P4 belegt; die Beispiele der anderen Pakete laufen mit Paketkennzeichen",
+            p4.Foreign.Count == 0 && p4.Unused.Count == 0 && P4Ids.Length == 15, $"fremd: {string.Join(" | ", p4.Foreign)}; ohne Prüfung: {string.Join(", ", p4.Unused)}");
 
         var failed = _results.Count(r => !r.Ok);
         foreach (var suite in Suites)
@@ -5628,7 +6854,7 @@ sealed class Checks
     /// <summary>
     /// Die Einträge des Nachweises: je Kennung des Laufs ein Kriterium mit eigener Datei und den Zeilen seiner Prüfungen.
     /// Die Beispiele heißen in jedem Paket E1, E2, …: Jede Kennung steht im Nachweis so wie im Lauf. Die Beispiele der
-    /// Pakete P1, P2, P3 und P6 tragen die Kennung ihres Pakets, die bloßen E1 bis E9 gehören dem Paket P5 (Issue #20).
+    /// Pakete P1, P2, P3, P5 und P6 tragen die Kennung ihres Pakets, die bloßen E1 bis E11 gehören dem Paket P4 (Issue #19).
     /// </summary>
     private List<(string Id, string Criterion, string File, List<string> Lines)> EvidenceItems() =>
         _results.GroupBy(result => result.Id).Select(group =>
@@ -5640,7 +6866,7 @@ sealed class Checks
 
     /// <summary>
     /// Belegt im Lauf selbst, auch ohne die Umgebungsvariablen der CI, was der Nachweis welchem Kriterium zuordnet:
-    /// „E6“ weist allein den Test des Pakets P5 aus, die gleichnamigen Beispiele aus P1, P2, P3 und P6 bleiben getrennt.
+    /// „E6“ weist allein den Test des Pakets P4 aus, die gleichnamigen Beispiele aus P1, P2, P3, P5 und P6 bleiben getrennt.
     /// </summary>
     public void EvidenceKeepsExamplesApart()
     {
@@ -5652,17 +6878,36 @@ sealed class Checks
             && entry.Id == criterion.ToLowerInvariant() && entry.File == criterion.ToLowerInvariant() + ".log";
 
         // Die Prüfungen der Zuordnung laufen unter P3-K6, damit unter „P3-E6“ nur die Zeilen des Beispiels selbst stehen.
-        var e6 = Holds("E6", "P5");
-        var packages = Holds("P1-E6", "P1") && Holds("P2-E6", "P2") && Holds("P3-E6", "P3") && Holds("P6-E6", "P6");
-        var bare = items.Where(item => Regex.IsMatch(item.Criterion, @"^E\d+$")).Select(item => item.Criterion).Order(StringComparer.Ordinal).ToList();
+        Package = "P3";
+        var p3 = Holds("P3-E6", "P3") && _results.Where(result => result.Id == "E6").All(result => result.Package != "P3");
+        var packages = Holds("P1-E6", "P1") && Holds("P2-E6", "P2") && Holds("P3-E6", "P3") && Holds("P5-E6", "P5") && Holds("P6-E6", "P6");
         var unique = items.Select(item => item.Id).Distinct().Count() == items.Count
             && items.Select(item => item.File).Distinct(StringComparer.OrdinalIgnoreCase).Count() == items.Count
             && items.Select(item => item.Criterion).Distinct().Count() == items.Count;
-        That("P3-K6", "Nachweis: Das Kriterium „E6“ enthält ausschließlich die Zeilen des P5-Tests, in der Datei e6.log; das Beispiel des Pakets P3 steht nicht darunter", e6,
-            string.Join(" | ", items.Where(item => item.Criterion == "E6").SelectMany(item => item.Lines)));
-        That("P3-K6", "Nachweis: Die gleichnamigen Beispiele aus P1, P2, P3 und P6 stehen mit ihren eigenen Zeilen unter „P1-E6“, „P2-E6“, „P3-E6“ und „P6-E6“; ohne Paket stehen allein E1 bis E9 des Pakets P5",
-            packages && bare.SequenceEqual(["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9"]), string.Join(", ", bare));
+        That("P3-K6", "Nachweis: Das Beispiel des Pakets P3 steht mit seinen eigenen Zeilen unter „P3-E6“ in der Datei p3-e6.log; unter dem bloßen „E6“ steht keine Zeile des Pakets P3", p3,
+            string.Join(" | ", items.Where(item => item.Criterion is "E6" or "P3-E6").SelectMany(item => item.Lines)));
+        That("P3-K6", "Nachweis: Die gleichnamigen Beispiele aus P1, P2, P3, P5 und P6 stehen mit ihren eigenen Zeilen unter „P1-E6“, „P2-E6“, „P3-E6“, „P5-E6“ und „P6-E6“",
+            packages, string.Join(", ", items.Where(item => item.Criterion.EndsWith("-E6", StringComparison.Ordinal)).Select(item => item.Criterion)));
         That("P3-K6", "Nachweis: Kennung, Kriterium und Dateiname sind je Eintrag eindeutig", unique, string.Join(", ", items.Select(item => $"{item.Id}={item.File}")));
+
+        // Issue #41: Die bloßen AC1 bis AC4 weisen allein die Straßenprüfungen aus, der Pilot aus Issue #9 steht unter Pilot-AC1 bis Pilot-AC3.
+        var streets = StreetPageExamples.Ids.All(id => Holds(id, StreetPageExamples.Package));
+        var pilot = new[] { "Pilot-AC1", "Pilot-AC2", "Pilot-AC3" }.All(id => Holds(id, "P1"));
+        var acs = items.Where(item => Regex.IsMatch(item.Criterion, @"^AC\d+$")).Select(item => item.Criterion).Order(StringComparer.Ordinal).ToList();
+        var package = Package;
+        Package = StreetPageExamples.Package;
+        That("AC4", "Nachweis: AC1 bis AC4 enthalten ausschließlich die Zeilen der Straßenprüfungen von #41, je in ac1.log bis ac4.log; die Prüfungen des Pilots aus Issue #9 stehen unter Pilot-AC1 bis Pilot-AC3",
+            streets && pilot && acs.SequenceEqual(StreetPageExamples.Ids), string.Join(", ", acs));
+        Package = package;
+
+        // Die bloßen Kennungen gehören dem Paket P4: je Beispiel genau ein Eintrag mit eigener Datei, nur aus Fällen des Pakets P4.
+        Package = "P4";
+        var bare = items.Where(item => Regex.IsMatch(item.Criterion, @"^E\d+$")).Select(item => item.Criterion).ToList();
+        var notP4 = P4Examples.Where(example => !Holds(example, "P4")).ToList();
+        var p5 = Enumerable.Range(1, 9).Select(number => $"P5-E{number}").Where(example => !Holds(example, "P5")).ToList();
+        That("P4-K4", "Nachweis: Ohne Paketkennzeichen stehen allein E1 bis E11 des Pakets P4, je mit den eigenen Zeilen in e1.log bis e11.log; die Beispiele des Pakets P5 stehen unter „P5-E1“ bis „P5-E9“",
+            bare.Count == P4Examples.Length && bare.All(P4Examples.Contains) && notP4.Count == 0 && p5.Count == 0,
+            $"ohne Kennzeichen: {string.Join(", ", bare)}; nicht allein P4: {string.Join(", ", notP4)}; nicht allein P5: {string.Join(", ", p5)}");
     }
 }
 
@@ -6034,7 +7279,7 @@ sealed class Browser : IAsyncDisposable
     }
 }
 
-/// <summary>P5 (Issue #20): Anmeldung, Registrierung, „Passwort vergessen“, Profil und Abmelden. Beispiele E1 bis E9, P5-K1 bis P5-K5.</summary>
+/// <summary>P5 (Issue #20): Anmeldung, Registrierung, „Passwort vergessen“, Profil und Abmelden. Beispiele P5-E1 bis P5-E9, P5-K1 bis P5-K5.</summary>
 static class AccountExamples
 {
     public const string Orga = "orga@beispiel.de";
@@ -6065,7 +7310,7 @@ static class AccountExamples
 
     public static async Task RunAll(Checks checks)
     {
-        await AccountLab.Run(checks, "P5 Anmeldung, Registrierung und Passwortanfrage: E1 bis E6, P5-K1, P5-K2", async lab =>
+        await AccountLab.Run(checks, "P5 Anmeldung, Registrierung und Passwortanfrage: P5-E1 bis P5-E6, P5-K1, P5-K2", async lab =>
         {
             await Seed(lab);
             await TestSetup(lab, checks);
@@ -6087,12 +7332,12 @@ static class AccountExamples
             await PasswordResetLink(lab, checks);
         });
 
-        await AccountLab.Run(checks, "P5 Profil, Abmelden und Zugriffsschutz: E7 bis E9, P5-K3, P5-K4, P5-K5", async lab =>
+        await AccountLab.Run(checks, "P5 Profil, Abmelden und Zugriffsschutz: P5-E7 bis P5-E9, P5-K3, P5-K4, P5-K5", async lab =>
         {
             await Seed(lab);
             await E7_DifferentRepetitionKeepsPassword(lab, checks);
             await E8_PasswordChange(lab, checks);
-            // Ab hier gilt für orga@beispiel.de das in E8 gesetzte Kennwort.
+            // Ab hier gilt für orga@beispiel.de das in P5-E8 gesetzte Kennwort.
             await E9_SignOutProtectsPages(lab, checks);
             await ProfileRejections(lab, checks);
             await SignOutFromMoreAndProfile(lab, checks);
@@ -6225,36 +7470,36 @@ static class AccountExamples
             $"Länge={password.RequiredLength}, Groß={password.RequireUppercase}, Klein={password.RequireLowercase}, Ziffer={password.RequireDigit}, Sonderzeichen={password.RequireNonAlphanumeric}");
     }
 
-    // ---- Beispiele E1 bis E6 ----
+    // ---- Beispiele P5-E1 bis P5-E6 ----
 
     public static async Task E1_SignInLeadsToRequestedPage(AccountLab lab, Checks checks)
     {
         await using var browser = new Browser(lab);
         // Gegeben: Niemand ist angemeldet, das Konto orga@beispiel.de ist bestätigt.
         var account = await lab.Account(Orga);
-        checks.That("E1", "Gegeben: Niemand ist angemeldet, das Konto orga@beispiel.de ist bestätigt",
+        checks.That("P5-E1", "Gegeben: Niemand ist angemeldet, das Konto orga@beispiel.de ist bestätigt",
             account is { EmailConfirmed: true } && await browser.SignedInAs() is null, $"bestätigt={account?.EmailConfirmed}");
 
         // Wenn: Jemand ruft die Seite der Abholungen auf ...
         var page = await browser.Load("registrations");
-        checks.That("E1", "Zuerst erscheint die Anmeldeseite, nicht die Abholungen",
+        checks.That("P5-E1", "Zuerst erscheint die Anmeldeseite, nicht die Abholungen",
             page.PageShown<Login>() && !page.PageShown<Registrations>() && page.Headings().SequenceEqual(["Anmelden"]) && browser.History.SequenceEqual(["registrations", "Login?redirectUrl=registrations"]),
             $"Überschriften={Show(page.Headings())}, Seitenaufrufe={Show(browser.History)}");
 
         // ... und meldet sich dort mit orga@beispiel.de und dem richtigen Passwort an.
         await SubmitSignIn(page, Orga, Tanne);
-        checks.That("E1", "Die Anmeldung gelingt und führt mit einem vollständigen Seitenwechsel zur gewünschten Seite",
+        checks.That("P5-E1", "Die Anmeldung gelingt und führt mit einem vollständigen Seitenwechsel zur gewünschten Seite",
             page.Alert() is null && page.Nav.Navigations.SequenceEqual([(lab.Address("registrations"), true)]), $"Meldung={page.Alert()}, Navigationen={Show(page.Nav.Navigations.Select(n => n.ToString()))}");
 
         page = await browser.Follow();
-        checks.That("E1", "Nach der Anmeldung erscheint die Seite der Abholungen",
+        checks.That("P5-E1", "Nach der Anmeldung erscheint die Seite der Abholungen",
             page.PageShown<Registrations>() && !page.PageShown<Login>() && page.Headings().SequenceEqual(["Abholungen"]) && PageText(page).Contains("4 Abholungen") && StockNames.All(PageText(page).Contains),
             $"Überschriften={Show(page.Headings())}, Seitenaufrufe={Show(browser.History)}, gezeigte Namen des Testbestands={Show(StockNames.Where(PageText(page).Contains))}");
-        checks.That("P5-K1", "E1: Die Sitzung gehört dem angemeldeten Konto; im Rahmen steht sein Konto-Menü",
+        checks.That("P5-K1", "P5-E1: Die Sitzung gehört dem angemeldeten Konto; im Rahmen steht sein Konto-Menü",
             await browser.SignedInAs() == Orga && page.Tree().ById("account-toggle")?.Attr("aria-label") == $"Konto {Orga}", $"Konto={page.Tree().ById("account-toggle")?.Attr("aria-label")}");
-        checks.That("P5-K1", "E1: Weder E-Mail noch Passwort stehen in einer Adresse",
+        checks.That("P5-K1", "P5-E1: Weder E-Mail noch Passwort stehen in einer Adresse",
             browser.History.All(a => !a.Contains("beispiel") && !a.Contains(Tanne)), Show(browser.History));
-        checks.That("E1", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+        checks.That("P5-E1", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
     }
 
     public static async Task E2_WrongPasswordKeepsEmail(AccountLab lab, Checks checks)
@@ -6262,17 +7507,17 @@ static class AccountExamples
         await using var browser = new Browser(lab);
         // Gegeben: die Anmeldeseite.
         var page = await browser.Load("login");
-        checks.That("E2", "Gegeben: die Anmeldeseite", page.PageShown<Login>() && page.Headings().SequenceEqual(["Anmelden"]) && page.Alert() is null, Show(page.Headings()));
+        checks.That("P5-E2", "Gegeben: die Anmeldeseite", page.PageShown<Login>() && page.Headings().SequenceEqual(["Anmelden"]) && page.Alert() is null, Show(page.Headings()));
 
         // Wenn: Jemand gibt orga@beispiel.de mit falschem Passwort ein und klickt „Anmelden“.
         await SubmitSignIn(page, Orga, Kiefer);
 
-        checks.That("E2", "Die Seite zeigt „E-Mail oder Passwort stimmt nicht.“", page.PageShown<Login>() && page.Alert() == "E-Mail oder Passwort stimmt nicht.", $"Meldung: {page.Alert() ?? "keine"}");
-        checks.That("E2", "Die E-Mail steht noch im Feld", page.Value("userName") == Orga, $"E-Mail-Feld: „{page.Value("userName")}“");
-        checks.That("P5-K1", "E2: Das Passwortfeld ist geleert, der Fokus steht darin, und die Seite bleibt ohne Navigation",
+        checks.That("P5-E2", "Die Seite zeigt „E-Mail oder Passwort stimmt nicht.“", page.PageShown<Login>() && page.Alert() == "E-Mail oder Passwort stimmt nicht.", $"Meldung: {page.Alert() ?? "keine"}");
+        checks.That("P5-E2", "Die E-Mail steht noch im Feld", page.Value("userName") == Orga, $"E-Mail-Feld: „{page.Value("userName")}“");
+        checks.That("P5-K1", "P5-E2: Das Passwortfeld ist geleert, der Fokus steht darin, und die Seite bleibt ohne Navigation",
             page.Value("password") == "" && page.Js.LastFocus == "f-password" && page.Nav.Navigations.Count == 0, $"Fokus={page.Js.LastFocus}, Navigationen={page.Nav.Navigations.Count}");
-        checks.That("P5-K1", "E2: Niemand ist angemeldet, und die Seite zeigt keinen Text des Servers", await browser.SignedInAs() is null && ServerWordsOn(page).Count == 0, Show(ServerWordsOn(page)));
-        checks.That("E2", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+        checks.That("P5-K1", "P5-E2: Niemand ist angemeldet, und die Seite zeigt keinen Text des Servers", await browser.SignedInAs() is null && ServerWordsOn(page).Count == 0, Show(ServerWordsOn(page)));
+        checks.That("P5-E2", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
     }
 
     public static async Task E3_RegistrationSendsConfirmation(AccountLab lab, Checks checks, Browser browser)
@@ -6280,7 +7525,7 @@ static class AccountExamples
         // Gegeben: die Seite „Konto registrieren“, ein Test-Postfach statt echtem E-Mail-Versand, noch kein Konto neu@beispiel.de.
         var page = await browser.Load("application-user/register");
         var before = lab.Mailbox.Messages.Count;
-        checks.That("E3", "Gegeben: die Seite „Konto registrieren“, das Test-Postfach und noch kein Konto neu@beispiel.de",
+        checks.That("P5-E3", "Gegeben: die Seite „Konto registrieren“, das Test-Postfach und noch kein Konto neu@beispiel.de",
             page.PageShown<RegisterApplicationUser>() && page.Headings().SequenceEqual(["Konto registrieren"]) && await lab.Account(Neu) is null, Show(page.Headings()));
 
         // Wenn: Jemand registriert neu@beispiel.de mit zweimal demselben Passwort.
@@ -6289,40 +7534,40 @@ static class AccountExamples
         await page.Type("confirm", Tanne);
         await page.SubmitForm("Registrieren");
 
-        checks.That("E3", "Die Anmeldeseite zeigt „Konto angelegt. Bitte bestätigen Sie es über den Link in der E-Mail, dann können Sie sich anmelden.“",
+        checks.That("P5-E3", "Die Anmeldeseite zeigt „Konto angelegt. Bitte bestätigen Sie es über den Link in der E-Mail, dann können Sie sich anmelden.“",
             page.PageShown<Login>() && !page.PageShown<RegisterApplicationUser>()
             && page.StatusLines().SequenceEqual(["Konto angelegt. Bitte bestätigen Sie es über den Link in der E-Mail, dann können Sie sich anmelden."]) && page.Tree().ById("status")?.Attr("role") == "status",
             $"Überschriften={Show(page.Headings())}, Statusausgabe={Show(page.StatusLines())}, Meldung={page.Alert()}");
         var sent = MailSince(lab, before);
-        checks.That("E3", "Das Test-Postfach enthält genau eine E-Mail an neu@beispiel.de mit dem Betreff „Confirm your registration“",
+        checks.That("P5-E3", "Das Test-Postfach enthält genau eine E-Mail an neu@beispiel.de mit dem Betreff „Confirm your registration“",
             sent.Count == 1 && IsMail(sent[0], Neu, RegistrationSubject), Show(sent.Select(m => $"{string.Join(", ", m.To)}: {m.Subject}")));
         var account = await lab.Account(Neu);
-        checks.That("E3", "Das Konto ist angelegt und noch nicht bestätigt", account is { EmailConfirmed: false, Email: Neu }, account is null ? "kein Konto" : $"bestätigt={account.EmailConfirmed}");
-        checks.That("P5-K2", "E3: Der Weg zur Anmeldeseite trägt nur den festen Hinweiswert in der Adresse, weder E-Mail noch Passwort",
+        checks.That("P5-E3", "Das Konto ist angelegt und noch nicht bestätigt", account is { EmailConfirmed: false, Email: Neu }, account is null ? "kein Konto" : $"bestätigt={account.EmailConfirmed}");
+        checks.That("P5-K2", "P5-E3: Der Weg zur Anmeldeseite trägt nur den festen Hinweiswert in der Adresse, weder E-Mail noch Passwort",
             page.Nav.Navigations.SequenceEqual([(lab.Address("login?info=registered"), false)]), Show(page.Nav.Navigations.Select(n => n.ToString())));
-        checks.That("E3", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+        checks.That("P5-E3", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
     }
 
-    /// <summary>Setzt E3 in derselben Sitzung fort: Die Anmeldeseite steht nach der Registrierung offen.</summary>
+    /// <summary>Setzt P5-E3 in derselben Sitzung fort: Die Anmeldeseite steht nach der Registrierung offen.</summary>
     public static async Task E4_UnconfirmedAccountIsRejected(AccountLab lab, Checks checks, Browser browser)
     {
         // Gegeben: das eben registrierte, noch nicht bestätigte Konto neu@beispiel.de.
         var page = browser.Page;
         var account = await lab.Account(Neu);
-        checks.That("E4", "Gegeben: das eben registrierte, noch nicht bestätigte Konto neu@beispiel.de", account is { EmailConfirmed: false } && page.PageShown<Login>(), $"bestätigt={account?.EmailConfirmed}");
+        checks.That("P5-E4", "Gegeben: das eben registrierte, noch nicht bestätigte Konto neu@beispiel.de", account is { EmailConfirmed: false } && page.PageShown<Login>(), $"bestätigt={account?.EmailConfirmed}");
 
         // Wenn: Jemand meldet sich mit neu@beispiel.de und dem bei der Registrierung gewählten Passwort an.
         await SubmitSignIn(page, Neu, Tanne);
 
-        checks.That("E4", "Die Anmeldeseite zeigt „Ihr Konto ist noch nicht bestätigt. Bitte öffnen Sie zuerst den Link in der E-Mail.“",
+        checks.That("P5-E4", "Die Anmeldeseite zeigt „Ihr Konto ist noch nicht bestätigt. Bitte öffnen Sie zuerst den Link in der E-Mail.“",
             page.PageShown<Login>() && page.Alert() == "Ihr Konto ist noch nicht bestätigt. Bitte öffnen Sie zuerst den Link in der E-Mail.", $"Meldung: {page.Alert() ?? "keine"}");
-        checks.That("E4", "Die E-Mail steht noch im Feld", page.Value("userName") == Neu && page.Value("password") == "", $"E-Mail-Feld: „{page.Value("userName")}“");
+        checks.That("P5-E4", "Die E-Mail steht noch im Feld", page.Value("userName") == Neu && page.Value("password") == "", $"E-Mail-Feld: „{page.Value("userName")}“");
         var noNavigation = !page.Nav.Navigations.Any(n => n.ForceLoad);
         var nobody = await browser.SignedInAs() is null;
         page = await browser.Load("registrations");
-        checks.That("E4", "Niemand ist angemeldet: Die Abholungen führen weiter zur Anmeldeseite",
+        checks.That("P5-E4", "Niemand ist angemeldet: Die Abholungen führen weiter zur Anmeldeseite",
             noNavigation && nobody && page.PageShown<Login>() && !page.PageShown<Registrations>(), $"Navigation={!noNavigation}, angemeldet={!nobody}, Überschriften={Show(page.Headings())}");
-        checks.That("E4", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+        checks.That("P5-E4", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
     }
 
     public static async Task E5_PasswordRequestSendsLink(AccountLab lab, Checks checks)
@@ -6331,25 +7576,25 @@ static class AccountExamples
         // Gegeben: die Seite „Passwort vergessen“, das bestätigte Konto orga@beispiel.de, ein Test-Postfach.
         var page = await browser.Load("forgot-password");
         var before = lab.Mailbox.Messages.Count;
-        checks.That("E5", "Gegeben: die Seite „Passwort vergessen“, das bestätigte Konto orga@beispiel.de und das Test-Postfach",
+        checks.That("P5-E5", "Gegeben: die Seite „Passwort vergessen“, das bestätigte Konto orga@beispiel.de und das Test-Postfach",
             page.PageShown<ResetPassword>() && page.Headings().SequenceEqual(["Passwort vergessen"]) && await lab.Account(Orga) is { EmailConfirmed: true }, Show(page.Headings()));
 
         // Wenn: Jemand gibt orga@beispiel.de ein und klickt „Neues Passwort anfordern“.
         await page.Type("email", Orga);
         await page.SubmitForm("Neues Passwort anfordern");
 
-        checks.That("E5", "Die Anmeldeseite zeigt den neutralen Hinweis auf die E-Mail mit dem Bestätigungslink",
+        checks.That("P5-E5", "Die Anmeldeseite zeigt den neutralen Hinweis auf die E-Mail mit dem Bestätigungslink",
             page.PageShown<Login>() && page.Tree().ById("status")?.Attr("role") == "status" && page.StatusLines().SequenceEqual(
                 ["Wenn es zu dieser E-Mail ein Konto gibt, kommt gleich eine E-Mail mit einem Bestätigungslink. Nach der Bestätigung bekommen Sie ein neues Passwort per E-Mail."]),
             $"Überschriften={Show(page.Headings())}, Statusausgabe={Show(page.StatusLines())}, Meldung={page.Alert()}");
         var sent = MailSince(lab, before);
-        checks.That("E5", "Das Test-Postfach enthält genau eine E-Mail an orga@beispiel.de mit dem Betreff „Confirm your password reset“",
+        checks.That("P5-E5", "Das Test-Postfach enthält genau eine E-Mail an orga@beispiel.de mit dem Betreff „Confirm your password reset“",
             sent.Count == 1 && IsMail(sent[0], Orga, ResetSubject), Show(sent.Select(m => $"{string.Join(", ", m.To)}: {m.Subject}")));
         var stillValid = await TrySignIn(lab, Orga, Tanne);
-        checks.That("E5", "Das bisherige Passwort gilt weiter", stillValid.SignedIn, $"Meldung: {stillValid.Error}");
-        checks.That("P5-K2", "E5: Der Weg zur Anmeldeseite trägt nur den festen Hinweiswert in der Adresse, nicht die E-Mail",
+        checks.That("P5-E5", "Das bisherige Passwort gilt weiter", stillValid.SignedIn, $"Meldung: {stillValid.Error}");
+        checks.That("P5-K2", "P5-E5: Der Weg zur Anmeldeseite trägt nur den festen Hinweiswert in der Adresse, nicht die E-Mail",
             page.Nav.Navigations.SequenceEqual([(lab.Address("login?info=reset-requested"), false)]), Show(page.Nav.Navigations.Select(n => n.ToString())));
-        checks.That("E5", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+        checks.That("P5-E5", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
     }
 
     public static async Task E6_PasswordRequestWithoutEmail(AccountLab lab, Checks checks)
@@ -6358,20 +7603,20 @@ static class AccountExamples
         // Gegeben: die Seite „Passwort vergessen“.
         var page = await browser.Load("forgot-password");
         var before = lab.Mailbox.Messages.Count;
-        checks.That("E6", "Gegeben: die Seite „Passwort vergessen“ mit leerem Feld", page.PageShown<ResetPassword>() && page.Value("email") == "", page.Value("email"));
+        checks.That("P5-E6", "Gegeben: die Seite „Passwort vergessen“ mit leerem Feld", page.PageShown<ResetPassword>() && page.Value("email") == "", page.Value("email"));
 
         // Wenn: Jemand klickt „Neues Passwort anfordern“ ohne E-Mail.
         await page.SubmitForm("Neues Passwort anfordern");
 
         var field = page.Field("email");
-        checks.That("E6", "Am Feld steht „Bitte E-Mail angeben.“",
+        checks.That("P5-E6", "Am Feld steht „Bitte E-Mail angeben.“",
             page.ErrorAt("email") == "Bitte E-Mail angeben." && page.LabelOf("f-email") == "E-Mail" && field.Attr("aria-invalid") == "true"
             && (field.Attr("aria-describedby") ?? string.Empty).Split(' ').Contains("f-email-err"), $"Meldung: {page.ErrorAt("email") ?? "keine"}, Beschriftung: {page.LabelOf("f-email")}");
-        checks.That("E6", "Es wird keine E-Mail verschickt, und die Seite bleibt stehen",
+        checks.That("P5-E6", "Es wird keine E-Mail verschickt, und die Seite bleibt stehen",
             MailSince(lab, before).Count == 0 && page.PageShown<ResetPassword>() && page.Nav.Navigations.Count == 0, $"E-Mails={MailSince(lab, before).Count}, Navigationen={page.Nav.Navigations.Count}");
-        checks.That("P5-K5", "E6: Die Fehlerliste meldet sich als Alarm, und der Fokus geht ins fehlerhafte Feld",
+        checks.That("P5-K5", "P5-E6: Die Fehlerliste meldet sich als Alarm, und der Fokus geht ins fehlerhafte Feld",
             page.Alert() == "Bitte eine Angabe prüfen. E-Mail: Bitte E-Mail angeben." && page.Js.LastFocus == "f-email", $"Alarm={page.Alert()}, Fokus={page.Js.LastFocus}");
-        checks.That("E6", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+        checks.That("P5-E6", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
     }
 
     // ---- P5-K1: Regeln der Anmeldung ----
@@ -6667,14 +7912,14 @@ static class AccountExamples
         checks.That("P5-K2", "Versandfehler: Im Test-Postfach ist nichts angekommen", lab.Mailbox.Messages.Count == 0 && lab.MailSettings["Smtp:Port"] != lab.Mailbox.Port.ToString(CultureInfo.InvariantCulture), $"E-Mails={lab.Mailbox.Messages.Count}");
     }
 
-    // ---- Beispiele E7 bis E9 ----
+    // ---- Beispiele P5-E7 bis P5-E9 ----
 
     public static async Task E7_DifferentRepetitionKeepsPassword(AccountLab lab, Checks checks)
     {
         await using var browser = new Browser(lab);
         // Gegeben: die Profilseite von orga@beispiel.de.
         var page = await SignIn(browser, "profile", Orga, Tanne);
-        checks.That("E7", "Gegeben: die Profilseite von orga@beispiel.de",
+        checks.That("P5-E7", "Gegeben: die Profilseite von orga@beispiel.de",
             page.PageShown<Profile>() && page.Headings().SequenceEqual(["Profil"]) && page.Tree().ById("profile-email")?.Text().Trim() == Orga, $"Überschriften={Show(page.Headings())}");
 
         // Wenn: Die Orga gibt ein neues Passwort und eine abweichende Wiederholung ein und klickt „Passwort ändern“.
@@ -6683,14 +7928,14 @@ static class AccountExamples
         await page.SubmitForm("Passwort ändern");
 
         var field = page.Field("confirmPassword");
-        checks.That("E7", "An „Neues Passwort wiederholen“ steht „Die Passwörter stimmen nicht überein.“",
+        checks.That("P5-E7", "An „Neues Passwort wiederholen“ steht „Die Passwörter stimmen nicht überein.“",
             page.ErrorAt("confirmPassword") == "Die Passwörter stimmen nicht überein." && page.LabelOf("f-confirmPassword") == "Neues Passwort wiederholen" && field.Attr("aria-invalid") == "true"
             && (field.Attr("aria-describedby") ?? string.Empty).Split(' ').Contains("f-confirmPassword-err"), $"Meldung: {page.ErrorAt("confirmPassword") ?? "keine"}");
         var withOld = await TrySignIn(lab, Orga, Tanne);
         var withNew = await TrySignIn(lab, Orga, Fichte);
-        checks.That("E7", "Das Passwort ist unverändert: Die Anmeldung gelingt mit dem bisherigen und nicht mit dem eingegebenen neuen",
+        checks.That("P5-E7", "Das Passwort ist unverändert: Die Anmeldung gelingt mit dem bisherigen und nicht mit dem eingegebenen neuen",
             withOld.SignedIn && !withNew.SignedIn && page.StatusLines().Count == 0, $"bisher={withOld.SignedIn}, neu={withNew.SignedIn}, Statusausgabe={Show(page.StatusLines())}");
-        checks.That("E7", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+        checks.That("P5-E7", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
     }
 
     public static async Task E8_PasswordChange(AccountLab lab, Checks checks)
@@ -6698,7 +7943,7 @@ static class AccountExamples
         await using var browser = new Browser(lab);
         // Gegeben: die Profilseite von orga@beispiel.de.
         var page = await SignIn(browser, "profile", Orga, Tanne);
-        checks.That("E8", "Gegeben: die Profilseite von orga@beispiel.de", page.PageShown<Profile>() && page.Tree().ById("profile-email")?.Text().Trim() == Orga, Show(page.Headings()));
+        checks.That("P5-E8", "Gegeben: die Profilseite von orga@beispiel.de", page.PageShown<Profile>() && page.Tree().ById("profile-email")?.Text().Trim() == Orga, Show(page.Headings()));
 
         // Wenn: Die Orga gibt das richtige bisherige Passwort und zweimal dasselbe neue ein und klickt „Passwort ändern“.
         await page.Type("oldPassword", Tanne);
@@ -6707,17 +7952,17 @@ static class AccountExamples
         await page.SubmitForm("Passwort ändern");
 
         var status = page.Tree().ById("status");
-        checks.That("E8", "Die Statusausgabe zeigt „Passwort geändert.“",
+        checks.That("P5-E8", "Die Statusausgabe zeigt „Passwort geändert.“",
             page.StatusLines().SequenceEqual(["Passwort geändert."]) && status?.Attr("role") == "status" && page.Alert() is null && page.VisibleErrors().Count == 0,
             $"Statusausgabe={Show(page.StatusLines())}, Meldung={page.Alert()}, Feldmeldungen={Show(page.VisibleErrors())}");
         // Frische Sitzungen ohne Cookies: nur das neue Passwort meldet an.
         var withNew = await TrySignIn(lab, Orga, Fichte);
         var withOld = await TrySignIn(lab, Orga, Tanne);
-        checks.That("E8", "Die Anmeldung gelingt danach nur mit dem neuen Passwort",
+        checks.That("P5-E8", "Die Anmeldung gelingt danach nur mit dem neuen Passwort",
             withNew.SignedIn && !withOld.SignedIn && withOld.Error == "E-Mail oder Passwort stimmt nicht.", $"neu={withNew.SignedIn} ({withNew.Error}), bisher={withOld.SignedIn} ({withOld.Error})");
-        checks.That("P5-K3", "E8: Nach der Änderung sind die drei Passwortfelder leer, und die Seite bleibt das Profil",
+        checks.That("P5-K3", "P5-E8: Nach der Änderung sind die drei Passwortfelder leer, und die Seite bleibt das Profil",
             page.PageShown<Profile>() && page.Value("oldPassword") == "" && page.Value("newPassword") == "" && page.Value("confirmPassword") == "" && page.Nav.Navigations.Count == 0, $"Navigationen={page.Nav.Navigations.Count}");
-        checks.That("E8", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+        checks.That("P5-E8", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
     }
 
     public static async Task E9_SignOutProtectsPages(AccountLab lab, Checks checks)
@@ -6725,14 +7970,14 @@ static class AccountExamples
         await using var browser = new Browser(lab);
         // Gegeben: orga@beispiel.de ist angemeldet.
         var page = await SignIn(browser, "registrations", Orga, Fichte);
-        checks.That("E9", "Gegeben: orga@beispiel.de ist angemeldet und sieht die Abholungen", page.PageShown<Registrations>() && await browser.SignedInAs() == Orga, Show(page.Headings()));
+        checks.That("P5-E9", "Gegeben: orga@beispiel.de ist angemeldet und sieht die Abholungen", page.PageShown<Registrations>() && await browser.SignedInAs() == Orga, Show(page.Headings()));
 
         // Wenn: Die Orga wählt im Konto-Menü „Abmelden“ ...
         await page.Click(page.Tree().ById("account-toggle")!);
         var signOut = page.Tree().ById("account-menu")!.All(n => n.Name == "button").Single();
         var menuOpen = !page.Tree().ById("account-menu")!.Attributes.ContainsKey("hidden");
         await page.Click(signOut);
-        checks.That("E9", "Im Konto-Menü steht „Abmelden“ und löst den vorhandenen Abmeldevorgang aus",
+        checks.That("P5-E9", "Im Konto-Menü steht „Abmelden“ und löst den vorhandenen Abmeldevorgang aus",
             menuOpen && signOut.Text().Trim() == "Abmelden" && page.Nav.Navigations.SequenceEqual([(lab.Address("Account/Logout"), true)]), Show(page.Nav.Navigations.Select(n => n.ToString())));
         page = await browser.Follow();
         var afterSignOut = (Login: page.PageShown<Login>(), Nobody: await browser.SignedInAs() is null);
@@ -6740,11 +7985,11 @@ static class AccountExamples
         // ... und ruft danach die Seite der Abholungen auf.
         var calls = browser.History.Count;
         page = await browser.Load("registrations");
-        checks.That("E9", "Es erscheint die Anmeldeseite statt der Abholungen",
+        checks.That("P5-E9", "Es erscheint die Anmeldeseite statt der Abholungen",
             afterSignOut.Login && afterSignOut.Nobody && page.PageShown<Login>() && !page.PageShown<Registrations>() && page.Headings().SequenceEqual(["Anmelden"])
             && browser.History.Skip(calls).SequenceEqual(["registrations", "Login?redirectUrl=registrations"]) && !StockNames.Any(PageText(page).Contains),
             $"nach dem Abmelden: Anmeldeseite={afterSignOut.Login}, niemand angemeldet={afterSignOut.Nobody}; Überschriften={Show(page.Headings())}, Seitenaufrufe={Show(browser.History.Skip(calls))}");
-        checks.That("E9", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
+        checks.That("P5-E9", "Keine Renderfehler", page.Errors.Count == 0, page.ErrorText);
     }
 
     // ---- P5-K3: Profil und Abmelden ----
@@ -7003,5 +8248,449 @@ static class AccountExamples
             && AccountFeedback.Classify("Passwords must be at least 6 characters., Passwords must have at least one digit ('0'-'9').") == AccountProblem.WeakPassword
             && AccountFeedback.Classify("Incorrect password.") == AccountProblem.WrongCurrentPassword && AccountFeedback.Classify("Invalid user name.") == AccountProblem.UnknownAccount
             && AccountFeedback.Classify("Failure sending mail.") == AccountProblem.Other && AccountFeedback.Classify(null) == AccountProblem.Other && AccountFeedback.Classify("") == AccountProblem.Other, "Classify weicht ab");
+    }
+}
+
+/// <summary>
+/// Issue #41 (Teil von P3): Straße über ihre ID öffnen und Zetteltour mit Zettelzahl speichern. Die Seite
+/// EditStreet steht unter /street/edit/{Id}; die Straßenliste führt über „Bearbeiten“ dorthin. Jede Prüfung läuft
+/// auf einer frischen SQLite-Datenbank mit dem Testbestand des Entwurfs, der auch Zettel West und Zettel Ost anlegt.
+/// Die bloßen IDs AC1 bis AC4 gehören allein diesem Abschnitt.
+/// </summary>
+static class StreetPageExamples
+{
+    public const string Package = "#41";
+    public static readonly string[] Ids = ["AC1", "AC2", "AC3", "AC4"];
+
+    private const string ListAddress = "http://localhost/streets";
+    private const string Linden = "Lindenstraße";
+    private static readonly string LindenAddress = $"street/edit/{Stock.Lindenstrasse}";
+
+    public static async Task Run(Checks checks, TestMailbox mailbox)
+    {
+        var mailsBefore = mailbox.Messages.Count;
+        foreach (var (test, name) in new (Func<IServiceProvider, Checks, Task> Test, string Name)[]
+        {
+            (ListLinkAndDirectCall, "Liste und direkter Aufruf, AC1"), (SaveTourAndCount, "Zetteltour und Zettelzahl speichern, AC2"),
+            (CancelKeepsStock, "Abbrechen, AC2"), (LinkOfTourDetail, "Bearbeiten im Zetteltourdetail, AC2"),
+            (FieldRules, "Feldregeln, AC3"), (UnknownId, "unbekannte ID, AC3"), (FailedSaves, "gescheitertes Speichern, AC3")
+        })
+        {
+            await Store.Run(checks, $"Straße bearbeiten (#41): {name}", async (services, databaseWasNew) =>
+            {
+                var empty = await Store.Query(services, async db => await db.Streets.CountAsync() + await db.DistributionTours.CountAsync());
+                await Stock.SeedApprovedStock(services);
+                var tours = await Store.Query(services, db => db.DistributionTours.AsNoTracking().OrderBy(tour => tour.Id).Select(tour => tour.Name).ToListAsync());
+                checks.That("AC4", $"{name}: Frische SQLite-Datenbank; der Test legt Straßen und die Zetteltouren „Zettel Ost“ und „Zettel West“ selbst an",
+                    databaseWasNew && empty == 0 && tours.SequenceEqual([Stock.OstName, Stock.WestName]), $"neu={databaseWasNew}, vorher={empty}, Touren={Shown(tours)}");
+                await test(services, checks);
+            });
+        }
+
+        await AccountLab.Run(checks, "Straße bearbeiten (#41): Aufruf über den Router der App, als Gast und angemeldet", lab => ThroughRouter(lab, checks));
+        Sources(checks);
+        checks.That("AC4", "G5: Kein Ablauf der Straßenseite hat eine E-Mail ausgelöst; das Test-Postfach ist unverändert",
+            mailbox.Messages.Count == mailsBefore, $"vorher={mailsBefore}, nachher={mailbox.Messages.Count}");
+    }
+
+    // ---- Hilfen ----
+
+    private static Task<UiSession> List(IServiceProvider services) => UiSession.Start<Streets>(services, "streets", signedIn: true);
+
+    private static Task<UiSession> Edit(IServiceProvider services, string id) =>
+        UiSession.Start<EditStreet>(services, $"street/edit/{Uri.EscapeDataString(id)}", signedIn: true);
+
+    private static string? Heading(UiSession session) => session.Tree().ById("page-title")?.Text().Trim();
+
+    private static string Shown(IEnumerable<string?> values) => $"[{string.Join(", ", values)}]";
+
+    private static List<Node> EditLinks(UiSession session) =>
+        session.PageNode<Streets>().All(node => node.Name == "a" && node.Text().Trim() == "Bearbeiten").ToList();
+
+    private static Node EditLink(UiSession session, string id) =>
+        EditLinks(session).Single(link => link.Attr("href") == $"street/edit/{Uri.EscapeDataString(id)}");
+
+    private static Task<Dictionary<string, StreetEntity>> Stored(IServiceProvider services) =>
+        Store.Query(services, db => db.Streets.AsNoTracking().ToDictionaryAsync(street => street.Id));
+
+    /// <summary>Alle gespeicherten Angaben einer Straße, auch Audit-Felder.</summary>
+    private static string Full(StreetEntity street) =>
+        $"{Core(street)} | Zettel {street.DistributionTourId ?? "-"}:{street.DistributionTourFormCount} | {street.CreatedBy} {street.CreatedAt:O} | {street.UpdatedBy} {street.UpdatedAt:O}";
+
+    /// <summary>Die Fachfelder außer Zetteltour und Zettelzahl.</summary>
+    private static string Core(StreetEntity street) =>
+        $"{street.Id}: {street.Name}, {street.ZipCode} {street.City}-{street.District}, {street.LowestHouseNumber}-{street.HighestHouseNumber}, Sammlung {street.CollectionTourId ?? "-"}:{street.CollectionTourOrderNumber}";
+
+    /// <summary>Alle Straßen außer den genannten sind Zeichen für Zeichen unverändert.</summary>
+    private static bool OthersUnchanged(Dictionary<string, StreetEntity> before, Dictionary<string, StreetEntity> after, params string[] except) =>
+        before.Keys.Order(StringComparer.Ordinal).SequenceEqual(after.Keys.Order(StringComparer.Ordinal))
+        && before.Where(pair => !except.Contains(pair.Key)).All(pair => Full(pair.Value) == Full(after[pair.Key]));
+
+    /// <summary>Die Angaben, die das Formular gerade zeigt, in der Reihenfolge der Seite.</summary>
+    private static string FormShows(UiSession session) =>
+        $"{session.Value("Name")}, {session.Value("ZipCode")} {session.Value("City")}-{session.Value("District")}, {session.Value("LowestHouseNumber")}-{session.Value("HighestHouseNumber")}, "
+        + $"Sammeltour {session.ChosenText("CollectionTourId")} Position {session.Value("CollectionTourOrderNumber")}, Zetteltour {session.ChosenText("DistributionTourId")} Zettel {session.Value("DistributionTourFormCount")}";
+
+    private const string LindenShown = "Lindenstraße, 99999 Musterstadt-Mitte, 1-50, Sammeltour Keine Position 0, Zetteltour Keine Zettel 0";
+
+    private static Task AddStreet(IServiceProvider services, string id, string name, string district) => Store.Query(services, async db =>
+    {
+        db.Streets.Add(new StreetEntity { Id = id, Name = name, ZipCode = "99999", City = Stock.City, District = district, LowestHouseNumber = 1, HighestHouseNumber = 9 });
+        return await db.SaveChangesAsync();
+    });
+
+    // ---- AC1: Liste, Link, direkter Aufruf und Neuladen ----
+
+    private static async Task ListLinkAndDirectCall(IServiceProvider services, Checks checks)
+    {
+        // Eine ID mit Leerzeichen und Umlaut zeigt, dass die ID kodiert in der Adresse steht und unverändert ankommt.
+        const string specialId = "p41 straße ä";
+        await AddStreet(services, specialId, "Ulmenweg", "Süd");
+        var stored = await Stored(services);
+
+        await using var session = await List(services);
+        var links = EditLinks(session);
+        var expected = stored.Values.Select(street => $"{street.Name} ({street.District}) bearbeiten -> street/edit/{Uri.EscapeDataString(street.Id)}").Order(StringComparer.Ordinal).ToList();
+        var shown = links.Select(link => $"{link.Attr("aria-label")} -> {link.Attr("href")}").Order(StringComparer.Ordinal).ToList();
+        checks.That("AC1", "Jede Zeile der Straßenliste hat den sichtbaren Link „Bearbeiten“; sein zugänglicher Name nennt Straßenname und Ortsteil, sein Ziel ist /street/edit/ mit der kodierten ID",
+            links.Count == stored.Count && shown.SequenceEqual(expected) && EditLink(session, specialId).Attr("href") == "street/edit/p41%20stra%C3%9Fe%20%C3%A4", Shown(shown));
+        var grid = session.PageNode<Streets>().All(node => node.Component is RadzenDataGrid<Street>).Single().Component as RadzenDataGrid<Street>;
+        checks.That("AC1", "Der Link ist ein Link mit Ziel in Knopfform (ctm-btn) ohne tabindex und damit per Tastatur erreichbar; die Liste braucht keinen Doppelklick mehr",
+            links.All(link => link.HasClass("ctm-btn") && link.Attr("tabindex") is null && link.Attr("href") is { Length: > 0 }) && grid is { RowDoubleClick.HasDelegate: false }
+            && session.PageNode<Streets>().All(node => node.Events.ContainsKey("ondblclick")).Count() == 0, $"Doppelklick am Gitter={grid?.RowDoubleClick.HasDelegate}");
+
+        await session.Follow<EditStreet>(EditLink(session, Stock.Lindenstrasse));
+        var back = session.Tree().All(node => node.Name == "a" && node.HasClass("ctm-back")).Select(link => $"{link.Text().Trim()} -> {session.PathOf(link)}").SingleOrDefault();
+        checks.That("AC1", "„Bearbeiten“ der Lindenstraße öffnet ihre eigene Seite „Lindenstraße bearbeiten“ mit ihrer ID in der Adresse und ihren gespeicherten Angaben; kein Dialog",
+            session.Nav.Uri == $"http://localhost/{LindenAddress}" && session.PageShown<EditStreet>() && Heading(session) == $"{Linden} bearbeiten" && FormShows(session) == LindenShown
+            && session.OpenedDialogs.Count == 0 && back == "Alle Straßen -> /streets" && session.Errors.Count == 0,
+            $"{session.Nav.Uri} | {Heading(session)} | {FormShows(session)} | Rückweg={back} {session.ErrorText}");
+
+        // Direkter Aufruf in einer neuen Sitzung: nur die Adresse, keine Parameter eines Dialogs.
+        await using var direct = await UiSession.Start<EditStreet>(services, LindenAddress, signedIn: true);
+        checks.That("AC1", "Direkter Aufruf von /street/edit/ex-st-lindenstrasse in einer neuen Sitzung zeigt dieselbe Straße mit denselben Angaben, ohne Dialog",
+            Heading(direct) == $"{Linden} bearbeiten" && FormShows(direct) == FormShows(session) && direct.OpenedDialogs.Count == 0 && direct.Nav.Navigations.Count == 0 && direct.Errors.Count == 0,
+            $"{Heading(direct)} | {FormShows(direct)} {direct.ErrorText}");
+
+        // Neuladen: dieselbe Adresse noch einmal, nachdem im Formular etwas geändert, aber nicht gespeichert wurde.
+        await direct.Type("DistributionTourFormCount", "77");
+        await using var reloaded = await UiSession.Start<EditStreet>(services, new Uri(direct.Nav.Uri).PathAndQuery.TrimStart('/'), signedIn: true);
+        checks.That("AC1", "Neuladen derselben Adresse zeigt wieder die gespeicherte Lindenstraße; nicht gespeicherte Eingaben und Dialogzustand gehen nicht mit",
+            Heading(reloaded) == $"{Linden} bearbeiten" && FormShows(reloaded) == LindenShown && reloaded.OpenedDialogs.Count == 0 && reloaded.Errors.Count == 0, FormShows(reloaded));
+
+        await using var special = await List(services);
+        await special.Follow<EditStreet>(EditLink(special, specialId));
+        checks.That("AC1", "Eine ID mit Leerzeichen und Umlaut kommt über den Link unverändert auf der Seite an: „Ulmenweg bearbeiten“",
+            new Uri(special.Nav.Uri).AbsolutePath == "/street/edit/p41%20stra%C3%9Fe%20%C3%A4" && Heading(special) == "Ulmenweg bearbeiten" && special.Value("District") == "Süd" && special.Errors.Count == 0,
+            $"{special.Nav.Uri} | {Heading(special)} {special.ErrorText}");
+        checks.That("AC1", "Liste und Seiten: Keine Renderfehler, nichts gespeichert",
+            session.Errors.Count == 0 && OthersUnchanged(stored, await Stored(services)), session.ErrorText);
+    }
+
+    // ---- AC2: Anzeige, Speichern in einem Vorgang, Abbrechen, Dialog ----
+
+    private static async Task SaveTourAndCount(IServiceProvider services, Checks checks)
+    {
+        var before = await Stored(services);
+        await using var session = await Edit(services, Stock.Lindenstrasse);
+        var page = session.PageNode<EditStreet>();
+        string[] labels = ["Name", "ZipCode", "City", "District", "LowestHouseNumber", "HighestHouseNumber", "CollectionTourId", "CollectionTourOrderNumber", "DistributionTourId", "DistributionTourFormCount"];
+        var labelTexts = labels.Select(field => session.LabelOf($"f-{field}")).ToList();
+        checks.That("AC2", "Die Seite beschriftet jedes Feld mit verknüpfter Beschriftung: Straßenname, Postleitzahl, Ort, Ortsteil, Hausnummer von und bis, Sammeltour, Position auf der Tour, Zetteltour, Anzahl Zettel",
+            labelTexts.SequenceEqual(["Straßenname", "Postleitzahl", "Ort", "Ortsteil", "Hausnummer von", "Hausnummer bis", "Sammeltour", "Position auf der Tour", "Zetteltour", "Anzahl Zettel"])
+            && Markup.FieldsWithoutLabel(page).Count == 0, Shown(labelTexts));
+        checks.That("AC2", "Die Seite zeigt die gespeicherte Lindenstraße: Adresse, Hausnummern, Sammeltour „Keine“ mit Position 0, Zetteltour „Keine“ mit 0 Zetteln",
+            Heading(session) == $"{Linden} bearbeiten" && FormShows(session) == LindenShown, FormShows(session));
+        var offered = session.Field("DistributionTourId").All(node => node.Name == "option").Select(option => $"{option.Text().Trim()}={option.Attr("value")}").ToList();
+        var collection = session.Field("CollectionTourId").All(node => node.Name == "option").Select(option => $"{option.Text().Trim()}={option.Attr("value")}").ToList();
+        checks.That("AC2", "Zur Wahl stehen die vorhandenen Touren: Zetteltour „Keine“, Zettel Ost, Zettel West; Sammeltour „Keine“, Tour Nord, Tour Süd",
+            offered.SequenceEqual(["Keine=", $"{Stock.OstName}={Stock.OstId}", $"{Stock.WestName}={Stock.WestId}"])
+            && collection.SequenceEqual(["Keine=", $"{Stock.NordName}={Stock.NordId}", $"{Stock.SuedName}={Stock.SuedId}"]), $"{Shown(offered)} {Shown(collection)}");
+        var buttons = page.All(node => node.Name is "button" or "a").Select(node => $"<{node.Name} class=\"{node.Attr("class")}\">{node.Text().Trim()}").ToList();
+        var actions = page.All(node => node.HasClass("ctm-form-actions")).SingleOrDefault();
+        checks.That("AC2", "P3-Muster: „Speichern“ und „Abbrechen“ zur Liste stehen in der klebenden Aktionsleiste; jede Schaltfläche und jeder Link nutzt ctm-btn; kein positives tabindex",
+            actions is not null && actions.HasClass("sticky") && actions.All(node => node.Name == "button" && node.Attr("type") == "submit" && node.Text().Trim() == "Speichern").Count() == 1
+            && actions.All(node => node.Name == "a" && node.Text().Trim() == "Abbrechen" && session.PathOf(node) == "/streets").Count() == 1
+            && page.All(node => node.Name is "button" or "a").All(node => node.HasClass("ctm-btn")) && Markup.PositiveTabIndexes(session.Tree()).Count == 0, Shown(buttons));
+
+        // Das Beispiel aus #41: Zettel Ost wählen, 20 eintragen, speichern. Zweimal abgesendet ergibt einen Vorgang.
+        await session.Choose("DistributionTourId", Stock.OstName);
+        await session.Type("DistributionTourFormCount", "20");
+        await session.Save(Pilot.Trigger.SaveButton);
+        await session.Save(Pilot.Trigger.SaveButton);
+        checks.That("AC2", "„Speichern“ wechselt genau einmal zur Liste „/streets“, ohne Fehlermeldung",
+            session.Nav.Navigations.SequenceEqual([(ListAddress, false)]) && session.Tree().ById("form-error") is null && session.VisibleErrors().Count == 0,
+            Shown(session.Nav.Navigations.Select(navigation => navigation.Uri)));
+        await session.Show<Streets>();
+        checks.That("AC2", "Die Statusausgabe der Liste meldet „Straße gespeichert: Lindenstraße.“",
+            session.Tree().ById("status")?.Attr("role") == "status" && session.StatusLines().SequenceEqual([$"Straße gespeichert: {Linden}."]), Shown(session.StatusLines()));
+
+        // Frischer Datenkontext: Zuordnung und Anzahl stehen gemeinsam, alles andere ist unverändert.
+        var after = await Stored(services);
+        var linden = after[Stock.Lindenstrasse];
+        var old = before[Stock.Lindenstrasse];
+        checks.That("AC2", "Neu gelesen: Die Lindenstraße steht auf Zettel Ost mit 20 Zetteln",
+            linden.DistributionTourId == Stock.OstId && linden.DistributionTourFormCount == 20, Full(linden));
+        checks.That("AC2", "Unveränderte Felder bleiben: Name, Adresse, Hausnummern, Sammeltour und Position der Lindenstraße wie vorher; Ersteller und Erstelldatum bleiben, das Änderungsdatum ist neu",
+            Core(linden) == Core(old) && linden.CreatedBy == old.CreatedBy && linden.CreatedAt == old.CreatedAt && linden.UpdatedAt > old.UpdatedAt && linden.UpdatedBy.Length > 0,
+            $"vorher {Full(old)} | nachher {Full(linden)}");
+        checks.That("AC2", "Der Kastanienweg und alle anderen Straßen sind unverändert; es entsteht keine neue Straße",
+            OthersUnchanged(before, after, Stock.Lindenstrasse) && Full(after[Stock.Kastanienweg]) == Full(before[Stock.Kastanienweg]), Full(after[Stock.Kastanienweg]));
+
+        await using var again = await Edit(services, Stock.Lindenstrasse);
+        checks.That("AC2", "Erneuter Aufruf der Seite zeigt „Zettel Ost“ und 20, die übrigen Angaben wie vorher",
+            FormShows(again) == "Lindenstraße, 99999 Musterstadt-Mitte, 1-50, Sammeltour Keine Position 0, Zetteltour Zettel Ost Zettel 20", FormShows(again));
+        await using var kastanie = await Edit(services, Stock.Kastanienweg);
+        checks.That("AC2", "Die Seite des Kastanienwegs zeigt weiter Tour Süd an Position 2 und Zettel Ost mit 30 Zetteln",
+            FormShows(kastanie) == "Kastanienweg, 99999 Musterstadt-Süd, 1-20, Sammeltour Tour Süd Position 2, Zetteltour Zettel Ost Zettel 30", FormShows(kastanie));
+        checks.That("AC2", "Speichern: Keine Renderfehler, kein Dialog", session.Errors.Count == 0 && again.Errors.Count == 0 && session.OpenedDialogs.Count == 0, session.ErrorText + again.ErrorText);
+
+        // Gespeicherte Angaben mit Leerzeichen am Rand bleiben Zeichen für Zeichen erhalten, wenn nur die Zetteltour geändert wird.
+        const string paddedId = "p41-leerzeichen";
+        await Store.Query(services, async db =>
+        {
+            db.Streets.Add(new StreetEntity { Id = paddedId, Name = " Birkenweg ", ZipCode = "99999 ", City = $" {Stock.City}", District = "Mitte ", LowestHouseNumber = 1, HighestHouseNumber = 9 });
+            return await db.SaveChangesAsync();
+        });
+        var paddedBefore = await Stored(services);
+        await using var padded = await Edit(services, paddedId);
+        await padded.Choose("DistributionTourId", Stock.WestName);
+        await padded.Type("DistributionTourFormCount", "5");
+        await padded.Save(Pilot.Trigger.SaveButton);
+        var paddedAfter = await Stored(services);
+        var birke = paddedAfter[paddedId];
+        checks.That("AC2", "Nur Zetteltour und Zettelzahl geändert: Straßenname, Postleitzahl, Ort und Ortsteil mit Leerzeichen am Rand stehen neu gelesen unverändert in SQLite",
+            birke.DistributionTourId == Stock.WestId && birke.DistributionTourFormCount == 5 && Core(birke) == Core(paddedBefore[paddedId])
+            && OthersUnchanged(paddedBefore, paddedAfter, paddedId) && padded.Errors.Count == 0,
+            $"vorher „{Core(paddedBefore[paddedId])}“ | nachher „{Full(birke)}“ {padded.ErrorText}");
+    }
+
+    private static async Task CancelKeepsStock(IServiceProvider services, Checks checks)
+    {
+        var before = await Stored(services);
+        await using var session = await List(services);
+        await session.Follow<EditStreet>(EditLink(session, Stock.Kastanienweg));
+        await session.Type("Name", "Kastanienallee");
+        await session.Choose("CollectionTourId", Stock.NordName);
+        await session.Choose("DistributionTourId", Stock.WestName);
+        await session.Type("DistributionTourFormCount", "99");
+        var cancel = session.PageNode<EditStreet>().All(node => node.Name == "a" && node.Text().Trim() == "Abbrechen").Single();
+        await session.Follow<Streets>(cancel);
+
+        checks.That("AC2", "„Abbrechen“ führt ohne Speichern zur Liste; keine Meldung in der Statusausgabe",
+            session.Nav.Uri == ListAddress && session.PageShown<Streets>() && session.StatusLines().Count == 0 && session.Errors.Count == 0, $"{session.Nav.Uri} {Shown(session.StatusLines())}");
+        checks.That("AC2", "Nach „Abbrechen“ ist der Bestand unverändert: Name, Touren und Zettelzahl des Kastanienwegs wie vorher, alle anderen Straßen ebenso",
+            OthersUnchanged(before, await Stored(services)), Full((await Stored(services))[Stock.Kastanienweg]));
+        await using var again = await Edit(services, Stock.Kastanienweg);
+        checks.That("AC2", "Neu geöffnet zeigt die Seite den Ausgangsstand des Kastanienwegs",
+            FormShows(again) == "Kastanienweg, 99999 Musterstadt-Süd, 1-20, Sammeltour Tour Süd Position 2, Zetteltour Zettel Ost Zettel 30", FormShows(again));
+    }
+
+    /// <summary>Seit #19 öffnet „Bearbeiten“ in der Zeile des Zetteltourdetails dieselbe Seite über die ID der Straße; der Doppelklick-Dialog ist entfallen.</summary>
+    private static async Task LinkOfTourDetail(IServiceProvider services, Checks checks)
+    {
+        var before = await Stored(services);
+        await using var session = await UiSession.Start<StreetsForDistributionTour>(services, $"distribution-tours/{Stock.OstId}/streets", signedIn: true);
+        var detail = session.PageNode<StreetsForDistributionTour>();
+        var link = detail.All(node => node.Name == "a" && node.Text().Trim() == "Bearbeiten" && node.Attr("aria-label") == "Kastanienweg bearbeiten").SingleOrDefault();
+        checks.That("AC2", "Im Zetteltourdetail führt „Bearbeiten“ in der Zeile des Kastanienwegs auf /street/edit/ mit seiner ID; kein Doppelklick öffnet mehr einen Dialog",
+            link is not null && session.PathOf(link) == $"/street/edit/{Stock.Kastanienweg}" && detail.All(node => node.Events.ContainsKey("ondblclick")).Count() == 0,
+            link is null ? "kein Link" : session.PathOf(link)!);
+        if (link is null) return;
+
+        await session.Follow<EditStreet>(link);
+        checks.That("AC2", "Der Link öffnet die Seite „Kastanienweg bearbeiten“ mit den gespeicherten Angaben, ohne Dialog",
+            session.PageShown<EditStreet>() && Heading(session) == "Kastanienweg bearbeiten" && session.OpenedDialogs.Count == 0
+            && FormShows(session) == "Kastanienweg, 99999 Musterstadt-Süd, 1-20, Sammeltour Tour Süd Position 2, Zetteltour Zettel Ost Zettel 30", FormShows(session));
+        session.Nav.Navigations.Clear();
+        await session.Type("DistributionTourFormCount", "31");
+        await session.Save(Pilot.Trigger.SaveButton);
+        var after = await Stored(services);
+        checks.That("AC2", "„Speichern“ auf der Seite speichert 31 Zettel für den Kastanienweg und führt zur Straßenliste; die übrigen Straßen bleiben unverändert",
+            after[Stock.Kastanienweg].DistributionTourFormCount == 31 && after[Stock.Kastanienweg].DistributionTourId == Stock.OstId && Core(after[Stock.Kastanienweg]) == Core(before[Stock.Kastanienweg])
+            && OthersUnchanged(before, after, Stock.Kastanienweg) && session.Nav.Navigations.SequenceEqual([(ListAddress, false)]) && session.Errors.Count == 0,
+            $"{Full(after[Stock.Kastanienweg])} {session.ErrorText}");
+    }
+
+    // ---- AC3: Validierung, unbekannte IDs, Speicherfehler ----
+
+    private static async Task FieldRules(IServiceProvider services, Checks checks)
+    {
+        var before = await Stored(services);
+        await using var session = await Edit(services, Stock.Lindenstrasse);
+        foreach (var field in new[] { "Name", "ZipCode", "City", "District", "LowestHouseNumber", "HighestHouseNumber" })
+            await session.Type(field, "  ");
+        await session.Type("CollectionTourOrderNumber", "zwei");
+        await session.Type("DistributionTourFormCount", "-1");
+        await session.Save(Pilot.Trigger.SaveButton);
+
+        (string Field, string Message)[] expected =
+        [
+            ("Name", "Bitte Straßennamen angeben."), ("ZipCode", "Bitte Postleitzahl angeben."), ("City", "Bitte Ort angeben."), ("District", "Bitte Ortsteil angeben."),
+            ("LowestHouseNumber", "Bitte die erste Hausnummer angeben."), ("HighestHouseNumber", "Bitte die letzte Hausnummer angeben."),
+            ("CollectionTourOrderNumber", "Bitte eine ganze Zahl angeben."), ("DistributionTourFormCount", "Bitte eine ganze Zahl angeben.")
+        ];
+        var shown = expected.Select(item => $"{item.Field}: {session.ErrorAt(item.Field) ?? "keine"}").ToList();
+        checks.That("AC3", "Wie bisher sind Straßenname, Postleitzahl, Ort, Ortsteil und beide Hausnummern Pflicht, Position und Zettelzahl ganze Zahlen ab 0; die Meldungen stehen deutsch am Feld, auch bei Eingaben nur aus Leerzeichen",
+            expected.All(item => session.ErrorAt(item.Field) == item.Message), Shown(shown));
+        bool Flagged(string field) => session.Field(field).Attr("aria-invalid") == "true" && (session.Field(field).Attr("aria-describedby") ?? string.Empty).Split(' ').Contains($"f-{field}-err")
+            && session.Tree().ById($"f-{field}-err")?.Attr("role") == "alert";
+        var summary = session.Tree().ById("err-summary");
+        checks.That("AC3", "Jedes fehlerhafte Feld ist als ungültig markiert und mit seiner Meldung verknüpft; die Fehlerliste ist ein Alarm, der Fokus geht in den Straßennamen",
+            expected.All(item => Flagged(item.Field)) && summary?.Attr("role") == "alert" && summary.All(node => node.Name == "button").Count() == expected.Length
+            && session.Js.LastFocus == "f-Name" && session.Field("DistributionTourId").Attr("aria-invalid") is null, $"{summary?.Text()} Fokus={session.Js.LastFocus}");
+        checks.That("AC3", "Bei ungültigen Eingaben bleibt die Seite stehen und speichert nichts; die Eingaben bleiben stehen",
+            session.Nav.Navigations.Count == 0 && session.PageShown<EditStreet>() && session.Value("CollectionTourOrderNumber") == "zwei" && OthersUnchanged(before, await Stored(services)),
+            Shown(session.Nav.Navigations.Select(navigation => navigation.Uri)));
+
+        // Eine Zahl über dem Wertebereich ist keine gültige Zettelzahl.
+        await session.Type("Name", Linden);
+        await session.Type("ZipCode", "99999");
+        await session.Type("City", Stock.City);
+        await session.Type("District", "Mitte");
+        await session.Type("LowestHouseNumber", "1");
+        await session.Type("HighestHouseNumber", "50");
+        await session.Type("CollectionTourOrderNumber", "0");
+        await session.Type("DistributionTourFormCount", "4294967296");
+        await session.Save(Pilot.Trigger.SaveButton);
+        checks.That("AC3", "Eine Zettelzahl über dem Wertebereich gilt als ungültig: nur diese Meldung, nichts gespeichert",
+            session.VisibleErrors().SequenceEqual(["Bitte eine ganze Zahl angeben."]) && session.ErrorAt("DistributionTourFormCount") is not null && session.Nav.Navigations.Count == 0
+            && OthersUnchanged(before, await Stored(services)), Shown(session.VisibleErrors()));
+
+        // Touren sind frei: Der Kastanienweg verliert beide Touren, leere Position und Zettelzahl gelten als 0.
+        await using var kastanie = await Edit(services, Stock.Kastanienweg);
+        await kastanie.Choose("CollectionTourId", "Keine");
+        await kastanie.Choose("DistributionTourId", "Keine");
+        await kastanie.Type("CollectionTourOrderNumber", "");
+        await kastanie.Type("DistributionTourFormCount", "");
+        await kastanie.Save(Pilot.Trigger.SaveButton);
+        var after = await Stored(services);
+        var saved = after[Stock.Kastanienweg];
+        checks.That("AC3", "Sammeltour und Zetteltour bleiben freiwillig: „Keine“ mit leerer Position und Zettelzahl speichert ohne Tour mit 0, die übrigen Straßen bleiben",
+            kastanie.Nav.Navigations.SequenceEqual([(ListAddress, false)]) && saved is { CollectionTourId: null, DistributionTourId: null, CollectionTourOrderNumber: 0, DistributionTourFormCount: 0, Name: "Kastanienweg", District: "Süd" }
+            && OthersUnchanged(before, after, Stock.Kastanienweg), Full(saved));
+        checks.That("AC3", "Feldregeln: Keine Renderfehler", session.Errors.Count == 0 && kastanie.Errors.Count == 0, session.ErrorText + kastanie.ErrorText);
+    }
+
+    private static async Task UnknownId(IServiceProvider services, Checks checks)
+    {
+        var before = await Stored(services);
+        foreach (var address in new[] { "street/edit/gibt-es-nicht", "street/edit", "street/edit/%20" })
+        {
+            await using var session = await UiSession.Start<EditStreet>(services, address, signedIn: true);
+            var page = session.PageNode<EditStreet>();
+            var links = page.All(node => node.Name == "a").ToList();
+            var back = session.Tree().All(node => node.Name == "a" && node.HasClass("ctm-back")).Select(link => session.PathOf(link)).SingleOrDefault();
+            checks.That("AC3", $"Adresse „/{address}“ zeigt „Straße nicht gefunden“ mit dem Hinweis „Diese Straße gibt es nicht (mehr)“ und dem Rückweg „Alle Straßen“, ohne Formular, Feld oder Schaltfläche",
+                Heading(session) == "Straße nicht gefunden" && page.All(node => node.Name == "h2").Select(node => node.Text().Trim()).SequenceEqual(["Diese Straße gibt es nicht (mehr)"])
+                && links.Count == 1 && links[0].Text().Trim() == "Alle Straßen" && session.PathOf(links[0]) == "/streets" && back == "/streets"
+                && page.All(node => node.Name is "form" or "input" or "select" or "button").Count() == 0 && session.Errors.Count == 0,
+                $"{Heading(session)} | {page.Text().Trim()} {session.ErrorText}");
+        }
+        checks.That("AC3", "Unbekannte IDs schreiben nichts: alle Straßen unverändert", OthersUnchanged(before, await Stored(services)), "Bestand geändert");
+    }
+
+    private static async Task FailedSaves(IServiceProvider services, Checks checks)
+    {
+        // Die Straße verschwindet in einem zweiten Datenkontext, während ihre Seite offen ist.
+        await AddStreet(services, "p41-st-wegfall", "Wegfallgasse", "Mitte");
+        var before = await Stored(services);
+        await using (var gone = await Edit(services, "p41-st-wegfall"))
+        {
+            await gone.Type("DistributionTourFormCount", "12");
+            await Store.Query(services, db => db.Streets.Where(street => street.Id == "p41-st-wegfall").ExecuteDeleteAsync());
+            await gone.Save(Pilot.Trigger.SaveButton);
+            var alert = gone.Tree().ById("form-error");
+            var after = await Stored(services);
+            checks.That("AC3", "Wurde die Straße inzwischen gelöscht, meldet die Seite als Alarm „Die Straße konnte nicht gespeichert werden.“; keine Navigation, die Eingaben bleiben",
+                alert?.Attr("role") == "alert" && alert.Text().Contains("Die Straße konnte nicht gespeichert werden.") && alert.Text().Contains("Ihre Eingaben stehen noch da.")
+                && gone.Js.LastFocus == "form-error" && gone.Nav.Navigations.Count == 0 && gone.Value("DistributionTourFormCount") == "12" && gone.Errors.Count == 0, alert?.Text() ?? "kein Hinweis");
+            checks.That("AC3", "Kein Schreibzugriff auf eine andere Straße: Die gelöschte Straße entsteht nicht neu, alle anderen sind unverändert",
+                !after.ContainsKey("p41-st-wegfall") && before.Where(pair => pair.Key != "p41-st-wegfall").All(pair => Full(pair.Value) == Full(after[pair.Key])), Shown(after.Keys));
+        }
+
+        // Die gewählte Zetteltour verschwindet, während die Seite offen ist: Zuordnung und Anzahl werden gemeinsam abgelehnt.
+        await Store.Query(services, async db =>
+        {
+            db.DistributionTours.Add(new DistributionTourEntity { Id = "p41-zettel-weg", Name = "Zettel Wegfall", Staff = "Jugendgruppe C" });
+            return await db.SaveChangesAsync();
+        });
+        before = await Stored(services);
+        await using var session = await Edit(services, Stock.Lindenstrasse);
+        await session.Choose("DistributionTourId", "Zettel Wegfall");
+        await session.Type("DistributionTourFormCount", "21");
+        await Store.Query(services, db => db.DistributionTours.Where(tour => tour.Id == "p41-zettel-weg").ExecuteDeleteAsync());
+        await session.Save(Pilot.Trigger.SaveButton);
+        var rejected = await Stored(services);
+        checks.That("AC3", "Lehnt die Datenbank die Zetteltour ab, speichert sie auch die Zettelzahl nicht: Die Lindenstraße bleibt ohne Zetteltour mit 0 Zetteln; die Seite meldet den Fehler und bleibt stehen",
+            session.Tree().ById("form-error")?.Attr("role") == "alert" && session.Nav.Navigations.Count == 0 && OthersUnchanged(before, rejected)
+            && rejected[Stock.Lindenstrasse] is { DistributionTourId: null, DistributionTourFormCount: 0 }, Full(rejected[Stock.Lindenstrasse]));
+
+        // In derselben Sitzung danach eine andere Straße speichern: Die abgelehnte Änderung geht nicht mit.
+        session.Nav.NavigateTo($"street/edit/{Stock.Kastanienweg}");
+        await session.Show<EditStreet>();
+        await session.Type("DistributionTourFormCount", "33");
+        await session.Save(Pilot.Trigger.SaveButton);
+        var after2 = await Stored(services);
+        checks.That("AC3", "Danach speichert dieselbe Sitzung den Kastanienweg mit 33 Zetteln; die abgelehnte Änderung der Lindenstraße wird nicht nachträglich geschrieben",
+            session.Nav.Navigations.LastOrDefault() == (ListAddress, false) && after2[Stock.Kastanienweg].DistributionTourFormCount == 33
+            && Full(after2[Stock.Lindenstrasse]) == Full(before[Stock.Lindenstrasse]) && OthersUnchanged(before, after2, Stock.Kastanienweg) && session.Errors.Count == 0,
+            $"{Full(after2[Stock.Lindenstrasse])} | {Full(after2[Stock.Kastanienweg])} {session.ErrorText}");
+    }
+
+    // ---- AC1 und AC3 über den Router der App ----
+
+    private static async Task ThroughRouter(AccountLab lab, Checks checks)
+    {
+        await Stock.SeedApprovedStock(lab.Ui);
+        await lab.OnHost(async services =>
+        {
+            var users = services.GetRequiredService<UserManager<ApplicationUser>>();
+            var created = await users.CreateAsync(new ApplicationUser { UserName = AccountExamples.Orga, Email = AccountExamples.Orga, EmailConfirmed = true }, AccountExamples.Tanne);
+            if (!created.Succeeded) throw new InvalidOperationException(string.Join(", ", created.Errors.Select(error => error.Description)));
+            return 0;
+        });
+        var before = await Stored(lab.Ui);
+
+        await using var browser = new Browser(lab);
+        var page = await browser.Load(LindenAddress);
+        var text = Regex.Replace(page.Tree().Text(), @"\s+", " ");
+        checks.That("AC3", "Gast: Der Router der App leitet /street/edit/ex-st-lindenstrasse zur Anmeldung weiter, mit der Adresse als Ziel; die Seite zeigt keine Straße und kein Formular",
+            page.PageShown<Login>() && !page.PageShown<EditStreet>() && browser.History.SequenceEqual([LindenAddress, $"Login?redirectUrl={Uri.EscapeDataString(LindenAddress)}"])
+            && !text.Contains(Linden) && page.Tree().All(node => node.Name == "input" && node.Attr("name") == "DistributionTourFormCount").Count() == 0,
+            Shown(browser.History));
+
+        await page.Type("userName", AccountExamples.Orga);
+        await page.Type("password", AccountExamples.Tanne);
+        await page.SubmitForm("Anmelden");
+        page = await browser.Follow();
+        await page.WaitFor(() => Heading(page) == $"{Linden} bearbeiten" || page.Errors.Count > 0, "Die Seite der Lindenstraße hat gelesen");
+        checks.That("AC1", "Über den Router der App: Nach der Anmeldung öffnet die Adresse direkt die Seite „Lindenstraße bearbeiten“ mit den gespeicherten Angaben",
+            page.PageShown<EditStreet>() && browser.History[^1] == LindenAddress && Heading(page) == $"{Linden} bearbeiten" && FormShows(page) == LindenShown && page.Errors.Count == 0,
+            $"{Shown(browser.History)} | {Heading(page)} | {FormShows(page)} {page.ErrorText}");
+
+        page = await browser.Load("street/edit/gibt-es-nicht");
+        checks.That("AC3", "Angemeldet über den Router: Eine unbekannte ID zeigt „Straße nicht gefunden“ ohne Formular; nichts wurde geschrieben",
+            page.PageShown<EditStreet>() && Heading(page) == "Straße nicht gefunden" && page.Tree().All(node => node.Name == "form").Count() == 0
+            && OthersUnchanged(before, await Stored(lab.Ui)), $"{Heading(page)} {page.ErrorText}");
+    }
+
+    // ---- AC4: Route, Link und Dokumentation passen zusammen ----
+
+    private static void Sources(Checks checks)
+    {
+        var routes = typeof(EditStreet).GetCustomAttributes<RouteAttribute>().Select(route => route.Template).Order(StringComparer.Ordinal).ToList();
+        checks.That("AC4", "Die Seite hat die Routen /street/edit (sicherer Einstieg ohne ID) und /street/edit/{Id} und verlangt wie die Straßenliste die Anmeldung",
+            routes.SequenceEqual(["/street/edit", "/street/edit/{Id}"]) && typeof(EditStreet).GetCustomAttributes<AuthorizeAttribute>().Any() && typeof(Streets).GetCustomAttributes<AuthorizeAttribute>().Any(),
+            Shown(routes));
+
+        var guide = File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "docs", "product", "ctm-pilot.md"));
+        var section = Regex.Match(guide, @"### Straßen bearbeiten\n(?<body>.*?)\n### ", RegexOptions.Singleline).Groups["body"].Value;
+        checks.That("AC4", "Die Anleitung beschreibt im Abschnitt „Straßen bearbeiten“ den Einstieg für #19: Listenweg „Bearbeiten“, die Route /street/edit/{Id} der Seite, den Link mit kodierter ID, das Beispiel und den Rückweg",
+            section.Contains("**Bearbeiten**") && section.Contains("`/street/edit/{Id}`") && routes.Contains("/street/edit/{Id}") && section.Contains("Uri.EscapeDataString")
+            && section.Contains($"`/{LindenAddress}`") && section.Contains("**Alle Straßen**") && section.Contains("`/streets`") && section.Contains("#19"),
+            section.Length == 0 ? "Abschnitt fehlt" : section[..Math.Min(section.Length, 200)]);
+        checks.That("AC4", "Die Anleitung schickt für die Straßenliste nicht mehr zum Doppelklick, sondern zu „Bearbeiten“",
+            !guide.Contains("wie bisher per Doppelklick") && guide.Contains("Auf der Seite *Straßen* öffnet **Bearbeiten** in der Zeile die Seite der Straße"), "alter Doppelklick-Hinweis gefunden");
     }
 }

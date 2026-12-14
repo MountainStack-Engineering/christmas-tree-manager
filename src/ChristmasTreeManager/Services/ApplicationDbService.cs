@@ -399,36 +399,58 @@ public class ApplicationDbService(ApplicationDbContext context)
         return await Task.FromResult(items.Select(DistributionTour.FromEntity).AsQueryable());
     }
 
-    public async Task<DistributionTourExport?> GetDistributionTourExport(string distributionTourId)
+    /// <summary>Alle Zetteltouren nach Namen, bei gleichem Namen nach ID, mit der Zahl ihrer Straßen und Zettel.</summary>
+    public async Task<List<DistributionTourSummary>> GetDistributionTourSummaries(CancellationToken cancellationToken = default)
     {
-        var distributionTour = await GetDistributionTourById(distributionTourId);
-        if (distributionTour is null) return null;
+        var tours = await _context.DistributionTours.AsNoTracking().OrderBy(tour => tour.Name).ThenBy(tour => tour.Id)
+            .Select(tour => new
+            {
+                Tour = tour,
+                StreetCount = tour.Streets.Count,
+                FormCount = tour.Streets.Sum(street => (long)street.DistributionTourFormCount)
+            })
+            .ToListAsync(cancellationToken);
 
-        var streets = await GetStreetEntities()
-            .Where(x => x.DistributionTourId == distributionTourId)
-            .OrderBy(x => x.Name)
-            .ToListAsync();
-
-        return DistributionTourExport.Create(
-            distributionTour,
-            streets.Select(Street.FromEntity).ToList());
+        return tours.Select(item => new DistributionTourSummary(DistributionTour.FromEntity(item.Tour), item.StreetCount, item.FormCount)).ToList();
     }
 
-
-    public async Task<DistributionTour?> GetDistributionTourById(string id)
+    /// <summary>
+    /// Die Straßen einer Zetteltour nach Namen, bei gleichem Namen nach ID, mit geladenen Tourbeziehungen.
+    /// Tourdetail, Vorschau und Ausdruck lesen dieselbe Auswahl; die Straßendateien binden sie über Filter und Sortierung.
+    /// </summary>
+    private async Task<List<Street>> GetDistributionTourStreets(string distributionTourId, CancellationToken cancellationToken)
     {
-        var items = _context.DistributionTours
-            .Where(i => i.Id == id)
-            .AsNoTracking();
+        var streets = await _context.Streets.AsNoTracking()
+            .Where(street => street.DistributionTourId == distributionTourId)
+            .Include(street => street.DistributionTour)
+            .Include(street => street.CollectionTour)
+            .OrderBy(street => street.Name).ThenBy(street => street.Id)
+            .ToListAsync(cancellationToken);
 
-        var itemToReturn = items.FirstOrDefault();
-        if (itemToReturn is null) return null;
-
-        return await Task.FromResult(DistributionTour.FromEntity(itemToReturn));
+        return streets.Select(Street.FromEntity).ToList();
     }
 
-    public async Task<DistributionTour> CreateDistributionTour(string user, DistributionTour distributionTour)
+    public async Task<DistributionTourDetail?> GetDistributionTourDetail(string id, CancellationToken cancellationToken = default)
     {
+        var tour = await GetDistributionTourById(id, cancellationToken);
+        return tour is null ? null : new(tour, await GetDistributionTourStreets(id, cancellationToken));
+    }
+
+    public async Task<DistributionTourExport?> GetDistributionTourExport(string distributionTourId, CancellationToken cancellationToken = default)
+    {
+        var detail = await GetDistributionTourDetail(distributionTourId, cancellationToken);
+        return detail is null ? null : DistributionTourExport.Create(detail.Tour, detail.Streets.ToList());
+    }
+
+    public async Task<DistributionTour?> GetDistributionTourById(string id, CancellationToken cancellationToken = default)
+    {
+        var tour = await _context.DistributionTours.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+        return tour is null ? null : DistributionTour.FromEntity(tour);
+    }
+
+    public async Task<DistributionTour> CreateDistributionTour(string user, DistributionTour distributionTour, CancellationToken cancellationToken = default)
+    {
+        ValidateTourName(distributionTour);
         var entity = distributionTour.ToEntity();
         entity.CreatedBy = user;
         entity.CreatedAt = DateTime.UtcNow;
@@ -438,7 +460,7 @@ public class ApplicationDbService(ApplicationDbContext context)
         try
         {
             _context.DistributionTours.Add(entity);
-            _context.SaveChanges();
+            await _context.SaveChangesAsync(cancellationToken);
         }
         catch
         {
@@ -449,45 +471,65 @@ public class ApplicationDbService(ApplicationDbContext context)
         return DistributionTour.FromEntity(entity);
     }
 
-    public async Task<DistributionTour> UpdateDistributionTour(string user, string id, DistributionTour distributionTour)
+    public async Task<DistributionTour> UpdateDistributionTour(string user, string id, DistributionTour distributionTour, CancellationToken cancellationToken = default)
     {
-        var itemToUpdate = _context.DistributionTours.FirstOrDefault(i => i.Id == id);
-        if (itemToUpdate is null)
-        {
-            throw new Exception("Item no longer available");
-        }
+        ValidateTourName(distributionTour);
+        var item = await _context.DistributionTours.FirstOrDefaultAsync(tour => tour.Id == id, cancellationToken)
+            ?? throw new DbUpdateConcurrencyException("Diese Tour ist nicht mehr verfügbar.");
 
-        var entryToUpdate = _context.Entry(itemToUpdate);
-        entryToUpdate.Entity.Name = distributionTour.Name!;
-        entryToUpdate.Entity.Staff = distributionTour.Staff;
-        entryToUpdate.Entity.UpdatedBy = user;
-        entryToUpdate.Entity.UpdatedAt = DateTime.UtcNow;
-        entryToUpdate.State = EntityState.Modified;
-        _context.SaveChanges();
-
-        return DistributionTour.FromEntity(entryToUpdate.Entity);
-    }
-
-    public async Task<DistributionTour> DeleteDistributionTour(string id)
-    {
-        var itemToDelete = _context.DistributionTours.FirstOrDefault(i => i.Id == id);
-        if (itemToDelete is null)
-        {
-            throw new Exception("Item no longer available");
-        }
-
-        _context.DistributionTours.Remove(itemToDelete);
+        item.Name = distributionTour.Name!;
+        item.Staff = distributionTour.Staff;
+        item.UpdatedBy = user;
+        item.UpdatedAt = DateTime.UtcNow;
         try
         {
-            _context.SaveChanges();
+            await _context.SaveChangesAsync(cancellationToken);
         }
         catch
         {
-            _context.Entry(itemToDelete).State = EntityState.Unchanged;
+            _context.Entry(item).State = EntityState.Detached;
             throw;
         }
 
-        return DistributionTour.FromEntity(itemToDelete);
+        return DistributionTour.FromEntity(item);
+    }
+
+    private static void ValidateTourName(DistributionTour tour)
+    {
+        if (string.IsNullOrWhiteSpace(tour.Name))
+            throw new ArgumentException("Bitte Tournamen angeben.", nameof(tour));
+        tour.Name = tour.Name.Trim();
+        tour.Staff = (tour.Staff ?? string.Empty).Trim();
+    }
+
+    public Task<List<string>> GetDistributionTourStreetNames(string tourId, CancellationToken cancellationToken = default) =>
+        _context.Streets.Where(street => street.DistributionTourId == tourId)
+            .OrderBy(street => street.Name).ThenBy(street => street.Id)
+            .Select(street => street.Name).ToListAsync(cancellationToken);
+
+    /// <summary>Löscht eine Zetteltour ohne Straßen. Eine Tour mit Straßen bleibt samt ihren Straßen bestehen.</summary>
+    public async Task<DistributionTour> DeleteDistributionTour(string id, CancellationToken cancellationToken = default)
+    {
+        var tour = await GetDistributionTourById(id, cancellationToken)
+            ?? throw new DbUpdateConcurrencyException("Diese Tour ist nicht mehr verfügbar.");
+        var streets = await GetDistributionTourStreetNames(id, cancellationToken);
+        if (streets.Count > 0) throw new DistributionTourHasStreetsException(streets);
+
+        try
+        {
+            // Wie bei der Sammeltour: Der Fremdschlüssel schützt auch gegen eine Zuordnung nach der Abfrage,
+            // und die direkte Anweisung ändert keine verfolgte Straße.
+            var deleted = await _context.DistributionTours.Where(item => item.Id == id).ExecuteDeleteAsync(cancellationToken);
+            if (deleted == 0) throw new DbUpdateConcurrencyException("Diese Tour ist nicht mehr verfügbar.");
+        }
+        catch (System.Data.Common.DbException)
+        {
+            streets = await GetDistributionTourStreetNames(id, cancellationToken);
+            if (streets.Count > 0) throw new DistributionTourHasStreetsException(streets);
+            throw;
+        }
+
+        return tour;
     }
 
     public IQueryable<RegistrationPointEntity> GetRegistrationPointEntities()

@@ -1,0 +1,23 @@
+@inject DialogService Dialogs
+@inject IJSRuntime JS
+
+<button id="tour-export" type="button" class="ctm-btn" disabled="@(!RendererInfo.IsInteractive)" @onclick="Open"><CtmIcon Name="download" />Exportieren</button>
+
+@code {
+    /// <summary>Alle Zetteltouren der Liste; im Tourdetail leer.</summary>
+    [Parameter] public IReadOnlyList<DistributionTour>? Tours { get; set; }
+
+    /// <summary>Die geöffnete Zetteltour mit ihren Straßen; in der Liste nicht gesetzt.</summary>
+    [Parameter] public DistributionTourDetail? Detail { get; set; }
+
+    private async Task Open()
+    {
+        await Dialogs.OpenAsync<DistributionTourExportDialog>(Detail is null ? "Exportieren: Zetteltouren" : $"Exportieren: {Detail.Tour.Name}", new Dictionary<string, object?>
+        {
+            [nameof(DistributionTourExportDialog.Tours)] = Tours ?? [],
+            [nameof(DistributionTourExportDialog.Detail)] = Detail
+        }, new DialogOptions { ShowClose = false, CloseDialogOnEsc = true, Width = "min(48rem, 95vw)" });
+        // Nach dem Schließen, auch mit Esc, steht der Fokus wieder auf dem Auslöser.
+        await JS.InvokeVoidAsync("ctmForm.focus", "tour-export");
+    }
+}
