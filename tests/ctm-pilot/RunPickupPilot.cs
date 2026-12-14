@@ -6081,6 +6081,8 @@ static class DistributionExamples
         }
         var small = Rules.ButtonClassesBelow44(used);
         var css = File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "src", "ChristmasTreeManager", "wwwroot", "css", "site.css"));
+        checks.That("P4-K4", "Die Warnfarbe des privilegierten Rechts überschreibt keine normalen Tourenzähler",
+            !Regex.IsMatch(css, @"(?m)^\.ctm-badge\s*\{[^}]*--ctm-warn-") && css.Contains(".ctm-badge.warn"), "Globale Warnfarbe");
         checks.That("P4-K4", "G1: Jede Schaltfläche und jeder Link in Knopfform der Zettelverteilung nutzt ctm-btn oder ctm-link-btn, auch im Exportdialog",
             unstyled.Count == 0 && new[] { "ctm-btn", "ctm-btn primary", "ctm-btn ghost", "ctm-btn danger", "ctm-link-btn" }.All(used.Contains), $"{Shown(unstyled)} verwendet={Shown(used)}");
         checks.That("P4-K4", $"G1: Keine der {used.Count} verwendeten Klassenkombinationen liegt unter 44 Pixeln; Felder, die Formatwahl und die Schaltflächen der Rückfrage sind ebenfalls mindestens 44 Pixel hoch",
@@ -7920,6 +7922,8 @@ static class RoleRights
         var probes = new List<string>();
         foreach (var (path, status) in new (string, HttpStatusCode)[]
         {
+            ($"{UsersPath}?$orderby=SecurityStamp", HttpStatusCode.BadRequest), ($"{RolesPath}?$orderby=ConcurrencyStamp desc", HttpStatusCode.BadRequest),
+            ($"{UsersPath}?$skip=-1", HttpStatusCode.BadRequest), ($"{RolesPath}?$top=1&$top=2", HttpStatusCode.BadRequest),
             ($"{UsersPath}?$select=PasswordHash", HttpStatusCode.BadRequest), ($"{UsersPath}?$expand=Claims", HttpStatusCode.BadRequest),
             ($"{UsersPath}?$filter=SecurityStamp ne null", HttpStatusCode.BadRequest), ($"{UsersPath}('{verwalter}')?$select=SecurityStamp", HttpStatusCode.BadRequest),
             ($"{UsersPath}/{verwalter}?$select=ConcurrencyStamp", HttpStatusCode.BadRequest), ($"{RolesPath}?$expand=Users", HttpStatusCode.BadRequest),
@@ -7930,6 +7934,21 @@ static class RoleRights
             var text = await probe.Content.ReadAsStringAsync();
             if (probe.StatusCode != status || text.Contains("SecurityStamp") || text.Contains("PasswordHash") || text.Contains("ConcurrencyStamp") || text.Contains("NormalizedName"))
                 probes.Add($"{path}: {(int)probe.StatusCode}");
+        }
+        foreach (var (path, field) in new[] { (UsersPath, "Email"), (RolesPath, "Name") })
+        {
+            async Task<string?[]> ReadValues(string url)
+            {
+                using var response = await client.GetAsync(url);
+                if (!response.IsSuccessStatusCode) return [];
+                using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                return doc.RootElement.GetProperty("value").EnumerateArray().Select(row => row.GetProperty(field).GetString()).ToArray();
+            }
+
+            var all = await ReadValues(path);
+            var page = await ReadValues($"{path}?$select={field}&$orderby={field} desc,Id&$skip=1&$top=2");
+            checks.That("AC5", $"Sortierung und Seitenabruf für {path} mit erlaubten Feldern",
+                page.Length == 2 && page.SequenceEqual(all.OrderDescending().Skip(1).Take(2)), string.Join(", ", page));
         }
         using var roles = await client.GetAsync(RolesPath);
         var roleFields = System.Text.Json.JsonDocument.Parse(await roles.Content.ReadAsStringAsync()).RootElement.GetProperty("value").EnumerateArray().Select(Grants.FieldsOf).ToList();
@@ -8075,7 +8094,7 @@ static class RoleRights
         bool waited;
         try
         {
-            pending = orga.PostAsync(RolesPath, Grants.Json(new { Name = "Kasse" }));
+            pending = orga.PostAsync(RolesPath, Grants.Json(new { Id = "kasse-pilot", Name = "Kasse" }));
             waited = await Task.WhenAny(pending, Task.Delay(TimeSpan.FromMilliseconds(500))) != pending && !(await Accounts.RoleNames(app)).Contains("Kasse");
         }
         finally
@@ -8083,10 +8102,21 @@ static class RoleRights
             AccountAdministration.Gate.Release();
         }
         using var created = await pending;
+        using var duplicate = await orga.PostAsync(RolesPath, Grants.Json(new { Id = "kasse-pilot", Name = "Andere Kasse" }));
+        checks.That("AC4", "Rollenanlage übernimmt eine freie ID, liefert Location und weist die doppelte ID ab",
+            created.Headers.Location?.OriginalString == $"/{RolesPath}('kasse-pilot')" && duplicate.StatusCode == HttpStatusCode.BadRequest
+            && !(await Accounts.RoleNames(app)).Contains("Andere Kasse"), $"{created.Headers.Location} / {duplicate.StatusCode}");
         checks.That("AC4", "Rollenanlage: ohne Verwaltungsrecht 403 und keine Rolle; mit Verwaltungsrecht unter derselben Sperre und Transaktion wie jede Verwaltungsänderung, die neue Rolle ohne Recht",
             refused.StatusCode == HttpStatusCode.Forbidden && await Grants.MessageOf(refused) == Rights.Missing(Rights.Admin) && !(await Accounts.RoleNames(app)).Contains("Ohne Recht angelegt")
             && waited && created.StatusCode == HttpStatusCode.Created && (await Grants.Claims(app))["Kasse"].Count == 0,
             $"ohne Recht {(int)refused.StatusCode}; gewartet={waited}; angelegt {(int)created.StatusCode}");
+
+        const string address = "location-test@beispiel.de";
+        using var added = await orga.PostAsync(UsersPath, Grants.Json(new { Email = address, Password = Accounts.NewEntry() }));
+        var addedId = (await Accounts.Find(app, address))?.Id;
+        checks.That("AC4", "Kontoanlage liefert die Adresse des gespeicherten Kontos",
+            added.StatusCode == HttpStatusCode.Created && addedId is not null && added.Headers.Location?.OriginalString == $"/{UsersPath}('{addedId}')",
+            $"{added.StatusCode} / {added.Headers.Location}");
 
         // Die Rollenseite nennt den Grund, wenn das Löschen der letzten Verwaltungsrolle abgelehnt wird.
         var before = await Grants.Snapshot(app);

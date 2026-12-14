@@ -16,6 +16,12 @@ namespace ChristmasTreeManager.Controllers;
 public partial class ApplicationRolesController : ODataController
 {
     private static readonly string[] Fields = ["Id", "Name"];
+    private static readonly Dictionary<string, Func<ApplicationRole, IComparable?>> SortFields = new(StringComparer.Ordinal)
+    {
+        ["Id"] = row => row.Id,
+        ["Name"] = row => row.Name,
+    };
+
     private static readonly JsonSerializerOptions Output = new() { PropertyNamingPolicy = null };
 
     private readonly RoleManager<ApplicationRole> _roleManager;
@@ -36,18 +42,20 @@ public partial class ApplicationRolesController : ODataController
     {
         var actor = await _access.ForAsync(User, HttpContext.RequestAborted);
         if (!actor.Has(Rights.Admin)) return Refuse(Rights.Missing(Rights.Admin));
+        var page = IdentityListQuery<ApplicationRole>.Parse(Request.Query, SortFields);
+        if (page is null) return Refuse(Rights.FieldNotAllowed, StatusCodes.Status400BadRequest);
 
         HashSet<string>? select = null;
         foreach (var (name, values) in Request.Query)
         {
-            if (!name.StartsWith('$')) continue;
+            if (!name.StartsWith('$') || IdentityListQuery<ApplicationRole>.IsListOption(name)) continue;
             var parts = string.Join(",", values.ToArray()).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             if (name != "$select" || parts.Any(part => !Fields.Contains(part, StringComparer.Ordinal))) return Refuse(Rights.FieldNotAllowed, StatusCodes.Status400BadRequest);
             select = parts.ToHashSet(StringComparer.Ordinal);
         }
 
-        var roles = await _roleManager.Roles.AsNoTracking().Select(r => new { r.Id, r.Name }).ToListAsync(HttpContext.RequestAborted);
-        var value = roles.Select(role =>
+        var roles = await _roleManager.Roles.AsNoTracking().Select(r => new ApplicationRole { Id = r.Id, Name = r.Name }).ToListAsync(HttpContext.RequestAborted);
+        var value = page.Apply(roles).Select(role =>
         {
             var fields = new Dictionary<string, object?>(StringComparer.Ordinal);
             if (select is null || select.Contains("Id")) fields["Id"] = role.Id;
@@ -70,18 +78,21 @@ public partial class ApplicationRolesController : ODataController
 
         // Eine neue Rolle hat kein Recht und keine Konten.
         var created = new ApplicationRole { Name = role.Name?.Trim() };
+        if (!string.IsNullOrWhiteSpace(role.Id)) created.Id = role.Id;
 
         // Wie jede Verwaltungsänderung: Prüfung am Stand in der Transaktion und Speichern unter der gemeinsamen Sperre.
         await AccountAdministration.Gate.WaitAsync(HttpContext.RequestAborted);
         try
         {
             await using var transaction = await _context.Database.BeginTransactionAsync(HttpContext.RequestAborted);
+            if (await _roleManager.FindByIdAsync(created.Id) is not null)
+                return BadRequest(new { error = new { message = "Diese Rollen-ID ist bereits vergeben." } });
             if (actor.Active)
             {
                 var before = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted);
                 if (!before.IsAdmin(actor)) return Refuse(Rights.Missing(Rights.Admin));
                 var after = before.Clone();
-                const string newRole = "(neue Rolle)";
+                var newRole = created.Id;
                 after.RoleNames[newRole] = created.Name ?? string.Empty;
                 after.RoleGrants[newRole] = new(StringComparer.Ordinal);
                 if (before.Check(after, actor) is { } refusal) return Refuse(refusal);
@@ -98,6 +109,7 @@ public partial class ApplicationRolesController : ODataController
             }
 
             await transaction.CommitAsync(HttpContext.RequestAborted);
+            Response.Headers.Location = $"{Request.PathBase}/odata/Identity/ApplicationRoles('{Uri.EscapeDataString(created.Id.Replace("'", "''"))}')";
             return new JsonResult(new { created.Id, created.Name }, Output) { StatusCode = StatusCodes.Status201Created };
         }
         finally

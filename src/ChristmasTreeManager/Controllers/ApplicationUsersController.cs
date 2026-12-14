@@ -25,6 +25,15 @@ public partial class ApplicationUsersController : ODataController
     /// <summary>Felder, die die Verwaltung je Konto sieht.</summary>
     public static readonly string[] AdminFields = [.. OwnFields, "LockoutEnd", "CollectionTours"];
 
+    private static readonly Dictionary<string, Func<ApplicationUser, IComparable?>> SortFields = new(StringComparer.Ordinal)
+    {
+        ["Id"] = row => row.Id,
+        ["Email"] = row => row.Email,
+        ["UserName"] = row => row.UserName,
+        ["EmailConfirmed"] = row => row.EmailConfirmed,
+        ["LockoutEnd"] = row => row.LockoutEnd,
+    };
+
     private static readonly JsonSerializerOptions Output = new() { PropertyNamingPolicy = null };
 
     private readonly IdentityDbContext _context;
@@ -45,11 +54,13 @@ public partial class ApplicationUsersController : ODataController
     {
         var actor = await _access.ForAsync(User, HttpContext.RequestAborted);
         if (!actor.Has(Rights.Admin)) return Refuse(Rights.Missing(Rights.Admin));
-        if (ReadQuery(AdminFields) is not { } query) return Refuse(Rights.FieldNotAllowed, StatusCodes.Status400BadRequest);
+        var page = IdentityListQuery<ApplicationUser>.Parse(Request.Query, SortFields);
+        if (page is null) return Refuse(Rights.FieldNotAllowed, StatusCodes.Status400BadRequest);
+        if (ReadQuery(AdminFields, list: true) is not { } query) return Refuse(Rights.FieldNotAllowed, StatusCodes.Status400BadRequest);
 
         var world = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted);
         var users = await _context.Users.AsNoTracking().ToListAsync(HttpContext.RequestAborted);
-        return new JsonResult(new { value = users.Select(user => Project(user, world, admin: true, query)).ToList() }, Output);
+        return new JsonResult(new { value = page.Apply(users).Select(user => Project(user, world, admin: true, query)).ToList() }, Output);
     }
 
     [HttpGet("{Id}")]
@@ -272,6 +283,7 @@ public partial class ApplicationUsersController : ODataController
             {
                 await transaction.CommitAsync(HttpContext.RequestAborted);
 
+                Response.Headers.Location = $"{Request.PathBase}/odata/Identity/ApplicationUsers('{Uri.EscapeDataString(user.Id.Replace("'", "''"))}')";
                 return new JsonResult(new { user.Id, user.UserName, user.Email, user.EmailConfirmed }, Output) { StatusCode = StatusCodes.Status201Created };
             }
             else
@@ -308,13 +320,13 @@ public partial class ApplicationUsersController : ODataController
     /// Liest $expand und $select. Erlaubt sind nur die Rollen als Erweiterung und die festgelegten Felder; jede andere
     /// Abfrageoption, Erweiterung oder jedes andere Feld ergibt <c>null</c> und damit 400.
     /// </summary>
-    private (bool ExpandRoles, HashSet<string>? Select)? ReadQuery(string[] allowed)
+    private (bool ExpandRoles, HashSet<string>? Select)? ReadQuery(string[] allowed, bool list = false)
     {
         var expand = false;
         HashSet<string>? select = null;
         foreach (var (name, values) in Request.Query)
         {
-            if (!name.StartsWith('$')) continue;
+            if (!name.StartsWith('$') || (list && IdentityListQuery<ApplicationUser>.IsListOption(name))) continue;
             var parts = string.Join(",", values.ToArray()).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             switch (name)
             {

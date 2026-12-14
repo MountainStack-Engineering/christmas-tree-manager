@@ -338,7 +338,7 @@ a:focus {
 .ctm-right .ctm-hint { grid-column: 2; }
 .ctm-effect { color: var(--ctm-muted); font-size: 14px; }
 .ctm-right code { font-size: 13px; color: var(--ctm-muted); }
-.ctm-badge { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; background: var(--ctm-warn-bg); color: var(--ctm-warn-ink); border: 1px solid var(--ctm-warn-line); font-size: 13px; font-weight: 600; }
+.ctm-badge.ctm-privileged { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; background: var(--ctm-warn-bg); color: var(--ctm-warn-ink); border: 1px solid var(--ctm-warn-line); font-size: 13px; font-weight: 600; }
 .ctm-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-top: 10px; border-top: 1px solid var(--ctm-line); }
 .ctm-scope label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .ctm-scope input { width: 20px; height: 20px; accent-color: var(--ctm-primary); }
