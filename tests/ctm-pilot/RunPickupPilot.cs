@@ -806,7 +806,7 @@ static class Stock
     }
 
     /// <summary>
-    /// Der vollständige Testbestand des freigegebenen Entwurfs (docs/specs/14/mockup.html, Bestand „laufend“): die Stammdaten,
+    /// Der vollständige Testbestand des freigegebenen Entwurfs (openspec/changes/archive/2026-12-09-issue-14-neugestaltung/mockup.html, Bestand „laufend“): die Stammdaten,
     /// dazu die Teams der Touren, Zettel West und Zettel Ost mit ihren Straßen und die vier Abholungen mit 6 Bäumen und 58 Euro.
     /// </summary>
     public static async Task SeedApprovedStock(IServiceProvider services)
@@ -839,7 +839,7 @@ static class Stock
     /// </summary>
     public static List<string> ApprovedPickupsOfDesign()
     {
-        var design = File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "docs", "specs", "14", "mockup.html"));
+        var design = File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "openspec", "changes", "archive", "2026-12-09-issue-14-neugestaltung", "mockup.html"));
         var point = Regex.Match(design, @"\{ id: 'p1', name: '([^']*)'").Groups[1].Value;
         var streets = Regex.Matches(design, @"\{ id: '(s\d+)', zip: '[^']*', city: '[^']*', district: '[^']*', name: '([^']*)'").ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
         return Regex.Matches(design, @"\{ id: 'a\d+', date: '([^']*)', pointId: 'p1', name: '([^']*)', streetId: '(s\d+)', housenumber: (\d+), postfix: '([^']*)', trees: (\d+), amount: (\d+), phone: '([^']*)', mail: '([^']*)', comment: '([^']*)' \}")
