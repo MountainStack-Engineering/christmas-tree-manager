@@ -9231,7 +9231,7 @@ static class Enforcement
 
     // ---- AC3: Inventar der Fachdienstmethoden und Adressen ----
 
-    private static string Design() => File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "openspec", "changes", "issue-32-rechte-je-rolle", "mockup.html"));
+    private static string Design() => File.ReadAllText(Path.Combine(Rules.RepositoryRoot, "openspec", "changes", "archive", "2026-12-14-issue-32-rechte-je-rolle", "mockup.html"));
 
     /// <summary>Das Fachdienst-Inventar des freigegebenen Entwurfs: Methode und die Rechte, von denen eines genügt.</summary>
     public static List<(string Name, string[] Rights)> ServiceInventory()
