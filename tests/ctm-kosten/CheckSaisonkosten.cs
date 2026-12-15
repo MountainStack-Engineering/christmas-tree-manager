@@ -9,7 +9,8 @@
 // I51-AC1  42 Tage vom 1.12. bis einschließlich 11.1., 1.008 Stunden, höchstens 3 Sitzungen, aktive Stunden gesondert.
 // I51-AC2  Eurotabelle mit App, Datenbank, Sicherung, Wiederherstellung und Restjahr; Zeilen- und Spaltensummen,
 //          Umsatzsteuer und Brutto stimmen; Beträge folgen aus den Tarifen der Tariftabelle und dem EZB-Kurs.
-// I51-AC3  Preisstand, Quellen, Region, meterId, Einheit, Steuer, Freimengen und Schätzungen sind ausgewiesen.
+// I51-AC3  Preisstand, Quellen, Region, meterId, Einheit, Steuer, Freimengen und Schätzungen sind ausgewiesen;
+//          EUR-Werte der API gelten als Referenz, gerundete 0,0000 nicht als Nullpreis (F2).
 
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -56,9 +57,20 @@ Check("I51-AC3", section.Contains("armRegionName eq 'westeurope'") && section.Co
 Check("I51-AC3", section.Contains("Umsatzsteuer 19 %") && section.Contains("Nettopreise ohne Umsatzsteuer"), "Steueransatz ausgewiesen");
 Check("I51-AC3", section.Contains("B2afs v2 (2 vCores, 2 GiB, **Schätzung**"), "DB-Rechengröße als Schätzung gekennzeichnet");
 
+// F2: EUR-Werte der API sind Referenzwerte, gerundete Nullanzeigen sind kein Nullpreis, keine Abopreis-Zusicherung.
+Check("I51-AC3", !section.Contains("zahlt diese Preise") && !section.Contains("EUR-Liste"), "keine Zusicherung, ein EUR-Abo zahle die API-Werte");
+Check("I51-AC3", section.Contains("nur Referenzwerte für Budgetschätzungen") && section.Contains("kein verbindliches Angebot"),
+    "EUR-Spalte als Referenz und Rechnung als unverbindliche Schätzung gekennzeichnet");
+Check("I51-AC3", section.Contains("Anzeige ist eine Rundung und kein Nullpreis") && section.Contains("oberhalb der Monatsfreimenge ab"),
+    "gerundete 0,0000 von tatsächlichen Nullkosten abgegrenzt");
+
 var tariffs = new Dictionary<string, decimal>();
 var tariffTable = tables.FirstOrDefault(t => t.Count > 0 && t[0].Count > 4 && t[0][0] == "Tarif");
 Check("I51-AC3", tariffTable is not null, "Tariftabelle vorhanden");
+Check("I51-AC3", tariffTable is not null && tariffTable[0][6].StartsWith("EUR-Referenz", StringComparison.Ordinal), "Spalte EUR-Referenz statt Listenpreis");
+foreach (var r in tariffTable?.Skip(1) ?? [])
+    if (Num(r[6]) == 0)
+        Check("I51-AC3", r[6].Contains("kein Nullpreis") && Num(r[4]) > 0, $"Tarif {Plain(r[0])}: gerundete EUR-Referenz 0,0000 als Rundung gekennzeichnet");
 foreach (var r in tariffTable?.Skip(1) ?? [])
 {
     var key = Plain(r[0]);
