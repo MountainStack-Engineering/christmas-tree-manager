@@ -379,6 +379,36 @@ Sei `Kruhig` bzw. `Kspitze` die Summe aus DB `D`, Log-, Schlüssel-, DNS-, Trans
 
 Rechnung für eine ACA-Replik. Bei zwei Repliken während aller 160 Spitzenstunden steigen die abrechenbaren aktiven Mengen bei voller Freigrenze auf 396.000 vCPU-s und 792.000 GiB-s. Die 730 Monatsstunden sind ein Durchschnitt. Bei ausgeschöpften Freimengen anderer Apps Maximalvergleich ohne Freigrenzen wiederholen. Nur die App-Komponente skaliert hier auf null. Der DB-Fixblock bleibt in allen Fällen bestehen und kann den Budgetunterschied der App-Pläne überwiegen.
 
+### Saisonfall Feuerwehr Traunstein · eine Produktionsumgebung
+
+Eigenständige Rechnung für die Feuerwehr Traunstein, getrennt vom Vergleichsfall oben mit zwei Sammelmonaten und bis zu 25 Sitzungen. Eine Produktionsumgebung in der Rechenregion West Europe (**Schätzung**, Standort nicht festgelegt) mit ACA Consumption, einer warmen Replik (0,5 vCPU, 1 GiB) nur während der Saison und außerhalb davon ohne aktive App, sowie dem durchlaufenden PostgreSQL Flexible Server aus der Rechenannahme oben. Modelljahr 1. Dezember 2026 bis 30. November 2027 mit 365 Tagen und 8.760 Stunden. Das legt weder Standort noch Betrieb fest.
+
+| Saison und Last | Dezember 2026 | Januar 2027 (1.–11.) | Saison gesamt |
+| --- | ---: | ---: | ---: |
+| Tage, beide Grenztage mitgezählt | 31 | 11 | 42 |
+| Verfügbare Stunden der warmen Replik (Tage × 24) | 744 | 264 | 1.008 |
+| Gleichzeitige Sitzungen, höchstens | 3 | 3 | 3 |
+| Angenommene aktive Stunden · **Schätzung** | 20 Tage × 6 h = 120 | 8 Tage × 8 h = 64 | 184 |
+| Idle-Stunden der Replik (verfügbar − aktiv) | 624 | 200 | 824 |
+| Externe HTTP-Anfragen · **Schätzung** | 100.000 | 60.000 | 160.000 |
+
+Prüfung: 31 + 11 = 42 Tage, 42 × 24 = 1.008 Stunden, 744 + 264 = 1.008. Aktive Stunden je Monat liegen unter den verfügbaren Stunden (120 ≤ 744, 64 ≤ 264). Übrige Tage des Modelljahrs: 365 − 42 = 323 Tage bzw. 7.752 Stunden (12.–31. Januar 20, Februar 28, März 31, April 30, Mai 31, Juni 30, Juli 31, August 31, September 30, Oktober 31, November 30).
+
+Mengen der App je Monat. Die monatlichen Freimengen (180.000 vCPU-s, 360.000 GiB-s, 2 Mio. Anfragen pro Abo) werden je Kalendermonat genau einmal angerechnet, zuerst auf aktive, der Rest auf Idle-Mengen. Annahme: keine anderen Container Apps im Abo verbrauchen sie (**Schätzung**).
+
+| App-Menge | Dezember 2026 | Januar 2027 |
+| --- | ---: | ---: |
+| Aktiv vCPU-s / GiB-s (h × 3.600 × 0,5 bzw. × 1) | 216.000 / 432.000 | 115.200 / 230.400 |
+| Abrechenbar aktiv nach Freimenge | 36.000 / 72.000 | 0 / 0 |
+| Idle vCPU-s / GiB-s | 1.123.200 / 2.246.400 | 360.000 / 720.000 |
+| Restliche Freimenge für Idle | 0 / 0 | 64.800 / 129.600 |
+| Abrechenbar idle nach Freimenge | 1.123.200 / 2.246.400 | 295.200 / 590.400 |
+| Abrechenbare Anfragen | 0 | 0 |
+
+Die Datenbank läuft 8.760 Stunden mit 32 GiB × 12 Monaten Speicher und wird genau einmal im Posten Datenbank gezählt, auch für die 323 übrigen Tage. Belegter Backup-Speicher bis 32 GiB ist im bereitgestellten Speicher enthalten (**Schätzung** 8 GiB). Wiederherstellung als ein Restore-Test pro Jahr mit einer zusätzlichen Instanz für 4 h (**Schätzung**).
+
+**Euro-Beträge, Preisstand und Quellenabgleich: NOT RUN.** In diesem Lauf waren weder die Azure Retail Prices API noch die öffentlichen Preisblätter erreichbar. Die Eurotabelle für App, Datenbank, Sicherung und Wiederherstellung und die Restkosten außerhalb der Saison mit Jahressumme fehlt deshalb noch.
+
 ### Betrieb und Wahl der Startvariante
 
 | Variante | Betrieb und Risiken |
