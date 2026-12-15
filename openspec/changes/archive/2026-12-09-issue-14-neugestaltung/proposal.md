@@ -192,7 +192,7 @@ Die Löschsperre für Touren ist eine Prüfung vor dem Löschdienst, keine Daten
 | AC3 | Bewusstes Layout für Büro und Smartphone, Tastatur und Touch, sichtbarer Fokus, klare Beschriftungen | Prüfskript prüft Markup aller Ansichten, die Höhe jeder verwendeten Knopfklasse und die CSS-Regeln; Sicht und Bedienung prüft der Owner am Entwurf |
 | AC4 | Entwurf, Spezifikation und Pakete im Spec-Ordner, Autor und Review nachvollziehbar | Prüfskript prüft Dateien, Eigenständigkeit, JSON und Pakete und gleicht die zitierten Meldungen, Kopfzeilen und Reihenfolgen der Paketbeispiele mit dem Entwurf ab; Abschnitt „Übergabe“ |
 
-Das Prüfskript läuft ohne Browser und ohne Netz: `node docs/specs/14/mockup-check.mjs`. Es gibt je Fall `PASS` oder `FAIL` mit der Kriteriums-ID aus.
+Das Prüfskript läuft ohne Browser und ohne Netz: `node openspec/changes/archive/2026-12-09-issue-14-neugestaltung/mockup-check.mjs`. Es gibt je Fall `PASS` oder `FAIL` mit der Kriteriums-ID aus.
 
 ### Umsetzung
 

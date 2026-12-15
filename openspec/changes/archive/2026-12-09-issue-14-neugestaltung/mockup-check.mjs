@@ -1,5 +1,5 @@
 // Browserfreie Prüfung des Entwurfs zu Issue 14.
-// Aufruf aus dem Wurzelverzeichnis: node docs/specs/14/mockup-check.mjs
+// Aufruf aus dem Wurzelverzeichnis: node openspec/changes/archive/2026-12-09-issue-14-neugestaltung/mockup-check.mjs
 // Lädt die Skripte "ctm-model" und "ctm-view" aus mockup.html ohne DOM,
 // spielt die synthetischen Abläufe durch und prüft Dateien, Navigation und Markup.
 import { readFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import vm from 'node:vm';
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const html = readFileSync(join(dir, 'mockup.html'), 'utf8');
-const spec = readFileSync(join(dir, 'spec.md'), 'utf8');
+const spec = readFileSync(join(dir, 'proposal.md'), 'utf8');
 const packagesText = readFileSync(join(dir, 'work-packages.json'), 'utf8');
 
 let failed = 0;
