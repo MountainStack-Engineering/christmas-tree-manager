@@ -42,12 +42,12 @@ builder.Services
          var databaseProvider = builder.Configuration.GetValue(nameof(DatabaseProvider), DatabaseProvider.Sqlite.Name);
          if (databaseProvider == DatabaseProvider.Sqlite.Name)
          {
-             Console.WriteLine($"[ApplicationDbContext] Use DatabaseProvider.Sqlite with ConnectionString [{connectionString}]");
+             Console.WriteLine("[ApplicationDbContext] Use DatabaseProvider.Sqlite");
              options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly));
          }
          else if (databaseProvider == DatabaseProvider.Postgres.Name)
          {
-             Console.WriteLine($"[ApplicationDbContext] Use DatabaseProvider.Postgres with ConnectionString [{connectionString}]");
+             Console.WriteLine("[ApplicationDbContext] Use DatabaseProvider.Postgres");
              options.UseNpgsql(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Postgres.Assembly));
          }
          else
@@ -65,12 +65,12 @@ builder.Services
         var databaseProvider = builder.Configuration.GetValue(nameof(DatabaseProvider), DatabaseProvider.Sqlite.Name);
         if (databaseProvider == DatabaseProvider.Sqlite.Name)
         {
-            Console.WriteLine($"[IdentityDbContext] Use DatabaseProvider.Sqlite with ConnectionString [{connectionString}]");
+            Console.WriteLine("[IdentityDbContext] Use DatabaseProvider.Sqlite");
             options.UseSqlite(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Sqlite.Assembly));
         }
         else if (databaseProvider == DatabaseProvider.Postgres.Name)
         {
-            Console.WriteLine($"[IdentityDbContext] Use DatabaseProvider.Postgres with ConnectionString [{connectionString}]");
+            Console.WriteLine("[IdentityDbContext] Use DatabaseProvider.Postgres");
             options.UseNpgsql(connectionString, x => x.MigrationsAssembly(DatabaseProvider.Postgres.Assembly));
         }
         else
