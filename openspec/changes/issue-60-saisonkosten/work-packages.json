@@ -1,0 +1,85 @@
+[
+  {
+    "id": "P1",
+    "title": "Saisonkosten für 24 Tage nachrechnen und Betriebsdokumentation abgleichen",
+    "description": "Ziel: Eigentümer und Betriebsteam sehen vor dem Bau der Azure-Infrastruktur, was der Betrieb vom 20. Dezember bis einschließlich 12. Januar mit drei gleichzeitigen Sitzungen im Jahr kostet und wie weit die Summe von 200 € brutto entfernt ist. Umfang: neuer Abschnitt in AC5 von docs/product/ctm-projektanalyse.md für das Saisonfenster 20.12.2026 bis 12.01.2027 mit Kalender je Monat, aktiver Nutzung und Bereitschaft, getrennten Zeilen für Aufbau, Abschluss, Abbau, Proben und Dauerbestand, Tarifen mit Quelle und Datum, Freimengen je Kalendermonat, Sicherungen samt Überlappung bis 31. Januar, Wiederherstellung, Zugang und offenen Lizenzspannen, Jahresnetto, 19 % Umsatzsteuer, brutto, Reserve und Budgetabstand; Vergleichswerte 1.079,34 € (Issue 51) und 189,84 € (Issue 54); Abgleich mit der Saisonplanung aus Issue 54; Erweiterung von tests/ctm-kosten/CheckSaisonkosten.cs, die den Abschnitt aus Issue 51 unverändert weiter prüft, den neuen Abschnitt und den Abgleich prüft und Fehlerfälle an Prüfkopien nachweist. Die Nachrechnung läuft lokal mit dotnet run --file, ohne Änderung an den CI-Abläufen. Voraussetzungen: Freigabe dieses Entwurfs; die Saisonplanung aus Issue 54 (Revision 2) ist Ausgangsbasis. Stufe M, weil nur Dokumentation und ein Prüfskript betroffen sind. Nicht im Umfang: Infrastruktur und Schutz des Dauerbestands (Issue 58, P1 der Saisonplanung), Sicherung, Abbau und Wiederanlauf (Issue 59, P2), Änderungen an der Saisonplanung aus Issue 54 oder an bestehenden Spezifikationen, Anmelde- und Notfalldesign, Werkzeugwechsel, weitere Umgebungen, Buchung, Bereitstellung, Löschung und Betrieb mit echten Daten.",
+    "criteria": "AC1 Der neue Abschnitt weist 12 Tage und 288 Stunden im Dezember und 12 Tage und 288 Stunden im Januar aus, zusammen 576 Stunden, und trennt sie von aktiver Nutzung, Bereitschaft, Aufbau, Abbau, Proben und ganzjährigem Dauerbestand; die Nachrechnung zählt den Kalender selbst, weist mehr aktive als erreichbare Stunden zurück und prüft den Abschnitt aus Issue 51 unverändert weiter. AC2 Für drei parallele Sitzungen sind Tarife, Preisstand, Annahmen, Freimengen je Monat, Sicherung, Wiederherstellung, Zugang, Umsatzsteuer, Reserve, Jahressumme und Differenz zu 200 € brutto nachrechenbar; unbekannte Kosten wie Lizenzen stehen als offene Spanne und nie als null, und bei offener Obergrenze behauptet die Rechnung keine Budgeteinhaltung; jede falsche Zeile meldet die Nachrechnung mit Soll, Ist und Fehlerstatus. AC3 Der Abgleich mit Issue 54 nennt die geänderten Termine, den leeren Abholbestand zum Saisonstart, die Aufbewahrung bis 31.01.2028 als Planungsannahme und die offenen Zugangs- und Löschentscheidungen; er verweist auf Issue 58 und Issue 59 mit eigener Freigabe, und Issue 58 übernimmt die geprüfte Rechnung ohne zweite Nachrechnung.",
+    "tier": "M",
+    "dependsOn": [],
+    "examples": [],
+    "scenarios": [
+      {
+        "id": "E1",
+        "spec": "saisonbetrieb",
+        "requirement": "Saisonfenster vom 20. Dezember bis 12. Januar in der Kostenrechnung",
+        "scenario": "Kalender und Stunden gehen auf"
+      },
+      {
+        "id": "E2",
+        "spec": "saisonbetrieb",
+        "requirement": "Saisonfenster vom 20. Dezember bis 12. Januar in der Kostenrechnung",
+        "scenario": "Zu viele aktive Stunden werden abgewiesen"
+      },
+      {
+        "id": "E3",
+        "spec": "saisonbetrieb",
+        "requirement": "Betriebsphasen außerhalb der Erreichbarkeit",
+        "scenario": "Übergang und Proben stehen neben der Erreichbarkeit"
+      },
+      {
+        "id": "E4",
+        "spec": "saisonbetrieb",
+        "requirement": "Nachrechenbare Jahreskosten für drei Sitzungen",
+        "scenario": "Jahresrechnung zeigt den Abstand zum Budget"
+      },
+      {
+        "id": "E5",
+        "spec": "saisonbetrieb",
+        "requirement": "Nachrechenbare Jahreskosten für drei Sitzungen",
+        "scenario": "Falsche Zeile meldet Soll und Ist"
+      },
+      {
+        "id": "E6",
+        "spec": "saisonbetrieb",
+        "requirement": "Nachrechenbare Jahreskosten für drei Sitzungen",
+        "scenario": "Freimenge zählt je Monat nur einmal"
+      },
+      {
+        "id": "E7",
+        "spec": "saisonbetrieb",
+        "requirement": "Sicherungen mit einem Jahr Aufbewahrung",
+        "scenario": "Abholdaten der Vorsaison zählen bis 31. Januar"
+      },
+      {
+        "id": "E8",
+        "spec": "saisonbetrieb",
+        "requirement": "Offene Kosten bleiben sichtbar",
+        "scenario": "Unbekannte Lizenzkosten mit null fallen auf"
+      },
+      {
+        "id": "E9",
+        "spec": "saisonbetrieb",
+        "requirement": "Offene Kosten bleiben sichtbar",
+        "scenario": "Offene Lizenzspanne verhindert eine Budgetzusage"
+      },
+      {
+        "id": "E10",
+        "spec": "saisonbetrieb",
+        "requirement": "Frühere Kostenrechnungen bleiben erhalten",
+        "scenario": "Alte und neue Rechnung werden getrennt geprüft"
+      },
+      {
+        "id": "E11",
+        "spec": "saisonbetrieb",
+        "requirement": "Abgleich mit der Saisonplanung aus Issue 54",
+        "scenario": "Abgleich nennt alle Änderungen"
+      },
+      {
+        "id": "E12",
+        "spec": "saisonbetrieb",
+        "requirement": "Abgleich mit der Saisonplanung aus Issue 54",
+        "scenario": "Fehlender Punkt im Abgleich fällt auf"
+      }
+    ]
+  }
+]
