@@ -118,12 +118,11 @@ Am 12. Januar um 0:00 Uhr weist der Abschluss (MUST) jeden neuen Schreibzugriff 
 
 #### Scenario: Bestandener Abschluss baut die Saison ab
 
-- **GIVEN** am 11. Januar 2028 hat CTM 1.250 Abholungen mit 1.874 Bäumen und 18.745,50 €, 312 Straßen, 14 Sammeltouren und 9 Konten; team-nord@beispiel.de hat die Rolle Tourteam und ist Tour Nord zugeordnet; annahme@beispiel.de beginnt um 23:59:58 Uhr, die Abholung „Erik Eiche, Eichenstraße 12, 1 Baum, 10 Euro“ zu speichern, das Speichern endet um 0:00:02 Uhr; um 0:00:05 Uhr will leitung@beispiel.de die Abholung „Hanna Holz, Lindenweg 3, 2 Bäume, 20 Euro“ speichern; die Abschlusssicherung von 2027 liegt in der Sicherungsablage
+- **GIVEN** am 11. Januar 2028 hat CTM 1.250 Abholungen mit 1.874 Bäumen und 18.745,50 € und 9 Konten; team-nord@beispiel.de ist Tourteam für Tour Nord; annahme@beispiel.de beginnt um 23:59:58 Uhr, „Erik Eiche, 1 Baum, 10 €“ zu speichern, fertig um 0:00:02 Uhr; um 0:00:05 Uhr will leitung@beispiel.de „Hanna Holz, 2 Bäume, 20 €“ speichern; die Abschlusssicherung 2027 liegt in der Ablage
 - **WHEN** der Abschluss am 12. Januar 2028 um 0:00 Uhr läuft
-- **THEN** Hanna Holz wird sofort abgewiesen und nicht gespeichert; Erik Eiche ist gespeichert, und die Abschlusssicherung beginnt erst danach
-- **AND** die Abschlusssicherung enthält 1.251 Abholungen mit 1.875 Bäumen und 18.755,50 €, darunter Erik Eiche und nicht Hanna Holz
-- **AND** die Probe findet keine Abweichung bei Datensätzen je Tabelle, Abholungen je Straße und Annahmestelle, Straßen je Tour, Rollen je Konto, Rechten je Rolle und Touren je Konto, auch nicht bei team-nord@beispiel.de und Tour Nord
-- **AND** danach sind nur der saisonale Bestand und die Probe-Ressourcen gelöscht; die Abschlusssicherung von 2027 ist unverändert
+- **THEN** Hanna Holz wird sofort abgewiesen; die Abschlusssicherung beginnt nach Erik Eiche und enthält 1.251 Abholungen, 1.875 Bäume und 18.755,50 €
+- **AND** die Probe findet keine Abweichung bei Datensätzen, Beziehungen, Summen, Rollen, Rechten und Tourzuordnungen, auch nicht für team-nord@beispiel.de
+- **AND** danach sind nur Saison- und Probe-Ressourcen gelöscht; die Abschlusssicherung 2027 ist unverändert
 
 #### Scenario: Offene Änderung nach Fristablauf hält den Abschluss an
 
@@ -195,8 +194,8 @@ Der Aufbau am 30. November baut (MUST) Infrastruktur und DNS-Ziel auf, spielt di
 - **GIVEN** die Abschlusssicherung 2028-01-12 mit bestandener Probe; Ablaufumgebung, Alarmweg und DNS-Zugang sind bestätigt; es gibt keinen saisonalen Bestand
 - **WHEN** der Aufbau am 30. November 2028 läuft
 - **THEN** das Protokoll zeigt Infrastruktur, Einspielen, Migration Fachdaten, Migration Kontodaten und Funktionstests in dieser Reihenfolge als bestanden
-- **AND** im Funktionstest meldet sich ein Prüfkonto mit der Rolle Tourteam für Tour Nord am noch geschlossenen Ziel an, erhält das PDF von Tour Nord, für Tour Süd „Kein Zugriff. Diese Tour ist Ihrem Konto nicht zugeordnet. Bitte wenden Sie sich an die Orga.“ und für /export/registrations/csv 403
-- **AND** danach gibt es das Prüfkonto nicht mehr, CTM hat wie im Manifest 1.251 Abholungen und 9 Konten, und die App ist erst ab dem 1. Dezember um 0:00 Uhr von außen erreichbar
+- **AND** am noch geschlossenen Ziel erhält ein Prüfkonto Tourteam für Tour Nord deren PDF, für Tour Süd „Kein Zugriff“ und für /export/registrations/csv 403
+- **AND** danach ist das Prüfkonto gelöscht, CTM hat 1.251 Abholungen und 9 Konten, und die App ist erst ab 1. Dezember 0:00 Uhr erreichbar
 
 ### Requirement: Wiederholbarer Aufbau
 
