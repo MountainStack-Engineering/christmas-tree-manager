@@ -1,0 +1,146 @@
+[
+  {
+    "id": "P1",
+    "title": "Dauerhafte und saisonale CTM-Infrastruktur trennen",
+    "description": "Eigentümer und Betriebsteam brauchen eine Infrastrukturbeschreibung, mit der sich die Saison abbauen lässt, ohne den einzigen verbleibenden Datenbestand zu gefährden. Umfang: Infrastruktur als Code im Terraform-Format, ausgeführt mit OpenTofu, mit getrennten Zustandsablagen für Dauerbestand, Saison und Probe; Dauerbestand aus Sicherungsablage in Blob Storage, Schlüsseltresor mit Sicherungsschlüssel, Zustandsablagen und DNS-Eintrag mit Löschsperren, Versionierung, 30 Tagen Wiederherstellung gelöschter Blobs und Container, vorläufigem Löschen mit Bereinigungsschutz und ohne Löschregel für Sicherungen; saisonaler Bestand aus Container-Apps-Umgebung und App (eine warme Replik, 0,5 vCPU, 1 GiB), PostgreSQL Flexible Server B2afs v2 mit 32 GiB in West Europe, Firewallregeln und Warnregeln; Kostenart je Ressource; Prüfung jedes Abbauplans gegen Dauerbestand und gemeinsame Dienste; Prüfung der bestätigten gemeinsamen Dienste von MountainStack vor jedem Lauf; Anwendungsschlüsselring der App in der Sicherungsablage, geschützt mit einem Tresorschlüssel, nur per Konfiguration eingeschaltet, sodass der heutige Docker-/SQLite-Betrieb unverändert bleibt (zwei neue Azure-Pakete für die Datenschutz-Schlüssel); Saisonvariante der Kostenrechnung in der Betriebsdokumentation mit erweiterter Nachrechnung; Betriebshandbuch für Dauerbestand und Abbaugrenzen. Nachweis ohne Azure-Zugang durch Beispielpläne mit simuliertem Anbieter und die Nachrechnung. Voraussetzungen: gemeinsame Freigabe von Kriterien, Technik und Architekturskizze dieser Spezifikation; gesonderte Freigabe für neue Prüfschritte in den CI-Abläufen. Stufe L, weil das Paket Infrastruktur festlegt und den Schutz des einzigen Datenbestands trägt, der nach dem Abbau übrig bleibt. Nicht im Umfang: Anlegen oder Löschen in einem echten Azure-Abonnement, Abläufe für Sicherung, Probe, Abbau und Aufbau (P2), Erstübernahme aus SQLite, Anmeldewechsel, Änderungen an gemeinsamer Infrastruktur von MountainStack.",
+    "criteria": "AC1 Die Nachrechnung prüft Saisonvariante und ganzjährige Rechnung aus Mengen und Tarifen und meldet 128,80 € netto, 24,47 € Umsatzsteuer, 153,27 € brutto, 36,57 € Reserve, 189,84 € gesamt und 889,50 € (82,4 %) Ersparnis; eine falsche Zeile lässt sie mit erwartetem und gefundenem Betrag fehlschlagen. AC2 Der Beispielabbau löscht genau die fünf saisonalen Ressourcen; die Schnittmenge mit Dauerbestand und gemeinsamen Diensten ist leer. AC3 Ein Abbauplan mit geschützter Ressource oder eine Ressource ohne Kostenart hält den Lauf vor jeder Änderung an. AC4 Der Plan des Dauerbestands zeigt Löschsperren, Versionierung, 30 Tage Wiederherstellung und Bereinigungsschutz und enthält keine Löschregel für Sicherungen; ohne Versionierung schlägt die Prüfung fehl. AC5 Ein nicht bestätigter gemeinsamer Dienst hält den Lauf vor jeder Änderung an. AC6 Der Anwendungsschlüsselring liegt per Konfiguration in der Sicherungsablage; ohne diese Konfiguration verhält sich die App wie heute. AC7 Betriebshandbuch und Kostenrechnung beschreiben Dauerbestand, Saisonbestand, Schutz und Verantwortung.",
+    "tier": "L",
+    "dependsOn": [],
+    "examples": [],
+    "scenarios": [
+      {
+        "id": "E1",
+        "spec": "saisonbetrieb",
+        "requirement": "Nachrechenbare Saisonkosten",
+        "scenario": "Saisonvariante ergibt die Vorlage"
+      },
+      {
+        "id": "E2",
+        "spec": "saisonbetrieb",
+        "requirement": "Nachrechenbare Saisonkosten",
+        "scenario": "Falsche Zeile fällt auf"
+      },
+      {
+        "id": "E3",
+        "spec": "saisonbetrieb",
+        "requirement": "Getrennte Dauer- und Saisonressourcen",
+        "scenario": "Beispielabbau lässt Dauerbestand unberührt"
+      },
+      {
+        "id": "E4",
+        "spec": "saisonbetrieb",
+        "requirement": "Getrennte Dauer- und Saisonressourcen",
+        "scenario": "Abbauplan mit geschützter Ressource wird abgelehnt"
+      },
+      {
+        "id": "E5",
+        "spec": "saisonbetrieb",
+        "requirement": "Getrennte Dauer- und Saisonressourcen",
+        "scenario": "Ressource ohne Kostenart wird abgelehnt"
+      },
+      {
+        "id": "E6",
+        "spec": "saisonbetrieb",
+        "requirement": "Schutz des Dauerbestands",
+        "scenario": "Plan des Dauerbestands ist geschützt"
+      },
+      {
+        "id": "E7",
+        "spec": "saisonbetrieb",
+        "requirement": "Schutz des Dauerbestands",
+        "scenario": "Ohne Aufbewahrungsentscheidung wird nichts gelöscht"
+      },
+      {
+        "id": "E8",
+        "spec": "saisonbetrieb",
+        "requirement": "Gemeinsame Dienste nur nach Bestätigung",
+        "scenario": "Fehlender Dienst hält den Aufbau an"
+      }
+    ]
+  },
+  {
+    "id": "P2",
+    "title": "Sicherung, Proben, Abbau und Wiederanlauf automatisieren",
+    "description": "Das Betriebsteam braucht Abläufe, die die Saison sicher schließen, die Ruhezeit überwachen und die nächste Saison erst nach bestandenen Prüfungen öffnen. Umfang: geplante Läufe im CTM-Repository für die tägliche verschlüsselte logische Sicherung beider Datenkontexte mit Manifest, die Überwachung im Saisonbetrieb, den Abschluss am 12. Januar mit Schreibsperre, Abschlusssicherung, isolierter Probe, Abgleich und Abbau nur nach bestandener Probe, die monatliche Ruhezeitprüfung ohne Server, die Jahresprobe ohne alten Server mit Zeitmessung, Anmeldung, Rechten und Export, und den Aufbau zum 1. Dezember mit getrennt geprüften Migrationen je Datenkontext, Funktionstests und Öffnen erst bei Erfolg; Alarm an das Betriebsteam, Rückweg und Wiederholung je Phase; Betriebshandbuch für Abschluss, Proben und Aufbau. Nachweis durch wiederholbare synthetische Proben gegen ein lokales PostgreSQL und eine nachgebildete Blob-Ablage, mit Fehlereinspeisung für fehlenden Schlüssel, beschädigte Sicherung, Abweichung, gescheiterte Migration, Abbruch mitten im Lauf, vorhandene Datenbank und nicht entfernte Probe-Ressourcen. Voraussetzungen: P1 ist gemergt; gesonderte Freigabe für die geplanten Läufe und neue Prüfschritte in den CI-Abläufen. Stufe L, weil ein Fehler hier Daten verlieren oder nach dem Wiederanlauf falsche Zugriffsrechte freischalten kann. Nicht im Umfang: ein echter Lauf in Azure, Löschen von Sicherungen nach einer Aufbewahrungsfrist, Ziele für Datenverlust und Wiederanlaufzeit als Sperre, Erstübernahme aus SQLite und die Bereinigung des Startprotokolls aus Issue 50.",
+    "criteria": "AC1 Eine ausbleibende Tagessicherung alarmiert nach 26 Stunden, ohne vorhandene Sicherungen oder den Saisonbetrieb zu ändern. AC2 Der Abschluss sperrt Schreibzugriffe, sichert bestätigte Änderungen samt Konten, Rollen, Rechten und Tourzuordnungen und baut nur nach bestandener Probe den saisonalen Bestand ab. AC3 Fehlender Schlüssel, beschädigte Sicherung, fehlender Nachweis oder Abweichung erhalten die Quelle, halten die App geschlossen und alarmieren mit Grund; nach erneuten Schreibzugriffen verlangt der Abbau eine neue Sicherung und Probe. AC4 Die Monatsprüfung meldet fehlende Sicherung oder deaktivierte Schlüsselversion, ohne etwas zu ändern. AC5 Die Jahresprobe stellt ohne alten Server wieder her, misst die Dauer, gleicht Datensätze, Beziehungen und Summen ab, prüft Anmeldung, erlaubten und verweigerten Export und entfernt nur Probe-Ressourcen; Reste meldet sie mit Kosten je Tag. AC6 Der Aufbau läuft in der Reihenfolge Infrastruktur, Einspielen, Migration Fachdaten, Migration Kontodaten, Funktionstests und öffnet erst am 1. Dezember bei Erfolg; jeder Fehler hält den Zugang geschlossen. AC7 Ein erneuter Aufbau verdoppelt keine Daten und überschreibt keine vorhandene Datenbank. AC8 Jeder Datenkontext wird getrennt migriert und geprüft; ein App-Start ohne Fehler gilt nicht als Nachweis. AC9 Kein Lauf löscht eine Sicherung; Dauer und Alter der Sicherungen werden gemessen und gemeldet, ohne als Ziel zu sperren.",
+    "tier": "L",
+    "dependsOn": [
+      "P1"
+    ],
+    "examples": [],
+    "scenarios": [
+      {
+        "id": "E1",
+        "spec": "saisonbetrieb",
+        "requirement": "Täglich gesicherter Saisonbetrieb",
+        "scenario": "Ausbleibende Tagessicherung meldet sich"
+      },
+      {
+        "id": "E2",
+        "spec": "saisonbetrieb",
+        "requirement": "Schreibsperre und Abschlusssicherung",
+        "scenario": "Bestandener Abschluss baut die Saison ab"
+      },
+      {
+        "id": "E3",
+        "spec": "saisonbetrieb",
+        "requirement": "Abbau nur nach bestandener Probe",
+        "scenario": "Fehlender Schlüssel erhält die Quelle"
+      },
+      {
+        "id": "E4",
+        "spec": "saisonbetrieb",
+        "requirement": "Abbau nur nach bestandener Probe",
+        "scenario": "Beschädigte Sicherung erhält die Quelle"
+      },
+      {
+        "id": "E5",
+        "spec": "saisonbetrieb",
+        "requirement": "Abbau nur nach bestandener Probe",
+        "scenario": "Abweichung verlangt einen neuen Abschluss"
+      },
+      {
+        "id": "E6",
+        "spec": "saisonbetrieb",
+        "requirement": "Prüfungen in der Ruhezeit",
+        "scenario": "Deaktivierte Schlüsselversion meldet sich"
+      },
+      {
+        "id": "E7",
+        "spec": "saisonbetrieb",
+        "requirement": "Jährliche Wiederherstellungsprobe",
+        "scenario": "Wiederherstellung ohne alten Server"
+      },
+      {
+        "id": "E8",
+        "spec": "saisonbetrieb",
+        "requirement": "Jährliche Wiederherstellungsprobe",
+        "scenario": "Nicht entfernte Probe-Ressource wird gemeldet"
+      },
+      {
+        "id": "E9",
+        "spec": "saisonbetrieb",
+        "requirement": "Wiederanlauf zum 1. Dezember",
+        "scenario": "Aufbau öffnet erst nach allen Prüfungen"
+      },
+      {
+        "id": "E10",
+        "spec": "saisonbetrieb",
+        "requirement": "Getrennt geprüfte Migrationen",
+        "scenario": "Fehlende Kontodaten-Migration hält den Zugang geschlossen"
+      },
+      {
+        "id": "E11",
+        "spec": "saisonbetrieb",
+        "requirement": "Wiederanlauf zum 1. Dezember",
+        "scenario": "Unterbrochener Lauf verdoppelt nichts"
+      },
+      {
+        "id": "E12",
+        "spec": "saisonbetrieb",
+        "requirement": "Wiederanlauf zum 1. Dezember",
+        "scenario": "Bestehende Datenbank wird nicht überschrieben"
+      }
+    ]
+  }
+]
