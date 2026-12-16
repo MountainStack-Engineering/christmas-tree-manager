@@ -1,22 +1,23 @@
 ## Kurz gesagt
 
-Die Feuerwehr Traunstein nutzt CTM nur vom 1. Dezember bis einschließlich 11. Januar. Dieser Entwurf plant, App und Datenbank in Azure danach abzubauen und vor der nächsten Saison aus einer geprüften Sicherung wiederherzustellen. Gebaut wird das später in zwei Paketen: erst die Trennung der Ressourcen, dann die Abläufe.
+Die Feuerwehr Traunstein nutzt CTM nur vom 1. Dezember bis einschließlich 11. Januar. Dieser Entwurf plant, App und Datenbank in Azure danach abzubauen und vor der nächsten Saison aus einer geprüften Sicherung wiederherzustellen. Gebaut wird später in zwei Paketen.
 
 Was es bringt: Im Modelljahr kostet der Betrieb 153,27 Euro brutto statt 1.079,34 Euro mit ganzjähriger Datenbank. Mit 36,57 Euro Reserve sind es 189,84 Euro, also 889,50 Euro oder 82,4 Prozent weniger. Außerhalb der Saison bleiben netto 8,93 Euro für Ablage, Schlüssel und drei kurze Servereinsätze.
 
 Das sollten Sie wissen:
 
-- Dauerhaft und gegen Löschen geschützt bleiben nur Sicherungsablage, Schlüssel, Anwendungsschlüssel, die Ablage der Infrastrukturbeschreibung und der Domainname.
-- Abgebaut wird erst, wenn die Abschlusssicherung in einer leeren Probe vollständig und unverändert wieder auftaucht. Sonst bleibt die alte Datenbank stehen, und das Betriebsteam wird alarmiert.
+- Dauerhaft und gegen Löschen geschützt bleiben nur Sicherungsablage, Schlüssel, Anwendungsschlüssel, Infrastrukturzustand und Domainname.
+- Abgebaut wird erst, wenn die Abschlusssicherung in einer leeren Probe unverändert wieder auftaucht; sonst bleibt die alte Datenbank, und das Betriebsteam wird alarmiert.
 - Jeden November wird ohne alten Server wiederhergestellt und gemessen, mit Anmeldung, Rechten und Export.
-- Der Zugang öffnet erst, wenn Aufbau, Wiederherstellung, beide Migrationen und Funktionstests bestanden sind.
-- Ausgangspunkt ist ein schon nach PostgreSQL übernommener Bestand. Heute läuft CTM mit einer SQLite-Datei im Docker-Container.
+- Der Zugang öffnet erst nach bestandenem Aufbau, Wiederherstellung, beiden Migrationen und Funktionstests.
+- Ausgangspunkt ist ein schon nach PostgreSQL übernommener Bestand; heute läuft CTM mit SQLite in Docker.
+- Technik: zwei neue Azure-Bausteine in der App, damit Anmeldungen einen Neuaufbau überstehen, und automatische Läufe im CTM-Projekt auf der vorhandenen CI-Plattform.
 
 Nicht dabei: die Erstübernahme aus SQLite, ein neues Anmeldeverfahren, Umbau gemeinsamer Infrastruktur und jeder echte Lauf in Azure. Die Freigabe gibt weder Geld noch eine Löschung noch den Produktivbetrieb frei.
 
-Offen für Sie, mit Vorschlägen: wie lange Sicherungen bleiben, wie viel Datenverlust und wie lange ein Ausfall höchstens sein dürfen.
+Offen für Sie, mit Vorschlägen: Aufbewahrung der Sicherungen, höchster Datenverlust und höchste Ausfalldauer.
 
-Risiko: Nach dem Abbau ist die Sicherung der einzige Datenbestand; ist sie nicht einspielbar, sind die Daten verloren. Deshalb hängt jeder Abbau an einer bestandenen Probe. Beide Pakete brauchen später Ihre gesonderte Freigabe für Änderungen an den CI-Abläufen. Vor echten Daten muss das Startprotokoll bereinigt sein.
+Risiko: Nach dem Abbau ist die Sicherung der einzige Datenbestand; ist sie nicht einspielbar, sind die Daten verloren. Änderungen an den CI-Abläufen brauchen später Ihre gesonderte Freigabe. Vor echten Daten muss das Startprotokoll bereinigt sein.
 
 Ich empfehle, den Entwurf mit Kriterien, Technik und Architekturskizze als Einheit freizugeben.
 
@@ -34,12 +35,7 @@ Nutzer sind die Feuerwehr Traunstein mit Orga, Annahme und Tourteams. Das Kosten
 
 ## Umfang und Abgrenzung
 
-Im Umfang der späteren Umsetzung:
-
-- Infrastrukturbeschreibung mit getrennten, geschützten Beständen, Kostenart je Ressource und geprüftem Abbauplan.
-- Anwendungsschlüsselring der App in der dauerhaften Ablage, nur per Konfiguration eingeschaltet.
-- Tagessicherung, Abschluss mit Probe, Monatsprüfung, Jahresprobe und Aufbau, jeweils mit Alarm, Rückweg und Wiederholung.
-- Nachrechnung der Kosten und Betriebshandbuch.
+Im Umfang der späteren Umsetzung ist, was die beiden Arbeitspakete unten nennen: Infrastruktur, Schlüsselring der App, die Abläufe des Jahres, Kostenrechnung und Betriebshandbuch.
 
 Nicht im Umfang und jeweils eigene Entscheidungen sind die Erstübernahme aus SQLite, ein Wechsel des Anmeldeverfahrens, Änderungen an gemeinsamer Infrastruktur von MountainStack, andere Plattformen oder Regionen und jede produktive Ausführung. Die Bereinigung der Startprotokolle bleibt bei Issue 50 und muss vor einem Betrieb mit echten Daten nachgewiesen sein.
 
@@ -77,7 +73,7 @@ GEMEINSAM  nur genutzt, nie von CTM verwaltet
 | Schlüsseltresor | Löschsperre, Bereinigungsschutz | Versionen bleiben aktiv, solange eine Sicherung sie braucht; Tresor 90 Tage | Betriebsteam |
 | Anwendungsschlüsselring | im Tresor geschützt | wie Sicherungsablage | Betriebsteam |
 | Zustandsablagen | Sperre während eines Laufs | wie Sicherungsablage | Betriebsteam |
-| DNS-Eintrag | nur im Dauerzustand | Inhaber der Zone | Betriebsteam mit Zoneninhaber |
+| DNS-Eintrag | nur im Dauerzustand | fehlt er, legt der nächste Plan des Dauerzustands nur diesen Namen aus Code und versioniertem Zustand neu an; andere Einträge der Zone bleiben unberührt | Betriebsteam, Zugang vom Zoneninhaber |
 
 Der Abbau löscht nur, was in der saisonalen Ablage steht und als saisonal markiert ist. Vor jedem Löschen prüft er die Liste gegen Dauerbestand und gemeinsame Dienste; ist die Schnittmenge nicht leer, hält er an. Beispielplan: Er löscht App-Umgebung, App, PostgreSQL-Server samt Speicher, Firewallregel und Warnregel, also fünf Ressourcen. Sicherungsablage, Tresor, Schlüsselring, Zustandsablagen, DNS-Eintrag und alle gemeinsamen Dienste fehlen in der Liste; die Schnittmenge ist leer. Gemeinsame Dienste nutzt CTM nur, wenn das Betriebsteam sie als verfügbar und freigegeben einträgt. Fehlt ein Dienst, hält der betroffene Lauf vor jeder Änderung an und meldet ihn. Der DNS-Eintrag zeigt in der Ruhezeit auf nichts Erreichbares; der Aufbau setzt ihn auf die neue App.
 
@@ -103,16 +99,16 @@ Jeder Abbruch alarmiert das Betriebsteam mit Phase, Schritt und Grund.
 
 | Phase | Auslöser und Vorbedingung | Erfolg | Abbruch: sicherer Zustand | Erneuter Lauf |
 | --- | --- | --- | --- | --- |
-| Tagessicherung | täglich 2:00 Uhr in der Saison | neue verschlüsselte Sicherung mit Manifest | App bleibt offen, alte Sicherungen unverändert; Alarm nach 26 h ohne Sicherung | jederzeit, neuer Name, überschreibt nie |
-| Abschluss | 12.1. 0:00 Uhr, Dienste bestätigt | Datenbank nur lesend, Abschlusssicherung mit Manifest | Quelle bleibt, App geschlossen | Sperre ununterbrochen: Sicherung weiter nutzbar; nach neuen Schreibzugriffen: neue Sperre und Sicherung |
+| Tagessicherung | täglich 2:00 Uhr in der Saison | neue verschlüsselte Sicherung mit Manifest | App bleibt offen, alte Sicherungen unverändert; Alarm, sobald die letzte Sicherung älter als 26 h ist | jederzeit, neuer Name, überschreibt nie |
+| Abschluss | 12.1. 0:00 Uhr, Dienste bestätigt | neue Schreibzugriffe sofort abgewiesen, begonnene Änderungen bis 0:15 Uhr fertig, dann Datenbank nur lesend und Abschlusssicherung mit Manifest | Quelle bleibt, App geschlossen; ist um 0:15 Uhr noch eine Änderung offen, keine Sicherung und kein Abbau | Sperre ununterbrochen: Sicherung weiter nutzbar; nach neuen Schreibzugriffen: neue Sperre und Sicherung |
 | Probe und Abbau | jüngste Sicherung, Sperre ununterbrochen, Schlüssel verfügbar | Abgleich ohne Abweichung, Nachweis gespeichert, saisonaler Bestand gelöscht | Quelle mit Speicher bleibt, App geschlossen, Probe entfernt | neue Probe mit neuem Probeserver |
 | Monatsprüfung | erster Montag 6:00 Uhr, kein Server nötig | Sicherung, Prüfsumme, Schutz und Schlüssel bestätigt | nichts geändert | jederzeit, nur lesend |
 | Jahresprobe | 23.11., jüngste Abschlusssicherung | Dauer gemessen, Abgleich, Anmeldung, Rechte und Export bestanden, Probe entfernt | nur Probe-Ressourcen betroffen; Reste mit Kosten je Tag gemeldet | jederzeit vor dem Aufbau |
-| Aufbau | 30.11., Abschlusssicherung mit bestandener Probe, Dienste bestätigt | Zugang öffnet am 1.12. um 0:00 Uhr | Zugang geschlossen, Ressourcen bleiben zur Fehlersuche | spielt nur in leere Datenbank ein; überspringt ein vollständiges Einspielen derselben Sicherung; hält bei jedem anderen Inhalt an |
+| Aufbau | 30.11., Abschlusssicherung mit bestandener Probe, Dienste bestätigt | Funktionstest am geschlossenen Ziel bestanden; Zugang öffnet am 1.12. um 0:00 Uhr | Zugang geschlossen, Ressourcen bleiben zur Fehlersuche | spielt nur in leere Datenbank ein; überspringt ein vollständiges Einspielen derselben Sicherung; hält bei jedem anderen Inhalt an |
 
 Der Abgleich vergleicht Datensätze je Tabelle, Beziehungen wie Abholungen je Straße, Rollen je Konto, Rechte je Rolle und Touren je Konto sowie Summen von Bäumen, Beträgen und Zettelzahlen. Konten samt Passwort-Hashes bleiben gleich, also gelten die bisherigen Passwörter. Die Jahresprobe prüft zusätzlich mit Prüfkonten, die es nur in der Probekopie gibt, erlaubte und verweigerte Exporte nach den Rollenrechten.
 
-Fach- und Kontodaten haben je einen eigenen Datenkontext mit derselben Verbindung. Der Aufbau migriert und prüft sie getrennt. Ein App-Start ohne Fehler zählt nicht, weil der Start Migrationsfehler heute stumm abfängt. Funktionstests im Aufbau hinterlassen keine Daten.
+Fach- und Kontodaten haben je einen eigenen Datenkontext mit derselben Verbindung. Der Aufbau migriert und prüft sie getrennt. Ein App-Start ohne Fehler zählt nicht, weil der Start Migrationsfehler heute stumm abfängt. Vor dem Öffnen prüft im Funktionstest ein Prüfkonto der Tour Nord am geschlossenen Ziel: Tour Nord druckbar, Tour Süd und Export verweigert. Danach wird es gelöscht, und die Zählwerte entsprechen wieder dem Manifest. Jedes andere Ergebnis hält den Zugang geschlossen.
 
 ### Technik
 
@@ -171,8 +167,8 @@ Nachrechnung: 119,87 + 8,93 = 128,80; 128,80 × 0,19 = 24,472, gerundet 24,47; 1
 - Die oben gezeigte Trennung von Dauerbestand, Saison und Probe samt Schutz.
 - Abbau nur nach bestandener Probe; jeder Fehler erhält die Quelle und hält den Zugang geschlossen.
 - Technik: OpenTofu, logische verschlüsselte Sicherung, Schlüssel nur im Tresor, Migrationen je Datenkontext, geplante Läufe im CTM-Repository.
-- Zwei neue Azure-Pakete in der App für den Anwendungsschlüsselring, nur per Konfiguration aktiv.
-- Annahmen, die sich später leicht ändern lassen: Sicherung um 2:00 Uhr, Alarm nach 26 h ohne Sicherung oder 5 Minuten ohne bereite App, 15 Minuten für laufende Änderungen, Monatsprüfung am ersten Montag, Jahresprobe am 23. November, 30 Tage Wiederherstellung gelöschter Blobs.
+- Zwei neue Azure-Pakete in der App für den Anwendungsschlüsselring, nur mit Azure-Konfiguration aktiv; ohne sie läuft die App wie heute.
+- Annahmen, die sich später leicht ändern lassen: Sicherung um 2:00 Uhr, Alarm, sobald die letzte Sicherung älter als 26 h oder die App 5 Minuten nicht bereit ist, 15 Minuten für begonnene Änderungen, Monatsprüfung am ersten Montag, Jahresprobe am 23. November, 30 Tage Wiederherstellung gelöschter Blobs.
 
 Nicht freigegeben werden Ausgaben, Löschungen und Läufe in Azure. Der erste echte Abschluss und der erste echte Aufbau brauchen je Ihre eigene Entscheidung.
 
@@ -190,9 +186,9 @@ Diese drei Punkte bleiben offen. Bis Sie entscheiden, löscht kein Lauf eine Sic
 
 Die Pakete bauen und testen die Abläufe. Sie führen nichts in Azure aus.
 
-**P1 · Dauerhafte und saisonale CTM-Infrastruktur trennen (Stufe L, ohne Vorgänger).** Infrastrukturbeschreibung mit getrennten Zustandsablagen, Schutz des Dauerbestands, Kostenart je Ressource, Prüfung des Abbauplans, Prüfung gemeinsamer Dienste, Anwendungsschlüsselring in der Dauerablage, Saisonvariante der Kostenrechnung mit Nachrechnung und Betriebshandbuch. Nachweis durch Beispielpläne ohne Azure-Zugang, die geschützte Ressourcen nie berühren. Stufe L, weil das Paket Infrastruktur festlegt und den Schutz des einzigen Datenbestands trägt, der nach dem Abbau bleibt. Abnahme: die acht Beispiele des Pakets. Nicht dabei: echte Azure-Ressourcen und die Abläufe aus P2.
+**P1 · Dauerhafte und saisonale CTM-Infrastruktur trennen (Stufe L, ohne Vorgänger).** Infrastrukturbeschreibung mit getrennten Zustandsablagen, Schutz des Dauerbestands, Kostenart je Ressource, Prüfung des Abbauplans, Prüfung gemeinsamer Dienste, Anwendungsschlüsselring in der Dauerablage, Wiederherstellung des DNS-Eintrags aus dem Dauerzustand, Warnregel für eine ausbleibende Tagessicherung, Saisonvariante der Kostenrechnung mit Nachrechnung und Betriebshandbuch. Nachweis durch Beispielpläne ohne Azure-Zugang, die geschützte Ressourcen nie berühren, und durch App-Tests mit und ohne Azure-Konfiguration. Stufe L, weil das Paket Infrastruktur festlegt und den Schutz des einzigen Datenbestands trägt, der nach dem Abbau bleibt. Abnahme: die zwölf Beispiele des Pakets. Nicht dabei: echte Azure-Ressourcen und die Abläufe aus P2.
 
-**P2 · Sicherung, Proben, Abbau und Wiederanlauf automatisieren (Stufe L, nach P1).** Tagessicherung und Überwachung, Abschluss mit Sperre, Probe und Abbau, Monatsprüfung, Jahresprobe und Aufbau mit getrennten Migrationen, mit Alarm, Rückweg und Wiederholung. Nachweis durch wiederholbare synthetische Proben gegen ein lokales PostgreSQL und eine nachgebildete Blob-Ablage, mit eingespeisten Fehlern. Stufe L, weil ein Fehler Daten verlieren oder falsche Zugriffsrechte freischalten kann. Abnahme: die zwölf Beispiele des Pakets. Nicht dabei: echte Läufe, Löschen nach einer Frist und Ziele für Datenverlust oder Wiederanlauf als Sperre.
+**P2 · Sicherung, Proben, Abbau und Wiederanlauf automatisieren (Stufe L, nach P1).** Tagessicherung, Abschluss mit Sperre und Frist für begonnene Änderungen, Probe und Abbau, Monatsprüfung, Jahresprobe und Aufbau mit getrennten Migrationen, mit Alarm, Rückweg und Wiederholung. Nachweis durch wiederholbare synthetische Proben gegen ein lokales PostgreSQL und eine nachgebildete Blob-Ablage, mit eingespeisten Fehlern. Stufe L, weil ein Fehler Daten verlieren oder falsche Zugriffsrechte freischalten kann. Abnahme: die zwölf Beispiele des Pakets. Nicht dabei: echte Läufe, Löschen nach einer Frist und Ziele für Datenverlust oder Wiederanlauf als Sperre.
 
 Voraussetzung für beide: Ihre gemeinsame Freigabe von Kriterien, Technik und Architekturskizze dieses Entwurfs und Ihre gesonderte Freigabe für Änderungen an den CI-Abläufen. Zwei Pakete, weil eines allein für eine Prüfung zu groß wäre und P2 den geschützten Dauerbestand aus P1 voraussetzt.
 
@@ -200,7 +196,7 @@ Voraussetzung für beide: Ihre gemeinsame Freigabe von Kriterien, Technik und Ar
 | --- | --- | --- |
 | 1 Jahresrechnung | Nachrechenbare Saisonkosten | P1 |
 | 2 Nachrechnung | Nachrechenbare Saisonkosten | P1 |
-| 3 Dauerbestand und Abbaugrenzen | Getrennte Dauer- und Saisonressourcen; Schutz des Dauerbestands; Gemeinsame Dienste nur nach Bestätigung | P1 |
-| 4 Saisonbetrieb und Abschluss | Täglich gesicherter Saisonbetrieb; Schreibsperre und Abschlusssicherung; Abbau nur nach bestandener Probe | P2 |
+| 3 Dauerbestand und Abbaugrenzen | Getrennte Dauer- und Saisonressourcen; Schutz des Dauerbestands; Anwendungsschlüsselring in der Dauerablage; Gemeinsame Dienste nur nach Bestätigung | P1 |
+| 4 Saisonbetrieb und Abschluss | Täglich gesicherter Saisonbetrieb (Warnregel in P1); Schreibsperre und Abschlusssicherung; Abbau nur nach bestandener Probe | P1, P2 |
 | 5 Ruhezeit und Jahresprobe | Prüfungen in der Ruhezeit; Jährliche Wiederherstellungsprobe | P2 |
-| 6 Wiederanlauf und offene Ziele | Wiederanlauf zum 1. Dezember; Getrennt geprüfte Migrationen; offene Punkte oben | P2 |
+| 6 Wiederanlauf und offene Ziele | Wiederanlauf zum 1. Dezember; Wiederholbarer Aufbau; Getrennt geprüfte Migrationen; offene Punkte oben | P2 |

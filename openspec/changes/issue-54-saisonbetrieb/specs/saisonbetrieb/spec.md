@@ -6,7 +6,7 @@ CTM läuft in Azure nur in der Saison vom 1. Dezember bis einschließlich 11. Ja
 
 ### Requirement: Nachrechenbare Saisonkosten
 
-Die Betriebsdokumentation enthält neben der unveränderten ganzjährigen Rechnung (1.079,34 € brutto) die Saisonvariante mit den Tarifen vom 15.12.2026, dem Kurs 1 EUR = 1,0733 USD, den Freimengen und 19 % Umsatzsteuer. Außerhalb der Saison stehen Server und DB-Speicher nur in 48 Übergangs- und 24 Probestunden. Eine Nachrechnung prüft jede Zeile aus Menge und Tarif, rundet je Posten auf Cent, prüft netto, Steuer, brutto, Reserve und Ersparnis und nennt jede Abweichung.
+Die Betriebsdokumentation enthält (MUST) neben der unveränderten ganzjährigen Rechnung (1.079,34 € brutto) die Saisonvariante mit den Tarifen vom 15.12.2026, dem Kurs 1 EUR = 1,0733 USD, den Freimengen und 19 % Umsatzsteuer. Außerhalb der Saison stehen Server und DB-Speicher nur in 48 Übergangs- und 24 Probestunden. Eine Nachrechnung prüft jede Zeile aus Menge und Tarif, rundet je Posten auf Cent, prüft netto, Steuer, brutto, Reserve und Ersparnis und nennt jede Abweichung.
 
 #### Scenario: Saisonvariante ergibt die Vorlage
 
@@ -24,7 +24,7 @@ Die Betriebsdokumentation enthält neben der unveränderten ganzjährigen Rechnu
 
 ### Requirement: Getrennte Dauer- und Saisonressourcen
 
-CTM führt Dauerbestand (Sicherungsablage mit Schlüsselring und Zustandsablagen, Schlüsseltresor, DNS-Eintrag), Saison (App mit Umgebung, PostgreSQL-Server samt Speicher, Netzregeln, Überwachung) und Probe in getrennten Zustandsablagen. Jede Ressource trägt ihre Kostenart. Gemeinsame Dienste stehen in keiner CTM-Ablage. Vor jedem Löschen prüft der Lauf die Löschliste gegen Dauerbestand und gemeinsame Dienste. Bei Treffer oder fehlender Kostenart hält er ohne Änderung an und alarmiert.
+CTM führt (MUST) Dauerbestand (Sicherungsablage mit Schlüsselring und Zustandsablagen, Schlüsseltresor, DNS-Eintrag), Saison (App mit Umgebung, PostgreSQL-Server samt Speicher, Netzregeln, Überwachung) und Probe in getrennten Zustandsablagen. Jede Ressource trägt ihre Kostenart. Gemeinsame Dienste stehen in keiner CTM-Ablage. Vor jedem Löschen prüft der Lauf die Löschliste gegen Dauerbestand und gemeinsame Dienste. Bei Treffer oder fehlender Kostenart hält er ohne Änderung an und alarmiert.
 
 #### Scenario: Beispielabbau lässt Dauerbestand unberührt
 
@@ -49,7 +49,7 @@ CTM führt Dauerbestand (Sicherungsablage mit Schlüsselring und Zustandsablagen
 
 ### Requirement: Schutz des Dauerbestands
 
-Sicherungsablage und Schlüsseltresor tragen Löschsperren. Blobs sind versioniert, gelöschte Blobs und Container 30 Tage wiederherstellbar; dort liegen auch Schlüsselring und Zustandsablagen. Der Tresor hat vorläufiges Löschen mit Bereinigungsschutz, und jede Schlüsselversion bleibt aktiv, solange eine Sicherung sie braucht. Den DNS-Eintrag ändert nur der Dauerzustand. Verantwortlich ist das Betriebsteam. Ohne Aufbewahrungsfrist des Eigentümers löscht keine Regel und kein Lauf eine Sicherung.
+Sicherungsablage und Schlüsseltresor tragen (MUST) Löschsperren. Blobs sind versioniert, gelöschte Blobs und Container 30 Tage wiederherstellbar. Der Tresor hat vorläufiges Löschen mit Bereinigungsschutz, und jede Schlüsselversion bleibt aktiv, solange eine Sicherung sie braucht. Den DNS-Eintrag beschreibt nur der Dauerzustand; fehlt er, legt dessen nächster Plan nur diesen Namen neu an. Ohne Aufbewahrungsfrist des Eigentümers löscht keine Regel und kein Lauf eine Sicherung.
 
 #### Scenario: Plan des Dauerbestands ist geschützt
 
@@ -65,9 +65,34 @@ Sicherungsablage und Schlüsseltresor tragen Löschsperren. Blobs sind versionie
 - **THEN** er enthält keine Regel, die Sicherungen löscht, verschiebt oder in der Aufbewahrung begrenzt
 - **AND** er löscht keine Ressource
 
+#### Scenario: Verlorener DNS-Eintrag kommt aus dem Dauerzustand zurück
+
+- **GIVEN** in der Zone beispiel.de fehlt der Eintrag ctm.beispiel.de; der Dauerzustand führt ihn mit dem Ziel ctm-saison-app; die Zone enthält außerdem www.beispiel.de und mail.beispiel.de
+- **WHEN** der Plan des Dauerbestands erstellt wird
+- **THEN** er legt genau einen Eintrag an: ctm.beispiel.de mit dem Ziel ctm-saison-app
+- **AND** www.beispiel.de, mail.beispiel.de und die Zone selbst stehen nicht im Plan
+
+### Requirement: Anwendungsschlüsselring in der Dauerablage
+
+Ist die Azure-Konfiguration für den Schlüsselring gesetzt, legt die App (MUST) ihre Datenschutz-Schlüssel in der Sicherungsablage ab, geschützt mit einem Schlüssel aus dem Tresor. Eine neu gestartete oder neu aufgebaute App nutzt denselben Ring weiter, ausgestellte Anmeldungen bleiben gültig. Fehlt die Konfiguration, verhält sich die App wie heute im Docker-Betrieb und greift nicht auf Azure zu.
+
+#### Scenario: Neu aufgebaute App nutzt den bisherigen Ring
+
+- **GIVEN** die App läuft mit Azure-Konfiguration und hat ihren Schlüsselring in ctm-dauer-sicherung abgelegt; team-nord@beispiel.de ist angemeldet und hat ein Anmelde-Cookie dieser App
+- **WHEN** die saisonale App gelöscht, neu aufgebaut und mit derselben Konfiguration gestartet wird
+- **THEN** sie akzeptiert das Cookie, und team-nord@beispiel.de sieht Tour Nord ohne neue Anmeldung
+- **AND** der Ring in ctm-dauer-sicherung enthält dieselben Schlüssel wie vorher
+
+#### Scenario: Ohne Azure-Konfiguration läuft die App wie bisher
+
+- **GIVEN** die App startet wie in hosting/docker-compose.yml mit SQLite-Datei und ohne Azure-Konfiguration
+- **WHEN** sich orga@beispiel.de anmeldet und die Abholungsliste öffnet
+- **THEN** Anmeldung und Liste funktionieren wie heute
+- **AND** die App hat keine Verbindung zu Blob Storage oder zum Tresor aufgebaut
+
 ### Requirement: Gemeinsame Dienste nur nach Bestätigung
 
-CTM nutzt gemeinsame Dienste von MountainStack, etwa die Ablaufumgebung, den Alarmweg oder den Zugang zur DNS-Zone, nur, wenn sie in der Betriebskonfiguration als verfügbar und für CTM freigegeben eingetragen sind. Jeder Lauf prüft vor seinem ersten Eingriff, ob die von ihm benötigten Dienste eingetragen und erreichbar sind. Fehlt einer, hält der Lauf vor jeder Änderung an und meldet den Dienst. Ist der Alarmweg selbst betroffen, endet der Lauf sichtbar als fehlgeschlagen.
+CTM nutzt (MUST) gemeinsame Dienste von MountainStack, etwa die Ablaufumgebung, den Alarmweg oder den Zugang zur DNS-Zone, nur, wenn sie in der Betriebskonfiguration als verfügbar und für CTM freigegeben eingetragen sind. Jeder Lauf prüft vor seinem ersten Eingriff, ob die von ihm benötigten Dienste eingetragen und erreichbar sind. Fehlt einer, hält der Lauf vor jeder Änderung an und meldet den Dienst. Ist der Alarmweg selbst betroffen, endet der Lauf sichtbar als fehlgeschlagen.
 
 #### Scenario: Fehlender Dienst hält den Aufbau an
 
@@ -78,30 +103,38 @@ CTM nutzt gemeinsame Dienste von MountainStack, etwa die Ablaufumgebung, den Ala
 
 ### Requirement: Täglich gesicherter Saisonbetrieb
 
-Vom 1. Dezember bis 11. Januar entsteht täglich um 2:00 Uhr deutscher Zeit eine verschlüsselte logische Sicherung beider Datenkontexte unter neuem Namen. Ihr Manifest nennt Zeitpunkt, Migrationsstand, Prüfsumme, Schlüsselversion und Zählwerte. Die Überwachung prüft App-Bereitschaft, Fehlerantworten, CPU-Guthaben und Speicher der Datenbank. Ist die letzte Sicherung älter als 26 Stunden oder die App 5 Minuten nicht bereit, alarmiert sie das Betriebsteam; der Betrieb läuft weiter.
+Vom 1. Dezember bis 11. Januar entsteht (MUST) täglich um 2:00 Uhr deutscher Zeit eine verschlüsselte logische Sicherung beider Datenkontexte unter neuem Namen. Ihr Manifest nennt Zeitpunkt, Migrationsstand, Prüfsumme, Schlüsselversion und Zählwerte. Die Überwachung prüft App-Bereitschaft, Fehlerantworten, CPU-Guthaben und Speicher der Datenbank. Ist die letzte Sicherung älter als 26 Stunden oder die App 5 Minuten nicht bereit, alarmiert sie das Betriebsteam; der Betrieb läuft weiter.
 
 #### Scenario: Ausbleibende Tagessicherung meldet sich
 
 - **GIVEN** die Sicherung vom 14. Dezember 2027 um 2:00 Uhr ist vollständig; am 15. Dezember ist die Sicherungsablage nicht erreichbar
-- **WHEN** die Überwachung am 15. Dezember um 4:00 Uhr prüft
-- **THEN** sie alarmiert „Tagessicherung fehlt: letzte erfolgreiche Sicherung 14.12.2027 02:00, 26 Stunden überschritten.“
+- **WHEN** die Überwachung am 15. Dezember um 4:01 Uhr prüft
+- **THEN** sie alarmiert „Tagessicherung fehlt: letzte erfolgreiche Sicherung 14.12.2027 02:00, älter als 26 Stunden.“
 - **AND** die Sicherung vom 14. Dezember ist unverändert und die App bleibt erreichbar
 
 ### Requirement: Schreibsperre und Abschlusssicherung
 
-Am 12. Januar um 0:00 Uhr schließt der Abschluss den Zugang für neue Schreibzugriffe. Laufende Änderungen haben bis zu 15 Minuten; dann endet jede Verbindung, und die Datenbank ist nur lesend. Keine bestätigte Änderung geht verloren. Die Abschlusssicherung ist ein konsistenter, verschlüsselter logischer Export beider Datenkontexte mit Konten, Passwort-Hashes, Rollen, Rechten und Tourzuordnungen, samt Manifest. Ihr Schlüssel liegt nur im Tresor.
+Am 12. Januar um 0:00 Uhr weist der Abschluss (MUST) jeden neuen Schreibzugriff sofort ab. Begonnene Änderungen dürfen bis 0:15 Uhr fertig werden. Sind alle fertig, wird die Datenbank nur lesend, und die Sicherung beginnt. Ist um 0:15 Uhr noch eine offen, hält er ohne Sicherung und Abbau an und alarmiert; Quelle und Sperre bleiben. Die Abschlusssicherung ist ein konsistenter, verschlüsselter logischer Export beider Datenkontexte: Konten samt Passwort-Hashes, Rollen, Rechten und Tourzuordnungen.
 
 #### Scenario: Bestandener Abschluss baut die Saison ab
 
-- **GIVEN** am 11. Januar 2028 hat CTM 1.250 Abholungen mit 1.874 Bäumen und 18.745,50 €, 312 Straßen, 14 Sammeltouren und 9 Konten; team-nord@beispiel.de hat die Rolle Tourteam und ist Tour Nord zugeordnet; um 23:58 Uhr speichert annahme@beispiel.de die Abholung „Erik Eiche, Eichenstraße 12, 1 Baum, 10 Euro“; die Abschlusssicherung von 2027 liegt in der Sicherungsablage
+- **GIVEN** am 11. Januar 2028 hat CTM 1.250 Abholungen mit 1.874 Bäumen und 18.745,50 €, 312 Straßen, 14 Sammeltouren und 9 Konten; team-nord@beispiel.de hat die Rolle Tourteam und ist Tour Nord zugeordnet; annahme@beispiel.de beginnt um 23:59:58 Uhr, die Abholung „Erik Eiche, Eichenstraße 12, 1 Baum, 10 Euro“ zu speichern, das Speichern endet um 0:00:02 Uhr; um 0:00:05 Uhr will leitung@beispiel.de die Abholung „Hanna Holz, Lindenweg 3, 2 Bäume, 20 Euro“ speichern; die Abschlusssicherung von 2027 liegt in der Sicherungsablage
 - **WHEN** der Abschluss am 12. Januar 2028 um 0:00 Uhr läuft
-- **THEN** ein Schreibversuch nach 0:15 Uhr wird abgewiesen; die Abschlusssicherung enthält 1.251 Abholungen mit 1.875 Bäumen und 18.755,50 €, darunter Erik Eiche
+- **THEN** Hanna Holz wird sofort abgewiesen und nicht gespeichert; Erik Eiche ist gespeichert, und die Abschlusssicherung beginnt erst danach
+- **AND** die Abschlusssicherung enthält 1.251 Abholungen mit 1.875 Bäumen und 18.755,50 €, darunter Erik Eiche und nicht Hanna Holz
 - **AND** die Probe findet keine Abweichung bei Datensätzen je Tabelle, Abholungen je Straße und Annahmestelle, Straßen je Tour, Rollen je Konto, Rechten je Rolle und Touren je Konto, auch nicht bei team-nord@beispiel.de und Tour Nord
 - **AND** danach sind nur der saisonale Bestand und die Probe-Ressourcen gelöscht; die Abschlusssicherung von 2027 ist unverändert
 
+#### Scenario: Offene Änderung nach Fristablauf hält den Abschluss an
+
+- **GIVEN** am 12. Januar 2028 gilt seit 0:00 Uhr die Schreibsperre; eine um 23:59 Uhr begonnene Änderung von annahme@beispiel.de ist um 0:15 Uhr noch nicht abgeschlossen
+- **WHEN** der Abschluss um 0:15 Uhr die Frist prüft
+- **THEN** er alarmiert „Abschluss angehalten: 1 laufende Änderung nach 15 Minuten offen, keine Abschlusssicherung geschrieben.“
+- **AND** es gibt keine Abschlusssicherung 2028-01-12, kein Abbau beginnt, ctm-saison-pg samt Speicher besteht weiter und neue Schreibzugriffe bleiben gesperrt
+
 ### Requirement: Abbau nur nach bestandener Probe
 
-Die Probe spielt genau die Abschlusssicherung mit dem Tresorschlüssel in einen leeren, isolierten Probeserver ein und vergleicht Datensätze, Beziehungen, Summen und Migrationsstand mit dem Manifest. Abgebaut wird nur, wenn sie ohne Abweichung bestanden ist, ihr Nachweis gespeichert ist, die Sicherung die jüngste ist und die Sperre seither gilt. Sonst bleiben Quelle und Sperre, und der Lauf alarmiert. Nach neuen Schreibzugriffen braucht der Abbau eine neue Sicherung und Probe.
+Die Probe spielt (MUST) genau die Abschlusssicherung mit dem Tresorschlüssel in einen leeren, isolierten Probeserver ein und vergleicht Datensätze, Beziehungen, Summen und Migrationsstand mit dem Manifest. Abgebaut wird nur, wenn sie ohne Abweichung bestanden ist, ihr Nachweis gespeichert ist, die Sicherung die jüngste ist und die Sperre seither gilt. Sonst bleiben Quelle und Sperre, und der Lauf alarmiert. Nach neuen Schreibzugriffen braucht der Abbau eine neue Sicherung und Probe.
 
 #### Scenario: Fehlender Schlüssel erhält die Quelle
 
@@ -126,7 +159,7 @@ Die Probe spielt genau die Abschlusssicherung mit dem Tresorschlüssel in einen 
 
 ### Requirement: Prüfungen in der Ruhezeit
 
-In der Ruhezeit prüft ein Lauf monatlich am ersten Montag um 6:00 Uhr ohne Datenbankserver, ob die jüngste Abschlusssicherung vorhanden ist und ihre Prüfsumme zum Manifest passt. Er prüft auch, ob Versionierung und Löschschutz aktiv sind und ob die benötigte Schlüsselversion aktiv ist und nicht zum Löschen vorgemerkt. Mit einer Probe-Entschlüsselung zeigt er, dass der Schlüssel die Sicherung öffnet. Er ändert nichts. Fehlt etwas, alarmiert er das Betriebsteam.
+In der Ruhezeit prüft (MUST) ein Lauf monatlich am ersten Montag um 6:00 Uhr ohne Datenbankserver, ob die jüngste Abschlusssicherung vorhanden ist und ihre Prüfsumme zum Manifest passt. Er prüft auch, ob Versionierung und Löschschutz aktiv sind und ob die benötigte Schlüsselversion aktiv ist und nicht zum Löschen vorgemerkt. Mit einer Probe-Entschlüsselung zeigt er, dass der Schlüssel die Sicherung öffnet. Er ändert nichts. Fehlt etwas, alarmiert er das Betriebsteam.
 
 #### Scenario: Deaktivierte Schlüsselversion meldet sich
 
@@ -137,7 +170,7 @@ In der Ruhezeit prüft ein Lauf monatlich am ersten Montag um 6:00 Uhr ohne Date
 
 ### Requirement: Jährliche Wiederherstellungsprobe
 
-Mindestens jährlich, vorgesehen am 23. November, stellt ein Lauf die jüngste Abschlusssicherung ohne alten Server in einem isolierten Probeserver wieder her. Er misst die Dauer und gleicht Datensätze, Beziehungen, Summen, Konten samt Passwort-Hashes, Rollen, Rechte und Tourzuordnungen ab. Mit Prüfkonten nur in der Probekopie prüft er Anmeldung, Rechte und Export nach der Spezifikation der Rollenrechte. Danach entfernt er nur Probe-Ressourcen; Reste meldet er mit Kosten je Tag.
+Mindestens jährlich, vorgesehen am 23. November, stellt (MUST) ein Lauf die jüngste Abschlusssicherung ohne alten Server in einem isolierten Probeserver wieder her. Er misst die Dauer und gleicht Datensätze, Beziehungen, Summen, Konten samt Passwort-Hashes, Rollen, Rechte und Tourzuordnungen ab. Mit Prüfkonten nur in der Probekopie prüft er Anmeldung, Rechte und Export nach der Spezifikation der Rollenrechte. Danach entfernt er nur Probe-Ressourcen; Reste meldet er mit Kosten je Tag.
 
 #### Scenario: Wiederherstellung ohne alten Server
 
@@ -155,14 +188,19 @@ Mindestens jährlich, vorgesehen am 23. November, stellt ein Lauf die jüngste A
 
 ### Requirement: Wiederanlauf zum 1. Dezember
 
-Der Aufbau am 30. November baut die Infrastruktur samt DNS-Ziel auf, spielt die jüngste geprüfte Abschlusssicherung in die leere Datenbank ein, migriert beide Datenkontexte und testet die Funktionen, jeder Schritt erst nach Erfolg des vorigen. Der Zugang öffnet am 1. Dezember um 0:00 Uhr. Bei Fehlern bleibt er zu, der Lauf alarmiert. Ein erneuter Lauf spielt nur in eine leere Datenbank ein oder überspringt dieselbe vollständig eingespielte Sicherung. Funktionstests hinterlassen keine Daten.
+Der Aufbau am 30. November baut (MUST) Infrastruktur und DNS-Ziel auf, spielt die jüngste geprüfte Abschlusssicherung in die leere Datenbank ein, migriert beide Datenkontexte und testet die Funktionen, jeweils nach Erfolg des vorigen Schritts. Der Funktionstest prüft mit einem danach gelöschten Prüfkonto Anmeldung, Touren und Export. Nur bei Erfolg öffnet der Zugang am 1. Dezember um 0:00 Uhr, sonst alarmiert der Lauf.
 
 #### Scenario: Aufbau öffnet erst nach allen Prüfungen
 
 - **GIVEN** die Abschlusssicherung 2028-01-12 mit bestandener Probe; Ablaufumgebung, Alarmweg und DNS-Zugang sind bestätigt; es gibt keinen saisonalen Bestand
 - **WHEN** der Aufbau am 30. November 2028 läuft
 - **THEN** das Protokoll zeigt Infrastruktur, Einspielen, Migration Fachdaten, Migration Kontodaten und Funktionstests in dieser Reihenfolge als bestanden
-- **AND** die Zählwerte stimmen nach den Funktionstests mit dem Manifest; vor dem 1. Dezember um 0:00 Uhr ist die App nicht erreichbar, danach meldet sich team-nord@beispiel.de an und sieht Tour Nord
+- **AND** im Funktionstest meldet sich ein Prüfkonto mit der Rolle Tourteam für Tour Nord am noch geschlossenen Ziel an, erhält das PDF von Tour Nord, für Tour Süd „Kein Zugriff. Diese Tour ist Ihrem Konto nicht zugeordnet. Bitte wenden Sie sich an die Orga.“ und für /export/registrations/csv 403
+- **AND** danach gibt es das Prüfkonto nicht mehr, CTM hat wie im Manifest 1.251 Abholungen und 9 Konten, und die App ist erst ab dem 1. Dezember um 0:00 Uhr von außen erreichbar
+
+### Requirement: Wiederholbarer Aufbau
+
+Ein erneuter Aufbau verdoppelt (MUST) keine Daten und überschreibt keine bestehende Datenbank. Er spielt nur in eine leere Datenbank ein. Enthält sie bereits genau dieselbe, vollständig eingespielte Abschlusssicherung, überspringt er das Einspielen und setzt fort. Bei jedem anderen Inhalt hält er an, spielt nichts ein und alarmiert.
 
 #### Scenario: Unterbrochener Lauf verdoppelt nichts
 
@@ -180,7 +218,7 @@ Der Aufbau am 30. November baut die Infrastruktur samt DNS-Ziel auf, spielt die 
 
 ### Requirement: Getrennt geprüfte Migrationen
 
-Fach- und Kontodaten (ApplicationDbContext, IdentityDbContext) teilen Verbindung und Migrationshistorie. Der Aufbau migriert jeden Kontext in einem eigenen Schritt mit Exitstatus und Protokoll. Je Kontext prüft er: keine offene Migration, alle Migrationen der Version in der Historie, Tabellen und Spalten wie im Modell. Ein App-Start ohne Fehler ist kein Nachweis, weil der Start Migrationsfehler heute ohne Meldung abfängt.
+Fach- und Kontodaten (ApplicationDbContext, IdentityDbContext) teilen Verbindung und Migrationshistorie. Der Aufbau migriert (MUST) jeden Kontext in einem eigenen Schritt mit Exitstatus und Protokoll. Je Kontext prüft er: keine offene Migration, alle Migrationen der Version in der Historie, Tabellen und Spalten wie im Modell. Ein App-Start ohne Fehler ist kein Nachweis, weil der Start Migrationsfehler heute ohne Meldung abfängt.
 
 #### Scenario: Fehlende Kontodaten-Migration hält den Zugang geschlossen
 
