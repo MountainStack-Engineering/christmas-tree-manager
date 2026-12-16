@@ -440,6 +440,167 @@ Nicht angesetzt: Die Meter Environment Management Hour und Environment Private E
 
 Nachrechnung der Jahressumme: 119,62 + 787,39 = 907,01 € netto. Die Spalte Jahr ist je Posten die Summe aus Saison und Restjahr. DB-Stunden 1.008 + 7.752 = 8.760 und Speichermonate 1,3808 + 10,6192 = 12 sind darin genau einmal enthalten. Die Monatsfreimengen der App sind für Dezember und Januar getrennt je einmal abgezogen (Tabelle oben). Steuern: Die Listenpreise der API sind Nettopreise ohne Umsatzsteuer. Laut Eigentümer ist die Leistung steuerpflichtig, angesetzt ist der Regelsatz von 19 %. Nicht enthalten sind Aktionsguthaben, Neukundenangebote, Reservierungen und Sparpläne. Mengen mit **Schätzung** vor der Buchung durch gemessene Werte ersetzen.
 
+### Saisonfenster 20.12. bis 12.01. · Jahreskosten für 24 Tage
+
+Neue Rechnung zu Issue 62 (Spezifikation Issue 60) für dieselbe Produktionsumgebung der Feuerwehr Traunstein. Rechenbasis ist der Azure-Betrieb aus der Saisonplanung (Issue 54, Revision 2): eine warme Container-App (0,5 vCPU, 1 GiB) nur in der Saison, ein PostgreSQL-Server B2afs v2 mit 32 GiB nur in Saison, Übergängen und Proben und ein geschützter Dauerbestand für Sicherungen und Schlüssel. Rechenregion West Europe (**Schätzung**), drei gleichzeitige Sitzungen. Modelljahr 01.12.2026 bis 30.11.2027 mit 365 Tagen, jedes Jahr gleich und in deutscher Ortszeit. Der Zugang öffnet am 20.12. um 0:00 Uhr und schließt am 13.01. um 0:00 Uhr. Die Rechnung ist eine Schätzung und kein verbindliches Angebot. Sie bucht, baut und löscht nichts in Azure. Der Abschnitt „Saisonfall Feuerwehr Traunstein“ oben bleibt unverändert und dient nur dem Vergleich.
+
+#### Kalender und Last
+
+| Kalender und Last | Dezember 2026 | Januar 2027 | Saison gesamt |
+| --- | ---: | ---: | ---: |
+| Erster und letzter Tag | 20.12.2026–31.12.2026 | 01.01.2027–12.01.2027 | 20.12.2026–12.01.2027 |
+| Tage, beide Grenztage mitgezählt | 12 | 12 | 24 |
+| Erreichbare Stunden (Tage × 24) | 288 | 288 | 576 |
+| Gleichzeitige Sitzungen, höchstens | 3 | 3 | 3 |
+| Aktive Stunden · **Schätzung** | 12 Tage × 5 h = 60 | 10 Tage × 4 h = 40 | 100 |
+| Bereitschaft (erreichbar − aktiv) | 228 | 248 | 476 |
+| Externe HTTP-Anfragen · **Schätzung** | 60.000 | 40.000 | 100.000 |
+
+Prüfung: 12 + 12 = 24 Tage, 24 × 24 = 576 Stunden. Übrige Tage im Modelljahr: 365 − 24 = 341. Aktive Stunden (**Schätzung**): Im Dezember nimmt die Orga an allen 12 Tagen Anmeldungen an, bis zu 5 Stunden täglich mit höchstens drei Sitzungen. Im Januar planen und fahren die Teams die Touren und korrigieren Abholungen an 10 Tagen mit je 4 Stunden; Neujahr und ein Ruhetag bleiben ohne Nutzung. In der Bereitschaft läuft die warme Replik ohne Last. Anfragen: rund 1.000 je aktiver Stunde (**Schätzung**, in Issue 51 waren es 160.000 bei 184 aktiven Stunden).
+
+#### Betriebsphasen und Serverstunden
+
+Aufbau, Abschluss, Abbau, Proben und Dauerbestand liegen außerhalb der 576 erreichbaren Stunden und stehen in eigenen Zeilen. Sie gehören zu dem Kalendermonat, in dem sie anfallen. Laufen zwei Server gleichzeitig, zählen beide. Die Zeitansätze stammen aus der Saisonplanung (Issue 54) und sind an den neuen Kalender angepasst (**Schätzung**).
+
+| Phase | Datum | Monat | Serverstunden | Art |
+| --- | --- | --- | ---: | --- |
+| Erreichbarkeit Dezember | 20.12.2026–31.12.2026 | Dezember | 288 | Erreichbarkeit |
+| Erreichbarkeit Januar | 01.01.2027–12.01.2027 | Januar | 288 | Erreichbarkeit |
+| Aufbau: Einspielen, Migrationen, Funktionstest, Zugang noch zu | 19.12.2026 | Dezember | 24 | Übergang |
+| Abschluss mit Quelle: Sperre, Abschlusssicherung, Server bis zum Abbau | 13.01.2027 | Januar | 24 | Übergang |
+| Abbau nach bestandener Probe | 13.01.2027 | Januar | 0 | Übergang, in den 24 h der Quelle enthalten |
+| Abschlussprobe, isoliert und parallel zur Quelle | 13.01.2027 | Januar | 12 | Probe |
+| Jahresprobe | 23.11.2027 | November | 12 | Probe |
+| Dauerbestand: Sicherungsablage, Schlüsseltresor, Schlüsselring | 01.12.2026–30.11.2027 | alle Monate | 0 | Dauerbestand, 365 Tage |
+| **Serverstunden gesamt** | | | **648** | 576 + 48 + 24 |
+
+#### App-Mengen und Freimengen
+
+Die Freimengen von Azure Container Apps (180.000 vCPU-s, 360.000 GiB-s und 2 Mio. Anfragen je Abo und Kalendermonat) zählen je Kalendermonat genau einmal, zuerst auf die aktiven Mengen aller Phasen des Monats, der Rest auf Idle-Mengen. Aufbau am 19.12. und Saison ab dem 20.12. teilen sich also die Dezember-Freimenge. Annahme: Keine andere Container App im Abo verbraucht sie (**Schätzung**). Je Stunde verbraucht die Replik 1.800 vCPU-s und 3.600 GiB-s. Funktionstest beim Aufbau und Probe-App der Jahresprobe laufen je 4 Stunden aktiv, nach der Sperre am 13.01. läuft die App noch 1 Stunde im Leerlauf (**Schätzung**, wie Issue 54).
+
+| App-Phase | Monat | Aktive h | Idle-h | Freimenge angerechnet vCPU-s / GiB-s | Abrechenbar aktiv vCPU-s / GiB-s | Abrechenbar idle vCPU-s / GiB-s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Funktionstest beim Aufbau 19.12. | Dezember | 4 | 0 | 7.200 / 14.400 | 0 / 0 | 0 / 0 |
+| Saison 20.–31.12. | Dezember | 60 | 228 | 172.800 / 345.600 | 0 / 0 | 345.600 / 691.200 |
+| Saison 01.–12.01. | Januar | 40 | 248 | 180.000 / 360.000 | 0 / 0 | 338.400 / 676.800 |
+| Nachlauf nach der Sperre 13.01. | Januar | 0 | 1 | 0 / 0 | 0 / 0 | 1.800 / 3.600 |
+| Probe-App der Jahresprobe 23.11. | November | 4 | 0 | 7.200 / 14.400 | 0 / 0 | 0 / 0 |
+
+Dezember: aktiv 64 h × 1.800 = 115.200 vCPU-s, die Freimenge deckt sie und 64.800 vCPU-s der Bereitschaft. Januar: aktiv 72.000 vCPU-s, Rest der Freimenge 108.000 vCPU-s für die Bereitschaft. Anfragen bleiben in beiden Monaten unter 2 Mio.
+
+#### Tarife
+
+Preisstand 15.12.2026 und Kurs **1 EUR = 1,0733 USD** ([EZB-Referenzkurs](https://data.ecb.europa.eu/data/datasets/EXR/EXR.D.USD.EUR.SP00.A) vom 15.12.2026) wie in der Tariftabelle des Saisonfalls oben; dort stehen auch meterId, EUR-Referenz und Freimengen. Gerechnet wird in USD ohne Umsatzsteuer, umgerechnet und erst je Posten auf Cent gerundet. Jeder Tarif steht hier genau einmal.
+
+| Tarif | Abrechnungsposition | Einheit | USD | Quelle und Stand |
+| --- | --- | --- | ---: | --- |
+| `aCPU` | Container Apps · vCPU aktiv | 1 vCPU-s | 0,000034 | Tariftabelle Saisonfall oben, Azure Retail Prices API, Preisstand 15.12.2026 |
+| `aRAM` | Container Apps · Speicher aktiv | 1 GiB-s | 0,000004 | Tariftabelle Saisonfall oben, Preisstand 15.12.2026 |
+| `iCPU` | Container Apps · vCPU idle | 1 vCPU-s | 0,000004 | Tariftabelle Saisonfall oben, Preisstand 15.12.2026 |
+| `iRAM` | Container Apps · Speicher idle | 1 GiB-s | 0,000004 | Tariftabelle Saisonfall oben, Preisstand 15.12.2026 |
+| `req` | Container Apps · Anfragen | 1 Mio. Anfragen | 0,56 | Tariftabelle Saisonfall oben, Preisstand 15.12.2026 |
+| `db` | PostgreSQL Flexible Server B2afs v2 = 2 × `pg` | 1 Serverstunde | 0,10296 | 2 × 0,05148 USD je vCore-Stunde, Tariftabelle Saisonfall oben, Preisstand 15.12.2026 |
+| `disk` | PostgreSQL-Speicher Premium SSD | 1 GiB-Monat | 0,1369 | Tariftabelle Saisonfall oben, Preisstand 15.12.2026 |
+| `blob` | Blob Storage Hot LRS · Data Stored | 1 GB-Monat | 0,0196 | Tariftabelle Saisonfall oben, Preisstand 15.12.2026 |
+| `vault` | Key Vault Standard · Operations | 10.000 Vorgänge | 0,03 | Tariftabelle Saisonfall oben, Preisstand 15.12.2026 |
+| `write` | Hot LRS Write Operations, meterId 15adff7b-0dab-4c00-889d-caa6d4fb31bb | 10.000 Vorgänge | 0,054 | Saisonplanung Issue 54, Abschnitt Kosten, Azure Retail Prices API abgerufen 16.12.2026 |
+| `read` | Hot Read Operations, meterId 36c961e5-3c53-4481-b339-a10c6fe0f491 | 10.000 Vorgänge | 0,0043 | Saisonplanung Issue 54, Abschnitt Kosten, abgerufen 16.12.2026 |
+| `list` | LRS List and Create Container Operations, meterId 4e17851a-a733-4d2f-91ce-4cabf5963024 | 10.000 Vorgänge | 0,054 | Saisonplanung Issue 54, Abschnitt Kosten, abgerufen 16.12.2026 |
+
+#### Annahmen
+
+| Annahme | Wert | Begründung |
+| --- | --- | --- |
+| Datenbankspeicher | 32 GiB | Bereitgestellter Speicher wie in Issue 51 und 54. Er wird nur bezahlt, solange ein Server steht: 32 GiB × Serverstunden ÷ 730. Sicherungsspeicher des Servers bis 32 GiB ist frei. |
+| Abholdaten-Sicherungen je Saison | 4 GB | **Schätzung**: 24 Tagessicherungen, Sicherungen vor Updates und die Abschlusssicherung als verschlüsselte logische Exporte, bei rund 1.251 Abholungen je deutlich unter 100 MB, dazu 30 Tage gelöschte Versionen. Als obere Schätzung voll ab dem 20.12. gerechnet. |
+| Folgejahresbestand | 1 GB | **Schätzung**: verschlüsselt und getrennt von den Abholdaten gesichert: Straßen, Annahmestellen, Touren mit Straßenzuordnungen, Team, Konten und Rechte. |
+| Schlüsselring, Manifeste, Zustandsablagen | 0,1 GB | **Schätzung**, kleine Dateien im Dauerbestand. |
+| Schreibvorgänge in der Saison | 10.000 | **Schätzung** wie Issue 54: Tagessicherungen, Sicherungen vor Updates, Abschlusssicherung, Manifeste und Zustandsablagen. |
+| Lese- und Listenvorgänge in der Ruhezeit | 10.000 | **Schätzung** wie Issue 54, je 10.000 für Monatsprüfungen, Proben und Aufbau. |
+| Schlüsselvorgänge je Zeitraum | 2.000 | **Schätzung** wie Issue 54, je 2.000 in Saison und Ruhezeit. |
+| Kontenzahl | unbekannt | Zahl aller Konten mit Microsoft-Anmeldung, unabhängig von den drei gleichzeitigen Sitzungen. Entscheidung offen. |
+| Reserve | 240 Serverstunden | Deckt 10 Tage, in denen nach einer misslungenen Probe die Quelle mit 32 GiB Speicher weiterläuft: 240 × (0,10296 + 32 × 0,1369 ÷ 730) = 26,1507 USD, also 24,36 € netto. |
+
+#### Kosten je Posten
+
+Saison heißt 19.12. bis 13.01., Ruhezeit 14.01. bis 18.12. Die Abholdaten jeder Saison bleiben ein Jahr nach dem Stichtag 31. Januar erhalten, die Daten der Saison 2026/27 also bis einschließlich 31.01.2028. Im Modelljahr liegen deshalb vom 01.12. bis einschließlich 31.01. die Abholdaten der Vorsaison neben denen der laufenden Saison. Diese Überlappung steht in einer eigenen Zeile.
+
+| Posten | Monat oder Zeitraum | Menge | Tarif | USD | € | Nachweis und Annahme |
+| --- | --- | --- | --- | ---: | ---: | --- |
+| App | Dezember | 345.600 vCPU-s + 691.200 GiB-s | `iCPU` + `iRAM` | 4,1472 | 3,86 | Idle nach Freimenge, Tabelle App-Mengen |
+| App | Januar | 340.200 vCPU-s + 680.400 GiB-s | `iCPU` + `iRAM` | 4,0824 | 3,80 | Idle nach Freimenge einschließlich 1 h Nachlauf |
+| App | November | 0 vCPU-s + 0 GiB-s | `aCPU` + `aRAM` | 0,0000 | 0,00 | Probe-App 4 h innerhalb der Freimenge von 180.000 vCPU-s und 360.000 GiB-s je Monat, Tariftabelle Saisonfall oben, Preisstand 15.12.2026 |
+| App Anfragen | Dezember und Januar | 0 Anfragen | `req` | 0,0000 | 0,00 | 60.000 bzw. 40.000 Anfragen unter der Freimenge von 2 Mio. je Monat, Preisstand 15.12.2026 |
+| Datenbank Rechenzeit | Dezember | 288 h | `db` | 29,6525 | 27,63 | Erreichbarkeit 20.–31.12. |
+| Datenbank Rechenzeit | Januar | 288 h | `db` | 29,6525 | 27,63 | Erreichbarkeit 01.–12.01. |
+| Datenbank Übergang | Dezember | 24 h | `db` | 2,4710 | 2,30 | Aufbau am 19.12. |
+| Datenbank Übergang | Januar | 24 h | `db` | 2,4710 | 2,30 | Quelle am 13.01. bis zum Abbau |
+| Wiederherstellung und Proben | Januar | 12 h | `db` | 1,2355 | 1,15 | Abschlussprobe, parallel zur Quelle |
+| Wiederherstellung und Proben | November | 12 h | `db` | 1,2355 | 1,15 | Jahresprobe am 23.11. |
+| Datenbank Speicher | Dezember | 13,6767 GiB-Monate | `disk` | 1,8723 | 1,74 | 32 GiB × 312 h ÷ 730 |
+| Datenbank Speicher | Januar | 14,2027 GiB-Monate | `disk` | 1,9444 | 1,81 | 32 GiB × 324 h ÷ 730 |
+| Datenbank Speicher | November | 0,5260 GiB-Monate | `disk` | 0,0720 | 0,07 | 32 GiB × 12 h ÷ 730 |
+| Sicherungsablage Abholdaten laufende Saison | 20.12.2026–30.11.2027 | 45,5014 GB-Monate | `blob` | 0,8918 | 0,83 | 4 GB × 346 Tage × 12 ÷ 365, verschlüsselt; der Rest bis 31.01.2028 fällt ins nächste Modelljahr |
+| Sicherungsablage Abholdaten Vorsaison | 01.12.2026–31.01.2027 | 8,1534 GB-Monate | `blob` | 0,1598 | 0,15 | 4 GB × 62 Tage × 12 ÷ 365, Überlappung mit der laufenden Saison bis einschließlich 31.01. |
+| Folgejahresbestand | 01.12.2026–30.11.2027 | 12 GB-Monate | `blob` | 0,2352 | 0,22 | 1 GB × 365 Tage, verschlüsselt und getrennt von den Abholdaten |
+| Schlüsselring, Manifeste, Zustandsablagen | 01.12.2026–30.11.2027 | 1,2 GB-Monate | `blob` | 0,0235 | 0,02 | 0,1 GB × 365 Tage |
+| Sicherungsoperationen | Saison | 10.000 Vorgänge | `write` | 0,0540 | 0,05 | Schreibvorgänge in der Saison |
+| Sicherungsoperationen | Ruhezeit | 10.000 Vorgänge + 10.000 Vorgänge | `read` + `list` | 0,0583 | 0,05 | Monatsprüfungen, Proben und Aufbau |
+| Schlüssel | Saison | 2.000 Vorgänge | `vault` | 0,0060 | 0,01 | Sicherungsschlüssel und Schlüsselring |
+| Schlüssel | Ruhezeit | 2.000 Vorgänge | `vault` | 0,0060 | 0,01 | Monatsprüfungen und Proben |
+| Logs, Warnregeln, Egress | je Monat | – | – | – | 0,00 | Unter 5 GB Logs und 100 GB Egress je Monat (Tarife `log` und `egress` im Saisonfall oben, Preisstand 15.12.2026); höchstens 10 Zeitreihen (Alerts Metric Monitored, Saisonplanung Issue 54, abgerufen 16.12.2026) |
+| Zertifikat | Jahr | – | – | – | 0,00 | Kostenloses verwaltetes Zertifikat für die eigene Domain der Container App, [Microsoft Learn](https://learn.microsoft.com/en-us/azure/container-apps/custom-domains-managed-certificates), abgerufen 16.12.2026 |
+| DNS-Eintrag | Jahr | – | – | – | 0,00 | Eintrag in der vorhandenen DNS-Zone, ein schon bezahlter gemeinsamer Dienst (Saisonplanung Issue 54, Abschnitt Kosten, Stand 16.12.2026) |
+| Gemeinsame Dienste | Jahr | – | – | – | 0,00 | Docker Hub, Ablaufumgebung und Alarmweg sind schon bezahlt (Saisonplanung Issue 54, Abschnitt Kosten, Stand 16.12.2026) |
+| Lizenzen | Jahr | Kontenzahl × 12 Monate × Preis je Konto | – | – | offen | Ob die Microsoft-Anmeldung Lizenzen je Person verlangt, ist offen, ebenso die Kontenzahl und der Preis je Konto. Offene Spanne von 0 € ohne Lizenzpflicht bis Kontenzahl × 12 × Preis je Konto. |
+| **Summe netto bekannter Posten** | | | | | **74,78** | |
+
+#### Jahressumme und Budget
+
+Umsatzsteuer 19 % auf die Jahressumme, die Listenpreise sind Nettopreise. Budget 200 € brutto im Jahr.
+
+| Jahreswert | netto € | USt 19 % € | brutto € |
+| --- | ---: | ---: | ---: |
+| Bekannte Posten | 74,78 | 14,21 | 88,99 |
+| Reserve | 24,36 | 4,63 | 28,99 |
+| Jahressumme mit Reserve | 99,14 | 18,84 | 117,98 |
+| Offene Posten | Lizenzen: Kontenzahl × 12 Monate × Preis je Konto | offen | offen |
+| Abstand zu 200 € brutto ohne offene Posten | | | 82,02 |
+
+Nachrechnung: 74,78 × 0,19 = 14,2082, gerundet 14,21; 74,78 + 14,21 = 88,99. Reserve 24,36 × 0,19 = 4,6284, gerundet 4,63; 24,36 + 4,63 = 28,99. Jahressumme 99,14 × 0,19 = 18,8366, gerundet 18,84; 99,14 + 18,84 = 117,98. 200,00 − 117,98 = 82,02. Abstand zum Budget ohne offene Posten: 82,02 €; die Lizenzen sind offen, daher macht die Rechnung keine Zusage zum Budget. Budgetschwelle: Sobald ein Preis je Konto bekannt ist, passen höchstens 82,02 € ÷ (12 × Preis je Konto brutto) Konten in das Budget.
+
+| Vergleichswert | brutto € | Bedeutung |
+| --- | ---: | --- |
+| Ganzjähriger Betrieb, Saisonfall oben (Issue 51) | 1.079,34 | nur Vergleich, kein Sollwert |
+| Saisonplanung 42 Tage mit Reserve (Issue 54) | 189,84 | nur Vergleich, kein Sollwert |
+| Neue Jahressumme mit Reserve, 24 Tage | 117,98 | aus den Posten oben |
+
+Gegenüber Issue 54 fallen vor allem 432 Serverstunden weg (1.080 statt 648). Neu sind die getrennten Abholdaten-Sicherungen mit Überlappung, die längere Bereitschaft der App im Verhältnis zur aktiven Zeit und die offene Lizenzspanne.
+
+#### Abgleich mit der Saisonplanung (Issue 54)
+
+Die Saisonplanung bleibt unverändert. Diese Tabelle ordnet jede geänderte Aussage dem neuen Kalender zu und ist die Grundlage für Issue 58 und Issue 59.
+
+| Bisher in der Saisonplanung (Issue 54) | Neu ab Saison 2026/27 |
+| --- | --- |
+| Saison 1.12. bis 11.1., 42 Tage, 1.008 h | 20.12. bis 12.01., 24 Tage, 576 h |
+| Aufbau am 30.11., Öffnen am 1.12. um 0:00 Uhr | Aufbau am 19.12. mit Funktionstest bei geschlossenem Zugang; Öffnen am 20.12. um 0:00 Uhr mit der neuesten erfolgreichen Version |
+| Tagessicherung 1.12. bis 11.1. | Tagessicherung vom 20.12. bis 12.01., zusätzlich vor jedem Update |
+| Abschluss am 12.1. um 0:00 Uhr | Schließen am 13.01. um 0:00 Uhr; Abschlusssicherung, vollständige isolierte Probe des alten Stands, Abbau erst nach bestandener Probe |
+| Fehlgeschlagene Probe erhält die Quelle | bleibt: Quelle und Sperre bleiben bei einer gescheiterten Probe erhalten, der Zugang bleibt geschlossen |
+| Wiederanlauf mit allen Daten der Vorsaison | Zum Saisonstart beginnt die Abholungsliste leer: 0 Vorjahresabholungen, auch wenn die Sicherung 1.251 Abholungen der Vorsaison enthält. Straßen, Annahmestellen, Touren mit Straßenzuordnungen und Team bleiben erhalten. Konten und Rechte erst nach Prüfung. |
+| Aufbewahrung offen | Ein Jahr mit Stichtag 31. Januar: Aufbewahrung der Saison 2026/27 bis einschließlich 31.01.2028 als Planungsannahme. Löschung ab 01.02.2028 ist nur eine Rechengröße und keine Löschfreigabe; kein Lauf löscht eine Sicherung ohne eigene Freigabe. |
+| Kosten 189,84 € brutto mit Reserve für 42 Tage | neue Rechnung oben; 189,84 € und 1.079,34 € nur als Vergleich |
+| Anmeldeverfahren nicht im Umfang | Ziel Microsoft-Anmeldung; Design und Einrichtung offen, siehe unten |
+
+Offene Zugangsentscheidungen: welcher Microsoft-Mandant die Dienstkonten führt, die Kontenzahl, ob Konten einzeln vorab zugelassen werden (empfohlen) und der Notfallzugang nur für den Orga-Zugang (empfohlen) oder mit vollen Orga-Rechten.
+
+Offene Löschentscheidung: Löschung ab 01.02.2028 (empfohlen und hier gerechnet) oder schon am 31.01.2028; die Löschung selbst braucht eine eigene Freigabe.
+
+Folgepakete: Issue 58 (Infrastruktur und Schutz des Dauerbestands) übernimmt die geprüfte Rechnung dieses Abschnitts, eine zweite Nachrechnung ist nicht beauftragt. Danach folgt Issue 59 (Sicherung, Abbau und Wiederanlauf) nach Issue 58. Beide brauchen ihre eigene Freigabe und passen ihre alten Szenarien mit 1. Dezember, 11. Januar und voller Übernahme der Abholungen vor ihrer Freigabe an diesen Abgleich an.
+
+Nachrechnung aus dem Repository-Wurzelverzeichnis: `dotnet run --file tests/ctm-kosten/CheckSaisonkosten.cs`. Sie prüft den Abschnitt oben unverändert weiter, zählt den Kalender dieses Abschnitts selbst, rechnet jede Zeile aus Menge und Tarif nach, meldet jede falsche Zeile mit Soll, Ist und FAIL, prüft den Abgleich und weist die Fehlerfälle E1 bis E12 an Prüfkopien nach. Exitcode 0 nur, wenn alles besteht. Mit einem Dateipfad als erstem Parameter prüft sie nur diese Datei, etwa eine Prüfkopie.
+
 ### Betrieb und Wahl der Startvariante
 
 | Variante | Betrieb und Risiken |
@@ -517,5 +678,5 @@ Bis zu ersten Zielschreibvorgängen kann der Betrieb auf das vorige Artefakt und
 | Paketprüfung | `dotnet <SDK-10-Pfad>/dotnet.dll list src/ChristmasTreeManager.sln package --vulnerable --include-transitive --no-restore` lief separat gegen NuGet.org. Siehe Befunde in AC3. |
 | Browserdurchlauf und Laufzeit-Exporte | **NOT RUN**. Chromium-Binary verfügbar, Browserstart mit Sandbox wegen fehlender nutzbarer Linux-Sandbox nicht möglich. Die App meldete Start im lokalen Development-Profil und legte die Scratch-SQLite-Datei an. Der separate HTTP-Aufruf an Loopback wurde von der Umgebung blockiert. Anmeldung und Export bleiben ungeprüft. |
 | Design | Vier lokale Bilddateien visuell gesichtet, offizielle Webstruktur und Bildsuchnachweis geprüft. Gerenderter Vergleich der offiziellen Website **NOT RUN**, siehe AC2. Kontrastpaare und Kostenmengen nachgerechnet. Drei Mermaid-Diagramme geparst, relative Quellverweise und Tabellenstruktur geprüft. |
-| Azure, Entra und Migration | Regionale EUR-Tarife für den Vergleichsfall **NOT RUN** wie in AC5 beschrieben. Saisonfall Feuerwehr Traunstein mit West-Europe-Tarifen vom 15.12.2026 berechnet, Nachrechnung mit `dotnet run --file tests/ctm-kosten/CheckSaisonkosten.cs`. Tenant- und Azure-Lastnachweis, Produktionsdatenübernahme und Restore sind vorgeschlagene spätere Abnahmen. |
+| Azure, Entra und Migration | Regionale EUR-Tarife für den Vergleichsfall **NOT RUN** wie in AC5 beschrieben. Saisonfall Feuerwehr Traunstein mit West-Europe-Tarifen vom 15.12.2026 berechnet, Nachrechnung mit `dotnet run --file tests/ctm-kosten/CheckSaisonkosten.cs`. Dieselbe Nachrechnung prüft das Saisonfenster 20.12. bis 12.01. samt Abgleich mit der Saisonplanung und die Beispiele E1 bis E12 aus Issue 62 an Prüfkopien. Tenant- und Azure-Lastnachweis, Produktionsdatenübernahme und Restore sind vorgeschlagene spätere Abnahmen. |
 | Remote-CI | Der konfigurierte Verify-Workflow baut die Solution mit .NET 10 in Release. Remote-Status gehört zur späteren Controller-Verifikation. |
