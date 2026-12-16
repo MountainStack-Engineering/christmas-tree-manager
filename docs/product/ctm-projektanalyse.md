@@ -379,6 +379,67 @@ Sei `Kruhig` bzw. `Kspitze` die Summe aus DB `D`, Log-, Schlüssel-, DNS-, Trans
 
 Rechnung für eine ACA-Replik. Bei zwei Repliken während aller 160 Spitzenstunden steigen die abrechenbaren aktiven Mengen bei voller Freigrenze auf 396.000 vCPU-s und 792.000 GiB-s. Die 730 Monatsstunden sind ein Durchschnitt. Bei ausgeschöpften Freimengen anderer Apps Maximalvergleich ohne Freigrenzen wiederholen. Nur die App-Komponente skaliert hier auf null. Der DB-Fixblock bleibt in allen Fällen bestehen und kann den Budgetunterschied der App-Pläne überwiegen.
 
+### Saisonfall Feuerwehr Traunstein · eine Produktionsumgebung
+
+Eigenständige Rechnung für die Feuerwehr Traunstein, getrennt vom Vergleichsfall oben mit zwei Sammelmonaten und bis zu 25 Sitzungen. Eine Produktionsumgebung in der Rechenregion West Europe (**Schätzung**, Standort nicht festgelegt) mit ACA Consumption, einer warmen Replik (0,5 vCPU, 1 GiB) nur während der Saison und außerhalb davon ohne aktive App, sowie dem durchlaufenden PostgreSQL Flexible Server aus der Rechenannahme oben. Modelljahr 1. Dezember 2026 bis 30. November 2027 mit 365 Tagen und 8.760 Stunden. Das legt weder Standort noch Betrieb fest.
+
+| Saison und Last | Dezember 2026 | Januar 2027 (1.–11.) | Saison gesamt |
+| --- | ---: | ---: | ---: |
+| Tage, beide Grenztage mitgezählt | 31 | 11 | 42 |
+| Verfügbare Stunden der warmen Replik (Tage × 24) | 744 | 264 | 1.008 |
+| Gleichzeitige Sitzungen, höchstens | 3 | 3 | 3 |
+| Angenommene aktive Stunden · **Schätzung** | 20 Tage × 6 h = 120 | 8 Tage × 8 h = 64 | 184 |
+| Idle-Stunden der Replik (verfügbar − aktiv) | 624 | 200 | 824 |
+| Externe HTTP-Anfragen · **Schätzung** | 100.000 | 60.000 | 160.000 |
+
+Prüfung: 31 + 11 = 42 Tage, 42 × 24 = 1.008 Stunden, 744 + 264 = 1.008. Aktive Stunden je Monat liegen unter den verfügbaren Stunden (120 ≤ 744, 64 ≤ 264). Übrige Tage des Modelljahrs: 365 − 42 = 323 Tage bzw. 7.752 Stunden (12.–31. Januar 20, Februar 28, März 31, April 30, Mai 31, Juni 30, Juli 31, August 31, September 30, Oktober 31, November 30).
+
+Mengen der App je Monat. Die monatlichen Freimengen (180.000 vCPU-s, 360.000 GiB-s, 2 Mio. Anfragen pro Abo) werden je Kalendermonat genau einmal angerechnet, zuerst auf aktive, der Rest auf Idle-Mengen. Annahme: keine anderen Container Apps im Abo verbrauchen sie (**Schätzung**).
+
+| App-Menge | Dezember 2026 | Januar 2027 |
+| --- | ---: | ---: |
+| Aktiv vCPU-s / GiB-s (h × 3.600 × 0,5 bzw. × 1) | 216.000 / 432.000 | 115.200 / 230.400 |
+| Abrechenbar aktiv nach Freimenge | 36.000 / 72.000 | 0 / 0 |
+| Idle vCPU-s / GiB-s | 1.123.200 / 2.246.400 | 360.000 / 720.000 |
+| Restliche Freimenge für Idle | 0 / 0 | 64.800 / 129.600 |
+| Abrechenbar idle nach Freimenge | 1.123.200 / 2.246.400 | 295.200 / 590.400 |
+| Abrechenbare Anfragen | 0 | 0 |
+
+Die Datenbank läuft 8.760 Stunden mit 32 GiB × 12 Monaten Speicher. Sie wird genau einmal gezählt: 1.008 Stunden in der Saison und 7.752 Stunden in den 323 übrigen Tagen, der Speicher anteilig nach Tagen (12 × 42/365 = 1,3808 und 12 × 323/365 = 10,6192 Monate). Rechengröße B2afs v2 (2 vCores, 2 GiB, **Schätzung**, nicht bestätigt). Der Meter Bafsv2 ist für West Europe öffentlich bepreist, daher entfällt die Ausweichgröße B2als v2. Mit ihr verdoppelt sich der Posten Rechenzeit. Belegter Backup-Speicher bis 32 GiB ist im bereitgestellten Speicher enthalten (**Schätzung** 8 GiB). Wiederherstellung als ein Restore-Test pro Jahr mit einer zusätzlichen Instanz derselben Größe für 4 h, im Restjahr vor der nächsten Saison, etwa im November 2027 (**Schätzung**). Außerhalb der Saison läuft die App mit min. 0 Repliken und ohne Aufrufe.
+
+Preisstand 15.12.2026, abgerufen ohne Azure-Konto über die öffentliche [Azure Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices) mit `armRegionName eq 'westeurope'` und `priceType eq 'Consumption'`, je einmal mit `currencyCode` USD und EUR. Die API ist die maschinenlesbare Form der Azure-Preisseiten. Die Preisseiten laden ihre Beträge per Skript und zeigen beim Abruf nur Platzhalter. Rechenbasis sind die USD-Listenpreise, umgerechnet mit dem [EZB-Referenzkurs](https://data.ecb.europa.eu/data/datasets/EXR/EXR.D.USD.EUR.SP00.A) vom 15.12.2026: **1 EUR = 1,0733 USD**. Grund: Die EUR-Meter der Container-Apps-Sekundenpreise sind auf vier Nachkommastellen gerundet und lauten 0,0000. Diese Anzeige ist eine Rundung und kein Nullpreis: Microsoft rechnet die Nutzung oberhalb der Monatsfreimenge ab, die Tabelle unten setzt dafür die ungerundeten USD-Preise an. Die Spalte EUR-Referenz zeigt den EUR-Wert derselben Meter-ID. Laut API-Dokumentation sind Nicht-USD-Werte nur Referenzwerte für Budgetschätzungen. Der tatsächlich berechnete Preis hängt laut Preisseite von Vertrag, Kaufdatum und Wechselkurs ab und kann von dieser Spalte und von der Umrechnung abweichen. Die Rechnung ist daher eine Schätzung und kein verbindliches Angebot. Rechnung mit ungerundeten Werten, Rundung erst je Posten auf Cent. Rechenregion West Europe (**Schätzung**, siehe oben).
+
+| Tarif | Abrechnungsposition (Produkt · Meter) | meterId | Einheit | USD | EUR (USD ÷ 1,0733) | EUR-Referenz (API, gerundet) | gültig ab | Freimenge und Quelle |
+| --- | --- | --- | --- | ---: | ---: | ---: | --- | --- |
+| `aCPU` | Azure Container Apps · Standard vCPU Active Usage | 0426badc-b719-5201-b141-b2d5c4943b7d | 1 vCPU-s | 0,000034 | 0,0000316780 | 0,0000 (Rundung, kein Nullpreis) | 01.06.2022 | 180.000 vCPU-s je Abo und Kalendermonat. [Preise](https://azure.microsoft.com/en-us/pricing/details/container-apps/) · [Abrechnung](https://learn.microsoft.com/en-us/azure/container-apps/billing) |
+| `aRAM` | Azure Container Apps · Standard Memory Active Usage | 3ba64b1c-cb46-5ee0-b086-a68736392ac0 | 1 GiB-s | 0,000004 | 0,0000037268 | 0,0000 (Rundung, kein Nullpreis) | 01.06.2022 | 360.000 GiB-s je Abo und Kalendermonat, Quellen wie oben |
+| `iCPU` | Azure Container Apps · Standard vCPU Idle Usage | 7b7747f8-2c0b-5b6b-a6d9-d998e92f6bcc | 1 vCPU-s | 0,000004 | 0,0000037268 | 0,0000 (Rundung, kein Nullpreis) | 01.06.2022 | Rest der Monatsfreimenge (Annahme oben), Quellen wie oben |
+| `iRAM` | Azure Container Apps · Standard Memory Idle Usage | cea8b5c0-c6fe-59cf-baa7-123dbc4c6bb8 | 1 GiB-s | 0,000004 | 0,0000037268 | 0,0000 (Rundung, kein Nullpreis) | 01.06.2022 | Rest der Monatsfreimenge (Annahme oben), Quellen wie oben |
+| `req` | Azure Container Apps · Standard Requests | b110d175-46b6-5bbc-adde-cf3438ed87f0 | 1 Mio. Anfragen | 0,56 | 0,5218 | 0,5105 | 01.06.2022 | 2 Mio. je Abo und Kalendermonat, Quellen wie oben |
+| `pg` | Azure Database for PostgreSQL Flexible Server Burstable Bafsv2 · 1 vCore | e224356e-4647-5b64-9f2f-4bb2f466feb9 | 1 vCore-Stunde | 0,05148 | 0,04796 | 0,0469 | 01.10.2026 | Keine. B2afs v2 = 2 vCores = 0,10296 USD bzw. 0,09593 € je Stunde. [Preise](https://azure.microsoft.com/en-us/pricing/details/postgresql/flexible-server/) |
+| `disk` | Azure Database for PostgreSQL Flex Server Storage · Storage Data Stored (Premium SSD) | 36845e2a-736f-5a9d-af4e-b2dc7547a06f | 1 GiB-Monat | 0,1369 | 0,12755 | 0,1248 | 01.06.2021 | Keine, bezahlt wird der bereitgestellte Speicher. Quelle wie `pg` |
+| `backup` | Azure Database for PostgreSQL Flexible Server Backup Storage · Backup Storage LRS Data Stored | bf7dc767-4b49-5bf9-8cc9-81dfc7b9bc93 | 1 GiB-Monat | 0,103 | 0,09597 | 0,0939 | 01.06.2021 | Bis 100 % des bereitgestellten Speichers frei. [Backup-Abrechnung](https://learn.microsoft.com/en-us/azure/postgresql/backup-restore/concepts-backup-restore) |
+| `vault` | Key Vault Standard · Operations | 0f824807-2376-435c-95c9-f992b67a07b0 | 10.000 Operationen | 0,03 | 0,02795 | 0,0273 | 01.08.2015 | Keine. [Preise](https://azure.microsoft.com/en-us/pricing/details/key-vault/) |
+| `blob` | Blob Storage Hot LRS · Hot LRS Data Stored | 10e5ee74-8fd6-4972-909f-65a83f92f0ce | 1 GB-Monat | 0,0196 | 0,01826 | 0,0179 | 03.02.2017 | Keine. [Preise](https://azure.microsoft.com/en-us/pricing/details/storage/blobs/) |
+| `log` | Log Analytics · Analytics Logs Data Ingestion, ab 5 GB | e5626349-2f1f-4563-babc-dc9219884716 | 1 GB | 2,99 | 2,7858 | 2,7255 | 01.02.2018 | Erste 5 GB je Monat 0 (Meterstufe 0–5 GB). [Preise](https://azure.microsoft.com/en-us/pricing/details/monitor/) |
+| `egress` | Rtn Preference: MGN · Standard Data Transfer Out, ab 100 GB | 9995d93a-7d35-4d3f-9c69-7a7fea447ef4 | 1 GB | 0,087 | 0,0811 | – | – | Erste 100 GB je Monat 0 (Meterstufe 0–100 GB). [Preise](https://azure.microsoft.com/en-us/pricing/details/bandwidth/) |
+
+Nicht angesetzt: Die Meter Environment Management Hour und Environment Private Endpoint (je 0,10 USD pro Stunde) fallen laut Abrechnungsregeln nur für Funktionen wie Private Endpoints und geplante Wartung an. Die Rechnung nimmt einen öffentlichen DB-Zugang mit Firewallregel an (**Schätzung**). Ein Private Endpoint der Container-Apps-Umgebung kostet über 8.760 Stunden 876 USD (816,17 €) netto zusätzlich. Das Image liegt laut Image-Workflow auf docker.io, daher entfallen Azure-Registry-Kosten. Die vorhandene öffentliche DNS-Zone bleibt in Gebrauch. Die vom Eigentümer genannte Preisseite [Static Web Apps](https://azure.microsoft.com/de-de/pricing/details/app-service/static/) (abgerufen 15.12.2026) beschreibt statische Front-Ends mit serverlosen APIs. CTM läuft als Blazor-Server-App mit dauerhafter Serververbindung (`AddInteractiveServerComponents` in `src/ChristmasTreeManager/Program.cs`). Diese Seite liefert daher keinen Tarif für die Rechnung, und ein Plattformwechsel läge als Werkzeugvergleich außerhalb dieses Saisonfalls.
+
+| Posten | Menge und Rechnung Saison (42 Tage) | Saison € | Menge und Rechnung Restjahr (323 Tage) | Restjahr € | Jahr € |
+| --- | --- | ---: | --- | ---: | ---: |
+| App (ACA) | Dezember: 36.000 × `aCPU` + 72.000 × `aRAM` + 1.123.200 × `iCPU` + 2.246.400 × `iRAM` = 14,9904 USD. Januar: 295.200 × `iCPU` + 590.400 × `iRAM` = 3,5424 USD. Anfragen 0. Zusammen 18,5328 USD | 17,27 | Keine Replik, keine Aufrufe | 0,00 | 17,27 |
+| Datenbank Rechenzeit | 1.008 h × 2 × `pg` = 103,7837 USD | 96,70 | 7.752 h × 2 × `pg` = 798,1459 USD | 743,64 | 840,34 |
+| Datenbank Speicher | 32 GiB × 1,3808 Monate × `disk` = 6,0491 USD | 5,64 | 32 GiB × 10,6192 Monate × `disk` = 46,5205 USD | 43,34 | 48,98 |
+| Sicherung | 8 GiB belegt, unter 32 GiB frei | 0,00 | 8 GiB belegt, unter 32 GiB frei | 0,00 | 0,00 |
+| Wiederherstellung | Kein Restore-Test in der Saison | 0,00 | 4 h × 2 × `pg` = 0,41184 USD plus 32 GiB × 4/730 Monat × `disk` = 0,02400 USD. Zusammen 0,43584 USD | 0,41 | 0,41 |
+| Nebendienste | Schlüsselring 0,01 GB (**Schätzung**) × 1,3808 Monate × `blob` + 2.000 Vault-Operationen (**Schätzung**) × `vault` = 0,00627 USD. Logs unter 5 GB und Egress unter 100 GB je Monat (**Schätzung**): 0 | 0,01 | Schlüsselring 0,01 GB × 10,6192 Monate × `blob` = 0,00208 USD. Keine Logs, kein Egress | 0,00 | 0,01 |
+| **Summe netto** | | **119,62** | | **787,39** | **907,01** |
+| Umsatzsteuer 19 % | | 22,73 | | 149,60 | 172,33 |
+| **Summe brutto** | | **142,35** | | **936,99** | **1.079,34** |
+
+Nachrechnung der Jahressumme: 119,62 + 787,39 = 907,01 € netto. Die Spalte Jahr ist je Posten die Summe aus Saison und Restjahr. DB-Stunden 1.008 + 7.752 = 8.760 und Speichermonate 1,3808 + 10,6192 = 12 sind darin genau einmal enthalten. Die Monatsfreimengen der App sind für Dezember und Januar getrennt je einmal abgezogen (Tabelle oben). Steuern: Die Listenpreise der API sind Nettopreise ohne Umsatzsteuer. Laut Eigentümer ist die Leistung steuerpflichtig, angesetzt ist der Regelsatz von 19 %. Nicht enthalten sind Aktionsguthaben, Neukundenangebote, Reservierungen und Sparpläne. Mengen mit **Schätzung** vor der Buchung durch gemessene Werte ersetzen.
+
 ### Betrieb und Wahl der Startvariante
 
 | Variante | Betrieb und Risiken |
@@ -456,5 +517,5 @@ Bis zu ersten Zielschreibvorgängen kann der Betrieb auf das vorige Artefakt und
 | Paketprüfung | `dotnet <SDK-10-Pfad>/dotnet.dll list src/ChristmasTreeManager.sln package --vulnerable --include-transitive --no-restore` lief separat gegen NuGet.org. Siehe Befunde in AC3. |
 | Browserdurchlauf und Laufzeit-Exporte | **NOT RUN**. Chromium-Binary verfügbar, Browserstart mit Sandbox wegen fehlender nutzbarer Linux-Sandbox nicht möglich. Die App meldete Start im lokalen Development-Profil und legte die Scratch-SQLite-Datei an. Der separate HTTP-Aufruf an Loopback wurde von der Umgebung blockiert. Anmeldung und Export bleiben ungeprüft. |
 | Design | Vier lokale Bilddateien visuell gesichtet, offizielle Webstruktur und Bildsuchnachweis geprüft. Gerenderter Vergleich der offiziellen Website **NOT RUN**, siehe AC2. Kontrastpaare und Kostenmengen nachgerechnet. Drei Mermaid-Diagramme geparst, relative Quellverweise und Tabellenstruktur geprüft. |
-| Azure, Entra und Migration | Regionale EUR-Tarife **NOT RUN** wie in AC5 beschrieben. Tenant- und Azure-Lastnachweis, Produktionsdatenübernahme und Restore sind vorgeschlagene spätere Abnahmen. |
+| Azure, Entra und Migration | Regionale EUR-Tarife für den Vergleichsfall **NOT RUN** wie in AC5 beschrieben. Saisonfall Feuerwehr Traunstein mit West-Europe-Tarifen vom 15.12.2026 berechnet, Nachrechnung mit `dotnet run --file tests/ctm-kosten/CheckSaisonkosten.cs`. Tenant- und Azure-Lastnachweis, Produktionsdatenübernahme und Restore sind vorgeschlagene spätere Abnahmen. |
 | Remote-CI | Der konfigurierte Verify-Workflow baut die Solution mit .NET 10 in Release. Remote-Status gehört zur späteren Controller-Verifikation. |
