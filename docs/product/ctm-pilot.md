@@ -544,6 +544,17 @@ Der Abschnitt für Issue #41 prüft AC1 bis AC4, im Lauf und im Nachweis unter I
 | AC3 | Pflichtfelder und Zahlen wie bisher mit deutschen Meldungen am Feld, Fehlerliste als Alarm und Fokus im ersten Feld; nichts gespeichert. Sammeltour und Zetteltour lassen sich auf „Keine“ setzen. Unbekannte, leere und fehlende IDs zeigen „Straße nicht gefunden“ ohne Formular. Eine inzwischen gelöschte Straße oder Zetteltour ergibt einen deutschen Hinweis ohne Schreibzugriff; danach speichert dieselbe Sitzung eine andere Straße, ohne die abgelehnte Änderung mitzuschreiben. Als Gast leitet der Router der App zur Anmeldung. |
 | AC4 | Jeder Abschnitt läuft auf frischer SQLite-Datenbank mit synthetischen Daten, kein Ablauf löst eine E-Mail aus. Routen und Anmeldepflicht der Seite, die Beschreibung von Route, Link und Beispiel in dieser Anleitung, und dass AC1 bis AC4 im Lauf und im Nachweis nur die Prüfungen von #41 enthalten. |
 
+### Automatisierte Prüfungen für das Startprotokoll (Issue #50)
+
+Der Abschnitt für Issue #50 prüft AC1 und AC2, im Lauf und im Nachweis unter I50-AC1 und I50-AC2. Er startet die echte App auf einer frischen SQLite-Datenbank, löst beide Datenkontexte (Anwendung und Identität) in einem neuen Dienstbereich auf und liest die Konsolenausgabe dabei ungefiltert. Die Berichte nennen keine Rohwerte, nur die Namen gefundener Werte.
+
+| ID | Was der Test prüft |
+| --- | --- |
+| I50-AC1 | Mit SQLite lautet die Ausgabe genau „[ApplicationDbContext] Use DatabaseProvider.Sqlite“ und „[IdentityDbContext] Use DatabaseProvider.Sqlite“, ohne Verbindungszeichenfolge, Dateipfad, Verzeichnis oder Dateinamen der Datenbank. |
+| I50-AC2 | Mit `DatabaseProvider` Postgres und eindeutig markierten Testwerten lösen beide Kontexte mit Npgsql auf, ohne Datenbankzugriff. Die Ausgabe lautet genau „[ApplicationDbContext] Use DatabaseProvider.Postgres“ und „[IdentityDbContext] Use DatabaseProvider.Postgres“, ohne Verbindungszeichenfolge, Server, Datenbankname, Benutzername oder Passwort. Danach hat die App wieder ihre SQLite-Konfiguration. |
+
+AC3 von Issue #50 (unveränderte Meldung der Rollenrechte beim Start) belegen die bestehenden Wortlautprüfungen E6 bis E8 von Issue #36.
+
 ### Automatisierte Prüfungen für die Zettelverteilung
 
 Der Abschnitt für Issue #19 prüft P4-K1 bis P4-K4 und die elf Beispiele des Pakets P4 als **P4-E1** bis **P4-E11**. Jede Prüfung läuft auf einer eigenen frischen SQLite-Datenbank mit dem freigegebenen Testbestand: Zettel West (Jugendgruppe A) mit Ahornweg (40 Zettel), Eichenstraße (35) und Birkenallee (25), Zettel Ost (Jugendgruppe B) mit Kastanienweg (30), die Lindenstraße ohne Zetteltour. Der Test folgt den gerenderten Links, speichert über die Formulare, öffnet den Exportdialog und lädt jede Datei über die Adresse von **Datei herunterladen** durch den echten `ExportController`. CSV und Excel liest er aus dem Download; im PDF liest er den Text samt seiner Position auf der Seite und belegt so, dass jede Zeile zweimal nebeneinander steht.
@@ -581,7 +592,7 @@ export ConnectionStrings__Application="Data Source=$(mktemp -d)/ctm-pilot.db"
 dotnet run --project src/ChristmasTreeManager --urls http://127.0.0.1:5000
 ```
 
-Beim Start legt die App die Tabellen über die Migrationen an. Danach `http://127.0.0.1:5000` im Browser öffnen.
+Beim Start legt die App die Tabellen über die Migrationen an. Auf der Konsole nennt sie für jeden Datenkontext nur Kontext und Anbieter, etwa „[ApplicationDbContext] Use DatabaseProvider.Sqlite“; Verbindungszeichenfolge, Dateipfad, Server, Datenbankname, Benutzername und Passwort erscheinen dort nicht. Danach `http://127.0.0.1:5000` im Browser öffnen.
 
 **Anmeldung.** Nur in der Umgebung `Development` nimmt die Anmeldeseite den lokalen Entwicklungszugang an: Benutzername `admin`, Kennwort `admin`. In jeder anderen Umgebung ist er abgeschaltet. Die App selbst prüft die Loopback-Adresse nicht. Dass nur der eigene Rechner zugreift, sorgt allein der Start mit `--urls http://127.0.0.1:5000`. Alle Seiten außer Anmeldung, Registrierung und „Passwort vergessen“ bleiben ohne Anmeldung gesperrt. Registrierung und „Passwort vergessen“ verschicken E-Mails. Ohne eingerichteten Versand (`Smtp`) enden lokal die Registrierung und die Passwortanfrage für ein vorhandenes Konto mit der Meldung „Das hat nicht geklappt. …“.
 
