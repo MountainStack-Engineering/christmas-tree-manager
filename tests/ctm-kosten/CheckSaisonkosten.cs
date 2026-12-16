@@ -4,7 +4,7 @@
 // Nachrechnung der Saisonkosten in AC5 der Projektanalyse (docs/product/ctm-projektanalyse.md).
 // Aufruf aus dem Repository-Wurzelverzeichnis:
 //   dotnet run --file tests/ctm-kosten/CheckSaisonkosten.cs
-// Ohne Parameter: Nachrechnung des Dokuments und danach die Beispiele E1 bis E12 an Prüfkopien im Speicher.
+// Ohne Parameter: Nachrechnung des Dokuments und danach die Beispiele E1 bis E12 und Regressionsfälle F1 bis F4 an Prüfkopien im Speicher.
 // Optional erster Parameter: Pfad zu einer Projektanalyse oder Prüfkopie; dann nur deren Nachrechnung.
 // Exitcode 0 nur, wenn alle Fälle bestehen.
 //
@@ -20,6 +20,8 @@
 // AC2  Jede Zeile aus Menge × Tarif ÷ Kurs, Freimengen je Monat einmal, Sicherungsüberlappung bis 31.01.,
 //      Nullbeträge nur mit datierter Quelle, offene Spannen, Steuer, Reserve, Budgetabstand ohne Budgetzusage.
 // AC3  Abgleich mit der Saisonplanung aus Issue 54.
+// Danach Regressionsfälle F1 bis F4: offene Posten in Steuer- und Bruttospalte nie als Betrag, Soll und Ist bei jeder
+// falschen Kostenzeile, Nullbeträge nur mit Quelle und Datum, Begleittext passend zu Speicher- und Phasentabelle.
 
 using System.Globalization;
 using System.Text;
@@ -33,7 +35,7 @@ Console.WriteLine(report.Code == 0 ? "Alle Fälle bestanden." : $"{report.Failur
 if (args.Length > 0) return report.Code;
 
 Console.WriteLine();
-Console.WriteLine("Beispiele E1 bis E12 an Dokument und Prüfkopien:");
+Console.WriteLine("Beispiele E1 bis E12 und Regressionsfälle F1 bis F4 an Dokument und Prüfkopien:");
 var examples = Examples.Run(text);
 Console.WriteLine(examples == 0 ? "Alle Beispiele bestanden." : $"{examples} Beispiele fehlgeschlagen.");
 return report.Code == 0 && examples == 0 ? 0 : 1;
@@ -477,13 +479,25 @@ static class Checks
         model.Add(new("Sicherungsoperationen", "Ruhezeit", [("read", reads), ("list", reads)]));
         model.Add(new("Schlüssel", "Saison", [("vault", vaultOps)]));
         model.Add(new("Schlüssel", "Ruhezeit", [("vault", vaultOps)]));
+        // Posten ohne Menge: Soll 0,00 €, nur mit Quelle und Datum (F2, F3).
+        foreach (var (posten, per) in new[] { ("Logs, Warnregeln, Egress", "je Monat"), ("Zertifikat", "Jahr"), ("DNS-Eintrag", "Jahr"), ("Gemeinsame Dienste", "Jahr") })
+            model.Add(new(posten, per, []));
+
+        // Begleittext zur Sicherungsablage gegen die Zeiträume des Modells (F4)
+        var overlapDays = Days(wStart, retentionEnd);
+        Says(r, section, "Begleittext Vorsaison",
+            $"vom {Fmt(yearStart)} bis einschließlich {Fmt(retentionEnd)} in der Ablage ({Days(yearStart, retentionEnd)} Tage)",
+            @"vom [0-9.]+ bis einschließlich [0-9.]+ (?:die Abholdaten der Vorsaison|in der Ablage \(\d+ Tage\))");
+        Says(r, section, "Begleittext Überlappung",
+            $"ab dem {Fmt(wStart)} hinzu, beide liegen also vom {Fmt(wStart)} bis {Fmt(retentionEnd)} gemeinsam vor ({overlapDays} Tage)",
+            @"(?:ab dem [0-9.]+ hinzu, beide liegen also )?vom [0-9.]+ bis [0-9.]+ gemeinsam vor \(\d+ Tage\)|neben denen der laufenden Saison");
 
         // Kostenzeilen: Soll aus Modell, Ist aus dem Dokument
         var costs = Table("Posten");
         if (costs is null) { r.Fail("Kosten je Posten: Tabelle fehlt"); return; }
         var costRows = costs.Skip(1).Where(x => !Plain(x[0]).StartsWith("Summe", StringComparison.Ordinal)).ToList();
         decimal net = 0;
-        var open = new List<string>();
+        var open = new Dictionary<string, string>();
         var matched = new HashSet<List<string>>();
         foreach (var m in model)
         {
@@ -514,7 +528,7 @@ static class Checks
             var missing = sollTerms.Where(t => !tariffs.ContainsKey(t.Key)).Select(t => t.Key).ToList();
             if (missing.Count > 0) { r.Fail($"{label}: Tarif {string.Join(", ", missing)} fehlt"); continue; }
             var usd = sollTerms.Sum(t => t.Qty / tariffs[t.Key].Per * tariffs[t.Key].Usd);
-            var usdShown = Num(row[4]);
+            var usdShown = sollTerms.Count == 0 && Plain(row[4]) == "–" ? 0 : Num(row[4]);
             var usdOk = Math.Round(usd, 4, MidpointRounding.AwayFromZero) == usdShown;
             if (!usdOk) r.Fail($"{label}: Soll {N(Math.Round(usd, 4, MidpointRounding.AwayFromZero))} USD, Ist {Plain(row[4])} USD");
             var soll = R2(usd / rate);
@@ -531,18 +545,18 @@ static class Checks
             {
                 var span = Plain(row[2]).Contains('×') && Plain(row[6]).Length > 0;
                 r.Emit(span, span ? $"{posten}: offene Spanne {Plain(row[2])}" : $"{posten}: offene Spanne ohne Rechenweg");
-                open.Add(posten);
+                open[posten] = Plain(row[2]);
             }
             else if (Num(row[5]) == 0)
                 ZeroNeedsSource(r, row);
             else
             {
-                r.Fail($"{posten} {Plain(row[1])}: {amount} € nicht aus Menge und Tarif nachrechenbar");
+                r.Fail($"{posten} {Plain(row[1])}: Soll kein Betrag (Posten nicht im Rechenmodell), Ist {Eur(Num(row[5]))}");
                 net += Math.Max(0, Num(row[5]));
             }
         }
         if (!costRows.Any(x => Plain(x[0]) == "Lizenzen")) r.Fail("Lizenzen: Zeile fehlt, als offene Spanne ausweisen");
-        if (open.Contains("Lizenzen"))
+        if (open.ContainsKey("Lizenzen"))
             r.Emit(Plain(costRows.First(x => Plain(x[0]) == "Lizenzen")[2]).Contains("Kontenzahl × 12 Monate × Preis je Konto"),
                 "Lizenzen: Kontenzahl × 12 Monate × Preis je Konto, Kontenzahl getrennt von den Sitzungen");
         var sumRow = costs.Skip(1).FirstOrDefault(x => Plain(x[0]).StartsWith("Summe netto", StringComparison.Ordinal));
@@ -557,7 +571,7 @@ static class Checks
         if (open.Count > 0 && total is { } t)
             r.Emit(section.Contains($"Budgetschwelle") && section.Contains($"{Eur(200 - t)} ÷ (12 × Preis je Konto brutto)"),
                 $"Budgetschwelle in Konten: {Eur(200 - t)} ÷ (12 × Preis je Konto brutto)");
-        NoBudgetPromise(r, section, open);
+        NoBudgetPromise(r, section, open.Keys);
 
         // Vergleichswerte (AC1, E10)
         var cmp = Table("Vergleichswert");
@@ -567,7 +581,14 @@ static class Checks
         r.Emit(v51 is not null && Plain(v51[1]) == "1.079,34" && v51[2].Contains("nur Vergleich"), "Vergleichswert 1.079,34 € (Issue 51) nur zum Vergleich");
         r.Emit(v54 is not null && Plain(v54[1]) == "189,84" && v54[2].Contains("nur Vergleich"), "Vergleichswert 189,84 € (Issue 54) nur zum Vergleich");
         if (total is { } tt)
-            r.Emit(vNew is not null && Num(vNew[1]) == tt, $"Neue Jahressumme mit Reserve aus den Posten: {Eur(tt)}");
+        {
+            if (vNew is null) r.Fail($"Neue Jahressumme mit Reserve aus den Posten: Soll {Eur(tt)}, Ist Zeile fehlt");
+            else Compare(r, "Neue Jahressumme mit Reserve aus den Posten", tt, Num(vNew[1]), " €");
+            // Begleittext zu den Serverstunden gegen die Phasentabelle (F4)
+            Says(r, section, "Begleittext Serverstunden",
+                $"{N(Issue54ServerHours - hTotal)} Serverstunden weg ({N(hTotal)} statt {N(Issue54ServerHours)})",
+                @"[\d.]+ Serverstunden weg \([^)]*\)");
+        }
 
         // Abgleich (AC3, E11, E12)
         var abgleich = Sub(section, AbgleichHeading);
@@ -604,7 +625,8 @@ static class Checks
 
     // Jahressumme, Steuer, Reserve und Budgetabstand. Prüft einen Abschnitt „Jahressumme und Budget“;
     // ohne Posten (itemsNet null) nur den Block selbst, etwa als Prüfkopie. Gibt die Jahressumme mit Reserve brutto zurück.
-    public static decimal? Budget(string block, Report r, decimal? itemsNet, IReadOnlyCollection<string>? itemsOpen, decimal? reserveSoll)
+    // itemsOpen: offene Posten der Kostentabelle mit ihrem Rechenweg (Name → Formel).
+    public static decimal? Budget(string block, Report r, decimal? itemsNet, IReadOnlyDictionary<string, string>? itemsOpen, decimal? reserveSoll)
     {
         var t = ParseTables(block).FirstOrDefault(x => x.Count > 0 && Plain(x[0][0]) == "Jahreswert");
         List<string>? Row(string first) => t?.Skip(1).FirstOrDefault(x => Plain(x[0]).StartsWith(first, StringComparison.Ordinal));
@@ -632,14 +654,38 @@ static class Checks
         Compare(r, "Jahressumme mit Reserve netto", totalNet, Num(sum[1]), " €");
         Compare(r, "Umsatzsteuer 19 % auf die Jahressumme mit Reserve", totalVat, Num(sum[2]), " €");
         Compare(r, "Jahressumme mit Reserve", total, Num(sum[3]), " €");
+        // Offene Posten: benannte Posten stehen in Steuer- und Bruttospalte als „offen“, nie als Betrag (F1).
         var open = new List<string>();
-        if (openRow is not null && Plain(openRow[2]).StartsWith("offen", StringComparison.Ordinal))
-            open.AddRange(Plain(openRow[1]).Split(';').Select(s => s.Split(':')[0].Trim()).Where(s => s.Length > 0));
+        if (openRow is not null)
+        {
+            var label = Plain(openRow[1]);
+            var items = label is "" or "keine" or "–" ? [] : label.Split(';').Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+            var anyOpen = openRow.Skip(2).Any(c => Plain(c).StartsWith("offen", StringComparison.Ordinal));
+            if (items.Count > 0 || anyOpen)
+                foreach (var (col, what) in new[] { (2, "USt 19 %"), (3, "brutto") })
+                {
+                    var cell = col < openRow.Count ? Plain(openRow[col]) : "";
+                    var ok = cell.StartsWith("offen", StringComparison.Ordinal);
+                    var ist = cell.Length == 0 ? "leer" : Num(cell) >= 0 ? Eur(Num(cell)) : cell;
+                    r.Emit(ok, ok ? $"Offene Posten {what}: offen" : $"Offene Posten {what}: Soll offen, Ist {ist}");
+                }
+            foreach (var item in items)
+            {
+                var colon = item.IndexOf(':');
+                var name = (colon < 0 ? item : item[..colon]).Trim();
+                var formula = colon < 0 ? "" : item[(colon + 1)..].Trim();
+                open.Add(name);
+                if (itemsOpen is not null && itemsOpen.TryGetValue(name, out var soll))
+                    r.Emit(formula == soll, formula == soll
+                        ? $"Offene Posten {name}: {soll} wie in der Kostentabelle"
+                        : $"Offene Posten {name}: Soll {soll}, Ist {(formula.Length == 0 ? "ohne Rechenweg" : formula)}");
+            }
+        }
         if (itemsOpen is not null)
         {
-            var same = open.OrderBy(s => s).SequenceEqual(itemsOpen.OrderBy(s => s));
+            var same = open.OrderBy(s => s).SequenceEqual(itemsOpen.Keys.OrderBy(s => s));
             r.Emit(same, same ? $"Offene Posten: {(open.Count == 0 ? "keine" : string.Join(", ", open))}"
-                : $"Offene Posten: Soll {string.Join(", ", itemsOpen)}, Ist {string.Join(", ", open)}");
+                : $"Offene Posten: Soll {string.Join(", ", itemsOpen.Keys)}, Ist {string.Join(", ", open)}");
         }
         var distance = 200m - total;
         if (open.Count == 0)
@@ -665,11 +711,31 @@ static class Checks
             : "Keine Budgetzusage bei offenen Posten");
     }
 
+    // Quellenverweis: Link, Issue, Tariftabelle des Saisonfalls oder die Preis-API (F3: ein Datum allein genügt nicht).
+    static readonly Regex SourceRef = new(@"\]\(https://[^)\s]+\)|Issue \d+|Tariftabelle|Saisonfall oben|Retail Prices API");
+
     static void ZeroNeedsSource(Report r, List<string> row)
     {
         var posten = Plain(row[0]);
-        var ok = Regex.IsMatch(row[6], @"\d{2}\.\d{2}\.\d{4}");
-        r.Emit(ok, ok ? $"{posten} {Plain(row[1])}: 0,00 € mit datierter Quelle" : $"{posten}: 0,00 € ohne Nachweis, als offene Spanne ausweisen");
+        var cell = row.Count > 6 ? row[6] : "";
+        var dated = Regex.IsMatch(cell, @"\d{2}\.\d{2}\.\d{4}");
+        var sourced = SourceRef.IsMatch(cell);
+        if (!dated && !sourced) { r.Fail($"{posten}: 0,00 € ohne Nachweis, als offene Spanne ausweisen"); return; }
+        var ok = dated && sourced;
+        r.Emit(ok, ok ? $"{posten} {Plain(row[1])}: 0,00 € mit datierter Quelle"
+            : $"{posten} {Plain(row[1])}: 0,00 € ohne {(dated ? "Quelle" : "Datum")}; Soll Quelle mit Datum, Ist „{Plain(cell)}“");
+    }
+
+    // Server- und Speicherstunden der Saisonplanung aus Issue 54 (1.008 + 48 + 24), nur Vergleichsgröße im Begleittext.
+    const decimal Issue54ServerHours = 1080;
+
+    // Begleittext muss die aus den Tabellen berechnete Aussage wörtlich enthalten; sonst Soll und gefundene Ist-Aussage.
+    static void Says(Report r, string section, string what, string soll, string loose)
+    {
+        var ok = section.Contains(soll, StringComparison.Ordinal);
+        var m = Regex.Match(section, loose);
+        var ist = m.Success ? m.Value : "fehlt";
+        r.Emit(ok, ok ? $"{what}: {soll}" : $"{what}: Soll „{soll}“, Ist „{ist}“");
     }
 
     static void Compare(Report r, string what, decimal soll, decimal ist, string unit)
@@ -874,6 +940,49 @@ static class Examples
         const string e12Line = "FAIL Abgleich: leere Abholungsliste zum Saisonstart fehlt";
         T("E12", text.Contains(sentence) && e12.Code != 0 && e12.Lines.Contains(e12Line),
             $"Prüfkopie meldet „{e12Line}“: {e12.Lines.Contains(e12Line)}, Exitcode {e12.Code}");
+
+        // Regressionsfälle zu den Prüfbefunden F1 bis F4 (Review von Issue 62)
+        Console.WriteLine();
+        Console.WriteLine("Regressionsfälle F1 bis F4 an Dokument und Prüfkopien:");
+
+        // F1: offene Lizenzen in der Jahresübersicht als 0,00 € oder mit anderem Rechenweg
+        var f1a = Eval(SetCell(text, "| Offene Posten", 3, "0,00"));
+        const string f1aLine = "FAIL Offene Posten brutto: Soll offen, Ist 0,00 €";
+        var f1b = Eval(SetCell(text, "| Offene Posten", 1, "Lizenzen: Kontenzahl × Preis je Konto"));
+        const string f1bLine = "FAIL Offene Posten Lizenzen: Soll Kontenzahl × 12 Monate × Preis je Konto, Ist Kontenzahl × Preis je Konto";
+        string[] f1Doc = ["PASS Offene Posten USt 19 %: offen", "PASS Offene Posten brutto: offen", "PASS Offene Posten Lizenzen: Kontenzahl × 12 Monate × Preis je Konto wie in der Kostentabelle"];
+        T("F1", f1a.Code != 0 && f1a.Lines.Contains(f1aLine) && f1b.Code != 0 && f1b.Lines.Contains(f1bLine) && doc.Code == 0 && f1Doc.All(doc.Lines.Contains),
+            $"Brutto 0,00 € meldet „{f1aLine}“: {f1a.Lines.Contains(f1aLine)}, Exitcode {f1a.Code}; anderer Rechenweg meldet „{f1bLine}“: {f1b.Lines.Contains(f1bLine)}, Exitcode {f1b.Code}; {Expect(doc, f1Doc)}");
+
+        // F2: falsche Jahressumme im Vergleich und falscher Betrag eines Postens ohne Menge, je mit Soll und Ist
+        var f2a = Eval(SetCell(text, "| Neue Jahressumme mit Reserve", 1, "189,84"));
+        const string f2aLine = "FAIL Neue Jahressumme mit Reserve aus den Posten: Soll 117,98 €, Ist 189,84 €";
+        var f2b = Eval(SetCell(text, "| Zertifikat |", 5, "5,00"));
+        const string f2bLine = "FAIL Zertifikat Jahr: Soll 0,00 €, Ist 5,00 €";
+        T("F2", f2a.Code != 0 && f2a.Lines.Contains(f2aLine) && f2b.Code != 0 && f2b.Lines.Contains(f2bLine),
+            $"Jahressumme meldet „{f2aLine}“: {f2a.Lines.Contains(f2aLine)}, Exitcode {f2a.Code}; Zertifikat meldet „{f2bLine}“: {f2b.Lines.Contains(f2bLine)}, Exitcode {f2b.Code}");
+
+        // F3: Nullbetrag mit Datum, aber ohne Quelle
+        var f3 = Eval(SetCell(text, "| Zertifikat |", 6, "16.12.2026"));
+        const string f3Line = "FAIL Zertifikat Jahr: 0,00 € ohne Quelle; Soll Quelle mit Datum, Ist „16.12.2026“";
+        T("F3", f3.Code != 0 && f3.Lines.Contains(f3Line) && doc.Lines.Contains("PASS Zertifikat Jahr: 0,00 € mit datierter Quelle"),
+            $"Prüfkopie meldet „{f3Line}“: {f3.Lines.Contains(f3Line)}, Exitcode {f3.Code}");
+
+        // F4: Begleittext zu Speicherüberlappung und Serverstunden passt zu den Tabellen
+        string[] f4Doc =
+        [
+            "PASS Begleittext Vorsaison: vom 01.12.2026 bis einschließlich 31.01.2027 in der Ablage (62 Tage)",
+            "PASS Begleittext Überlappung: ab dem 20.12.2026 hinzu, beide liegen also vom 20.12.2026 bis 31.01.2027 gemeinsam vor (43 Tage)",
+            "PASS Begleittext Serverstunden: 432 Serverstunden weg (648 statt 1.080)",
+        ];
+        var f4 = Eval(text.Replace("(648 statt 1.080)", "(1.080 statt 648)").Replace("gemeinsam vor (43 Tage)", "gemeinsam vor (62 Tage)"));
+        string[] f4Lines =
+        [
+            "FAIL Begleittext Serverstunden: Soll „432 Serverstunden weg (648 statt 1.080)“, Ist „432 Serverstunden weg (1.080 statt 648)“",
+            "FAIL Begleittext Überlappung: Soll „ab dem 20.12.2026 hinzu, beide liegen also vom 20.12.2026 bis 31.01.2027 gemeinsam vor (43 Tage)“, Ist „ab dem 20.12.2026 hinzu, beide liegen also vom 20.12.2026 bis 31.01.2027 gemeinsam vor (62 Tage)“",
+        ];
+        T("F4", doc.Code == 0 && f4Doc.All(doc.Lines.Contains) && f4.Code != 0 && f4Lines.All(f4.Lines.Contains),
+            $"{Expect(doc, f4Doc)}; Prüfkopie mit vertauschten Stunden und falscher Überlappung: {Expect(f4, f4Lines)}");
 
         return failed;
     }

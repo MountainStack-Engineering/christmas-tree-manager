@@ -523,14 +523,14 @@ Preisstand 15.12.2026 und Kurs **1 EUR = 1,0733 USD** ([EZB-Referenzkurs](https:
 
 #### Kosten je Posten
 
-Saison heißt 19.12. bis 13.01., Ruhezeit 14.01. bis 18.12. Die Abholdaten jeder Saison bleiben ein Jahr nach dem Stichtag 31. Januar erhalten, die Daten der Saison 2026/27 also bis einschließlich 31.01.2028. Im Modelljahr liegen deshalb vom 01.12. bis einschließlich 31.01. die Abholdaten der Vorsaison neben denen der laufenden Saison. Diese Überlappung steht in einer eigenen Zeile.
+Saison heißt 19.12. bis 13.01., Ruhezeit 14.01. bis 18.12. Die Abholdaten jeder Saison bleiben ein Jahr nach dem Stichtag 31. Januar erhalten, die Daten der Saison 2026/27 also bis einschließlich 31.01.2028. Die Abholdaten der Vorsaison liegen im Modelljahr vom 01.12.2026 bis einschließlich 31.01.2027 in der Ablage (62 Tage). Die Sicherungen der laufenden Saison kommen ab dem 20.12.2026 hinzu, beide liegen also vom 20.12.2026 bis 31.01.2027 gemeinsam vor (43 Tage). Die Vorsaison steht deshalb in einer eigenen Zeile.
 
 | Posten | Monat oder Zeitraum | Menge | Tarif | USD | € | Nachweis und Annahme |
 | --- | --- | --- | --- | ---: | ---: | --- |
 | App | Dezember | 345.600 vCPU-s + 691.200 GiB-s | `iCPU` + `iRAM` | 4,1472 | 3,86 | Idle nach Freimenge, Tabelle App-Mengen |
 | App | Januar | 340.200 vCPU-s + 680.400 GiB-s | `iCPU` + `iRAM` | 4,0824 | 3,80 | Idle nach Freimenge einschließlich 1 h Nachlauf |
 | App | November | 0 vCPU-s + 0 GiB-s | `aCPU` + `aRAM` | 0,0000 | 0,00 | Probe-App 4 h innerhalb der Freimenge von 180.000 vCPU-s und 360.000 GiB-s je Monat, Tariftabelle Saisonfall oben, Preisstand 15.12.2026 |
-| App Anfragen | Dezember und Januar | 0 Anfragen | `req` | 0,0000 | 0,00 | 60.000 bzw. 40.000 Anfragen unter der Freimenge von 2 Mio. je Monat, Preisstand 15.12.2026 |
+| App Anfragen | Dezember und Januar | 0 Anfragen | `req` | 0,0000 | 0,00 | 60.000 bzw. 40.000 Anfragen unter der Freimenge von 2 Mio. je Monat, Tariftabelle Saisonfall oben, Preisstand 15.12.2026 |
 | Datenbank Rechenzeit | Dezember | 288 h | `db` | 29,6525 | 27,63 | Erreichbarkeit 20.–31.12. |
 | Datenbank Rechenzeit | Januar | 288 h | `db` | 29,6525 | 27,63 | Erreichbarkeit 01.–12.01. |
 | Datenbank Übergang | Dezember | 24 h | `db` | 2,4710 | 2,30 | Aufbau am 19.12. |
@@ -575,7 +575,7 @@ Nachrechnung: 74,78 × 0,19 = 14,2082, gerundet 14,21; 74,78 + 14,21 = 88,99. Re
 | Saisonplanung 42 Tage mit Reserve (Issue 54) | 189,84 | nur Vergleich, kein Sollwert |
 | Neue Jahressumme mit Reserve, 24 Tage | 117,98 | aus den Posten oben |
 
-Gegenüber Issue 54 fallen vor allem 432 Serverstunden weg (1.080 statt 648). Neu sind die getrennten Abholdaten-Sicherungen mit Überlappung, die längere Bereitschaft der App im Verhältnis zur aktiven Zeit und die offene Lizenzspanne.
+Gegenüber Issue 54 fallen vor allem 432 Serverstunden weg (648 statt 1.080). Neu sind die getrennten Abholdaten-Sicherungen mit Überlappung, die längere Bereitschaft der App im Verhältnis zur aktiven Zeit und die offene Lizenzspanne.
 
 #### Abgleich mit der Saisonplanung (Issue 54)
 
@@ -599,7 +599,7 @@ Offene Löschentscheidung: Löschung ab 01.02.2028 (empfohlen und hier gerechnet
 
 Folgepakete: Issue 58 (Infrastruktur und Schutz des Dauerbestands) übernimmt die geprüfte Rechnung dieses Abschnitts, eine zweite Nachrechnung ist nicht beauftragt. Danach folgt Issue 59 (Sicherung, Abbau und Wiederanlauf) nach Issue 58. Beide brauchen ihre eigene Freigabe und passen ihre alten Szenarien mit 1. Dezember, 11. Januar und voller Übernahme der Abholungen vor ihrer Freigabe an diesen Abgleich an.
 
-Nachrechnung aus dem Repository-Wurzelverzeichnis: `dotnet run --file tests/ctm-kosten/CheckSaisonkosten.cs`. Sie prüft den Abschnitt oben unverändert weiter, zählt den Kalender dieses Abschnitts selbst, rechnet jede Zeile aus Menge und Tarif nach, meldet jede falsche Zeile mit Soll, Ist und FAIL, prüft den Abgleich und weist die Fehlerfälle E1 bis E12 an Prüfkopien nach. Exitcode 0 nur, wenn alles besteht. Mit einem Dateipfad als erstem Parameter prüft sie nur diese Datei, etwa eine Prüfkopie.
+Nachrechnung aus dem Repository-Wurzelverzeichnis: `dotnet run --file tests/ctm-kosten/CheckSaisonkosten.cs`. Sie prüft den Abschnitt oben unverändert weiter, zählt den Kalender dieses Abschnitts selbst, rechnet jede Zeile aus Menge und Tarif nach, meldet jede falsche Zeile mit Soll, Ist und FAIL, prüft den Abgleich und weist die Fehlerfälle E1 bis E12 und die Regressionsfälle F1 bis F4 an Prüfkopien nach. Ein Nullbetrag gilt nur mit Quelle und Datum als belegt, offene Posten stehen auch in der Jahresübersicht in Steuer- und Bruttospalte als „offen“. Exitcode 0 nur, wenn alles besteht. Mit einem Dateipfad als erstem Parameter prüft sie nur diese Datei, etwa eine Prüfkopie.
 
 ### Betrieb und Wahl der Startvariante
 
