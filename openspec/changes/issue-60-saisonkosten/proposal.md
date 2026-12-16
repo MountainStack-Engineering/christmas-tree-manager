@@ -5,7 +5,7 @@ Die Feuerwehr Traunstein will CTM künftig nur vom 20. Dezember bis einschließl
 Was die Rechnung zeigen muss:
 
 - je 12 Tage und 288 Stunden im Dezember und im Januar, getrennt von Aufbau, Abbau, Proben und dem ganzjährigen Bestand
-- alle Kosten für drei gleichzeitige Sitzungen, mit Sicherungen, Wiederherstellung und Zugang, mit Steuer, Reserve und dem Abstand zu 200 Euro brutto im Jahr
+- alle Kosten für drei gleichzeitige Sitzungen, geschätzt für West Europe, mit Sicherungen, Wiederherstellung und Zugang, mit Nettosumme, Steuer, Reserve und dem Abstand zu 200 Euro brutto im Jahr
 - unbekannte Kosten, etwa mögliche Microsoft-Lizenzen, als offene Spanne und nie als null
 
 Die alten Rechnungen bleiben zum Vergleich stehen: 1.079,34 Euro für den ganzjährigen Betrieb und 189,84 Euro für 42 Saisontage. Der zweite Wert ist kein Ziel für die 24 Tage.
