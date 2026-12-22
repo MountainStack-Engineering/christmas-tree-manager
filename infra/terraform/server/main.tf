@@ -24,8 +24,9 @@ resource "contabo_secret" "admin" {
   value = trimspace(var.ssh_public_key)
 }
 
-# The server already exists and is imported. Changing image_id, user_data or
-# default_user reinstalls it and destroys all data on it.
+# image_id, user_data and default_user apply at creation only. The provider
+# reinstalls the server, destroying all data, when one of them changes, and
+# opening SSH runs in this same root.
 resource "contabo_instance" "server" {
   display_name = local.name
   product_id   = "V154"
@@ -49,7 +50,7 @@ resource "contabo_instance" "server" {
     # reports must never reinstall a server that holds data.
     # cancel_date: the contract ends on 18 February 2027. The API reports that
     # date, the provider never sends it, and it is never managed here.
-    ignore_changes = [ssh_keys, cancel_date]
+    ignore_changes = [ssh_keys, cancel_date, user_data, image_id, default_user]
   }
 }
 

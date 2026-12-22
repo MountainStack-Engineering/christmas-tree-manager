@@ -51,6 +51,27 @@ run "names_and_closed_by_default" {
   }
 }
 
+run "other_inputs_never_reinstall" {
+  command = plan
+
+  variables {
+    image_id             = "11111111-1111-1111-1111-111111111111"
+    ssh_public_key       = "ssh-ed25519 AAAAotherAdminKey"
+    ssh_host_key_private = "-----BEGIN OPENSSH PRIVATE KEY-----\nother\n-----END OPENSSH PRIVATE KEY-----\n"
+    ssh_host_key_public  = "ssh-ed25519 AAAAotherHostKey"
+  }
+
+  assert {
+    condition = (
+      contabo_instance.server.image_id == "00000000-0000-0000-0000-000000000000" &&
+      contabo_instance.server.default_user == "admin" &&
+      yamldecode(contabo_instance.server.user_data).ssh_keys.ed25519_public == "ssh-ed25519 AAAAinventedHostKey" &&
+      yamldecode(contabo_instance.server.user_data).users[0].ssh_authorized_keys == ["ssh-ed25519 AAAAinventedAdminKey test"]
+    )
+    error_message = "Changed inputs must not change the installation of an existing server."
+  }
+}
+
 run "opened_only_for_given_addresses" {
   command = plan
 

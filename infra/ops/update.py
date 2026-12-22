@@ -1,5 +1,6 @@
 """Bring the newest attested build of main to this server, or return to the version before it."""
 import base64
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import io
 import json
@@ -10,8 +11,8 @@ import sys
 import tarfile
 import urllib.error
 
-from common import (DATA, HOME, NETWORK_ERRORS, alarm, check_database, clear, gate, http_open, require, run,
-                    save_state, snapshot, start, write)
+from common import (DATA, ETC, HOME, NETWORK_ERRORS, alarm, check_serving, clear, close_gate, gate, http_open,
+                    require, retry, run, save_state, snapshot, start, write)
 import database
 
 REPOSITORY = "MountainStack-Engineering/christmas-tree-manager"
@@ -56,10 +57,6 @@ def is_ancestor(old, new):
             return False
         raise
     return True
-
-
-def has_infra(commit):
-    return bool(git("ls-tree", commit, "infra/ops/ctm.py").strip())
 
 
 def export(commit):
@@ -175,7 +172,7 @@ def switch(state, build, image):
     release = export(build["commit"])
     try:
         playbook(release)
-        gate(False)
+        close_gate(state)
         snapshot()
         start(release, image)
     except Exception as error:
@@ -214,9 +211,6 @@ def find_update(state):
         if not (is_ancestor(build["commit"], "refs/remotes/origin/main")
                 and is_ancestor(state["commit"], build["commit"])):
             raise Rejected("Er baut nicht auf dem laufenden Stand von main auf.")
-        if not has_infra(build["commit"]):
-            state["rejected"] = [build["run"], build["attempt"]]
-            return None
         return build, verified_image(build)
     except Rejected as reason:
         reject(state, build, str(reason))
@@ -234,17 +228,49 @@ def mark_checked(state):
     clear(state, "stale")
 
 
+def keep_builtin_disabled(state):
+    """The app recreates a deleted SuperUser with a password that anybody can read in the public repository."""
+    path = DATA / "data" / database.NAME
+    with closing(database.connect(path)) as db:
+        if database.builtin_disabled(db):
+            return
+    with closing(database.connect(path, "rw")) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        database.disable_builtin(db)
+    alarm(state, "builtin", "CTM-Konto „SuperUser“ wieder gesperrt",
+          "Das eingebaute Konto „SuperUser“ war anmeldbar oder gelöscht. Sein Passwort ist öffentlich bekannt. "
+          "Es ist jetzt wieder gesperrt.")
+    # The next time is a new event.
+    clear(state, "builtin")
+
+
+def watch(state):
+    try:
+        retry(check_serving, HOME / "releases" / state["commit"], state["image"])
+    except Exception as error:
+        print(f"CTM does not answer ({type(error).__name__})", file=sys.stderr)
+        alarm(state, "down", "CTM antwortet nicht",
+              "Die Seite ist offen, aber CTM oder der Tunnel antwortet nicht. Auf dem Server startet "
+              "„sudo ctm open“ alles neu.")
+        return
+    clear(state, "down")
+
+
 def update(state):
     if "image" not in state:
         return
-    if (DATA / "pause").exists():
-        # A pause is no failed check.
-        mark_checked(state)
-        return
-    if not (DATA / "gate" / "open").is_file() and not restore_version(state):
+    keep_builtin_disabled(state)
+    paused = (DATA / "pause").exists()
+    if not paused and not (DATA / "gate" / "open").is_file() and not restore_version(state):
         alarm(state, "closed", "CTM ist geschlossen",
               "Die laufende Version besteht die Prüfung nicht. Die Seite bleibt geschlossen, bis sie wieder läuft. "
               "Bitte auf dem Server nachsehen.")
+        return
+    if (DATA / "gate" / "open").is_file():
+        watch(state)
+    if paused:
+        # A pause is no failed check.
+        mark_checked(state)
         return
     try:
         found = find_update(state)
@@ -257,18 +283,27 @@ def update(state):
         switch(state, *found)
 
 
+def check_accounts(active):
+    """Only for the first start: later, accounts and rights belong to the people who use CTM."""
+    lines = (ETC / "app.env").read_text().splitlines()
+    settings = dict(line.partition("=")[::2] for line in lines)
+    with closing(database.connect(DATA / "data" / database.NAME)) as db:
+        database.validate(db, settings.get("Rechte__Verwaltungskonto"), active=active)
+
+
 def install(state, release, image, build, migrate=False):
     """Set the first version. CTM stays closed and paused until `ctm open`."""
     require(release == (HOME / "releases" / build["commit"]).resolve(), "Call install from the release of this commit")
     require(re.fullmatch(re.escape(IMAGE) + r"@sha256:[a-f0-9]{64}", image), "Give the CTM image by digest")
     write(DATA / "pause", b"")
-    gate(False)
-    check_database(active=False)
+    close_gate(state)
+    check_accounts(active=False)
     declared = check_platform(inspect_image(image))
     present = database.migrations(DATA / "data" / database.NAME)
     require(declared >= present if migrate else declared == present, "Image and database schema do not match")
     snapshot()
     start(release, image)
+    check_accounts(active=True)
     previous = state.get("commit")
     state.pop("rejected", None)
     state.update(build, image=image, previous=previous)

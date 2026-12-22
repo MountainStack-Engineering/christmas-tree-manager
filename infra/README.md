@@ -33,6 +33,7 @@ Alle Befehle laufen auf dem Server. SSH wird dafür in Terraform geöffnet und d
 | Updates anhalten / fortsetzen | `sudo touch /var/lib/ctm/pause` / `sudo rm /var/lib/ctm/pause` |
 | CTM schließen | `sudo ctm close` (hält auch die Updates an) |
 | CTM öffnen | `sudo ctm open` (startet neu, prüft, öffnet, setzt Updates fort) |
+| Alarm „CTM antwortet nicht“ | `sudo ctm open` startet alles neu. Hilft das nicht: Protokolle ansehen und prüfen, ob Cloudflare eine Störung meldet. |
 | Protokolle | `journalctl -u ctm-update -u ctm-backup`, `sudo docker logs ctm-app-1` |
 | Version ändert die Datenbank | Siehe unten |
 | Sicherung zurückspielen | Siehe unten |
@@ -44,7 +45,7 @@ Teams meldet, dass die Version nicht eingespielt wurde. Sie nur zu einer ruhigen
 
 ```sh
 sudo ctm close
-sudo ctm backup --now
+sudo ctm backup
 sudo git -C /opt/ctm/repo.git fetch origin +refs/heads/main:refs/remotes/origin/main
 sudo install -d /opt/ctm/releases/<commit>
 sudo git -C /opt/ctm/repo.git archive <commit> infra | sudo tar -x -C /opt/ctm/releases/<commit>
@@ -68,17 +69,23 @@ Der geheime Schlüssel bleibt auf dem eigenen Rechner (Linux oder WSL mit `age`)
 
 ```sh
 sudo ctm close
-sudo docker stop ctm-app-1
-sudo mkdir /var/lib/ctm/vorher && sudo mv /var/lib/ctm/data/ChristmasTreeManager.db* /var/lib/ctm/vorher/
-sudo install -o 1654 -g 1654 -m 600 wiederhergestellt.db /var/lib/ctm/data/ChristmasTreeManager.db
-sudo ctm open
+sudo sh -eu <<'ENDE' && sudo ctm open
+test -s wiederhergestellt.db
+docker stop ctm-app-1
+alt=/var/lib/ctm/vorher-$(date +%Y%m%d-%H%M%S)
+mkdir -m 700 "$alt"
+mv /var/lib/ctm/data/ChristmasTreeManager.db* "$alt"/
+install -o 1654 -g 1654 -m 600 wiederhergestellt.db /var/lib/ctm/data/ChristmasTreeManager.db
+ENDE
 ```
+
+Der Block bricht beim ersten Fehler ab, CTM bleibt dann geschlossen. Die alte Datenbank liegt im Ordner `vorher-…`.
 
 Danach die Kopie vom Server und vom eigenen Rechner löschen.
 
 ## Erstinstallation
 
-1. Server und Cloudflare mit [Terraform](terraform/README.md) anlegen, `publish_dns` bleibt `false`.
+1. Server und Cloudflare mit [Terraform](terraform/README.md) anlegen. In `allow_emails` steht zuerst nur die eigene Adresse.
 2. Auf dem eigenen Rechner die Datenbank vorbereiten. Grundlage ist eine abgeschlossene Kopie des Vorjahres. Anmeldungen vor dem Datum werden entfernt, Straßen, Touren und Konten bleiben. Das gewählte Verwaltungskonto (mit Passwort) erhält die Rolle Orga:
    `python infra/ops/database.py prepare vorjahr.db saison.db --keep-from 2026-10-01`
 3. Ebenfalls dort einen Sicherungsschlüssel erzeugen (`age-keygen -o schluessel.txt`) und offline aufbewahren. Nur die Zeile `public key` kommt auf den Server.
@@ -104,12 +111,12 @@ sudo ansible-playbook -i localhost, -c local /opt/ctm/releases/<commit>/infra/an
 6. Datenbank ablegen: `sudo install -o 1654 -g 1654 -m 600 saison.db /var/lib/ctm/data/ChristmasTreeManager.db`
 7. `sudo python3 -I -B /opt/ctm/releases/<commit>/infra/ops/ctm.py install --image <Image mit Digest> --run <run> --attempt <attempt> --commit <commit>`. CTM bleibt geschlossen.
 8. `sudo ctm open`, dann `sudo ctm backup` und die Sicherung einmal zur Probe zurücklesen.
-9. Anmeldung und Zugang prüfen, erst dann `publish_dns = true`.
+9. Anmeldung und Zugang prüfen. Danach die übrigen Adressen in `allow_emails` eintragen. Dann in `terraform/edge` noch einmal `terraform apply` ausführen.
 
 ## Saisonende (vor dem 18. Februar 2027)
 
 1. In CTM die Daten exportieren, die aufbewahrt werden sollen.
-2. `sudo ctm close`, dann `sudo ctm backup --now`. In SharePoint prüfen, dass die letzte Datei da ist, und sie zur Probe zurücklesen.
+2. `sudo ctm close`, dann `sudo ctm backup`. In SharePoint prüfen, dass die letzte Datei da ist, und sie zur Probe zurücklesen.
 3. Entscheiden, wie lange die Sicherungen bleiben, und das Datum notieren.
 4. DNS, Tunnel und Zugang entfernen (`terraform destroy` in `terraform/edge`).
 5. Daten löschen: auf dem Server `sudo docker rm -f $(sudo docker ps -aq)` und `sudo rm -rf /var/lib/ctm /etc/ctm`; in SharePoint die Sicherungen samt Papierkorb zum notierten Datum; auf eigenen Rechnern Kopien und Schlüssel.
@@ -120,7 +127,7 @@ sudo ansible-playbook -i localhost, -c local /opt/ctm/releases/<commit>/infra/an
 - Ein Server ohne Ersatz. Bei Ausfall gehen höchstens die Änderungen seit der letzten Sicherung verloren (etwa eine Stunde).
 - Gesichert wird nur die Datenbank. Nach einem Serververlust melden sich alle neu an.
 - Versionen mit geänderter Datenbank nur von Hand; dabei wird die Herkunft des Images nicht automatisch geprüft.
-- Die Herkunft wird über GitHub per TLS geglaubt, die Signatur wird nicht nachgerechnet.
+- Die Herkunft wird über GitHub per TLS geglaubt, die Signatur wird nicht nachgerechnet. Das schützt vor Fremden, nicht vor Personen mit Schreibrecht am Repository.
 - Alarme kommen vom Server selbst. Fällt er ganz aus, meldet niemand etwas.
 - Alte Images bleiben auf dem Server liegen.
 - SharePoint-Sicherungen werden nicht automatisch gelöscht.

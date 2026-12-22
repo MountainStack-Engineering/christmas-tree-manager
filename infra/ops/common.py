@@ -33,6 +33,9 @@ def require(ok, message):
 
 
 def run(*args, timeout=120, env=None, **kwargs):
+    # `docker compose exec` would otherwise swallow the rest of a script that calls ctm.
+    if "input" not in kwargs:
+        kwargs["stdin"] = subprocess.DEVNULL
     return subprocess.run([str(a) for a in args], check=True, capture_output=True, timeout=timeout,
                           env=None if env is None else {**os.environ, **env}, **kwargs).stdout
 
@@ -121,22 +124,21 @@ def compose(release, image, *args, **kwargs):
                env={"CTM_IMAGE": image, "CTM_DATA": str(DATA), "CTM_ETC": str(ETC)}, **kwargs)
 
 
-def admin_account():
-    for line in (ETC / "app.env").read_text().splitlines():
-        key, _, value = line.partition("=")
-        if key == "Rechte__Verwaltungskonto":
-            return value
-    raise ValueError("Administration account is not configured")
+def fetch(release, image, url):
+    compose(release, image, "exec", "-T", "proxy", "wget", "-q", "-T", "3", "-O", "/dev/null", url, timeout=30)
 
 
-def check_database(active):
-    with closing(database.connect(DATA / "data" / database.NAME)) as db:
-        database.validate(db, admin_account(), active=active)
+def check_serving(release, image):
+    """The open CTM answers and the tunnel has a connection to Cloudflare."""
+    running = compose(release, image, "ps", "--status", "running", "--services").decode().split()
+    require({"app", "proxy", "tunnel"} <= set(running), "A container is not running")
+    fetch(release, image, "http://127.0.0.1:8082/login")
+    fetch(release, image, "http://tunnel:2000/ready")
 
 
 def check_health(release, image):
-    compose(release, image, "exec", "-T", "proxy", "wget", "-q", "-T", "3", "-O", "/dev/null",
-            "http://127.0.0.1:8082/login", timeout=30)
+    """Whether this version started well. The tunnel is left out: a Cloudflare outage must not undo a version."""
+    fetch(release, image, "http://127.0.0.1:8082/login")
     container = compose(release, image, "ps", "-q", "app").decode().strip()
     require(container, "App container is missing")
     info, = json.loads(run("docker", "inspect", container))
@@ -146,14 +148,17 @@ def check_health(release, image):
     logs = run("sh", "-c", 'docker logs "$1" 2>&1', "sh", container)
     if re.search(rb"(?m)^(fail|crit):", logs):
         raise Unhealthy("The app reported a failed start")
-    check_database(active=True)
+    # Structure only: what people change in accounts and rights must never close CTM.
+    with closing(database.connect(DATA / "data" / database.NAME)) as db:
+        database.check(db)
 
 
-def wait_healthy(release, image):
+def retry(check, release, image):
+    """Containers may still be starting."""
     deadline = time.monotonic() + WAIT
     while True:
         try:
-            return check_health(release, image)
+            return check(release, image)
         except Unhealthy:
             raise
         except Exception:
@@ -172,9 +177,16 @@ def gate(opened):
     write(path, b"open\n", 0o644)
 
 
+def close_gate(state):
+    """Close and also cut open browser tabs: the gate alone only stops new requests."""
+    gate(False)
+    if "image" in state:
+        compose(HOME / "releases" / state["commit"], state["image"], "restart", "proxy")
+
+
 def start(release, image):
     compose(release, image, "up", "--detach", "--force-recreate", "--remove-orphans", timeout=600)
-    wait_healthy(release, image)
+    retry(check_health, release, image)
 
 
 def snapshot():

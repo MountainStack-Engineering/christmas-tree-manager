@@ -22,29 +22,17 @@ resource "cloudflare_zero_trust_access_application" "ctm" {
   name                      = "CTM season"
   domain                    = local.hostname
   type                      = "self_hosted"
-  session_duration          = "8h"
+  session_duration          = "24h"
   allowed_idps              = [var.onetimepin_id]
   auto_redirect_to_identity = true
-  policies = concat(
-    [for policy in cloudflare_zero_trust_access_policy.allow : { id = policy.id, precedence = 1 }],
-    [for policy in cloudflare_zero_trust_access_policy.closed : { id = policy.id, precedence = 1 }],
-  )
+  policies                  = [{ id = cloudflare_zero_trust_access_policy.allow.id, precedence = 1 }]
 }
 
 resource "cloudflare_zero_trust_access_policy" "allow" {
-  count      = length(var.allow_emails) == 0 ? 0 : 1
   account_id = var.account_id
   name       = "Approved CTM operators"
   decision   = "allow"
   include    = [for address in sort(tolist(var.allow_emails)) : { email = { email = address } }]
-}
-
-resource "cloudflare_zero_trust_access_policy" "closed" {
-  count      = length(var.allow_emails) == 0 ? 1 : 0
-  account_id = var.account_id
-  name       = "CTM closed"
-  decision   = "deny"
-  include    = [{ everyone = {} }]
 }
 
 resource "cloudflare_zero_trust_tunnel_cloudflared" "ctm" {
@@ -78,7 +66,6 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "ctm" {
 }
 
 resource "cloudflare_dns_record" "ctm" {
-  count   = var.publish_dns ? 1 : 0
   zone_id = var.zone_id
   name    = local.hostname
   type    = "CNAME"
@@ -88,7 +75,7 @@ resource "cloudflare_dns_record" "ctm" {
 
   depends_on = [
     cloudflare_zero_trust_access_policy.allow,
-    cloudflare_zero_trust_access_policy.closed,
+    cloudflare_zero_trust_access_application.ctm,
     cloudflare_zero_trust_tunnel_cloudflared_config.ctm,
   ]
 }

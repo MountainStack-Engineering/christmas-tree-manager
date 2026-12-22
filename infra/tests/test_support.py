@@ -47,6 +47,8 @@ if args[0] == "logs":
     print("fail: Startup[0]" if behaviour == "faillog" else "info: Startup[0]", file=sys.stderr)
     finish()
 command = args[5]
+if command == "restart":
+    finish()
 if command == "up":
     world["running"] = os.environ["CTM_IMAGE"]
     db = sqlite3.connect(os.environ["CTM_DATA"] + "/data/ChristmasTreeManager.db")
@@ -58,8 +60,9 @@ if command == "up":
     db.close()
     finish()
 if command == "exec":
-    finish(1 if behaviour == "down" else 0)
-finish(out="app1\n")
+    tunnel = args[-1].startswith("http://tunnel")
+    finish(1 if (world["behaviour"].get("tunnel") if tunnel else behaviour) == "down" else 0)
+finish(out="app\nproxy\ntunnel\n" if "--services" in args else "app1\n")
 '''
 
 ANSIBLE = r'''#!/bin/sh
@@ -299,10 +302,11 @@ class Server(unittest.TestCase):
     def is_open(self):
         return (self.data / "gate/open").is_file()
 
-    def publish(self, run_id=NEW_ID, commit=None, migrations=database.MIGRATIONS, attested_commit=None):
+    def publish(self, run_id=NEW_ID, commit=None, migrations=database.MIGRATIONS, attested_commit=None,
+                character="b"):
         """A new successful run on main with its image and provenance."""
         commit = commit or self.commits[1]
-        digest = "sha256:" + "b" * 64
+        digest = "sha256:" + character * 64
         tag = f"{update.IMAGE}:run-{run_id}-1"
         self.set_world("images", tag, {
             "Os": "linux", "Architecture": "amd64",
@@ -310,4 +314,4 @@ class Server(unittest.TestCase):
             "Config": {"User": "1654", "Labels": {update.LABEL: ",".join(migrations)}}})
         self.service.runs = [record(run_id, commit)]
         self.service.attestations[digest] = statement(digest, run_id, attested_commit or commit)
-        return image("b")
+        return image(character)

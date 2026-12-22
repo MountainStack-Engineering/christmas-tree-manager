@@ -267,7 +267,7 @@ for path, expected in [("/login", 200)] + [(p, 404) for p in {BLOCKED!r}]:
         ids = [self.container(service) for service in ("app", "proxy")]
         step("restart containers and keep the session", lambda: (
             docker("restart", *ids, self.container("tunnel")),
-            self.common.wait_healthy(self.release, CTM), self.browser(cookies)))
+            self.common.retry(self.common.check_health, self.release, CTM), self.browser(cookies)))
         step("recreate containers and keep the session", lambda: (
             self.common.start(self.release, CTM), self.browser(cookies)))
         step("never create a missing database", self.check_missing_database)

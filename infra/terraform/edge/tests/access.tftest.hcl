@@ -9,36 +9,28 @@ variables {
   zone_id       = "00000000000000000000000000000000"
   onetimepin_id = "00000000-0000-0000-0000-000000000000"
   team_name     = "invented-team"
+  allow_emails  = ["fixture@example.invalid"]
 }
 
-run "closed_without_input" {
+run "dns_access_and_route" {
   command = plan
   assert {
     condition = (
-      length(cloudflare_zero_trust_access_policy.allow) == 0 &&
-      cloudflare_zero_trust_access_policy.closed[0].decision == "deny" &&
-      length(cloudflare_dns_record.ctm) == 0
-    )
-    error_message = "An empty allowlist must not create an allow policy or publish DNS by default."
-  }
-}
-
-run "published_but_closed" {
-  command = plan
-  variables {
-    publish_dns = true
-  }
-  assert {
-    condition = (
-      length(cloudflare_dns_record.ctm) == 1 &&
-      length(cloudflare_zero_trust_access_policy.closed) == 1 &&
-      length(cloudflare_zero_trust_access_policy.allow) == 0 &&
-      length(cloudflare_zero_trust_access_application.ctm.policies) == 1 &&
+      cloudflare_dns_record.ctm.name == "ctm.mountainstack.dev" &&
+      cloudflare_zero_trust_access_application.ctm.session_duration == "24h" &&
       cloudflare_zero_trust_tunnel_cloudflared_config.ctm.config.ingress[0].service == "http://proxy:8081" &&
       cloudflare_zero_trust_tunnel_cloudflared_config.ctm.config.ingress[1].service == "http_status:404"
     )
-    error_message = "Published DNS still requires Access and the route must end at the proxy."
+    error_message = "The name must lead through Access to the proxy, with sessions of a day."
   }
+}
+
+run "reject_empty_list" {
+  command = plan
+  variables {
+    allow_emails = []
+  }
+  expect_failures = [var.allow_emails]
 }
 
 run "reject_domain_allow" {
@@ -56,10 +48,9 @@ run "exact_address_only" {
   }
   assert {
     condition = (
-      length(cloudflare_zero_trust_access_policy.closed) == 0 &&
-      cloudflare_zero_trust_access_policy.allow[0].decision == "allow" &&
-      length(cloudflare_zero_trust_access_policy.allow[0].include) == 1 &&
-      one(cloudflare_zero_trust_access_policy.allow[0].include).email.email == join("@", ["fixture", "example.invalid"]) &&
+      cloudflare_zero_trust_access_policy.allow.decision == "allow" &&
+      length(cloudflare_zero_trust_access_policy.allow.include) == 1 &&
+      one(cloudflare_zero_trust_access_policy.allow.include).email.email == join("@", ["fixture", "example.invalid"]) &&
       length(cloudflare_zero_trust_access_application.ctm.policies) == 1 &&
       length(cloudflare_zero_trust_access_application.ctm.allowed_idps) == 1
     )

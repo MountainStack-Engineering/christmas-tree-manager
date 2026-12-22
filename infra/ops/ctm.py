@@ -23,14 +23,13 @@ def parse(argv):
     parser = argparse.ArgumentParser(prog="ctm")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("update")
-    commands.add_parser("backup").add_argument("--now", action="store_true", help="also when nothing changed")
     setup = commands.add_parser("install")
     setup.add_argument("--image", required=True)
     setup.add_argument("--run", type=int, required=True)
     setup.add_argument("--attempt", type=int, required=True)
     setup.add_argument("--commit", required=True)
     setup.add_argument("--migrate", action="store_true", help="the image changes the database schema")
-    for name in ("open", "close", "status"):
+    for name in ("backup", "open", "close", "status"):
         commands.add_parser(name)
     restoring = commands.add_parser("restore")
     restoring.add_argument("archive", type=Path)
@@ -47,7 +46,7 @@ def execute(args, state):
               "Bitte auf dem Server nachsehen.")
     elif args.command == "backup":
         import backup
-        backup.backup(state, force=args.now)
+        backup.backup(state)
         clear(state, "crash-backup")
     else:
         import update
@@ -59,7 +58,7 @@ def execute(args, state):
             update.install(state, ROOT, args.image, build, args.migrate)
         elif args.command == "close":
             (DATA / "pause").touch()
-            update.gate(False)
+            update.close_gate(state)
         else:
             update.gate(False)
             update.start(HOME / "releases" / state["commit"], state["image"])

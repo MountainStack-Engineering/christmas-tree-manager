@@ -414,3 +414,6 @@ FodyWeavers.xsd
 infra/**/*.env
 infra/**/*.key
 infra/**/*.pem
+# Offline backup key and encrypted backups
+schluessel.txt
+*.age

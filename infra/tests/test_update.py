@@ -1,4 +1,8 @@
+from contextlib import closing
 import shutil
+import sqlite3
+import subprocess
+import sys
 import unittest
 
 from test_support import NEW_ID, OPS, Server, database, image, record, update
@@ -46,19 +50,6 @@ class UpdateTest(Server):
         self.assert_unchanged(messages=1)
         self.assertIn("Datenbank", self.service.messages[0][1])
 
-    def test_commit_without_infra_is_skipped(self):
-        self.git("checkout", "-qb", "bare-commit", self.commits[1])
-        self.addCleanup(self.git, "checkout", "-q", "main")
-        self.git("rm", "-qr", "infra/ops")
-        self.git("commit", "-qm", "without infra")
-        commit = self.git("rev-parse", "HEAD")
-        # The server fetches from the shared origin, so main moves there for this test.
-        self.git("branch", "-f", "main", commit)
-        self.addCleanup(self.git, "branch", "-f", "main", self.commits[1])
-        self.publish(commit=commit)
-        self.ctm("update")
-        self.assert_unchanged()
-
     def test_failed_start_returns_to_the_previous_version(self):
         for behaviour in ("faillog", "restart", "down"):
             with self.subTest(behaviour):
@@ -77,11 +68,12 @@ class UpdateTest(Server):
         self.ctm("update")
         self.ctm("update")
         self.assertFalse(self.is_open())
-        self.assertEqual(len(self.service.messages), 1)
-        self.assertIn("geschlossen", self.service.messages[0][1])
+        # The old version was already down while open, then the update failed; nothing repeats.
+        self.assertEqual(len(self.service.messages), 2, self.service.messages)
+        self.assertIn("geschlossen", self.service.messages[1][1])
         self.set_world("behaviour", self.old, "ok")
         self.ctm("update")
-        self.assert_unchanged(messages=1)
+        self.assert_unchanged(messages=2)
 
     def test_interrupted_switch_settles(self):
         (self.data / "gate/open").unlink()
@@ -89,6 +81,63 @@ class UpdateTest(Server):
         self.ctm("update")
         self.assert_unchanged()
         self.assertIn("up", self.world()["calls"][1:])
+
+    def sql(self, statement):
+        with closing(sqlite3.connect(self.database)) as db, db:
+            return db.execute(statement).fetchall()
+
+    def test_changed_accounts_do_not_block_update_or_way_back(self):
+        self.sql("DELETE FROM AspNetUserRoles")
+        self.sql("UPDATE AspNetUsers SET PasswordHash=NULL WHERE Id='a'")
+        new = self.publish()
+        self.ctm("update")
+        self.assertEqual((self.state()["image"], self.is_open()), (new, True))
+        self.set_world("behaviour", self.publish(NEW_ID + 1, character="d"), "down")
+        self.ctm("update")
+        self.assertTrue(self.is_open())
+        self.assertIn("läuft wieder", self.service.messages[0][1])
+
+    def test_recreated_or_deleted_superuser_is_disabled(self):
+        for count, change in enumerate(("UPDATE AspNetUsers SET PasswordHash='public', EmailConfirmed=1 "
+                                        "WHERE Id='s'", "DELETE FROM AspNetUsers WHERE Id='s'"), 1):
+            self.sql(change)
+            self.ctm("update")
+            self.ctm("update")
+            with closing(database.connect(self.database)) as db:
+                self.assertTrue(database.builtin_disabled(db))
+            self.assert_unchanged(messages=count)
+        self.assertIn("SuperUser", self.service.messages[0][0])
+
+    def test_open_ctm_that_stops_answering_is_reported_until_it_answers(self):
+        (self.data / "pause").touch()
+        for broken, name in ((self.old, "app"), ("tunnel", "tunnel")):
+            with self.subTest(name):
+                self.service.messages.clear()
+                self.set_world("behaviour", broken, "down")
+                self.ctm("update")
+                self.ctm("update")
+                self.assertEqual([m[0] for m in self.service.messages], ["ALARM · CTM antwortet nicht"])
+                self.assertTrue(self.is_open())
+                self.set_world("behaviour", broken, "ok")
+                self.ctm("update")
+                self.assertNotIn("down", self.state()["alarms"])
+
+    def test_tunnel_outage_does_not_undo_a_version(self):
+        self.set_world("behaviour", "tunnel", "down")
+        new = self.publish()
+        self.ctm("update")
+        self.assertEqual((self.state()["image"], self.is_open()), (new, True))
+
+    def test_close_cuts_open_connections(self):
+        self.ctm("close")
+        self.assertFalse(self.is_open())
+        self.assertIn("restart", self.world()["calls"])
+
+    def test_tools_do_not_read_the_callers_input(self):
+        script = "import sys, common; common.run('cat'); print(sys.stdin.read())"
+        result = subprocess.run([sys.executable, "-c", script], cwd=self.ops, input="rest of the script",
+                                capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.strip(), "rest of the script")
 
     def test_pause(self):
         self.publish()
@@ -142,6 +191,15 @@ class SwitchesTest(Server):
         self.ctm("close")
         self.assertFalse(self.is_open())
         self.assertIn("updates: paused", self.ctm("status"))
+
+    def test_install_requires_the_administration_account(self):
+        release = self.home / "releases" / self.commits[0]
+        shutil.copytree(OPS, release / "infra/ops", ignore=shutil.ignore_patterns("__pycache__"))
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("DELETE FROM AspNetUserRoles")
+        args = ["install", "--image", image("c"), "--run", "1", "--attempt", "1", "--commit", self.commits[0]]
+        self.ctm(*args, script=release / "infra/ops/ctm.py", fails=True)
+        self.assertNotIn("up", self.world()["calls"][1:])
 
     def test_install_refuses_without_database(self):
         release = self.home / "releases" / self.commits[0]

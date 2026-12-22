@@ -29,9 +29,13 @@ variable "team_name" {
 
 variable "allow_emails" {
   type        = set(string)
-  default     = []
   description = "Exact email addresses supplied from protected input."
   sensitive   = true
+
+  validation {
+    condition     = length(var.allow_emails) > 0
+    error_message = "Supply at least one address. To close CTM, use `ctm close` or `terraform destroy`."
+  }
 
   validation {
     condition = alltrue([
@@ -40,10 +44,4 @@ variable "allow_emails" {
     ])
     error_message = "Supply only exact email addresses."
   }
-}
-
-variable "publish_dns" {
-  type        = bool
-  default     = false
-  description = "Publish DNS after the access, network and rollback checks pass."
 }

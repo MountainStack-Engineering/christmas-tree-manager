@@ -20,7 +20,12 @@ Credentials come from `CNTB_OAUTH2_CLIENT_ID`, `CNTB_OAUTH2_CLIENT_SECRET`,
 | `ssh_host_key_private`, `ssh_host_key_public` | host key generated beforehand (`ssh-keygen -t ed25519 -N ''`) |
 | `admin_sources` | IPv4 `/32` addresses allowed to reach SSH, default none |
 
-First installation of the existing server. **The apply erases it.** The server and its
+`image_id`, `user_data` and `default_user` apply only when the server is created, so
+that changed inputs never reinstall a server with data. To reinstall on purpose, remove
+these three names from `ignore_changes` in `server/main.tf` for that one apply.
+
+First installation of the existing server, with the three names removed as described
+above. **The apply erases it.** The server and its
 provider firewall, which drops everything, both exist already and are imported, so that
 the server is never without one. Only the SSH key secret is created. The contract is
 cancelled and ends on 18 February 2027.
@@ -38,7 +43,8 @@ The provider ignores API errors while it updates an instance. A successful apply
 therefore no proof of a reinstall: verify the host key on the first connection
 (`ssh -o StrictHostKeyChecking=yes` with a `known_hosts` line made from the public
 host key). If the key does not match, remove the instance from the state
-(`terraform state rm contabo_instance.server`), import it again and repeat.
+(`terraform state rm contabo_instance.server`), import it again and repeat. The same
+steps reinstall a server whose inputs have not changed. Then restore `ignore_changes`.
 
 Open SSH only while somebody works on the server, and close it afterwards:
 
@@ -51,13 +57,10 @@ Read every plan. A change of `contabo_instance.server`:
 
 | Attribute | Effect |
 | --- | --- |
-| `image_id`, `user_data`, `default_user`, `root_password` | **reinstall, all data lost** |
-| `ssh_keys` | reinstall in the provider; ignored by this configuration |
 | `display_name` | rename only |
 | `product_id`, `region`, `period`, `license` | nothing happens at Contabo |
+| `root_password` (not set here) | **reinstall, all data lost** |
 
-`user_data` changes with every input above except `admin_sources` and with every
-edit of `cloud-init.yaml.tftpl`. On a server with data, do not apply such a plan.
 No attribute replaces the instance, and `prevent_destroy` refuses a destroy, which
 would cancel the contract.
 
@@ -70,8 +73,7 @@ The API token comes from `CLOUDFLARE_API_TOKEN`. Inputs come from `TF_VAR_…`:
 | `account_id`, `zone_id` | Cloudflare account and the zone of `mountainstack.dev` |
 | `onetimepin_id` | ID of the one-time code login method in that account |
 | `team_name` | Zero Trust team name |
-| `allow_emails` | set of exact e-mail addresses; empty: nobody gets in |
-| `publish_dns` | `true` creates the DNS record, default `false` |
+| `allow_emails` | set of exact e-mail addresses, at least one |
 
 ```sh
 terraform init -backend-config=path=/private/ctm-edge.tfstate
@@ -80,7 +82,9 @@ terraform output -raw tunnel_token   # goes to /etc/ctm/tunnel/token on the serv
 ```
 
 The tunnel ends at `http://proxy:8081` on the server. Access protects the whole host
-name, and `cloudflared` verifies the Access token of this application itself.
+name, and `cloudflared` verifies the Access token of this application itself. A login
+lasts 24 hours. The DNS record is created with the rest. To close CTM for the season, run
+`terraform destroy` here or `sudo ctm close` on the server.
 
 ## Tests
 
