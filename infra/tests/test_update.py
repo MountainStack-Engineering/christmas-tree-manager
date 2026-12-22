@@ -122,6 +122,18 @@ class UpdateTest(Server):
                 self.ctm("update")
                 self.assertNotIn("down", self.state()["alarms"])
 
+    def test_outage_that_survives_open_is_reported_again(self):
+        self.set_world("behaviour", "tunnel", "down")
+        for command in ("update", "open", "update"):
+            self.ctm(command)
+        self.assertEqual([m[0] for m in self.service.messages], ["ALARM · CTM antwortet nicht"] * 2)
+
+    def test_closed_by_hand_leaves_the_database_alone(self):
+        self.ctm("close")
+        self.database.unlink()
+        self.ctm("update")
+        self.assertEqual(self.service.messages, [])
+
     def test_tunnel_outage_does_not_undo_a_version(self):
         self.set_world("behaviour", "tunnel", "down")
         new = self.publish()

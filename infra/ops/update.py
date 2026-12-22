@@ -259,18 +259,22 @@ def watch(state):
 def update(state):
     if "image" not in state:
         return
-    keep_builtin_disabled(state)
+    opened = (DATA / "gate" / "open").is_file()
     paused = (DATA / "pause").exists()
-    if not paused and not (DATA / "gate" / "open").is_file() and not restore_version(state):
+    if paused:
+        # A pause is no failed check.
+        mark_checked(state)
+        if not opened:
+            # Closed by hand: somebody may be replacing the database.
+            return
+    keep_builtin_disabled(state)
+    if not opened and not restore_version(state):
         alarm(state, "closed", "CTM ist geschlossen",
               "Die laufende Version besteht die Prüfung nicht. Die Seite bleibt geschlossen, bis sie wieder läuft. "
               "Bitte auf dem Server nachsehen.")
         return
-    if (DATA / "gate" / "open").is_file():
-        watch(state)
+    watch(state)
     if paused:
-        # A pause is no failed check.
-        mark_checked(state)
         return
     try:
         found = find_update(state)

@@ -65,6 +65,8 @@ def execute(args, state):
             update.gate(True)
             (DATA / "pause").unlink(missing_ok=True)
             clear(state, "closed")
+            # If it still does not answer, that is worth a new message.
+            clear(state, "down")
 
 
 def main(argv=None):
