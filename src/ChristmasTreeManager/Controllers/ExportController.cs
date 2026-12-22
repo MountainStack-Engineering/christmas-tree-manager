@@ -100,6 +100,17 @@ public partial class ExportController : Controller
         return _exportService.DistributionToursToPDF(tour, fileName ?? DistributionTourFiles.DetailName(tour?.Name));
     }
 
+    [HttpGet("/export/distributiontours/pdf")]
+    [HttpGet("/export/distributiontours/pdf(fileName='{fileName}')")]
+    public async Task<IActionResult> ExportDistributionTourListToPDF(string? fileName = null)
+    {
+        await Require(Rights.FlyersRead);
+        if (!ExportFields.Allows(Request.Query, ExportFields.FlyerPdf)) return BadRequest();
+        var tours = await _applicationDbService.GetDistributionTourExports(HttpContext.RequestAborted);
+        if (tours.Count == 0) return NoContent();
+        return _exportService.DistributionTourListToPDF(tours, fileName ?? DistributionTourFiles.ListName);
+    }
+
     [HttpGet("/export/registrationpoints/csv")]
     [HttpGet("/export/registrationpoints/csv(fileName='{fileName}')")]
     public async Task<IActionResult> ExportRegistrationPointsToCSV(string? fileName = null)

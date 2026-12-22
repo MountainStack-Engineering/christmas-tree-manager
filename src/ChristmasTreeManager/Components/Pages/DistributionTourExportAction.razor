@@ -5,30 +5,37 @@
 <button id="tour-export" type="button" class="ctm-btn" disabled="@(!RendererInfo.IsInteractive)" @onclick="Open"><CtmIcon Name="download" />Exportieren</button>
 
 @code {
-    /// <summary>Alle Zetteltouren der Liste; im Tourdetail leer.</summary>
-    [Parameter] public IReadOnlyList<DistributionTour>? Tours { get; set; }
-
     /// <summary>Die geöffnete Zetteltour mit ihren Straßen; in der Liste nicht gesetzt.</summary>
     [Parameter] public DistributionTourDetail? Detail { get; set; }
 
     [Parameter] public EventCallback<string> OnDenied { get; set; }
 
+    private bool opening;
+
     private async Task Open()
     {
-        var access = await AccessService.CurrentAsync();
-        if (!access.Has(Rights.FlyersRead))
+        if (opening) return;
+        opening = true;
+        try
         {
-            await OnDenied.InvokeAsync(access.DeniedText(Rights.FlyersRead));
-            return;
-        }
+            var access = await AccessService.CurrentAsync();
+            if (!access.Has(Rights.FlyersRead))
+            {
+                await OnDenied.InvokeAsync(access.DeniedText(Rights.FlyersRead));
+                return;
+            }
 
-        await Dialogs.OpenAsync<DistributionTourExportDialog>(Detail is null ? "Exportieren: Zetteltouren" : $"Exportieren: {Detail.Tour.Name}", new Dictionary<string, object?>
+            await Dialogs.OpenAsync<DistributionTourExportDialog>(Detail is null ? "Exportieren: Zetteltouren" : $"Exportieren: {Detail.Tour.Name}", new Dictionary<string, object?>
+            {
+                [nameof(DistributionTourExportDialog.Detail)] = Detail,
+                [nameof(DistributionTourExportDialog.CanReadStreets)] = access.Has(Rights.StreetsRead)
+            }, new DialogOptions { ShowClose = false, CloseDialogOnEsc = true, Width = "min(48rem, 95vw)" });
+            // Nach dem Schließen, auch mit Esc, steht der Fokus wieder auf dem Auslöser.
+            await JS.InvokeVoidAsync("ctmForm.focus", "tour-export");
+        }
+        finally
         {
-            [nameof(DistributionTourExportDialog.Tours)] = Tours ?? [],
-            [nameof(DistributionTourExportDialog.Detail)] = Detail,
-            [nameof(DistributionTourExportDialog.CanReadStreets)] = access.Has(Rights.StreetsRead)
-        }, new DialogOptions { ShowClose = false, CloseDialogOnEsc = true, Width = "min(48rem, 95vw)" });
-        // Nach dem Schließen, auch mit Esc, steht der Fokus wieder auf dem Auslöser.
-        await JS.InvokeVoidAsync("ctmForm.focus", "tour-export");
+            opening = false;
+        }
     }
 }

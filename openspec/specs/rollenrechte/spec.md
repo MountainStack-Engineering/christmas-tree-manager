@@ -22,7 +22,7 @@ Der Christbaum Manager kennt genau diese 17 Fachrechte in sieben Bereichen. Jede
 | `sammlung.ausdruck` | Tour als PDF ausdrucken | Sammlung | PDF des Tourdetails samt Vorschau: Kopf, Adresse, Name, Bäume, Kommentar, Summe; ohne Telefon und E-Mail. |
 | `sammlung.exportieren` | Sammellisten als Datei ausgeben | Sammlung | CSV und Excel von Tourliste und Tourdetail samt Vorschau, mit Telefon und E-Mail; bei zugeordneten Touren ohne E-Mail. |
 | `sammlung.pflegen` | Sammeltouren pflegen | Sammlung | Touren anlegen, Name, Team und Fahrzeug ändern, leere Touren löschen. Nur mit Umfang „Alle Touren“. |
-| `zettel.lesen` | Zettelverteilung lesen und ausgeben | Zettelverteilung | Zetteltouren mit Straßen und Zettelzahl, Tourliste als CSV und Excel, Tourdetail als PDF. |
+| `zettel.lesen` | Zettelverteilung lesen und ausgeben | Zettelverteilung | Zetteltouren mit Straßen und Zettelzahl, Tourliste als PDF, CSV und Excel, Tourdetail als PDF. |
 | `zettel.pflegen` | Zettelverteilung pflegen | Zettelverteilung | Zetteltouren anlegen, ändern und löschen. |
 | `strassen.lesen` | Straßen lesen und ausgeben | Straßen | Straßenliste mit Touren, Position und Zettelzahl, als CSV und Excel; auf Start „Zu klären“. |
 | `strassen.pflegen` | Straßen pflegen | Straßen | Straßen anlegen, ändern, Touren zuordnen und löschen; mit Abholungen nur zusammen mit „Abholungen löschen“. |
