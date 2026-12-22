@@ -77,7 +77,7 @@ public static class Rights
         new(ToursMaintain, "sammlung", "Sammeltouren pflegen", false, [ToursRead], false,
             "Touren anlegen, Name, Team und Fahrzeug ändern, leere Touren löschen. Nur mit Umfang „Alle Touren“."),
         new(FlyersRead, "zettel", "Zettelverteilung lesen und ausgeben", false, [], false,
-            "Zetteltouren mit Straßen und Zettelzahl, Tourliste als CSV und Excel, Tourdetail als PDF."),
+            "Zetteltouren mit Straßen und Zettelzahl, Tourliste als PDF, CSV und Excel, Tourdetail als PDF."),
         new(FlyersMaintain, "zettel", "Zettelverteilung pflegen", false, [FlyersRead], false,
             "Zetteltouren anlegen, ändern und löschen."),
         new(StreetsRead, "strassen", "Straßen lesen und ausgeben", false, [], false,

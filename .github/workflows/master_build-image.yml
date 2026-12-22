@@ -1,5 +1,5 @@
 name: CTM - Build and push docker image
-  
+
 on:
   push:
     branches:
@@ -14,6 +14,10 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
 
     steps:
       - uses: actions/checkout@v4
@@ -22,25 +26,47 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10'
-          
+
       - name: Publish dotnet container
         run: dotnet publish --os linux --arch x64 /t:PublishContainer
         working-directory: ./src
-        
+
       - name: Log in to the Container registry
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Tag docker image
-        run: docker tag ${{ env.IMAGE_NAME }} ${{ env.IMAGE_REPO }}:latest
+      - name: Tag latest for manual runs
+        if: github.event_name != 'push'
+        run: docker tag "$IMAGE_NAME" "$IMAGE_REPO:latest"
 
-      - name: Extract metadata (tags, labels) for Docker
-        id: meta
-        uses: docker/metadata-action@v5
+      - name: Publish the main build by run and attempt
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: publish-run
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=src/ChristmasTreeManager.Infrastructure.Sqlite/Migrations
+          migrations=$(find "$root/Application" "$root/Identity" -maxdepth 1 -type f \
+            -name '[0-9]*.cs' ! -name '*.Designer.cs' -printf '%f\n' |
+            sed 's/[.]cs$//' | LC_ALL=C sort | paste -sd, -)
+          test -n "$migrations"
+          tag="${IMAGE_REGISTRY}/${IMAGE_REPO}:run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          printf 'FROM %s:latest\n' "$IMAGE_NAME" |
+            docker build --pull=false --platform linux/amd64 \
+              --label "dev.mountainstack.ctm.sqlite-migrations=$migrations" --tag "$tag" -
+          digest=$(docker push "$tag" | sed -nE 's/^.*digest: (sha256:[0-9a-f]{64}) size: [0-9]+$/\1/p')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+          docker tag "$tag" "$IMAGE_REPO:latest"
+
+      - name: Attest the published main digest
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
         with:
-          images: ${{ env.IMAGE_NAME }}
-      
-      - name: Push Docker image
-        run: docker push ${{ env.IMAGE_REPO }}:latest
+          subject-name: docker.io/${{ env.IMAGE_REPO }}
+          subject-digest: ${{ steps.publish-run.outputs.digest }}
+
+      - name: Publish latest for existing consumers
+        run: docker push "$IMAGE_REPO:latest"

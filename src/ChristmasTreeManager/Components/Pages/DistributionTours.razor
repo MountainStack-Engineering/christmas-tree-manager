@@ -19,7 +19,7 @@ else
         <div class="ctm-actions">
             @if (tours is not null)
             {
-                <DistributionTourExportAction OnDenied="Deny" Tours="@tours.Select(summary => summary.Tour).ToList()" />
+                <DistributionTourExportAction OnDenied="Deny" />
             }
             @if (access?.Has(Rights.FlyersMaintain) == true)
             {
