@@ -9467,10 +9467,12 @@ static class Enforcement
         var given = await Totals(services);
 
         var inventory = ServiceInventory();
-        // P4 ergänzt den ursprünglichen Entwurf um die Tourübersicht, das Detail und die Löschprüfung.
+        // P4 und der Sammeldruck ergänzen den ursprünglichen Entwurf.
         inventory.Add((nameof(ApplicationDbService.GetDistributionTourSummaries), [Rights.FlyersRead]));
         inventory.Add((nameof(ApplicationDbService.GetDistributionTourDetail), [Rights.FlyersRead]));
         inventory.Add((nameof(ApplicationDbService.GetDistributionTourStreetNames), [Rights.FlyersRead]));
+        inventory.Add((nameof(ApplicationDbService.GetDistributionTourExports), [Rights.FlyersRead]));
+        inventory.Add((nameof(ApplicationDbService.GetDistributionTourPrintPreview), [Rights.FlyersRead]));
         var methods = typeof(ApplicationDbService).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => !m.IsSpecialName).ToList();
         var names = methods.Select(m => m.Name).Distinct().Order(StringComparer.Ordinal).ToList();
         checks.That("AC3", "Jede öffentliche Methode des Fachdienstes steht im Inventar des Entwurfs und umgekehrt",
@@ -9506,6 +9508,7 @@ static class Enforcement
 
         // Seiten: das Recht jeder Seite nach dem Inventar.
         var routes = RouteInventory();
+        routes.Add(("GET", "/export/distributiontours/pdf", Rights.FlyersRead));
         var pages = routes.Where(r => r.Method == "SEITE").Select(r =>
         {
             var path = Regex.Replace(r.Path, @"\{[^}]+\}", "x1").TrimStart('/');
@@ -9548,7 +9551,7 @@ static class Enforcement
             }
         }
         checks.That("AC3", "Jede Dateiadresse des Inventars samt Dateinamen- und Parametervariante: ohne ihr Recht 403 ohne Datei, mit ihrem Recht die Datei (PDF beginnt mit „%PDF“, auch bei der Zetteltour)",
-            files.Count == 14 && wrong.Count == 0, string.Join(" | ", wrong));
+            files.Count == 15 && wrong.Count == 0, string.Join(" | ", wrong));
         using var orga = await Grants.ClientOf(app, Accounts.Orga);
         var badParameters = new List<string>();
         foreach (var variant in new[] { "export/registrations/csv?$filter=GibtEsNicht%20eq%201", "export/streets/excel?$orderby=GibtEsNicht", "export/collectiontours/csv?$filter=Donation%20gt%200",
