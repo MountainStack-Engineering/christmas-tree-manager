@@ -158,88 +158,95 @@ public class ExportService
         return result;
     }
 
-    public FileStreamResult DistributionToursToPDF(DistributionTourExport? data, string? fileName = null)
+    public FileStreamResult DistributionToursToPDF(DistributionTourExport? data, string? fileName = null) =>
+        CreateDistributionTourPdf([data], fileName, "text/pdf");
+
+    public FileStreamResult DistributionTourListToPDF(IReadOnlyList<DistributionTourExport> tours, string fileName) =>
+        CreateDistributionTourPdf(tours, fileName, "application/pdf");
+
+    private static FileStreamResult CreateDistributionTourPdf(IEnumerable<DistributionTourExport?> tours, string? fileName, string contentType)
     {
-        // Wie der Sammel-Ausdruck: Das Hintergrundbild kommt aus der eingebetteten Ressource, nicht aus dem Arbeitsverzeichnis.
-        using var background = typeof(ExportService).Assembly.GetManifestResourceStream("CollectionTourPdfBackground")
+        using var resource = typeof(ExportService).Assembly.GetManifestResourceStream("CollectionTourPdfBackground")
             ?? throw new InvalidOperationException("PDF-Hintergrund fehlt.");
+        using var background = QuestPDF.Infrastructure.Image.FromStream(resource);
         var document = QuestPDF.Fluent.Document.Create(container =>
         {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4);
-                page.MarginHorizontal(1.5f, Unit.Centimetre);
-                page.MarginTop(4.2f, Unit.Centimetre);
-                page.MarginBottom(2.0f, Unit.Centimetre);
-                page.DefaultTextStyle(TextStyle.Default.FontFamily(Fonts.Arial).FontSize(11));
-                page.Background()
-                    .AlignTop()
-                    .ExtendHorizontal()
-                    .Image(background);
-
-                if (data is not null)
-                {
-                    page.Header()
-                        .Text($"Zetteltour: {data.Name}")
-                        .FontSize(22).FontColor("#231F20");
-
-                    page.Content()
-                        .PaddingTop(0.5f, Unit.Centimetre)
-                        .Column(column =>
-                        {
-                            column.Item().Text(text =>
-                            {
-                                text.DefaultTextStyle(x => x.FontSize(12));
-
-                                text.Span("Team: ").ExtraBold();
-                                text.Span(data.Staff);
-                            });
-
-                            column.Item().PaddingTop(0.5f, Unit.Centimetre).Table(table =>
-                            {
-                                table.ColumnsDefinition(columns =>
-                                {
-                                    columns.RelativeColumn(2);
-                                    columns.RelativeColumn(4);
-                                    columns.ConstantColumn(1.0f, Unit.Centimetre);
-
-                                    columns.RelativeColumn(1);
-
-                                    columns.RelativeColumn(2);
-                                    columns.RelativeColumn(4);
-                                    columns.ConstantColumn(1.0f, Unit.Centimetre);
-                                });
-
-                                long formCount = 0;
-                                foreach (var item in data.Streets)
-                                {
-                                    table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.City}".Trim()).FontSize(10);
-                                    table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.Name}".Trim());
-                                    table.Cell().Border(1).AlignMiddle().AlignCenter().Text($"{item.DistributionTourFormCount}".Trim());
-                                    table.Cell().Border(0).AlignMiddle().PaddingLeft(2);
-                                    table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.City}".Trim()).FontSize(10);
-                                    table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.Name}".Trim());
-                                    table.Cell().Border(1).AlignMiddle().AlignCenter().Text($"{item.DistributionTourFormCount}".Trim());
-                                    formCount += item.DistributionTourFormCount;
-                                }
-
-                                table.Cell().ColumnSpan(2).AlignMiddle().AlignRight().Padding(2).Text("Summe Zettel:").FontSize(14).FontColor("#C30707");
-                                table.Cell().ColumnSpan(2).AlignMiddle().AlignLeft().PaddingLeft(3).Text(formCount.ToString()).FontSize(14).FontColor("#C30707");
-
-                                table.Cell().ColumnSpan(2).AlignMiddle().AlignRight().Padding(2).Text("Summe Zettel:").FontSize(14).FontColor("#C30707");
-                                table.Cell().ColumnSpan(1).AlignMiddle().AlignLeft().PaddingLeft(3).Text(formCount.ToString()).FontSize(14).FontColor("#C30707");
-                            });
-                        });
-                }
-            });
+            foreach (var tour in tours)
+                container.Page(page => DrawDistributionTour(page, tour, background));
         });
 
-        // use the following invocation
-        //document.ShowInCompanion();
+        return new FileStreamResult(new MemoryStream(document.GeneratePdf()), contentType)
+        {
+            FileDownloadName = (!string.IsNullOrEmpty(fileName) ? fileName : "Export") + ".pdf"
+        };
+    }
 
-        var result = new FileStreamResult(new MemoryStream(document.GeneratePdf()), "text/pdf");
-        result.FileDownloadName = (!string.IsNullOrEmpty(fileName) ? fileName : "Export") + ".pdf";
-        return result;
+    private static void DrawDistributionTour(PageDescriptor page, DistributionTourExport? data, QuestPDF.Infrastructure.Image background)
+    {
+        page.Size(PageSizes.A4);
+        page.MarginHorizontal(1.5f, Unit.Centimetre);
+        page.MarginTop(4.2f, Unit.Centimetre);
+        page.MarginBottom(2.0f, Unit.Centimetre);
+        page.DefaultTextStyle(TextStyle.Default.FontFamily(Fonts.Arial).FontSize(11));
+        page.Background()
+            .AlignTop()
+            .ExtendHorizontal()
+            .Image(background);
+
+        if (data is not null)
+        {
+            page.Header()
+                .Text($"Zetteltour: {data.Name}")
+                .FontSize(22).FontColor("#231F20");
+
+            page.Content()
+                .PaddingTop(0.5f, Unit.Centimetre)
+                .Column(column =>
+                {
+                    column.Item().Text(text =>
+                    {
+                        text.DefaultTextStyle(x => x.FontSize(12));
+
+                        text.Span("Team: ").ExtraBold();
+                        text.Span(data.Staff);
+                    });
+
+                    column.Item().PaddingTop(0.5f, Unit.Centimetre).Table(table =>
+                    {
+                        table.ColumnsDefinition(columns =>
+                        {
+                            columns.RelativeColumn(2);
+                            columns.RelativeColumn(4);
+                            columns.ConstantColumn(1.0f, Unit.Centimetre);
+
+                            columns.RelativeColumn(1);
+
+                            columns.RelativeColumn(2);
+                            columns.RelativeColumn(4);
+                            columns.ConstantColumn(1.0f, Unit.Centimetre);
+                        });
+
+                        long formCount = 0;
+                        foreach (var item in data.Streets)
+                        {
+                            table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.City}".Trim()).FontSize(10);
+                            table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.Name}".Trim());
+                            table.Cell().Border(1).AlignMiddle().AlignCenter().Text($"{item.DistributionTourFormCount}".Trim());
+                            table.Cell().Border(0).AlignMiddle().PaddingLeft(2);
+                            table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.City}".Trim()).FontSize(10);
+                            table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.Name}".Trim());
+                            table.Cell().Border(1).AlignMiddle().AlignCenter().Text($"{item.DistributionTourFormCount}".Trim());
+                            formCount += item.DistributionTourFormCount;
+                        }
+
+                        table.Cell().ColumnSpan(2).AlignMiddle().AlignRight().Padding(2).Text("Summe Zettel:").FontSize(14).FontColor("#C30707");
+                        table.Cell().ColumnSpan(2).AlignMiddle().AlignLeft().PaddingLeft(3).Text(formCount.ToString()).FontSize(14).FontColor("#C30707");
+
+                        table.Cell().ColumnSpan(2).AlignMiddle().AlignRight().Padding(2).Text("Summe Zettel:").FontSize(14).FontColor("#C30707");
+                        table.Cell().ColumnSpan(1).AlignMiddle().AlignLeft().PaddingLeft(3).Text(formCount.ToString()).FontSize(14).FontColor("#C30707");
+                    });
+                });
+        }
     }
 
     public FileStreamResult ToCSV(IQueryable query, string? fileName = null)

@@ -21,3 +21,8 @@ public class DistributionTourExport
         };
     }
 }
+
+public sealed record DistributionTourPrintRow(string Name, int StreetCount, long FormCount);
+
+public sealed record DistributionTourPrintPreview(
+    IReadOnlyList<DistributionTourPrintRow> Tours, int EmptyTourCount, int? UnassignedStreetCount);

@@ -191,7 +191,7 @@ Die Schritte beschreiben ein Konto mit allen Rechten, etwa der Orga. Nach dem Ei
 
 ## Zettelverteilung planen und drucken
 
-Vor der Aktion plant die Orga, wer in welchen Straßen die Info-Zettel verteilt, und druckt je Tour eine Liste für das Team.
+Vor der Aktion plant die Orga, wer in welchen Straßen die Info-Zettel verteilt, und druckt die Listen für die Teams gesammelt oder einzeln.
 
 **Einstieg.** Am Bürorechner steht **Zettelverteilung** im Menü links unter *Arbeit*. Am Smartphone führt **Mehr** unten rechts zu **Zettelverteilung**; in der Leiste unten ist dabei **Touren** markiert. Jede Unterseite zeigt oben den Rückweg **Alle Zetteltouren**.
 
@@ -200,10 +200,11 @@ Vor der Aktion plant die Orga, wer in welchen Straßen die Info-Zettel verteilt,
 3. **Tourdetail.** Oben stehen „Mitarbeiter …“, die Zahl der Straßen und die Zahl der Zettel. Die Tabelle zeigt die Straßen der Tour nach Namen, bei gleichem Namen nach ihrer ID, mit Ortsteil, Hausnummernbereich („alle“, „ab 3“ oder „1–30“), Zettelzahl und **Bearbeiten**, das die Seite der Straße öffnet. In der Fußzeile steht die **Summe** der Zettel. Postleitzahl und Ort stehen nicht mehr in der Tabelle, aber weiter in den CSV- und Excel-Dateien und der Ort im Ausdruck; Filter, Spaltensortierung und Seitenauswahl der bisherigen Tabelle sind entfallen. Am Smartphone wird jede Straße zu einer Karte, die Summe zur letzten Karte. Hat die Tour noch keine Straße, steht „Dieser Tour ist noch keine Straße zugeordnet“ mit **Straßen öffnen**. Eine Adresse mit unbekannter ID zeigt „Tour nicht gefunden“ mit **Alle Zetteltouren**.
 4. **Straßen zuordnen.** Welche Straße zu welcher Zetteltour gehört und wie viele Zettel sie braucht, pflegt die Orga bei den Straßen, nicht im Tourformular. Jede Straße gehört zu höchstens einer Zetteltour und darf auch ohne Zetteltour bleiben. Der Weg: **Straßen** im Menü öffnen (am Smartphone unter **Mehr**; aus einem leeren Tourdetail über **Straßen öffnen**), in der Zeile der Straße **Bearbeiten** wählen, auf der Seite der Straße (siehe [Straßen bearbeiten](#straßen-bearbeiten)) **Zetteltour** wählen, **Anzahl Zettel** eintragen und speichern. Danach steht die Straße mit ihrer Zettelzahl im Tourdetail, und die Summe zählt sie mit. Eine Straße, die schon in einer Tour steht, öffnet man direkt im Tourdetail über **Bearbeiten** in ihrer Zeile; der zugängliche Name nennt die Straße, etwa „Kastanienweg bearbeiten“. Wer auf der Seite der Straße **Zetteltour** auf „Keine“ setzt und speichert, hebt die Zuordnung auf; die Straße steht dann in keinem Tourdetail mehr. Haben alle Straßen eine Zetteltour, nennt **Start** unter *Zu klären* keine Straßen ohne Zetteltour mehr.
 5. **Löschen** steht auf der Bearbeiten-Seite. Hat die Tour noch Straßen, lässt sie sich nicht löschen: Der Dialog „Tour kann nicht gelöscht werden“ nennt die Straßen, zum Beispiel „„Zettel Ost“ hat noch 1 Straße: Kastanienweg. Ordnen Sie diese Straße zuerst einer anderen Tour oder keiner Tour zu. Danach lässt sich die Tour löschen.“, und bietet nur **Schließen**. Eine Tour ohne Straßen fragt mit „Tour löschen?“ nach; **Tour löschen** löscht sie endgültig, danach steht auf der Liste „Tour gelöscht: …“. **Abbrechen** und Esc lassen alles, wie es ist. Wird der Tour zwischen Rückfrage und Löschen noch eine Straße zugeordnet, bleibt die Tour bestehen, und der Dialog nennt diese Straße.
-6. **Exportieren** steht im Kopf der Tourliste und des Tourdetails. Der Dialog nennt Umfang, Reihenfolge, Dateiname und Zeilenzahl und zeigt die ersten drei Zeilen. **Datei herunterladen** lädt die Datei, **Schließen** oder Esc schließt den Dialog.
+6. **Exportieren** steht im Kopf der Tourliste und des Tourdetails. **PDF zum Ausdrucken** ist vorausgewählt. Beim Sammeldruck zeigt die Vorschau die Zahl der druckbaren Touren, ihre Zettelsumme und die ersten drei Touren. Sie meldet Touren ohne Straßen, die im PDF fehlen, und Touren mit Straßen und 0 Zetteln, die enthalten sind. Mit dem Recht „Straßen lesen und ausgeben“ steht dort auch, bei wie vielen Straßen als Zetteltour „Keine“ gewählt ist. Gibt es keine druckbare Tour, erscheint ein Hinweis und der Download entfällt. Bei den übrigen Ausgaben nennt der Dialog Umfang, Reihenfolge, Dateiname und Zeilenzahl und zeigt die ersten drei Zeilen. **Datei herunterladen** lädt die Datei, **Schließen** oder Esc schließt den Dialog.
 
 | Wo | Format | Datei | Inhalt |
 | --- | --- | --- | --- |
+| Tourliste | PDF | `zetteltouren.pdf` | alle Zetteltouren mit mindestens einer Straße, nach Namen und bei gleichem Namen nach ID. Jede Tour beginnt auf einer neuen Seite und hat denselben Aufbau wie der Einzelausdruck. Lange Touren laufen über mehrere Seiten. |
 | Tourliste | CSV | `zetteltouren.csv` | alle Zetteltouren nach Namen mit den sieben Spalten `Id`, `Name`, `Staff`, `CreatedBy`, `UpdatedBy`, `UpdatedAt`, `CreatedAt` |
 | Tourliste | Excel | `zetteltouren.xlsx` | dieselben Zeilen und Spalten |
 | Tourdetail | PDF | `zetteltour-zettel-west.pdf` | der Ausdruck für das Team: „Zetteltour: …“, „Team: …“, je Straße Ort, Straße und Zettelzahl, am Ende „Summe Zettel: …“. Jede Zeile und die Summe stehen zweimal nebeneinander, zum Auseinanderschneiden. |
@@ -211,12 +212,12 @@ Vor der Aktion plant die Orga, wer in welchen Straßen die Info-Zettel verteilt,
 | Tourdetail | Excel | `zetteltour-zettel-west.xlsx` | dieselben Zeilen und Spalten; die Zettelzahl steht als Zahl in der Zelle |
 
 - **Excel im Tourdetail liefert jetzt eine Datei.** Bisher geschah bei dieser Auswahl nichts.
-- **Das Tourdetail öffnet den Dialog mit dem Ausdruck**, die Tourliste mit CSV.
 - **Dateinamen** folgen dem Tournamen in Kleinbuchstaben, mit ae, oe, ue und ss statt Umlauten und ß, etwa `zetteltour-zettel-sued.pdf`.
 - **Der Export des Tourdetails folgt der Tour.** Er enthält immer genau die Straßen der geöffneten Tour in der Reihenfolge der Tabelle.
 - **Eine Tour ohne Straßen** ergibt als CSV und Excel nur die Spaltenköpfe und als Ausdruck Kopf, Team und zweimal „Summe Zettel: 0“. Der Dialog sagt das vorher.
 - **CSV** setzt Angaben mit Komma, Anführungszeichen oder Zeilenumbruch in Anführungszeichen; die Spalten verrutschen nicht.
-- **Zugriff auf die Dateien.** Alle fünf Downloads verlangen die Anmeldung. Bei aktiven Rollenrechten benötigen die Tourliste und der PDF-Ausdruck „Zettelverteilung lesen und ausgeben“. Für die Straßendateien im Tourdetail ist zusätzlich „Straßen lesen und ausgeben“ nötig.
+- **Zugriff auf die Dateien.** Alle sechs Downloads verlangen die Anmeldung. Bei aktiven Rollenrechten benötigen die Dateien der Tourliste und der PDF-Einzelausdruck „Zettelverteilung lesen und ausgeben“. Für die Straßendateien im Tourdetail ist zusätzlich „Straßen lesen und ausgeben“ nötig.
+- **Adresse des Sammeldrucks.** `GET /export/distributiontours/pdf` lädt `zetteltouren.pdf`. Wie beim Einzel-PDF ist auch die Variante `/export/distributiontours/pdf(fileName='Beispiel')` möglich. Zulässige Abfrageparameter ändern den Ausdruck nicht. Ohne Anmeldung antwortet die Adresse mit 401, ohne Zettelrecht mit 403 und bei unzulässigen Abfrageparametern mit 400, jeweils ohne Datei. Ohne druckbare Tour gibt es 204. Dieselben Rechte gelten beim Lesen der Touren und beim Aufbau der Vorschau im Fachdienst.
 
 Bekannte Abweichungen vom Entwurf, für die Abnahme:
 
@@ -650,6 +651,7 @@ Für die **Zettelverteilung** (Issue #19) kommen diese Punkte dazu. Vorher auf *
 - **Dialoge auf schmalen Flächen:** **Exportieren** im Tourdetail öffnen, zwischen PDF, CSV und Excel wechseln und die Vorschau seitlich schieben; **Datei herunterladen** und **Schließen** bleiben erreichbar. In `Zettel West bearbeiten` auf **Löschen**: Der Sperrdialog nennt beide Straßen und liegt über dem Menü unten. Bei `Zettel Ost` ohne Straße erscheint die Rückfrage „Tour löschen?“.
 - **Tastatur:** Export-, Sperr- und Löschdialog mit Esc schließen und prüfen, dass der Fokus wieder auf **Exportieren** beziehungsweise **Löschen** steht. Mit Tab durch Tourliste und Formular gehen; der blaue Rahmen zeigt den Fokus.
 - **Ausdruck:** Den PDF-Ausdruck einer Tour öffnen und drucken: Kopf, Team, jede Straße zweimal nebeneinander, zweimal die Summe.
+- **Sammeldruck:** In der Tourliste **Exportieren** wählen und `zetteltouren.pdf` herunterladen. Die Kopfzeile der nächsten Tour beginnt auf einer neuen Seite. Touren ohne Straßen fehlen, Touren mit Straßen und 0 Zetteln sind enthalten.
 - **Bekannte Abweichungen:** Die Reiter „Sammlung“ und „Zettelverteilung“ aus dem Entwurf gibt es nicht. „Bearbeiten“ je Straße im Tourdetail folgt mit der Seite „Straße bearbeiten“.
 
 Für **Benutzer und Rollen** kommen diese Punkte dazu. Mit dem lokalen Entwicklungszugang lassen sich Rollen und Konten anlegen, zum Beispiel die Rollen `Orga` und `Annahme` und das Konto `team-west@beispiel.de`.

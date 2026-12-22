@@ -638,6 +638,53 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
         return detail is null ? null : DistributionTourExport.Create(detail.Tour, detail.Streets.ToList());
     }
 
+    /// <summary>Alle druckbaren Zetteltouren mit ihren Straßen in einer Abfrage, jeweils nach Namen und ID.</summary>
+    public async Task<List<DistributionTourExport>> GetDistributionTourExports(CancellationToken cancellationToken = default)
+    {
+        await Require(Rights.FlyersRead);
+        var streets = FlyerStreets(_context.Streets.AsNoTracking());
+        return await _context.DistributionTours.AsNoTracking().AsSingleQuery()
+            .Where(tour => tour.Streets.Any())
+            .OrderBy(tour => tour.Name).ThenBy(tour => tour.Id)
+            .Select(tour => new DistributionTourExport
+            {
+                Id = tour.Id,
+                Name = tour.Name,
+                Staff = tour.Staff,
+                Streets = streets.Where(street => street.DistributionTourId == tour.Id)
+                    .OrderBy(street => street.Name).ThenBy(street => street.Id).ToList()
+            })
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>Tourübersicht für den Sammeldruck, mit der Anzahl nicht zugeordneter Straßen nur mit Straßenrecht.</summary>
+    public async Task<DistributionTourPrintPreview> GetDistributionTourPrintPreview(CancellationToken cancellationToken = default)
+    {
+        var current = await Require(Rights.FlyersRead);
+        var mayReadStreets = current.Has(Rights.StreetsRead);
+        var totals = _context.DistributionTours.AsNoTracking().Select(tour => new
+        {
+            Id = (string?)tour.Id,
+            tour.Name,
+            StreetCount = tour.Streets.Count,
+            FormCount = tour.Streets.Sum(street => (long)street.DistributionTourFormCount)
+        });
+        if (mayReadStreets)
+        {
+            // Die zusätzliche Zeile mit leerer ID trägt nur den Straßenzähler, auch wenn es noch keine Tour gibt.
+            totals = totals.Concat(_context.Streets.AsNoTracking()
+                .Where(street => street.DistributionTourId == null)
+                .GroupBy(street => 1)
+                .Select(group => new { Id = (string?)null, Name = "", StreetCount = group.Count(), FormCount = 0L }));
+        }
+
+        var rows = await totals.OrderBy(row => row.Name).ThenBy(row => row.Id).ToListAsync(cancellationToken);
+        var printable = rows.Where(row => row.Id is not null && row.StreetCount > 0)
+            .Select(row => new DistributionTourPrintRow(row.Name, row.StreetCount, row.FormCount)).ToList();
+        return new(printable, rows.Count(row => row.Id is not null && row.StreetCount == 0),
+            mayReadStreets ? rows.SingleOrDefault(row => row.Id is null)?.StreetCount ?? 0 : null);
+    }
+
     public async Task<DistributionTour?> GetDistributionTourById(string id, CancellationToken cancellationToken = default)
     {
         await Require(Rights.FlyersRead);
