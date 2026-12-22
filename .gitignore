@@ -402,3 +402,15 @@ FodyWeavers.xsd
 *.db-shm
 
 *.db-wal
+
+# Infrastructure: local Terraform data and private inputs
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.plan
+*.tfvars
+*.tfvars.json
+infra/**/*.env
+infra/**/*.key
+infra/**/*.pem
