@@ -239,11 +239,10 @@ public class ExportService
                             formCount += item.DistributionTourFormCount;
                         }
 
-                        table.Cell().ColumnSpan(2).AlignMiddle().AlignRight().Padding(2).Text("Summe Zettel:").FontSize(14).FontColor("#C30707");
-                        table.Cell().ColumnSpan(2).AlignMiddle().AlignLeft().PaddingLeft(3).Text(formCount.ToString()).FontSize(14).FontColor("#C30707");
-
-                        table.Cell().ColumnSpan(2).AlignMiddle().AlignRight().Padding(2).Text("Summe Zettel:").FontSize(14).FontColor("#C30707");
-                        table.Cell().ColumnSpan(1).AlignMiddle().AlignLeft().PaddingLeft(3).Text(formCount.ToString()).FontSize(14).FontColor("#C30707");
+                        var total = $"Summe Zettel: {formCount}";
+                        table.Cell().ColumnSpan(3).AlignMiddle().AlignRight().Padding(2).Text(total).FontSize(14).FontColor("#C30707");
+                        table.Cell();
+                        table.Cell().ColumnSpan(3).AlignMiddle().AlignRight().Padding(2).Text(total).FontSize(14).FontColor("#C30707");
                     });
                 });
         }

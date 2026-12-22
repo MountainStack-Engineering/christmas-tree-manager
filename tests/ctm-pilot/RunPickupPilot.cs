@@ -5127,6 +5127,7 @@ static class DistributionExamples
         {
             (CombinedPdfPreview, "Vorschau und Seiten des Sammeldrucks"),
             (CombinedPdfEmpty, "Sammeldruck ohne druckbare Tour"),
+            (CombinedPdfReview, "Formatwechsel, Ladefehler und große Zettelsummen"),
             (CombinedPdfVolume, "Zeitprobe mit 28 Touren und 450 Straßen")
         })
         {
@@ -5145,7 +5146,7 @@ static class DistributionExamples
     {
         await session.ClickWithoutWaiting(session.NativeButton("Exportieren"));
         await session.WaitFor(() => session.DialogOpen<DistributionTourExportDialog>()
-            && session.Tree().ById("tour-export-format") is not null, "Exportdialog öffnet sich");
+            && session.Tree().ById("tour-export-format") is { } format && !format.Attributes.ContainsKey("disabled"), "Exportdialog öffnet sich");
         return session.DialogNode<DistributionTourExportDialog>();
     }
 
@@ -5194,7 +5195,7 @@ static class DistributionExamples
         }
         checks.That("P4-K3", "Sammeldruck: genau eine Seite pro kurzer Tour nach Name und ID, einschließlich der Nulltour, mit denselben Texten und Positionen wie im Einzel-PDF",
             pages.Count == expected.Length && pages.Zip(singlePages).All(pair => pair.First.SequenceEqual(pair.Second))
-            && pages[0].Count(run => run.Text == "0") == 4 && file.FileDownloadName == "zetteltouren.pdf",
+            && pages[0].Count(run => run.Text == "Summe Zettel: 0") == 2 && file.FileDownloadName == "zetteltouren.pdf",
             Shown(pages.Select(page => string.Join(" ", page.Select(run => run.Text)))));
     }
 
@@ -5223,6 +5224,79 @@ static class DistributionExamples
         District = "Mitte", ZipCode = "99999", DistributionTourId = tourId, DistributionTourFormCount = (uint)forms
     };
 
+    private static async Task CombinedPdfReview(IServiceProvider services, Checks checks)
+    {
+        string[] ids = ["p4-summe-a", "p4-summe-b", "p4-summe-c", "p4-summe-d", "p4-summe-e"];
+        for (var i = 0; i < ids.Length; i++) await AddTour(services, ids[i], $"Beispieltour {i + 1}", "Musterteam");
+        await Store.Query(services, async db =>
+        {
+            db.Streets.AddRange(PdfStreet(1, ids[0], 1025), PdfStreet(2, ids[1], 2345),
+                PdfStreet(3, ids[1], 5000), PdfStreet(4, ids[1], 5000),
+                PdfStreet(5, ids[2], 1), PdfStreet(6, ids[3], 1), PdfStreet(7, ids[4], 1));
+            return await db.SaveChangesAsync();
+        });
+
+        await using var list = await List(services);
+        var (reached, release) = QueryPause.Instance.Arm(sql => sql.Contains("SUM(", StringComparison.OrdinalIgnoreCase),
+            new InvalidOperationException("Synthetischer Ausfall der PDF-Vorschau"));
+        try
+        {
+            var button = list.NativeButton("Exportieren");
+            await list.ClickWithoutWaiting(button);
+            await reached.WaitAsync(TimeSpan.FromSeconds(30));
+            await list.ClickWithoutWaiting(button);
+            checks.That("P4-K3", "Zwei Klicks während der PDF-Vorschau öffnen genau einen Dialog",
+                list.OpenedDialogs.Count == 1, $"{list.OpenedDialogs.Count} Dialoge");
+        }
+        finally
+        {
+            release();
+            QueryPause.Instance.Disarm();
+        }
+
+        await list.WaitFor(() => list.Tree().ById("tour-export-preview-error") is not null, "Fehlermeldung im Exportdialog");
+        var failed = list.DialogNode<DistributionTourExportDialog>();
+        checks.That("P4-K3", "Ein Ladefehler zeigt eine Meldung und lässt die Formatauswahl ohne PDF-Download bedienbar",
+            failed.ById("tour-export-format") is { } format && !format.Attributes.ContainsKey("disabled")
+            && !failed.All(node => node.Name == "a").Any() && list.Errors.Count == 0, Plain(failed));
+
+        var csv = await Export(services, list, "CSV", openDialog: false);
+        var (_, csvRows) = await Csv(csv);
+        checks.That("P4-K3", "Nach dem Fehler der PDF-Vorschau liefert der Wechsel auf CSV alle fünf Touren",
+            csv.Name == "zetteltouren.csv" && csvRows.Skip(1).Select(row => row[0]).SequenceEqual(ids), csv.Name);
+
+        var pdf = await Export(services, list, "PDF", openDialog: false);
+        var dialog = list.DialogNode<DistributionTourExportDialog>();
+        checks.That("P4-K3", "Beim Wechsel zurück auf PDF zeigt die Vorschau drei von fünf Touren und überspringt den Hinweis für 0 unzugeordnete Straßen",
+            pdf.Href == CombinedPdfAddress && pdf.Count == 5 && pdf.Rows.Length == 3
+            && Part(dialog, "tour-export-more") == "… und 2 weitere Touren."
+            && dialog.ById("tour-export-preview-error") is null && dialog.ById("tour-export-unassigned-streets") is null,
+            Plain(dialog));
+
+        var switchedCsv = await Export(services, list, "CSV", openDialog: false);
+        using (switchedCsv.File.FileStream)
+            checks.That("P4-K3", "Nach erfolgreicher PDF-Vorschau wechselt die Liste wieder auf CSV",
+                switchedCsv.Href == "/export/distributiontours/csv", switchedCsv.Href);
+        var switchedPdf = await Export(services, list, "PDF", openDialog: false);
+        using (switchedPdf.File.FileStream)
+            checks.That("P4-K3", "PDF, CSV, PDF liefert erneut die PDF-Vorschau und den Sammeldruck",
+                switchedPdf.Href == CombinedPdfAddress && switchedPdf.Count == 5 && list.Errors.Count == 0, switchedPdf.Href);
+
+        using var stream = pdf.File.FileStream;
+        var pages = PdfText.Pages(stream);
+        foreach (var (index, total, street, streetCount) in new[] { (0, 1025, "Beispielweg 001", 1025), (1, 12345, "Beispielweg 002", 2345) })
+        {
+            var single = await Download(services, $"/export/distributiontours/{ids[index]}/streets/pdf");
+            using var singleStream = single.FileStream;
+            var singleLines = PdfText.Lines(singleStream);
+            checks.That("P4-K3", $"Einzel- und Sammeldruck zeigen die Summe {total} und die vierstellige Straßenzahl {streetCount} vollständig auf gleicher Höhe in beiden Hälften",
+                singleLines.Any(line => TwiceSideBySide(line, $"Summe Zettel: {total}"))
+                && singleLines.Any(line => TwiceSideBySide(line, "Musterort", street, $"{streetCount}"))
+                && singleLines.SelectMany(line => line).OrderBy(run => (run.Top, run.X))
+                    .SequenceEqual(pages[index].OrderBy(run => (run.Top, run.X))), Shown(Texts(singleLines)));
+        }
+    }
+
     private static async Task CombinedPdfVolume(IServiceProvider services, Checks checks)
     {
         await Store.Query(services, async db =>
@@ -5233,10 +5307,22 @@ static class DistributionExamples
                 var id = $"p4-pdf-{i:D2}";
                 db.DistributionTours.Add(new DistributionTourEntity { Id = id, Name = $"Beispieltour {i:D2}", Staff = $"Musterteam {i:D2}" });
                 var streetCount = i == 1 ? 100 : i == 28 ? 12 : 13;
-                for (var j = 0; j < streetCount; j++) db.Streets.Add(PdfStreet(++number, id, 1));
+                for (var j = 0; j < streetCount; j++) db.Streets.Add(PdfStreet(++number, id, number == 1 ? 1025 : 1));
             }
             return await db.SaveChangesAsync();
         });
+        var connection = await Store.Query(services, db => Task.FromResult(db.Database.GetConnectionString()));
+        var commands = 0;
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(connection)
+            .LogTo(_ => commands++, [Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.CommandExecuted]).Options;
+        await using (var scope = services.CreateAsyncScope())
+        await using (var db = new ApplicationDbContext(options))
+        {
+            var service = new ApplicationDbService(db, scope.ServiceProvider.GetRequiredService<AccessService>());
+            var tours = await service.GetDistributionTourExports();
+            checks.That("P4-K3", "Der Sammeldruck liest 28 Touren mit 450 Straßen in genau einem SQL-Befehl",
+                commands == 1 && tours.Count == 28 && tours.Sum(tour => tour.Streets.Count) == 450, $"{commands} SQL-Befehle");
+        }
         var elapsed = Stopwatch.StartNew();
         var file = await Download(services, CombinedPdfAddress);
         using var stream = file.FileStream;
@@ -5248,7 +5334,7 @@ static class DistributionExamples
         checks.That("P4-K3", "Zeitprobe: 28 Touren in Reihenfolge, jede beginnt auf einer neuen Seite; die erste läuft über mehrere Seiten und endet mit ihrer Summe",
             firstTour.Count > 1 && pages.Count == firstTour.Count + 27
             && headings.Distinct().SequenceEqual(Enumerable.Range(1, 28).Select(i => $"Zetteltour: Beispieltour {i:D2}"))
-            && firstTour[^1].Count(run => run.Text == "100") == 2
+            && firstTour[^1].Count(run => run.Text == "Summe Zettel: 1124") == 2
             && pages.SelectMany(page => page).Count(run => run.Text.StartsWith("Beispielweg ")) == 900,
             result);
         Console.WriteLine($"Zetteltouren-PDF – Ergebnis der Zeitprobe: {result}");
@@ -5345,7 +5431,8 @@ static class DistributionExamples
         if (openDialog)
         {
             await session.ClickWithoutWaiting(session.NativeButton("Exportieren"));
-            await session.WaitFor(session.DialogOpen<DistributionTourExportDialog>, "Exportdialog öffnet sich");
+            await session.WaitFor(() => session.DialogOpen<DistributionTourExportDialog>()
+                && session.Tree().ById("tour-export-format") is { } select && !select.Attributes.ContainsKey("disabled"), "Exportdialog öffnet sich");
         }
         await session.Choose("TourExportFormat", format);
         var dialog = session.DialogNode<DistributionTourExportDialog>();
@@ -5662,7 +5749,7 @@ static class DistributionExamples
             && TwiceSideBySide(lines[4], "Musterstadt", "Eichenstraße", "35"),
             Shown(lines.Select(line => string.Join(" ", line.Select(run => $"{run.Text}@{run.X:F0}/{run.Top:F0}")))));
         checks.That("P4-E8", "Am Ende steht zweimal „Summe Zettel: 100“",
-            lines.Count == 6 && TwiceSideBySide(lines[5], "Summe Zettel:", "100"), lines.Count == 0 ? "leer" : PdfText.LineText(lines[^1]));
+            lines.Count == 6 && TwiceSideBySide(lines[5], "Summe Zettel: 100"), lines.Count == 0 ? "leer" : PdfText.LineText(lines[^1]));
         checks.That("P4-K3", "Tourdetail als PDF: Dateiname „zetteltour-zettel-west.pdf“; die Vorschau zeigt Kopf, Team, die Zeilen doppelt und zweimal die Summe wie der Ausdruck",
             export.Name == "zetteltour-zettel-west.pdf" && export.Name == export.File.FileDownloadName && export.Count == 3 && export.Rows.Length == 3
             && export.Href == $"/export/distributiontours/{Stock.WestId}/streets/pdf"
@@ -6025,7 +6112,7 @@ static class DistributionExamples
         checks.That("P4-K3", "Tourdetail: Der Ausdruck und seine Vorschau stehen in derselben Reihenfolge und nennen zweimal die Summe 112",
             print.Count == 8 && TwiceSideBySide(print[2], "Probedorf", "Ahornweg", "7") && TwiceSideBySide(print[3], "Musterstadt", "Ahornweg", "40")
             && TwiceSideBySide(print[4], "Musterstadt", "Birkenallee", "25") && TwiceSideBySide(print[5], "Musterstadt", "Eichenstraße", "35")
-            && TwiceSideBySide(print[6], "Musterstadt", "Zedernweg", "5") && TwiceSideBySide(print[7], "Summe Zettel:", "112")
+            && TwiceSideBySide(print[6], "Musterstadt", "Zedernweg", "5") && TwiceSideBySide(print[7], "Summe Zettel: 112")
             && pdf.Rows.Select(Plain).SequenceEqual(["Probedorf, Ahornweg, 7 · Probedorf, Ahornweg, 7", "Musterstadt, Ahornweg, 40 · Musterstadt, Ahornweg, 40", "Musterstadt, Birkenallee, 25 · Musterstadt, Birkenallee, 25"])
             && pdf.Count == 5 && pdf.Preview.Contains("Summe Zettel: 112 · Summe Zettel: 112"), Shown(Texts(print)));
         checks.That("P4-K3", "Eine Reihenfolge für alle Ausgaben: Keine Renderfehler", list.Errors.Count == 0 && detail.Errors.Count == 0, list.ErrorText + detail.ErrorText);
@@ -6950,14 +7037,18 @@ sealed class QueryPause : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInt
     /// Hält die nächste Abfrage an, mit <paramref name="when"/> die nächste, deren Befehlstext passt. Liefert, wann sie
     /// erreicht ist, und die Freigabe.
     /// </summary>
-    public (Task Reached, Action Release) Arm(Func<string, bool>? when = null)
+    public (Task Reached, Action Release) Arm(Func<string, bool>? when = null, Exception? failure = null)
     {
         lock (_lock)
         {
             var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             (_reached, _release, _when) = (reached, release, when);
-            return (reached.Task, () => release.TrySetResult());
+            return (reached.Task, () =>
+            {
+                if (failure is null) release.TrySetResult();
+                else release.TrySetException(failure);
+            });
         }
     }
 
@@ -10140,7 +10231,7 @@ static class Enforcement
         await using var flyerList = await Open<DistributionTours>(services, app, account, "distribution-tours");
         await flyerList.WaitFor(() => Text(flyerList).Contains(Stock.WestName, StringComparison.Ordinal), "Die Zetteltouren sind geladen");
         await flyerList.ClickWithoutWaiting(flyerList.NativeButton("Exportieren"));
-        await flyerList.WaitFor(() => flyerList.DialogOpen<DistributionTourExportDialog>() && flyerList.Tree().ById("tour-export-format") is not null,
+        await flyerList.WaitFor(() => flyerList.DialogOpen<DistributionTourExportDialog>() && flyerList.Tree().ById("tour-export-preview") is not null,
             "Die Sammelvorschau ist offen");
         var listDialog = flyerList.DialogNode<DistributionTourExportDialog>();
         using var flyerClient = await Grants.ClientOf(app, account);
@@ -10150,6 +10241,20 @@ static class Enforcement
             && flyerList.PathOf(Link(listDialog, "Datei herunterladen")) == "/export/distributiontours/pdf"
             && listFile.Status == HttpStatusCode.OK && listFile.File && flyerList.Errors.Count == 0,
             $"{(int)listFile.Status}: {Plain(listDialog)} {flyerList.ErrorText}");
+
+        await flyerList.Choose("TourExportFormat", "CSV");
+        var removed = await Accounts.Identity(app, async (_, roles) =>
+        {
+            var stored = (await roles.FindByNameAsync(role))!;
+            return (await roles.RemoveClaimAsync(stored, new Claim(Rights.ClaimType, Rights.FlyersRead))).Succeeded;
+        });
+        await flyerList.Choose("TourExportFormat", "PDF");
+        var afterRemoval = flyerList.DialogNode<DistributionTourExportDialog>();
+        var deniedFile = await Get(flyerClient, "export/distributiontours/pdf");
+        checks.That("AC2", "Nach Entzug des Zettelrechts vor dem Rückwechsel auf PDF bleiben nur die Zugriffsmeldung und Schließen",
+            removed && Plain(afterRemoval.ById("tour-export-denied")!) == Rights.Denied(Rights.Missing(Rights.FlyersRead))
+            && afterRemoval.ById("tour-export-preview") is null && !HasDownload(afterRemoval)
+            && deniedFile.Status == HttpStatusCode.Forbidden && !deniedFile.File && flyerList.Errors.Count == 0, Plain(afterRemoval));
     }
 
     // ---- AC3: Felder der Zettelverteilung im Fachdienst (F42) ----

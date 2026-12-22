@@ -1,6 +1,7 @@
 @inject DialogService Dialogs
 @inject AccessService AccessService
 @inject ApplicationDbService ApplicationDbService
+@inject ILogger<DistributionTourExportDialog> Logger
 
 @*
     Beim Öffnen prüft „Exportieren“ das Zettelrecht frisch. Jeder Formatwechsel prüft die Rechte erneut und liest die Zeilen
@@ -38,7 +39,7 @@ else
 <div class="ctm-tour-export">
     <div class="ctm-field">
         <label for="tour-export-format">Format</label>
-        <select id="tour-export-format" name="TourExportFormat" value="@format" @onchange="ChangeFormat">
+        <select id="tour-export-format" name="TourExportFormat" value="@format" disabled="@loadingList" @onchange="ChangeFormat">
             <option value="@Pdf">PDF zum Ausdrucken</option>
             @if (detail is null || mayStreets)
             {
@@ -48,106 +49,117 @@ else
         </select>
     </div>
 
-    <dl class="ctm-tour-team">
-        <div><dt>Umfang</dt><dd id="tour-export-scope">@(printPreview is null ? Scope(count, sum) : "Zetteltouren mit Straßen")</dd></div>
-        <div><dt>Reihenfolge</dt><dd>@(detail is null ? "Nach Namen" : "Nach Straßennamen")</dd></div>
-        <div><dt>Dateiname</dt><dd id="tour-export-filename">@filename.@extension</dd></div>
-        <div><dt>@(printPreview is null ? "Zeilen" : "Touren")</dt><dd id="tour-export-count">@count</dd></div>
-        @if (printPreview is not null)
-        {
-            <div><dt>Zettel insgesamt</dt><dd id="tour-export-sum">@sum</dd></div>
-        }
-    </dl>
-
-    @if (printPreview is not null)
+    @if (loadingList)
     {
-        var empty = printPreview.EmptyTourCount;
-        var zero = printPreview.Tours.Count(tour => tour.FormCount == 0);
-        @if (empty > 0)
-        {
-            <p id="tour-export-empty-tours">@(empty == 1 ? "1 Tour ohne Straßen fehlt im PDF." : $"{empty} Touren ohne Straßen fehlen im PDF.")</p>
-        }
-        @if (zero > 0)
-        {
-            <p id="tour-export-zero-forms">@(zero == 1 ? "1 Tour mit 0 Zetteln ist im PDF enthalten." : $"{zero} Touren mit 0 Zetteln sind im PDF enthalten.")</p>
-        }
-        @if (printPreview.UnassignedStreetCount is int unassigned)
-        {
-            <p id="tour-export-unassigned-streets">@(unassigned == 1 ? "1 Straße ist keiner Zetteltour zugeordnet." : $"{unassigned} Straßen sind keiner Zetteltour zugeordnet.")</p>
-        }
-        @if (count == 0)
-        {
-            <p id="tour-export-no-print" role="status">Keine druckbare Zetteltour. Ordnen Sie zuerst einer Tour mindestens eine Straße zu.</p>
-        }
-        else
-        {
-            <section id="tour-export-preview" aria-label="Vorschau">
-                <h2>Vorschau</h2>
-                <ul>
-                    @foreach (var tour in printPreview.Tours.Take(PreviewRows))
-                    {
-                        <li>@tour.Name · @tour.StreetCount @(tour.StreetCount == 1 ? "Straße" : "Straßen") · @tour.FormCount Zettel</li>
-                    }
-                </ul>
-            </section>
-        }
+        <p id="tour-export-loading" role="status">Die Vorschau wird geladen …</p>
     }
-    else if (format == Pdf && detail is not null)
+    else if (previewFailed)
     {
-        var tour = detail.Tour;
-        <section id="tour-export-preview" aria-label="Vorschau">
-            <h2>Zetteltour: @tour.Name</h2>
-            <p>Team: @tour.Staff</p>
-            @if (count == 0)
-            {
-                <p>Keine Zeilen. Der Ausdruck enthält nur Kopf, Team und die Summe 0.</p>
-            }
-            else
-            {
-                <p>Jede Zeile steht zweimal nebeneinander, zum Auseinanderschneiden.</p>
-            }
-            @foreach (var street in detail.Streets.Take(PreviewRows))
-            {
-                <p class="ctm-tour-export-row"><span>@street.City, @street.Name, @street.DistributionTourFormCount</span> · <span>@street.City, @street.Name, @street.DistributionTourFormCount</span></p>
-            }
-            <p><span>Summe Zettel: @sum</span> · <span>Summe Zettel: @sum</span></p>
-        </section>
+        <p id="tour-export-preview-error" role="alert">Die PDF-Vorschau konnte nicht geladen werden. CSV und Excel sind weiterhin verfügbar. Wechseln Sie für einen neuen Versuch zurück zu PDF.</p>
     }
     else
     {
-        var columns = ExportService.GetProperties(detail is null ? typeof(DistributionTour) : typeof(Street)).ToList();
-        @if (count == 0)
+        <dl class="ctm-tour-team">
+            <div><dt>Umfang</dt><dd id="tour-export-scope">@(printPreview is null ? Scope(count, sum) : "Zetteltouren mit Straßen")</dd></div>
+            <div><dt>Reihenfolge</dt><dd>@(detail is null ? "Nach Namen" : "Nach Straßennamen")</dd></div>
+            <div><dt>Dateiname</dt><dd id="tour-export-filename">@filename.@extension</dd></div>
+            <div><dt>@(printPreview is null ? "Zeilen" : "Touren")</dt><dd id="tour-export-count">@count</dd></div>
+            @if (printPreview is not null)
+            {
+                <div><dt>Zettel insgesamt</dt><dd id="tour-export-sum">@sum</dd></div>
+            }
+        </dl>
+
+        @if (printPreview is not null)
         {
-            <p>Keine Zeilen. Die Datei enthält nur die Spaltenköpfe.</p>
+            var empty = printPreview.EmptyTourCount;
+            var zero = printPreview.Tours.Count(tour => tour.FormCount == 0);
+            @if (empty > 0)
+            {
+                <p id="tour-export-empty-tours">@(empty == 1 ? "1 Tour ohne Straßen fehlt im PDF." : $"{empty} Touren ohne Straßen fehlen im PDF.")</p>
+            }
+            @if (zero > 0)
+            {
+                <p id="tour-export-zero-forms">@(zero == 1 ? "1 Tour mit 0 Zetteln ist im PDF enthalten." : $"{zero} Touren mit 0 Zetteln sind im PDF enthalten.")</p>
+            }
+            @if (printPreview.UnassignedStreetCount is > 0 and int unassigned)
+            {
+                <p id="tour-export-unassigned-streets">@(unassigned == 1 ? "1 Straße ist keiner Zetteltour zugeordnet." : $"{unassigned} Straßen sind keiner Zetteltour zugeordnet.")</p>
+            }
+            @if (count == 0)
+            {
+                <p id="tour-export-no-print" role="status">Keine druckbare Zetteltour. Ordnen Sie zuerst einer Tour mindestens eine Straße zu.</p>
+            }
+            else
+            {
+                <section id="tour-export-preview" aria-label="Vorschau">
+                    <h2>Vorschau</h2>
+                    <ul>
+                        @foreach (var tour in printPreview.Tours.Take(PreviewRows))
+                        {
+                            <li class="ctm-tour-export-row">@tour.Name · @tour.StreetCount @(tour.StreetCount == 1 ? "Straße" : "Straßen") · @tour.FormCount Zettel</li>
+                        }
+                    </ul>
+                </section>
+            }
         }
-        <div class="ctm-tour-export-preview" id="tour-export-preview" tabindex="0" role="region" aria-label="Vorschau der Datei">
-            <table>
-                <caption class="ctm-sr-only">Vorschau</caption>
-                <thead>
-                    <tr>@foreach (var column in columns) { <th scope="col">@column.Key</th> }</tr>
-                </thead>
-                <tbody>
-                    @foreach (var row in rows.Take(PreviewRows))
-                    {
-                        <tr class="ctm-tour-export-row">
-                            @foreach (var column in columns)
-                            {
-                                <td>@ExportService.FormatCell(ExportService.GetValue(row, column.Key))</td>
-                            }
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-    @if (count > PreviewRows)
-    {
-        var remaining = count - PreviewRows;
-        var items = printPreview is not null ? (remaining == 1 ? "Tour" : "Touren") : (remaining == 1 ? "Zeile" : "Zeilen");
-        <p class="ctm-muted" id="tour-export-more">… und @remaining weitere @items.</p>
+        else if (format == Pdf && detail is not null)
+        {
+            var tour = detail.Tour;
+            <section id="tour-export-preview" aria-label="Vorschau">
+                <h2>Zetteltour: @tour.Name</h2>
+                <p>Team: @tour.Staff</p>
+                @if (count == 0)
+                {
+                    <p>Keine Zeilen. Der Ausdruck enthält nur Kopf, Team und die Summe 0.</p>
+                }
+                else
+                {
+                    <p>Jede Zeile steht zweimal nebeneinander, zum Auseinanderschneiden.</p>
+                }
+                @foreach (var street in detail.Streets.Take(PreviewRows))
+                {
+                    <p class="ctm-tour-export-row"><span>@street.City, @street.Name, @street.DistributionTourFormCount</span> · <span>@street.City, @street.Name, @street.DistributionTourFormCount</span></p>
+                }
+                <p><span>Summe Zettel: @sum</span> · <span>Summe Zettel: @sum</span></p>
+            </section>
+        }
+        else
+        {
+            var columns = ExportService.GetProperties(detail is null ? typeof(DistributionTour) : typeof(Street)).ToList();
+            @if (count == 0)
+            {
+                <p>Keine Zeilen. Die Datei enthält nur die Spaltenköpfe.</p>
+            }
+            <div class="ctm-tour-export-preview" id="tour-export-preview" tabindex="0" role="region" aria-label="Vorschau der Datei">
+                <table>
+                    <caption class="ctm-sr-only">Vorschau</caption>
+                    <thead>
+                        <tr>@foreach (var column in columns) { <th scope="col">@column.Key</th> }</tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in rows.Take(PreviewRows))
+                        {
+                            <tr class="ctm-tour-export-row">
+                                @foreach (var column in columns)
+                                {
+                                    <td>@ExportService.FormatCell(ExportService.GetValue(row, column.Key))</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        @if (count > PreviewRows)
+        {
+            var remaining = count - PreviewRows;
+            var items = printPreview is not null ? (remaining == 1 ? "Tour" : "Touren") : (remaining == 1 ? "Zeile" : "Zeilen");
+            <p class="ctm-muted" id="tour-export-more">… und @remaining weitere @items.</p>
+        }
     }
     <div class="ctm-actions">
-        @if (printPreview is null || count > 0)
+        @if (!loadingList && !previewFailed && (printPreview is null || count > 0))
         {
             <a class="ctm-btn primary" href="@Href()" download><CtmIcon Name="download" />Datei herunterladen</a>
         }
@@ -162,8 +174,6 @@ else
     private const string Excel = "excel";
     private const int PreviewRows = 3;
 
-    [Parameter] public DistributionTourPrintPreview? PrintPreview { get; set; }
-
     /// <summary>Die Zetteltour mit ihren Straßen in der Reihenfolge des Tourdetails.</summary>
     [Parameter] public DistributionTourDetail? Detail { get; set; }
 
@@ -174,26 +184,32 @@ else
     private DistributionTourPrintPreview? printPreview;
     private List<object> rows = [];
     private bool mayStreets;
+    private bool loadingList;
+    private bool previewFailed;
     private string? denied;
     private int changes;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        // Die Daten beim Öffnen hat „Exportieren“ eben mit dem frisch geprüften Zettelrecht übergeben.
         detail = Detail;
         mayStreets = CanReadStreets;
-        printPreview = PrintPreview;
-        if (detail is not null) rows = detail.Streets.Cast<object>().ToList();
+        if (detail is null)
+            await LoadFormat(Pdf);
+        else
+            rows = detail.Streets.Cast<object>().ToList();
     }
+
+    private Task ChangeFormat(ChangeEventArgs args) =>
+        LoadFormat(args.Value?.ToString() switch { Pdf => Pdf, Excel => Excel, _ => Csv });
 
     /// <summary>
     /// Ein neues Format gilt erst nach frischer Prüfung und mit frisch gelesenen Zeilen. Bis dahin bleibt der bisherige
     /// Stand sichtbar; ein überholtes Ergebnis ersetzt weder ein neueres noch eine Ablehnung.
     /// </summary>
-    private async Task ChangeFormat(ChangeEventArgs args)
+    private async Task LoadFormat(string next)
     {
-        var chosen = args.Value?.ToString();
-        var next = chosen is Pdf or Excel ? chosen : Csv;
+        if (loadingList) return;
+        loadingList = Detail is null;
         var version = ++changes;
         try
         {
@@ -230,6 +246,7 @@ else
             printPreview = loadedPreview;
             rows = loadedRows;
             mayStreets = access.Has(Rights.StreetsRead);
+            previewFailed = false;
         }
         catch (AccessDeniedException ex)
         {
@@ -238,6 +255,18 @@ else
             printPreview = null;
             rows = [];
             denied = ex.Message;
+        }
+        catch (Exception ex) when (Detail is null && next == Pdf)
+        {
+            Logger.LogWarning(ex, "Die PDF-Vorschau der Zetteltouren konnte nicht geladen werden.");
+            format = Pdf;
+            printPreview = null;
+            rows = [];
+            previewFailed = true;
+        }
+        finally
+        {
+            loadingList = false;
         }
     }
 
