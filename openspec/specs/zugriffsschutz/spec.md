@@ -47,7 +47,7 @@ Die Oberfläche blendet Menüpunkte, Knöpfe, Formate und Startabschnitte ohne R
 | Abholungen | Menü, „Abholung erfassen“, „Bearbeiten“, „Löschen“, „Exportieren“, „Korrigieren“ | Seiten `/registrations`, `/registration/…`; Fachdienst lesen, anlegen, ändern, löschen; `/export/registrations/…` |
 | Geld | „Einnahmen“ und „Spenden“ auf Start | Summen im Fachdienst für Start |
 | Sammlung | Menü, Tourkarten, Tourdetail, „Team bearbeiten“, erlaubte Formate samt Vorschau | `/collection-tours…`, `/collection-tour/…`, `/export/collectiontours/…` |
-| Zettelverteilung | Menü, Tourdetail, Exporte | `/distribution-tour…`, `/export/distributiontours/…`; CSV und Excel des Tourdetails über `/export/streets/…` mit Straßenrecht |
+| Zettelverteilung | Menü, Tourdetail, Exporte | `/distribution-tour…`, `/export/distributiontours/…` einschließlich Sammeldruck unter `/export/distributiontours/pdf`; CSV und Excel des Tourdetails über `/export/streets/…` und die Anzahl nicht zugeordneter Straßen in der Sammelvorschau mit Straßenrecht |
 | Straßen | Menü, „Zu klären“, „Straßen zuordnen“ | `/streets`, `/street/…`, `/export/streets/…` |
 | Annahmestellen | Menü, Formular, Exporte | `/registration-point…`, `/export/registrationpoints/…` |
 | Verwaltung | „Benutzer“, „Rollen“ | `/application-user…`, `/application-role…`, `odata/Identity/…` in beiden Schreibweisen |

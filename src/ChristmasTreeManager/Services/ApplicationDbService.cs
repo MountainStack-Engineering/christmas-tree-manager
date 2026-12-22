@@ -638,6 +638,40 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
         return detail is null ? null : DistributionTourExport.Create(detail.Tour, detail.Streets.ToList());
     }
 
+    /// <summary>Alle druckbaren Zetteltouren mit ihren Straßen in einer Abfrage, jeweils nach Namen und ID.</summary>
+    public async Task<List<DistributionTourExport>> GetDistributionTourExports(CancellationToken cancellationToken = default)
+    {
+        await Require(Rights.FlyersRead);
+        var streets = FlyerStreets(_context.Streets.AsNoTracking());
+        return await _context.DistributionTours.AsNoTracking().AsSingleQuery()
+            .Where(tour => tour.Streets.Any())
+            .OrderBy(tour => tour.Name).ThenBy(tour => tour.Id)
+            .Select(tour => new DistributionTourExport
+            {
+                Id = tour.Id,
+                Name = tour.Name,
+                Staff = tour.Staff,
+                Streets = streets.Where(street => street.DistributionTourId == tour.Id)
+                    .OrderBy(street => street.Name).ThenBy(street => street.Id).ToList()
+            })
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>Tourübersicht für den Sammeldruck, mit der Anzahl nicht zugeordneter Straßen nur mit Straßenrecht.</summary>
+    public async Task<DistributionTourPrintPreview> GetDistributionTourPrintPreview(CancellationToken cancellationToken = default)
+    {
+        var current = await Require(Rights.FlyersRead);
+        var rows = await _context.DistributionTours.AsNoTracking()
+            .OrderBy(tour => tour.Name).ThenBy(tour => tour.Id)
+            .Select(tour => new DistributionTourPrintRow(tour.Name, tour.Streets.Count,
+                tour.Streets.Sum(street => (long)street.DistributionTourFormCount)))
+            .ToListAsync(cancellationToken);
+        int? unassigned = current.Has(Rights.StreetsRead)
+            ? await _context.Streets.CountAsync(street => street.DistributionTourId == null, cancellationToken)
+            : null;
+        return new(rows.Where(row => row.StreetCount > 0).ToList(), rows.Count(row => row.StreetCount == 0), unassigned);
+    }
+
     public async Task<DistributionTour?> GetDistributionTourById(string id, CancellationToken cancellationToken = default)
     {
         await Require(Rights.FlyersRead);
