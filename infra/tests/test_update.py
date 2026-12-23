@@ -1,4 +1,5 @@
 from contextlib import closing
+import json
 import shutil
 import sqlite3
 import subprocess
@@ -34,6 +35,24 @@ class UpdateTest(Server):
             self.ctm("update")
             self.assert_unchanged()
         self.assertNotIn("pull", self.world()["calls"])
+
+    def test_newest_successful_build_despite_an_outdated_filtered_list(self):
+        new = self.publish()
+        self.service.outdated_runs = [record(1000, self.commits[0])]
+        self.service.runs += [record(NEW_ID + 1, self.commits[1]) | {"conclusion": "failure"},
+                              record(NEW_ID + 2, self.commits[1]) | {"conclusion": None}]
+        self.ctm("update")
+        self.assertEqual((self.state()["image"], self.state()["run"]), (new, NEW_ID))
+
+    def test_prepared_spare_does_nothing(self):
+        shutil.rmtree(self.data)
+        self.publish()
+        before = self.world()["calls"]
+        self.ctm("update")
+        self.ctm("backup")
+        self.assertEqual(self.world()["calls"], before)
+        self.assertEqual((self.service.messages, self.service.files), ([], {}))
+        self.assertEqual(sorted(p.name for p in self.data.iterdir()), ["lock", "state.json"])
 
     def test_wrong_provenance_is_reported_once(self):
         self.publish(attested_commit=self.commits[0])
@@ -209,9 +228,22 @@ class SwitchesTest(Server):
         shutil.copytree(OPS, release / "infra/ops", ignore=shutil.ignore_patterns("__pycache__"))
         with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("DELETE FROM AspNetUserRoles")
+            db.execute("DELETE FROM AspNetRoleClaims")
         args = ["install", "--image", image("c"), "--run", "1", "--attempt", "1", "--commit", self.commits[0]]
         self.ctm(*args, script=release / "infra/ops/ctm.py", fails=True)
         self.assertNotIn("up", self.world()["calls"][1:])
+
+    def test_install_with_stored_rights_ignores_the_first_account(self):
+        release = self.home / "releases" / self.commits[0]
+        shutil.copytree(OPS, release / "infra/ops", ignore=shutil.ignore_patterns("__pycache__"))
+        (self.data / "state.json").unlink()
+        (self.etc / "app.env").write_text("")
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("DELETE FROM AspNetUserRoles")
+        first = self.publish()
+        args = ["install", "--image", first, "--run", "1000", "--attempt", "1", "--commit", self.commits[0]]
+        self.ctm(*args, script=release / "infra/ops/ctm.py")
+        self.assertEqual(self.state()["image"], first)
 
     def test_install_refuses_without_database(self):
         release = self.home / "releases" / self.commits[0]
@@ -220,6 +252,76 @@ class SwitchesTest(Server):
         args = ["install", "--image", image("c"), "--run", "1", "--attempt", "1", "--commit", self.commits[0]]
         self.ctm(*args, script=release / "infra/ops/ctm.py", fails=True)
         self.assertNotIn("pull", self.world()["calls"])
+
+
+class TakeoverTest(Server):
+    """A prepared spare: no version, no data, an empty app.env and the files of the person."""
+
+    def setUp(self):
+        super().setUp()
+        self.backup, self.token = self.root / "restored.db", self.root / "token"
+        self.database.rename(self.backup)
+        self.token.write_text("invented-token")
+        (self.data / "state.json").unlink()
+        (self.data / "gate/open").unlink()
+        (self.etc / "app.env").write_text("")
+        (self.etc / "tunnel").mkdir()
+        world = self.world()
+        world.update(running="", calls=[])
+        self.world_file.write_text(json.dumps(world))
+
+    def takeover(self, **kwargs):
+        self.ctm("takeover", str(self.backup), str(self.token), **kwargs)
+
+    def assert_closed_without_version(self):
+        self.assertNotIn("image", self.state())
+        self.assertFalse(self.is_open())
+        self.assertTrue((self.data / "pause").exists())
+
+    def test_takeover_stays_closed_until_open(self):
+        new = self.publish()
+        self.takeover()
+        self.assertEqual((self.state()["image"], self.state()["run"]), (new, NEW_ID))
+        self.assertEqual((self.home / "current").resolve().name, self.commits[1])
+        self.assertFalse(self.is_open())
+        self.assertTrue((self.data / "pause").exists())
+        self.assertEqual((self.etc / "tunnel/token").read_text(), "invented-token")
+        self.assertEqual([p.stat().st_mode & 0o777 for p in (self.database, self.etc / "tunnel/token")],
+                         [0o600, 0o400])
+        self.ctm("open")
+        self.assertTrue(self.is_open())
+
+    def test_second_run_after_a_failed_start(self):
+        new = self.publish()
+        self.set_world("behaviour", new, "down")
+        self.takeover(fails=True)
+        self.assert_closed_without_version()
+        journal = self.database.with_name(database.NAME + "-journal")
+        journal.write_text("left over")
+        self.set_world("behaviour", new, "ok")
+        self.takeover()
+        self.assertEqual(self.state()["image"], new)
+        self.assertIn("rm", self.world()["calls"])
+        self.assertFalse(journal.exists())
+
+    def test_wrong_provenance_names_the_reason(self):
+        self.publish(attested_commit=self.commits[0])
+        self.takeover(fails=True)
+        self.assertIn("Herkunft", self.stderr)
+        self.assert_closed_without_version()
+        self.assertNotIn("up", self.world()["calls"])
+
+    def test_refused_where_a_version_is_installed(self):
+        self.publish()
+        self.database.write_text("live data")
+        (self.etc / "tunnel/token").write_text("live token")
+        self.save({"run": 1000, "attempt": 1, "commit": self.commits[0], "image": self.old})
+        self.takeover(fails=True)
+        self.assertIn("schon eine Version", self.stderr)
+        self.assertEqual(self.database.read_text(), "live data")
+        self.assertEqual((self.etc / "tunnel/token").read_text(), "live token")
+        self.assertEqual(self.world()["calls"], [])
+        self.assertFalse((self.data / "pause").exists())
 
 
 if __name__ == "__main__":

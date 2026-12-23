@@ -29,6 +29,9 @@ def parse(argv):
     setup.add_argument("--attempt", type=int, required=True)
     setup.add_argument("--commit", required=True)
     setup.add_argument("--migrate", action="store_true", help="the image changes the database schema")
+    taking = commands.add_parser("takeover", help="make a prepared spare the CTM server")
+    taking.add_argument("database", type=Path)
+    taking.add_argument("token", type=Path)
     for name in ("backup", "open", "close", "status"):
         commands.add_parser(name)
     restoring = commands.add_parser("restore")
@@ -56,6 +59,13 @@ def execute(args, state):
         elif args.command == "install":
             build = {"run": args.run, "attempt": args.attempt, "commit": args.commit}
             update.install(state, ROOT, args.image, build, args.migrate)
+        elif args.command == "takeover":
+            try:
+                update.takeover(state, args.database, args.token)
+            except update.Rejected as reason:
+                # Our own texts without private values: the person has to see why it stopped.
+                print(reason, file=sys.stderr)
+                raise
         elif args.command == "close":
             (DATA / "pause").touch()
             update.close_gate(state)

@@ -34,7 +34,8 @@ def github(path):
 
 
 def newest_build():
-    query = "actions/workflows/master_build-image.yml/runs?branch=main&event=push&status=success&per_page=20"
+    # No status filter: GitHub sometimes leaves runs out of a list filtered that way. The conclusion is checked here.
+    query = "actions/workflows/master_build-image.yml/runs?branch=main&event=push&per_page=20"
     builds = [b for b in github(query)["workflow_runs"]
               if b["path"] == WORKFLOW and b["head_branch"] == "main" and b["event"] == "push"
               and b["conclusion"] == "success" and b["head_repository"]["full_name"] == REPOSITORY]
@@ -201,12 +202,16 @@ def is_known(state, build):
     return [build["run"], build["attempt"]] <= newest
 
 
+def fetch_main():
+    git("fetch", "--quiet", "origin", "+refs/heads/main:refs/remotes/origin/main")
+
+
 def find_update(state):
     """The next version to install as (build, image), or None."""
     build = newest_build()
     if not build or is_known(state, build):
         return None
-    git("fetch", "--quiet", "origin", "+refs/heads/main:refs/remotes/origin/main")
+    fetch_main()
     try:
         if not (is_ancestor(build["commit"], "refs/remotes/origin/main")
                 and is_ancestor(state["commit"], build["commit"])):
@@ -301,13 +306,19 @@ def install(state, release, image, build, migrate=False):
     require(re.fullmatch(re.escape(IMAGE) + r"@sha256:[a-f0-9]{64}", image), "Give the CTM image by digest")
     write(DATA / "pause", b"")
     close_gate(state)
-    check_accounts(active=False)
+    with closing(database.connect(DATA / "data" / database.NAME)) as db:
+        first = not database.has_rights(db)
+    if first:
+        check_accounts(active=False)
     declared = check_platform(inspect_image(image))
     present = database.migrations(DATA / "data" / database.NAME)
     require(declared >= present if migrate else declared == present, "Image and database schema do not match")
     snapshot()
     start(release, image)
-    check_accounts(active=True)
+    if first:
+        check_accounts(active=True)
+    else:
+        keep_builtin_disabled(state)
     previous = state.get("commit")
     state.pop("rejected", None)
     state.update(build, image=image, previous=previous)
@@ -315,3 +326,41 @@ def install(state, release, image, build, migrate=False):
     mark_checked(state)
     save_state(state)
     set_current(release)
+
+
+def place(path, content, mode):
+    """Write a private file for the containers, owned like the folder that the playbook made for it."""
+    owner = path.parent.stat()
+    write(path, content, mode)
+    os.chown(path, owner.st_uid, owner.st_gid)
+
+
+def takeover(state, source, token):
+    """Make a prepared spare the CTM server: the given data and the newest build, closed until `ctm open`."""
+    if "image" in state:
+        raise Rejected("Auf diesem Server ist schon eine Version installiert. Nichts wurde geändert.")
+    with closing(database.connect(source)) as db:
+        database.check(db)
+    content, secret = source.read_bytes(), token.read_bytes()
+    if not secret.strip():
+        raise Rejected("Die Datei mit dem Tunnel-Token ist leer.")
+    write(DATA / "pause", b"")
+    # A failed earlier attempt may have left containers that hold the database.
+    containers = run("docker", "ps", "--all", "--quiet").decode().split()
+    if containers:
+        run("docker", "rm", "--force", *containers)
+    target = DATA / "data" / database.NAME
+    for suffix in ("-wal", "-shm", "-journal"):
+        target.with_name(target.name + suffix).unlink(missing_ok=True)
+    place(target, content, 0o600)
+    place(ETC / "tunnel" / "token", secret, 0o400)
+    build = newest_build()
+    if not build:
+        raise Rejected("GitHub nennt keine erfolgreiche Version.")
+    fetch_main()
+    if not is_ancestor(build["commit"], "refs/remotes/origin/main"):
+        raise Rejected("Die neueste Version liegt nicht auf main.")
+    image = verified_image(build)
+    release = export(build["commit"]).resolve()
+    playbook(release)
+    install(state, release, image, build)

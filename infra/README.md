@@ -17,6 +17,8 @@ flowchart LR
     Server -- "Alarme" --> Teams
 ```
 
+Ein zweiter Server (`ctb-ctm-prod-app02`) steht als [Ersatz](#ersatzserver-übernehmen) bereit. Er ist gleich eingerichtet, hat aber keine Daten und kein Tunnel-Token.
+
 Die App hat keinen Weg ins Internet. Server, Zugang und DNS beschreibt [Terraform](terraform/README.md).
 
 Jeder Merge nach `main` kommt von selbst auf den Server: Herkunft prüfen, Datenbank kopieren, neue Version starten, prüfen. Schlägt das fehl, läuft wieder die vorige Version und Teams meldet es.
@@ -37,7 +39,7 @@ Alle Befehle laufen auf dem Server. SSH wird dafür in Terraform geöffnet und d
 | Protokolle | `journalctl -u ctm-update -u ctm-backup`, `sudo docker logs ctm-app-1` |
 | Version ändert die Datenbank | Siehe unten |
 | Sicherung zurückspielen | Siehe unten |
-| Server verloren | Neuer Server, [Erstinstallation](#erstinstallation) mit der zurückgespielten Sicherung. Alle melden sich neu an. |
+| Server verloren | [Ersatzserver übernehmen](#ersatzserver-übernehmen) |
 
 ### Version mit geänderter Datenbank
 
@@ -83,6 +85,66 @@ Der Block bricht beim ersten Fehler ab, CTM bleibt dann geschlossen. Die alte Da
 
 Danach die Kopie vom Server und vom eigenen Rechner löschen.
 
+## Ersatzserver übernehmen
+
+Der Ersatz übernimmt nie von selbst. Danach müssen sich alle neu anmelden.
+
+1. Den verlorenen Server bei Contabo ausschalten. Nie dürfen zwei Server gleichzeitig antworten. Erst weitermachen, wenn Contabo ihn als ausgeschaltet zeigt.
+2. SSH zum Ersatzserver [mit Terraform öffnen](terraform/README.md#server). Dabei seinen Namen und seine Zustandsdatei verwenden.
+3. Die neueste Sicherung auf den eigenen Rechner laden und entschlüsseln ([Schritte 1 und 2](#sicherung-zurückspielen)).
+4. Das Tunnel-Token holen und beide Dateien auf den Ersatzserver kopieren:
+
+```sh
+terraform -chdir=infra/terraform/edge output -raw tunnel_token > token
+scp wiederhergestellt.db token admin@<Adresse des Ersatzservers>:
+```
+
+5. Auf dem Ersatzserver:
+
+```sh
+sudo ctm takeover wiederhergestellt.db token && sudo ctm open
+```
+
+Der Befehl nimmt die neueste erfolgreiche Version von `main` und prüft ihre Herkunft. Bricht er ab, bleibt CTM geschlossen. Nach dem Beheben der Ursache einfach noch einmal ausführen. Startet die neueste Version nicht, die Version davor installieren: ihren Code wie in [Schritt 4 der Erstinstallation](#erstinstallation) ohne `git clone` bereitlegen, mit `sudo docker pull` den Digest holen und dann Schritt 7 ausführen.
+
+6. Die Anmeldung prüfen, dann `sudo ctm backup`.
+7. SSH wieder schließen. Die Datenbank und die Datei `token` auf beiden Rechnern löschen.
+8. Der alte Server darf erst wieder starten, wenn sein Tunnel-Token entfernt ist. Dafür bei Contabo das Rettungssystem starten, den Datenträger einhängen und dort `etc/ctm/tunnel/token` und `opt/ctm/current` löschen. Ohne `current` sichert und aktualisiert er nicht mehr.
+
+## Ersatzserver vorbereiten
+
+1. [Schritte 4 und 5 der Erstinstallation](#erstinstallation) ausführen, aber ohne `app.env` und ohne Tunnel-Token.
+2. `sudo install -m 600 /dev/null /etc/ctm/app.env` legt `app.env` leer an. Die Rechte stehen schon in der Datenbank.
+3. `sudo ln -sfn /opt/ctm/releases/<commit> /opt/ctm/current`
+
+Mit diesem Verweis laufen die Zeitschaltungen und tun nichts, bis eine Version installiert ist.
+
+### Übernahme proben
+
+Bei der Probe läuft CTM auf dem ersten Server weiter. Deshalb gilt:
+
+- Der Ersatz bekommt nie das echte Tunnel-Token, sonst antworten zwei Server.
+- Er darf keine Kopien in den echten Sicherungsordner legen. Dafür liegt `upload.key` während der Probe beiseite. Die Zeitschaltungen anzuhalten reicht nicht, weil die Übernahme sie wieder startet.
+
+Nur die Datenbank auf den Ersatz kopieren und dort:
+
+```sh
+sudo mv /etc/ctm/upload.key /etc/ctm/upload.key.probe && echo probe > token && sudo ctm takeover wiederhergestellt.db token
+```
+
+CTM bleibt geschlossen. Danach wird der Server wieder ein leerer Ersatz:
+
+```sh
+sudo sh -eu <<'ENDE'
+rm -f /var/lib/ctm/state.json
+docker ps --all --quiet | xargs -r docker rm --force
+rm -f /var/lib/ctm/data/ChristmasTreeManager.db* /var/lib/ctm/pause /var/lib/ctm/gate/open
+rm -rf /var/lib/ctm/snapshots/* /var/lib/ctm/outgoing
+rm -f /etc/ctm/tunnel/token wiederhergestellt.db token
+mv /etc/ctm/upload.key.probe /etc/ctm/upload.key
+ENDE
+```
+
 ## Erstinstallation
 
 1. Server und Cloudflare mit [Terraform](terraform/README.md) anlegen. In `allow_emails` steht zuerst nur die eigene Adresse.
@@ -119,14 +181,14 @@ sudo ansible-playbook -i localhost, -c local /opt/ctm/releases/<commit>/infra/an
 2. `sudo ctm close`, dann `sudo ctm backup`. In SharePoint prüfen, dass die letzte Datei da ist, und sie zur Probe zurücklesen.
 3. Entscheiden, wie lange die Sicherungen bleiben, und das Datum notieren.
 4. DNS, Tunnel und Zugang entfernen (`terraform destroy` in `terraform/edge`).
-5. Daten löschen: auf dem Server `sudo docker rm -f $(sudo docker ps -aq)` und `sudo rm -rf /var/lib/ctm /etc/ctm`; in SharePoint die Sicherungen samt Papierkorb zum notierten Datum; auf eigenen Rechnern Kopien und Schlüssel.
-6. Den Zugang der Entra-App entziehen. Der Contabo-Vertrag endet am 18. Februar 2027; vorher im Kundenkonto prüfen, dass er gekündigt ist.
+5. Daten löschen: auf beiden Servern `sudo docker rm -f $(sudo docker ps -aq)` und `sudo rm -rf /var/lib/ctm /etc/ctm`; in SharePoint die Sicherungen samt Papierkorb zum notierten Datum; auf eigenen Rechnern Kopien und Schlüssel.
+6. Den Zugang der Entra-App entziehen. Beide Contabo-Verträge enden am 18. Februar 2027; vorher im Kundenkonto prüfen, dass sie gekündigt sind.
 
 ## Bewusste Abkürzungen
 
-- Ein Server ohne Ersatz. Bei Ausfall gehen höchstens die Änderungen seit der letzten Sicherung verloren (etwa eine Stunde).
+- Der Ersatzserver übernimmt nicht von selbst und niemand überwacht ihn. Bei einem Ausfall können die Änderungen der letzten Stunde verloren gehen.
 - Gesichert wird nur die Datenbank. Nach einem Serververlust melden sich alle neu an.
-- Versionen mit geänderter Datenbank nur von Hand; dabei wird die Herkunft des Images nicht automatisch geprüft.
+- Versionen mit geänderter Datenbank nur von Hand. Dabei wird die Herkunft des Images nicht automatisch geprüft.
 - Die Herkunft wird über GitHub per TLS geglaubt, die Signatur wird nicht nachgerechnet. Das schützt vor Fremden, nicht vor Personen mit Schreibrecht am Repository.
 - Alarme kommen vom Server selbst. Fällt er ganz aus, meldet niemand etwas.
 - Alte Images bleiben auf dem Server liegen.

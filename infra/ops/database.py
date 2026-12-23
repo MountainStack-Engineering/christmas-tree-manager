@@ -74,6 +74,11 @@ def builtin_disabled(db):
     """).fetchall() == [("SuperUser", None, 0)]
 
 
+def has_rights(db):
+    """Whether role rights are stored. The app writes its defaults only into a database without any."""
+    return db.execute("SELECT 1 FROM AspNetRoleClaims WHERE ClaimType='ctm:recht' LIMIT 1").fetchone() is not None
+
+
 def account(db, identifier):
     """Find one usable account by user name, else by e-mail address."""
     require(isinstance(identifier, str) and identifier and identifier.strip() == identifier, "Invalid account input")
