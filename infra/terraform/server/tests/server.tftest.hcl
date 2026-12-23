@@ -8,6 +8,7 @@ mock_provider "contabo" {
 }
 
 variables {
+  name                 = "ctb-ctm-prod-app01"
   image_id             = "00000000-0000-0000-0000-000000000000"
   ssh_public_key       = "ssh-ed25519 AAAAinventedAdminKey test"
   ssh_host_key_private = "-----BEGIN OPENSSH PRIVATE KEY-----\ninvented\n-----END OPENSSH PRIVATE KEY-----\n"
@@ -49,6 +50,33 @@ run "names_and_closed_by_default" {
     ])
     error_message = "cloud-init must carry the given host key, the admin user and only the two packages."
   }
+}
+
+run "spare_server" {
+  command = plan
+
+  variables {
+    name = "ctb-ctm-prod-app02"
+  }
+
+  # The mocked state holds the first server. The plan shows what the name decides.
+  assert {
+    condition = (
+      contabo_instance.server.display_name == "ctb-ctm-prod-app02" &&
+      contabo_instance.server.product_id == "V153" &&
+      contabo_secret.admin.name == "ctb-ctm-prod-app02" &&
+      contabo_firewall.server.name == "ctb-ctm-prod-app02"
+    )
+    error_message = "The spare must carry its own name and product."
+  }
+}
+
+run "refuse_unknown_name" {
+  command = plan
+  variables {
+    name = "ctb-ctm-prod-app03"
+  }
+  expect_failures = [var.name]
 }
 
 run "other_inputs_never_reinstall" {

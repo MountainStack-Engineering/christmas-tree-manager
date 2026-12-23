@@ -36,6 +36,11 @@ def finish(code=0, out=""):
     print(out, end="")
     sys.exit(code)
 
+if args[0] == "ps":
+    finish(out="app1\n" if world["running"] else "")
+if args[0] == "rm":
+    world["running"] = ""
+    finish()
 if args[0] == "pull":
     finish(0 if args[-1] in world["images"] else 1)
 if args[0] == "image":
@@ -126,7 +131,8 @@ class Service:
                 self.wfile.write(body)
 
             def do_GET(self):
-                self.reply(*service.get(unquote(urlsplit(self.path).path)))
+                url = urlsplit(self.path)
+                self.reply(*service.get(unquote(url.path), url.query))
 
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
@@ -148,10 +154,11 @@ class Service:
 
     def reset(self):
         self.runs, self.attestations, self.files, self.messages = [], {}, {}, []
+        self.outdated_runs = []
         self.github_down = self.teams_down = False
         self.broken_uploads = self.corrupted_uploads = 0
 
-    def get(self, path):
+    def get(self, path, query):
         if path.startswith("/graph/"):
             if "/download/" in path:
                 return 200, self.files[path.rsplit("/", 1)[1]]
@@ -167,7 +174,8 @@ class Service:
                 return 404, {}
             payload = base64.b64encode(json.dumps(self.attestations[digest]).encode()).decode()
             return 200, {"attestations": [{"bundle": {"dsseEnvelope": {"payload": payload}}}]}
-        return 200, {"workflow_runs": self.runs}
+        # Like the real one, a list filtered by status can lag behind.
+        return 200, {"workflow_runs": self.outdated_runs if "status=" in query else self.runs}
 
     def put(self, path, body):
         name = path.rsplit(":/", 2)[1]
@@ -274,6 +282,7 @@ class Server(unittest.TestCase):
     def ctm(self, *args, fails=False, script=None, **kwargs):
         result = subprocess.run([sys.executable, "-I", "-B", script or self.ops / "ctm.py", *args], env=self.env, capture_output=True,
                                 text=True, timeout=30, **kwargs)
+        self.stderr = result.stderr
         self.assertEqual(result.returncode != 0, fails, result.stderr)
         return result.stdout
 
@@ -308,10 +317,11 @@ class Server(unittest.TestCase):
         commit = commit or self.commits[1]
         digest = "sha256:" + character * 64
         tag = f"{update.IMAGE}:run-{run_id}-1"
-        self.set_world("images", tag, {
-            "Os": "linux", "Architecture": "amd64",
-            "RepoDigests": [update.IMAGE.removeprefix("docker.io/") + "@" + digest],
-            "Config": {"User": "1654", "Labels": {update.LABEL: ",".join(migrations)}}})
+        info = {"Os": "linux", "Architecture": "amd64",
+                "RepoDigests": [update.IMAGE.removeprefix("docker.io/") + "@" + digest],
+                "Config": {"User": "1654", "Labels": {update.LABEL: ",".join(migrations)}}}
+        for reference in (tag, image(character)):
+            self.set_world("images", reference, info)
         self.service.runs = [record(run_id, commit)]
         self.service.attestations[digest] = statement(digest, run_id, attested_commit or commit)
         return image(character)

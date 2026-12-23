@@ -1,3 +1,14 @@
+variable "name" {
+  description = "Which server this state belongs to."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = contains(keys(local.products), var.name)
+    error_message = "Use ctb-ctm-prod-app01 or ctb-ctm-prod-app02."
+  }
+}
+
 variable "image_id" {
   description = "Contabo image UUID of Ubuntu 24.04. A change reinstalls the server."
   type        = string
