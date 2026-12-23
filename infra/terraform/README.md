@@ -2,7 +2,8 @@
 
 Two independent roots, each with a local state file that stays outside the repository:
 
-- `server/`: the Contabo server, its first installation and the provider firewall.
+- `server/`: one Contabo server, its first installation and the provider firewall. The
+  season server and its spare use this root with one state file each.
 - `edge/`: Cloudflare tunnel, Access and DNS.
 
 Use Terraform 1.14.6. State and plan files contain secrets: keep them in a private,
@@ -15,6 +16,7 @@ Credentials come from `CNTB_OAUTH2_CLIENT_ID`, `CNTB_OAUTH2_CLIENT_SECRET`,
 
 | Variable | Content |
 | --- | --- |
+| `name` | `ctb-ctm-prod-app01` (season server) or `ctb-ctm-prod-app02` (spare), decides the product |
 | `image_id` | Contabo image UUID of Ubuntu 24.04 |
 | `ssh_public_key` | ed25519 key that may log in as `admin` |
 | `ssh_host_key_private`, `ssh_host_key_public` | host key generated beforehand (`ssh-keygen -t ed25519 -N ''`) |
@@ -24,11 +26,26 @@ Credentials come from `CNTB_OAUTH2_CLIENT_ID`, `CNTB_OAUTH2_CLIENT_SECRET`,
 that changed inputs never reinstall a server with data. To reinstall on purpose, remove
 these three names from `ignore_changes` in `server/main.tf` for that one apply.
 
-First installation of the existing server, with the three names removed as described
-above. **The apply erases it.** The server and its
+Each server has its own state file, `/private/ctm-server.tfstate` for the season server
+and `/private/ctm-spare.tfstate` for the spare. To change from one to the other, set
+`TF_VAR_name` and run `terraform init -reconfigure -backend-config=path=…` with its file.
+Never use `-migrate-state`. A plan that renames the server means that name and state
+file do not belong together: do not apply it.
+
+### First installation of an existing server
+
+Remove the three names as described above. **The apply erases the server.** The server and its
 provider firewall, which drops everything, both exist already and are imported, so that
 the server is never without one. Only the SSH key secret is created. The contract is
 cancelled and ends on 18 February 2027.
+
+The old provider firewall of the spare has other rules than a single drop rule. For its
+first apply, also remove the two entries from `ignore_changes` of the firewall, or the
+last rule keeps fields of the rule that stood there and no longer drops everything. The
+plan has to show two rules, the last one a drop with `protocol = "any"`, no ports and no
+source.
+
+The commands for the season server; for the spare use its name and state file:
 
 ```sh
 terraform init -backend-config=path=/private/ctm-server.tfstate
@@ -44,7 +61,7 @@ therefore no proof of a reinstall: verify the host key on the first connection
 (`ssh -o StrictHostKeyChecking=yes` with a `known_hosts` line made from the public
 host key). If the key does not match, remove the instance from the state
 (`terraform state rm contabo_instance.server`), import it again and repeat. The same
-steps reinstall a server whose inputs have not changed. Then restore `ignore_changes`.
+steps reinstall a server whose inputs have not changed. Then restore every `ignore_changes`.
 
 Open SSH only while somebody works on the server, and close it afterwards:
 

@@ -95,11 +95,11 @@ def clear(state, key):
 
 
 def post_teams(title, text):
-    # The flow behind the address only accepts titles that start with ALARM.
+    # The flow behind the address only accepts titles that start with ALARM. The spare uses the same address.
     card = {"type": "message", "attachments": [{
         "contentType": "application/vnd.microsoft.card.adaptive",
         "content": {"type": "AdaptiveCard", "version": "1.2", "body": [
-            {"type": "TextBlock", "text": f"ALARM · {title}"},
+            {"type": "TextBlock", "text": f"ALARM · {title} · {os.uname().nodename}"},
             {"type": "TextBlock", "text": text, "wrap": True},
         ]},
     }]}
