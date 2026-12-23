@@ -1,5 +1,6 @@
 from contextlib import closing
 import json
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -7,6 +8,9 @@ import sys
 import unittest
 
 from test_support import NEW_ID, OPS, Server, database, image, record, update
+
+# Two servers report to the same place, so every title ends with the server's name.
+DOWN = "ALARM · CTM antwortet nicht · " + os.uname().nodename
 
 
 class UpdateTest(Server):
@@ -135,7 +139,7 @@ class UpdateTest(Server):
                 self.set_world("behaviour", broken, "down")
                 self.ctm("update")
                 self.ctm("update")
-                self.assertEqual([m[0] for m in self.service.messages], ["ALARM · CTM antwortet nicht"])
+                self.assertEqual([m[0] for m in self.service.messages], [DOWN])
                 self.assertTrue(self.is_open())
                 self.set_world("behaviour", broken, "ok")
                 self.ctm("update")
@@ -145,7 +149,7 @@ class UpdateTest(Server):
         self.set_world("behaviour", "tunnel", "down")
         for command in ("update", "open", "update"):
             self.ctm(command)
-        self.assertEqual([m[0] for m in self.service.messages], ["ALARM · CTM antwortet nicht"] * 2)
+        self.assertEqual([m[0] for m in self.service.messages], [DOWN] * 2)
 
     def test_closed_by_hand_leaves_the_database_alone(self):
         self.ctm("close")

@@ -89,13 +89,12 @@ Danach die Kopie vom Server und vom eigenen Rechner löschen.
 
 Der Ersatz übernimmt nie von selbst. Danach müssen sich alle neu anmelden.
 
-1. Den verlorenen Server bei Contabo ausschalten. Nie dürfen zwei Server gleichzeitig antworten. Erst weitermachen, wenn Contabo ihn als ausgeschaltet zeigt.
+1. Den verlorenen Server abhängen, denn nie dürfen zwei Server gleichzeitig antworten. Dafür im [Cloudflare-Dashboard](https://dash.cloudflare.com/?to=/:account/tunnels) den Tunnel `ctm-season` öffnen, „Rotate token“ wählen und „Also disconnect existing replicas“ ankreuzen. Das neue Token aus dem Dialog auf dem eigenen Rechner in die Datei `token` legen. Mit dem alten Token kann der verlorene Server [keine Verbindung mehr aufbauen](https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/), auch wenn er noch läuft oder später wieder startet.
 2. SSH zum Ersatzserver [mit Terraform öffnen](terraform/README.md#server). Dabei seinen Namen und seine Zustandsdatei verwenden.
 3. Die neueste Sicherung auf den eigenen Rechner laden und entschlüsseln ([Schritte 1 und 2](#sicherung-zurückspielen)).
-4. Das Tunnel-Token holen und beide Dateien auf den Ersatzserver kopieren:
+4. Beide Dateien auf den Ersatzserver kopieren:
 
 ```sh
-terraform -chdir=infra/terraform/edge output -raw tunnel_token > token
 scp wiederhergestellt.db token admin@<Adresse des Ersatzservers>:
 ```
 
@@ -107,9 +106,16 @@ sudo ctm takeover wiederhergestellt.db token && sudo ctm open
 
 Der Befehl nimmt die neueste erfolgreiche Version von `main` und prüft ihre Herkunft. Bricht er ab, bleibt CTM geschlossen. Nach dem Beheben der Ursache einfach noch einmal ausführen. Startet die neueste Version nicht, die Version davor installieren: ihren Code wie in [Schritt 4 der Erstinstallation](#erstinstallation) ohne `git clone` bereitlegen, mit `sudo docker pull` den Digest holen und dann Schritt 7 ausführen.
 
-6. Die Anmeldung prüfen, dann `sudo ctm backup`.
+6. Die Anmeldung prüfen, dann `sudo ctm backup`. Meldet Cloudflare stattdessen einen Fehler des Tunnels, stimmt das Token nicht. Dann die richtige Datei `token` ablegen und neu öffnen:
+
+```sh
+sudo install -o 1654 -g 1654 -m 400 token /etc/ctm/tunnel/token && sudo ctm open
+```
+
 7. SSH wieder schließen. Die Datenbank und die Datei `token` auf beiden Rechnern löschen.
-8. Der alte Server darf erst wieder starten, wenn sein Tunnel-Token entfernt ist. Dafür bei Contabo das Rettungssystem starten, den Datenträger einhängen und dort `etc/ctm/tunnel/token` und `opt/ctm/current` löschen. Ohne `current` sichert und aktualisiert er nicht mehr.
+8. Bei der Entra-App der SharePoint-Ablage das Zertifikat des verlorenen Servers löschen. Startet er doch wieder, legt er sonst stündlich seine alten Daten als neueste Sicherung ab.
+
+Soll der alte Server doch weiterlaufen, auf dem Ersatz den zweiten Block der [Probe](#übernahme-proben) ausführen und das neue Token wie in Schritt 6 auf dem alten Server ablegen.
 
 ## Ersatzserver vorbereiten
 
@@ -135,13 +141,13 @@ sudo mv /etc/ctm/upload.key /etc/ctm/upload.key.probe && echo probe > token && s
 CTM bleibt geschlossen. Danach wird der Server wieder ein leerer Ersatz:
 
 ```sh
-sudo sh -eu <<'ENDE'
+sudo flock /var/lib/ctm/lock sh -eu <<'ENDE'
 rm -f /var/lib/ctm/state.json
 docker ps --all --quiet | xargs -r docker rm --force
 rm -f /var/lib/ctm/data/ChristmasTreeManager.db* /var/lib/ctm/pause /var/lib/ctm/gate/open
 rm -rf /var/lib/ctm/snapshots/* /var/lib/ctm/outgoing
 rm -f /etc/ctm/tunnel/token wiederhergestellt.db token
-mv /etc/ctm/upload.key.probe /etc/ctm/upload.key
+[ ! -e /etc/ctm/upload.key.probe ] || mv /etc/ctm/upload.key.probe /etc/ctm/upload.key
 ENDE
 ```
 
