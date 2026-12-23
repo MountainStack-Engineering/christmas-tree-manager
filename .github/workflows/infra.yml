@@ -1,0 +1,66 @@
+name: Infrastructure
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths: ['infra/**', '.github/workflows/infra.yml']
+  push:
+    branches: [develop, main]
+    paths: ['infra/**', '.github/workflows/infra.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        root: [server, edge]
+    defaults:
+      run:
+        working-directory: infra/terraform/${{ matrix.root }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.14.6
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform validate
+      - run: terraform test
+
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y age
+      - run: python3 -m unittest discover -s infra/tests -p 'test_*.py'
+      - name: Check the compose file
+        run: |
+          mkdir "$RUNNER_TEMP/etc"
+          touch "$RUNNER_TEMP/etc/app.env"
+          CTM_IMAGE=example.invalid/ctm CTM_ETC="$RUNNER_TEMP/etc" docker compose -f infra/compose.yml config --quiet
+
+  playbook:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker run --rm --cap-add NET_ADMIN -v "$PWD/infra:/infra:ro" ubuntu:24.04 sh /infra/tests/playbook.sh
+
+  stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the browser
+        run: |
+          sudo python3 -m venv /opt/browser
+          sudo /opt/browser/bin/pip install --quiet playwright==1.66.1
+          sudo /opt/browser/bin/playwright install --with-deps chromium
+      - run: sudo /opt/browser/bin/python -B infra/tests/stack.py

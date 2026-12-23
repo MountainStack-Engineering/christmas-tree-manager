@@ -1,0 +1,16 @@
+[Unit]
+Description=CTM update check
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+OnFailure=ctm-alarm@update.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ctm update
+TimeoutStartSec=45min
+# Docker and Ansible need a home and a UTF-8 locale.
+Environment=HOME=/root LANG=C.UTF-8
+# The playbook installs packages and changes firewall rules, so the system stays writable.
+PrivateTmp=true
+LockPersonality=true

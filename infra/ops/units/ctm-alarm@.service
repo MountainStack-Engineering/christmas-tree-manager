@@ -1,0 +1,7 @@
+[Unit]
+Description=Report a crashed CTM %i run
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ctm alarm %i
+TimeoutStartSec=5min
