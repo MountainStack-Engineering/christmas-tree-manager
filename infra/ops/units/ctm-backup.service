@@ -1,0 +1,24 @@
+[Unit]
+Description=CTM backup
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+OnFailure=ctm-alarm@backup.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ctm backup
+TimeoutStartSec=20min
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/ctm
+NoNewPrivileges=true
+# SQLite as root hands its journal files to the owner of the database.
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_FOWNER CAP_CHOWN
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true

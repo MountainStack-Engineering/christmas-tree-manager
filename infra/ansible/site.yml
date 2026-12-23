@@ -1,0 +1,167 @@
+---
+# Everything on the CTM server. Runs on the server itself, as root:
+#   ansible-playbook -i localhost, -c local infra/ansible/site.yml
+# `ctm update` runs it before each new version, so a second run changes nothing.
+- name: CTM server
+  hosts: localhost
+  gather_facts: false
+  # A later failure must not lose the restart or reload of an earlier change.
+  force_handlers: true
+
+  vars:
+    # false only to try the playbook where no systemd runs.
+    ctm_services: true
+    ctm_repository: https://github.com/MountainStack-Engineering/christmas-tree-manager.git
+    ctm_uid: 1654
+    ctm_packages: [docker.io, docker-compose-v2, age, nftables, git, unattended-upgrades]
+    ctm_units: "{{ lookup('ansible.builtin.fileglob', playbook_dir ~ '/../ops/units/*.service', playbook_dir ~ '/../ops/units/*.timer', wantlist=True) }}"
+
+  handlers:
+    # A restart would also stop `ctm update`, which needs docker.service and may be
+    # running this playbook. With containers present, reload; the rest waits for a reboot.
+    - name: Apply Docker settings
+      ansible.builtin.shell: |
+        set -e
+        if [ -z "$(docker ps --all --quiet)" ]; then systemctl restart docker; else systemctl reload docker; fi
+      changed_when: true
+      when: ctm_services | bool
+
+    - name: Load firewall rules
+      ansible.builtin.command: nft -f /etc/nftables.conf
+      changed_when: true
+      when: ctm_services | bool
+
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: ctm_services | bool
+
+  tasks:
+    - name: Read installed packages
+      ansible.builtin.package_facts:
+
+    # Only when something is missing: an update must not depend on the package mirror.
+    - name: Install packages
+      ansible.builtin.apt:
+        name: "{{ ctm_packages }}"
+        update_cache: true
+      when: ctm_packages | difference(ansible_facts.packages.keys() | list) | length > 0
+
+    - name: Create Docker configuration directory
+      ansible.builtin.file:
+        path: /etc/docker
+        state: directory
+        mode: "0755"
+
+    - name: Configure the Docker daemon
+      ansible.builtin.copy:
+        src: daemon.json
+        dest: /etc/docker/daemon.json
+        mode: "0644"
+        validate: dockerd --validate --config-file %s
+      notify: Apply Docker settings
+
+    # The provider sets a password for admin although cloud-init locks it. Login is by
+    # key only and sudo asks for none. Skipped where these accounts may not exist.
+    - name: Lock the passwords of root and admin
+      ansible.builtin.user:
+        name: "{{ item }}"
+        password_lock: true
+      loop: [root, admin]
+      when: ctm_services | bool
+
+    - name: Create the systemd drop-in directories
+      ansible.builtin.file:
+        path: /etc/systemd/system/{{ item }}.service.d
+        state: directory
+        mode: "0755"
+      loop: [nftables, ctm-update, ctm-backup]
+
+    - name: Keep the firewall when the nftables service stops
+      ansible.builtin.copy:
+        content: |
+          [Service]
+          ExecStop=
+        dest: /etc/systemd/system/nftables.service.d/ctm.conf
+        mode: "0644"
+      notify: Reload systemd
+
+    - name: Configure the inbound firewall
+      ansible.builtin.copy:
+        src: nftables.conf
+        dest: /etc/nftables.conf
+        mode: "0755"
+        validate: nft -c -f %s
+      notify: Load firewall rules
+
+    - name: Configure automatic security updates
+      ansible.builtin.copy:
+        src: unattended.conf
+        dest: /etc/apt/apt.conf.d/52ctm-unattended-upgrades
+        mode: "0644"
+
+    - name: Create directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner | default('root') }}"
+        group: "{{ item.owner | default('root') }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: /opt/ctm, mode: "0755" }
+        - { path: /opt/ctm/releases, mode: "0755" }
+        - { path: /var/lib/ctm, mode: "0755" }
+        - { path: /var/lib/ctm/data, mode: "0700", owner: "{{ ctm_uid }}" }
+        - { path: /var/lib/ctm/data/home, mode: "0700", owner: "{{ ctm_uid }}" }
+        - { path: /var/lib/ctm/gate, mode: "0755" }
+        - { path: /var/lib/ctm/snapshots, mode: "0700" }
+        - { path: /etc/ctm, mode: "0700" }
+        - { path: /etc/ctm/tls, mode: "0500", owner: "{{ ctm_uid }}" }
+        - { path: /etc/ctm/tunnel, mode: "0500", owner: "{{ ctm_uid }}" }
+
+    # To renew, delete /etc/ctm/tls/ca.crt, run the playbook and restart the containers.
+    - name: Create the private certificate for calls of the app to itself
+      ansible.builtin.script: files/certificate.sh /etc/ctm/tls
+      args:
+        creates: /etc/ctm/tls/ca.crt
+
+    - name: Clone the public repository
+      ansible.builtin.command: git clone --bare --quiet {{ ctm_repository }} /opt/ctm/repo.git
+      args:
+        creates: /opt/ctm/repo.git/HEAD
+
+    - name: Install the ctm command
+      ansible.builtin.copy:
+        src: ctm
+        dest: /usr/local/sbin/ctm
+        mode: "0755"
+
+    # Before the first `ctm install` there is nothing to run.
+    - name: Run the controller only once a version is installed
+      ansible.builtin.copy:
+        content: |
+          [Unit]
+          ConditionPathExists=/opt/ctm/current
+        dest: /etc/systemd/system/{{ item }}.service.d/installed.conf
+        mode: "0644"
+      loop: [ctm-update, ctm-backup]
+      notify: Reload systemd
+
+    - name: Install the systemd units
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: /etc/systemd/system/{{ item | basename }}
+        mode: "0644"
+      loop: "{{ ctm_units }}"
+      notify: Reload systemd
+
+    - name: Apply changed settings before the services start
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable services and timers
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop: "{{ ['docker.service', 'nftables.service', 'unattended-upgrades.service'] + (ctm_units | map('basename') | select('search', '[.]timer$') | list) }}"
+      when: ctm_services | bool

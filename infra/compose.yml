@@ -1,0 +1,78 @@
+name: ctm
+
+# Set CTM_IMAGE (image by digest). CTM_DATA and CTM_ETC move data and private files.
+
+x-hardening: &hardening
+  user: "1654:1654"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  app:
+    <<: *hardening
+    image: ${CTM_IMAGE:?Set CTM_IMAGE to the CTM image by digest}
+    env_file:
+      - ${CTM_ETC:-/etc/ctm}/app.env
+    environment:
+      Rechte__Rollen__Orga: Orga
+      Rechte__Rollen__Annahme: Annahme
+      Rechte__Rollen__Tourteam: Tourteam
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+      AllowedHosts: ctm.mountainstack.dev
+      # The app builds its own address from X-Forwarded-Proto. Without this it ignores
+      # the header of a non-loopback proxy and /login fails. Only our proxy reaches it.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      # ReadWrite: a missing database is an error, never a new empty one.
+      ConnectionStrings__Application: Data Source=/app/mnt/ChristmasTreeManager.db;Mode=ReadWrite
+      HOME: /app/mnt/home
+      SSL_CERT_FILE: /trust/ca.crt
+      Logging__LogLevel__Default: Warning
+      Logging__LogLevel__Microsoft: Warning
+      Logging__LogLevel__Microsoft.EntityFrameworkCore: Error
+      Logging__LogLevel__ChristmasTreeManager.Services.RightsTransition: Error
+    volumes:
+      - ${CTM_DATA:-/var/lib/ctm}/data:/app/mnt
+      - ${CTM_ETC:-/etc/ctm}/tls/ca.crt:/trust/ca.crt:ro
+    tmpfs: ["/tmp:size=128m,mode=1777"]
+    mem_limit: 768m
+    networks: [internal]
+
+  proxy:
+    <<: *hardening
+    image: docker.io/library/nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    entrypoint: [nginx]
+    command: [-c, /config/proxy.conf, -g, "daemon off;"]
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "443"
+    volumes:
+      - ./proxy:/config:ro
+      - ${CTM_ETC:-/etc/ctm}/tls:/tls:ro
+      - ${CTM_DATA:-/var/lib/ctm}/gate:/gate:ro
+    tmpfs: ["/tmp:size=128m,mode=1777"]
+    mem_limit: 96m
+    networks:
+      internal:
+        # The app calls its own public address; inside, that name is the proxy.
+        aliases: [ctm.mountainstack.dev]
+
+  tunnel:
+    <<: *hardening
+    image: docker.io/cloudflare/cloudflared@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    command: [tunnel, --no-autoupdate, --metrics, "0.0.0.0:2000", --protocol, http2,
+              --edge-ip-version, "4", run, --token-file, /tunnel/token]
+    volumes:
+      - ${CTM_ETC:-/etc/ctm}/tunnel:/tunnel:ro
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    mem_limit: 192m
+    networks: [internal, outside]
+
+networks:
+  internal:
+    internal: true
+  outside: {}
