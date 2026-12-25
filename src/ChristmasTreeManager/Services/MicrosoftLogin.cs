@@ -56,6 +56,8 @@ public static class MicrosoftLogin
             {
                 if (context.Properties.Items.ContainsKey(InviteTarget))
                     context.ProtocolMessage.Scope += " " + InviteScope;
+                else
+                    context.ProtocolMessage.Prompt = "select_account";
                 return Task.CompletedTask;
             };
             o.Events.OnTokenResponseReceived = context =>

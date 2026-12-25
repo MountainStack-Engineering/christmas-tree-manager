@@ -11,8 +11,10 @@
 <div class="ctm-page ctm-dashboard">
     @if (access is { Active: true, HasAnyRight: false })
     {
-        <h1>Start</h1>
-        <p class="ctm-lead" id="no-rights">@Rights.NoRights</p>
+        <section class="ctm-card ctm-stack">
+            <h1>Anmeldung erfolgreich</h1>
+            <p class="ctm-lead" id="no-rights">@Rights.NoRights</p>
+        </section>
     }
     else if (loading)
     {
