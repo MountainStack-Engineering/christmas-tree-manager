@@ -3859,7 +3859,7 @@ static class CollectionExamples
             && rows[0].SequenceEqual(ListHeader.Split(',')) && rows.Count == 3 && rows.Skip(1).All(row => row.Length == 10)
             && rows[1][1] == "Tour Nord" && rows[2][1] == "Tour Süd" && rows[1][5] == Staff && raw.Contains($"\"{Staff}\""));
         checks.That("P2-K3", "Vorschau der Tourliste stimmt bei Dateiname, Gesamtzahl und ersten Zeilen mit der CSV-Datei überein",
-            PreviewMatches(export, rows) && export.File.FileDownloadName == "sammeltouren.csv");
+            PreviewMatches(export, rows) && export.File.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Sammeltouren.csv");
 
         await using var scope = services.CreateAsyncScope();
         var controller = new ExportController(scope.ServiceProvider.GetRequiredService<ApplicationDbService>(), new ExportService(), scope.ServiceProvider.GetRequiredService<AccessService>())
@@ -3889,7 +3889,7 @@ static class CollectionExamples
             && (rows[2][1].Value, rows[2][2].Value) == ("Tour Süd", "Transporter 2"));
         checks.That("P2-K3", "Vorschau der Tourliste entspricht der Excel-Datei",
             PreviewMatches(export, rows.Select(row => row.Select(cell => cell.Value).ToArray()).ToList())
-            && export.File.FileDownloadName == "sammeltouren.xlsx");
+            && export.File.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Sammeltouren.xlsx");
     }
 
     private static async Task E9_DetailCsv(IServiceProvider services, Checks checks)
@@ -3904,7 +3904,7 @@ static class CollectionExamples
             && rows.Skip(1).Select(row => row[1]).SequenceEqual(["Musterstadt | Ahornweg 3", "Musterstadt | Ahornweg 7b", "Musterstadt | Eichenstraße 12"])
             && rows[2][4] == Comment);
         checks.That("P2-K3", "Vorschau des Tourdetails entspricht der CSV-Datei",
-            PreviewMatches(export, rows) && export.File.FileDownloadName == "sammeltour-tour-nord.csv");
+            PreviewMatches(export, rows) && export.File.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Sammeltour_tour-nord.csv");
     }
 
     private static async Task SeedContactPickups(IServiceProvider services, bool addComment = false)
@@ -3936,7 +3936,7 @@ static class CollectionExamples
             && rows.Skip(1).All(row => row[3] == ("1", true)));
         checks.That("P2-K3", "Vorschau des Tourdetails entspricht der Excel-Datei",
             PreviewMatches(export, rows.Select(row => row.Select(cell => cell.Value).ToArray()).ToList())
-            && export.File.FileDownloadName == "sammeltour-tour-nord.xlsx");
+            && export.File.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Sammeltour_tour-nord.xlsx");
     }
 
     private static async Task E11_DetailPdf(IServiceProvider services, Checks checks)
@@ -3954,7 +3954,7 @@ static class CollectionExamples
             && !text.Contains(Phone) && !text.Contains(Mail), text);
         checks.That("P2-K3", "PDF-Vorschau zeigt Kopf, erste Abholungen, Zeilenzahl und Dateiname des Ausdrucks und enthält keine Kontaktdaten",
             InOrder(export.Preview, lines) && export.Count == 2 && export.Rows.Length == 2 && export.Name == export.File.FileDownloadName
-            && export.Name == "sammeltour-tour-nord.pdf" && !export.Preview.Contains(Phone) && !export.Preview.Contains(Mail), export.Preview);
+            && export.Name == $"Aktion-Christbaum-{ExportNames.Year(null)}_Sammeltour_tour-nord.pdf" && !export.Preview.Contains(Phone) && !export.Preview.Contains(Mail), export.Preview);
 
         await session.Click(session.Tree().ById("cover-open")!);
         await session.Type("CoverNumber", "04");
@@ -4012,7 +4012,7 @@ static class CollectionExamples
         var previewName = session.DialogNode<CollectionTourExportDialog>().ById("tour-export-filename")!.Text().Trim();
         var emptyPdf = await Download(services, session);
         checks.That("P2-K3", "Vorschau und PDF verwenden den Dateinamen sammeltour-tour-sued.pdf",
-            previewName == "sammeltour-tour-sued.pdf" && emptyPdf.FileDownloadName == previewName, previewName);
+            previewName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Sammeltour_tour-sued.pdf" && emptyPdf.FileDownloadName == previewName, previewName);
         await using var stream = emptyPdf.FileStream;
         var text = PdfText.Read(stream);
         checks.That("P2-K3", "Leerer Ausdruck zeigt Tourkopf, Team und Summe 0",
@@ -4894,13 +4894,13 @@ static class RegistrationPointExamples
         var csv = await Download(services, targets[0]);
         var (_, csvRows) = await CollectionExamples.ReadCsv(csv);
         checks.That("P3-K6", "Die CSV-Datei hinter dem Link enthält alle Annahmestellen mit den sieben bisherigen Spalten, nach Namen",
-            csv.FileDownloadName == "RegistrationPoints.csv" && string.Join(",", csvRows[0]) == ExportHeader && csvRows.Count == 3 && csvRows.All(row => row.Length == 7)
+            csv.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Annahmestellen.csv" && string.Join(",", csvRows[0]) == ExportHeader && csvRows.Count == 3 && csvRows.All(row => row.Length == 7)
             && csvRows.Skip(1).Select(row => (row[0], row[1], row[2])).SequenceEqual([(BahnhofId, Bahnhof, BahnhofAddress), (Stock.PointId, Stock.PointName, TesthofAddress)]),
             Shown(csvRows.Select(row => string.Join(";", row))));
         var excel = await Download(services, targets[1]);
         var excelRows = CollectionExamples.ReadExcel(excel).Select(row => row.Select(cell => cell.Value).ToArray()).ToList();
         checks.That("P3-K6", "Die Excel-Datei hinter dem Link enthält dieselben Spalten und Zeilen in derselben Reihenfolge",
-            excel.FileDownloadName == "RegistrationPoints.xlsx" && string.Join(",", excelRows[0]) == ExportHeader && excelRows.Count == 3
+            excel.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Annahmestellen.xlsx" && string.Join(",", excelRows[0]) == ExportHeader && excelRows.Count == 3
             && excelRows.Skip(1).Select(row => (row[0], row[1], row[2])).SequenceEqual([(BahnhofId, Bahnhof, BahnhofAddress), (Stock.PointId, Stock.PointName, TesthofAddress)]),
             Shown(excelRows.Select(row => string.Join(";", row))));
         checks.That("P3-K6", "Exportlinks: Keine Navigation durch die Seite selbst, keine Renderfehler", session.Nav.Navigations.Count == 0 && session.Errors.Count == 0, session.ErrorText);
@@ -4947,13 +4947,13 @@ static class RegistrationPointExamples
         {
             var file = await Download(services, Targets()[0]);
             var (_, rows) = await CollectionExamples.ReadCsv(file);
-            return file.FileDownloadName == "RegistrationPoints.csv" && string.Join(",", rows[0]) == ExportHeader ? rows.Skip(1).Select(row => row[0]).ToList() : ["unerwartete Datei"];
+            return file.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Annahmestellen.csv" && string.Join(",", rows[0]) == ExportHeader ? rows.Skip(1).Select(row => row[0]).ToList() : ["unerwartete Datei"];
         }
         async Task<List<string>> ExcelIds()
         {
             var file = await Download(services, Targets()[1]);
             var rows = CollectionExamples.ReadExcel(file).Select(row => row.Select(cell => cell.Value).ToArray()).ToList();
-            return file.FileDownloadName == "RegistrationPoints.xlsx" && string.Join(",", rows[0]) == ExportHeader ? rows.Skip(1).Select(row => row[0]).ToList() : ["unerwartete Datei"];
+            return file.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Annahmestellen.xlsx" && string.Join(",", rows[0]) == ExportHeader ? rows.Skip(1).Select(row => row[0]).ToList() : ["unerwartete Datei"];
         }
         async Task Choose(string text, string sort, string direction)
         {
@@ -5263,7 +5263,7 @@ static class DistributionExamples
             && Part(dialog, "tour-export-unassigned-streets")?.Contains("1 Straße") == true
             && Part(dialog, "tour-export-preview")?.Contains("Beispiel A") == true
             && Part(dialog, "tour-export-preview")?.Contains("Beispiel B") == true
-            && Part(dialog, "tour-export-filename") == "zetteltouren.pdf"
+            && Part(dialog, "tour-export-filename") == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltouren.pdf"
             && href == CombinedPdfAddress && list.Errors.Count == 0, Plain(dialog));
         if (href != CombinedPdfAddress) return;
 
@@ -5280,7 +5280,7 @@ static class DistributionExamples
         }
         checks.That("P4-K3", "Sammeldruck: genau eine Seite pro kurzer Tour nach Name und ID, einschließlich der Nulltour, mit denselben Texten und Positionen wie im Einzel-PDF",
             pages.Count == expected.Length && pages.Zip(singlePages).All(pair => pair.First.SequenceEqual(pair.Second))
-            && pages[0].Count(run => run.Text == "Summe Zettel: 0") == 2 && file.FileDownloadName == "zetteltouren.pdf",
+            && pages[0].Count(run => run.Text == "Summe Zettel: 0") == 2 && file.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltouren.pdf",
             Shown(pages.Select(page => string.Join(" ", page.Select(run => run.Text)))));
     }
 
@@ -5348,7 +5348,7 @@ static class DistributionExamples
         var csv = await Export(services, list, "CSV", openDialog: false);
         var (_, csvRows) = await Csv(csv);
         checks.That("P4-K3", "Nach dem Fehler der PDF-Vorschau liefert der Wechsel auf CSV alle fünf Touren",
-            csv.Name == "zetteltouren.csv" && csvRows.Skip(1).Select(row => row[0]).SequenceEqual(ids), csv.Name);
+            csv.Name == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltouren.csv" && csvRows.Skip(1).Select(row => row[0]).SequenceEqual(ids), csv.Name);
 
         var pdf = await Export(services, list, "PDF", openDialog: false);
         var dialog = list.DialogNode<DistributionTourExportDialog>();
@@ -5655,7 +5655,7 @@ static class DistributionExamples
         var export = await Export(services, session, "PDF");
         var print = Texts(Pdf(export));
         checks.That("P4-E2", "Der PDF-Ausdruck von Zettel West enthält „Team: Pfadfinder West“",
-            print.Contains("Team: Pfadfinder West Team: Pfadfinder West") && print.Contains("Zetteltour: Zettel West Zetteltour: Zettel West") && !print.Any(line => line.Contains("Jugendgruppe A")) && export.File.FileDownloadName == "zetteltour-zettel-west.pdf",
+            print.Contains("Team: Pfadfinder West Team: Pfadfinder West") && print.Contains("Zetteltour: Zettel West Zetteltour: Zettel West") && !print.Any(line => line.Contains("Jugendgruppe A")) && export.File.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltour_zettel-west.pdf",
             Shown(print));
         var stored = await Store.Query(services, db => db.DistributionTours.AsNoTracking().SingleAsync(tour => tour.Id == Stock.WestId));
         checks.That("P4-K1", "Team bearbeiten: Dieselbe Tour trägt den neuen Mitarbeiter und den Bearbeiter; Name und Straßen bleiben",
@@ -5800,7 +5800,7 @@ static class DistributionExamples
             rows.Count == 3 && rows.All(row => row.Length == 7) && rows.Skip(1).Select(row => row[1]).SequenceEqual([Stock.OstName, Stock.WestName])
             && rows.Skip(1).Select(row => row[0]).SequenceEqual([Stock.OstId, Stock.WestId]), Shown(rows.Select(row => string.Join("|", row))));
         checks.That("P4-K3", "Tourliste als CSV: Der Dialog nennt Umfang, Dateiname „zetteltouren.csv“ und Zeilenzahl; die Vorschau zeigt die Zeilen der Datei",
-            PreviewMatches(export, rows) && export.Name == "zetteltouren.csv" && export.Scope == "Alle 2 Zetteltouren, nach Namen sortiert"
+            PreviewMatches(export, rows) && export.Name == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltouren.csv" && export.Scope == "Alle 2 Zetteltouren, nach Namen sortiert"
             && export.Href == "/export/distributiontours/csv" && session.Errors.Count == 0, $"{export.Name} | {export.Scope} | {export.Href} {session.ErrorText}");
     }
 
@@ -5815,7 +5815,7 @@ static class DistributionExamples
             rows.Count == 3 && rows.Skip(1).Select(row => (row[1], row[2])).SequenceEqual([(Stock.OstName, "Jugendgruppe B"), (Stock.WestName, "Jugendgruppe A")]),
             Shown(rows.Skip(1).Select(row => string.Join("|", row))));
         checks.That("P4-K3", "Tourliste als Excel: Dateiname „zetteltouren.xlsx“, gültige Excel-Datei, Vorschau wie die Datei",
-            PreviewMatches(export, rows) && export.Name == "zetteltouren.xlsx" && export.Href == "/export/distributiontours/excel"
+            PreviewMatches(export, rows) && export.Name == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltouren.xlsx" && export.Href == "/export/distributiontours/excel"
             && export.File.ContentType == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" && session.Errors.Count == 0, $"{export.Name} | {export.Href} {session.ErrorText}");
     }
 
@@ -5842,7 +5842,7 @@ static class DistributionExamples
         checks.That("P4-E8", "Am Ende steht zweimal „Summe Zettel: 100“",
             lines.Count == 9 && TwiceSideBySide(lines[^2], "Summe Zettel: 100") && print[^1].Contains("Seite 1 von 1"), Shown(print));
         checks.That("P4-K3", "Tourdetail als PDF: Dateiname „zetteltour-zettel-west.pdf“; die Vorschau zeigt Kopf, Team, die Zeilen doppelt und zweimal die Summe wie der Ausdruck",
-            session.Tree().ById("cover-open") == null && export.Name == "zetteltour-zettel-west.pdf" && export.Name == export.File.FileDownloadName && export.Count == 3 && export.Rows.Length == 3
+            session.Tree().ById("cover-open") == null && export.Name == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltour_zettel-west.pdf" && export.Name == export.File.FileDownloadName && export.Count == 3 && export.Rows.Length == 3
             && export.Href == $"/export/distributiontours/{Stock.WestId}/streets/pdf"
             && export.Preview.Contains("Zetteltour: Zettel West") && export.Preview.Contains("Team: Jugendgruppe A")
             && export.Rows.Select(Plain).SequenceEqual(given.Select(row => $"{row} · {row}")) && export.Preview.Contains("Summe Zettel: 100 · Summe Zettel: 100")
@@ -5869,7 +5869,7 @@ static class DistributionExamples
         checks.That("P4-E9", "DisplayName lautet bei Ahornweg „Ahornweg 3-ꝏ | Musterstadt“", rows.Count > 1 && rows[1][StreetDisplayName] == "Ahornweg 3-ꝏ | Musterstadt", rows.Count > 1 ? rows[1][StreetDisplayName] : "keine Zeile");
         checks.That("P4-E9", "Kastanienweg fehlt", !raw.Contains("Kastanienweg") && rows.All(row => row[StreetId] != Stock.Kastanienweg), raw);
         checks.That("P4-K3", "Tourdetail als CSV: Dateiname „zetteltour-zettel-west.csv“, Vorschau wie die Datei; die Spalten der Tourzuordnung sind gefüllt, weil die Tourbeziehungen geladen sind",
-            PreviewMatches(export, rows) && export.Name == "zetteltour-zettel-west.csv" && export.File.ContentType == "text/csv"
+            PreviewMatches(export, rows) && export.Name == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltour_zettel-west.csv" && export.File.ContentType == "text/csv"
             && rows.Skip(1).All(row => row[StreetTourId] == Stock.WestId) && rows.Skip(1).Select(row => row[StreetCollectionTourId]).SequenceEqual([Stock.NordId, Stock.SuedId, Stock.NordId])
             && export.Href.StartsWith("/export/streets/csv(fileName='zetteltour-zettel-west')?", StringComparison.Ordinal) && session.Errors.Count == 0, $"{export.Name} | {export.Href} {session.ErrorText}");
     }
@@ -5880,7 +5880,7 @@ static class DistributionExamples
         var export = await Export(services, session, "Excel");
         var rows = Excel(export, out var cells);
         checks.That("P4-E10", "Es entsteht eine Excel-Datei mit den 16 Spalten des Straßenexports",
-            export.File.ContentType == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" && export.File.FileDownloadName == "zetteltour-zettel-west.xlsx"
+            export.File.ContentType == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" && export.File.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltour_zettel-west.xlsx"
             && rows.Count > 0 && rows[0].SequenceEqual(StreetHeader.Split(',')) && rows.All(row => row.Length == 16), rows.Count == 0 ? "leer" : string.Join(",", rows[0]));
         checks.That("P4-E10", "Sie hat genau drei Datenzeilen Ahornweg, Birkenallee, Eichenstraße",
             rows.Count == 4 && rows.Skip(1).Select(row => row[StreetName]).SequenceEqual(["Ahornweg", "Birkenallee", "Eichenstraße"]), Shown(rows.Skip(1).Select(row => row[StreetName])));
@@ -5888,7 +5888,7 @@ static class DistributionExamples
             cells.Count == 4 && cells.Skip(1).Select(row => row[StreetForms]).SequenceEqual([("40", true), ("25", true), ("35", true)]),
             Shown(cells.Skip(1).Select(row => $"{row[StreetForms].Value} Zahl={row[StreetForms].IsNumber}")));
         checks.That("P4-K3", "Tourdetail als Excel: Die Aktion liefert eine Datei (bisher geschah nichts); Dateiname „zetteltour-zettel-west.xlsx“, Vorschau wie die Datei, Kastanienweg fehlt",
-            PreviewMatches(export, rows) && export.Name == "zetteltour-zettel-west.xlsx" && rows.All(row => row[StreetName] != "Kastanienweg")
+            PreviewMatches(export, rows) && export.Name == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltour_zettel-west.xlsx" && rows.All(row => row[StreetName] != "Kastanienweg")
             && export.Href.StartsWith("/export/streets/excel(fileName='zetteltour-zettel-west')?", StringComparison.Ordinal) && session.Errors.Count == 0, $"{export.Name} | {export.Href} {session.ErrorText}");
     }
 
@@ -5906,7 +5906,7 @@ static class DistributionExamples
         checks.That("P4-E11", "Der Ausdruck zeigt „Zetteltour: Zettel Süd“ und „Team: Jugendgruppe C“", print.Skip(1).Take(2).SequenceEqual(["Zetteltour: Zettel Süd Zetteltour: Zettel Süd", "Team: Jugendgruppe C Team: Jugendgruppe C"]), Shown(print));
         checks.That("P4-E11", "Er enthält keine Straßenzeile und zweimal „Summe Zettel: 0“", print.Count == 5 && print[3] == "Summe Zettel: 0 Summe Zettel: 0" && print[4].Contains("Seite 1 von 1"), Shown(print));
         checks.That("P4-K3", "Leerer Ausdruck: Dateiname „zetteltour-zettel-sued.pdf“; die Vorschau nennt 0 Zeilen, Kopf, Team und zweimal die Summe 0",
-            export.Name == "zetteltour-zettel-sued.pdf" && export.Name == export.File.FileDownloadName && export.Count == 0 && export.Rows.Length == 0
+            export.Name == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltour_zettel-sued.pdf" && export.Name == export.File.FileDownloadName && export.Count == 0 && export.Rows.Length == 0
             && export.Preview.Contains("Zetteltour: Zettel Süd") && export.Preview.Contains("Team: Jugendgruppe C") && export.Preview.Contains("Summe Zettel: 0 · Summe Zettel: 0")
             && export.Preview.Contains("Keine Zeilen. Der Ausdruck enthält nur Kopf, Team und die Summe 0.") && session.Errors.Count == 0, $"{export.Name} | {export.Preview} {session.ErrorText}");
     }
@@ -6231,7 +6231,7 @@ static class DistributionExamples
         checks.That("P4-K3", "Eine leere Auswahl ergibt nur die Kopfzeile: Das Tourdetail ohne Straßen liefert als CSV und als Excel genau die 16 Spaltenköpfe, und der Dialog sagt das vorher",
             emptyRows.Count == 1 && emptyRaw.TrimEnd('\r', '\n') == StreetHeader && emptyExcelRows.Count == 1 && emptyExcelRows[0].SequenceEqual(StreetHeader.Split(','))
             && hint.Contains("Keine Zeilen. Die Datei enthält nur die Spaltenköpfe.") && emptyCsv.Count == 0 && emptyCsv.Rows.Length == 0
-            && emptyCsv.Name == "zetteltour-zettel-sued.csv" && emptyExcel.Name == "zetteltour-zettel-sued.xlsx" && emptyExcel.File.FileDownloadName == emptyExcel.Name,
+            && emptyCsv.Name == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltour_zettel-sued.csv" && emptyExcel.Name == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltour_zettel-sued.xlsx" && emptyExcel.File.FileDownloadName == emptyExcel.Name,
             $"{emptyRaw} | {emptyCsv.Name} | {emptyExcel.Name}");
 
         // Beide Dialoge bieten PDF, CSV und Excel.
@@ -6265,7 +6265,7 @@ static class DistributionExamples
         var plain = (FileStreamResult)await Controller(string.Empty).ExportDistributionToursToExcel();
         checks.That("P4-K3", "Die bisherigen Adressen behalten ihre Möglichkeiten: ausdrücklicher Dateiname, Sortierung und Zeilenlimit für Zetteltouren; der allgemeine Straßenexport liefert ohne Angabe weiter alle Straßen",
             legacy.FileDownloadName == "touren-probe.csv" && legacyRows.Count == 2 && legacyRows[1][1] == Stock.WestName
-            && allStreets.FileDownloadName == "Export.csv" && allStreetRows.Count == 6 && allStreetRows[0].Length == 16 && plain.FileDownloadName == "zetteltouren.xlsx",
+            && allStreets.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Strassen.csv" && allStreetRows.Count == 6 && allStreetRows[0].Length == 16 && plain.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltouren.xlsx",
             $"{legacy.FileDownloadName} {legacyRows.Count} | {allStreets.FileDownloadName} {allStreetRows.Count} | {plain.FileDownloadName}");
 
         checks.That("P4-K3", "Dateinamen nach dem Entwurf: „zetteltouren“ und „zetteltour-“ mit dem Tournamen, Umlaute als ae, oe, ue und ß als ss",
@@ -6294,7 +6294,7 @@ static class DistributionExamples
             var export = await Export(services, detail, format, openDialog: links.Count == 2);
             links.Add((export.Name, export.Href));
         }
-        links.Add(("zetteltouren.pdf", CombinedPdfAddress));
+        links.Add(($"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltouren.pdf", CombinedPdfAddress));
         links.Add(("beispiel.pdf", CombinedPdfAddress + "(fileName='beispiel')?$select=City,Name"));
 
         var connection = await Store.Query(services, db => Task.FromResult(db.Database.GetConnectionString()));
@@ -12116,9 +12116,9 @@ static class AccountExamples
         checks.That("P5-K4", "Die Browserfunktion der Anmeldung sendet per POST an Account/Login der eigenen App und nutzt weder Browserspeicher noch Protokollausgaben",
             code.Contains("new URL('Account/Login', document.baseURI)") && code.Contains("method: 'POST'") && code.Contains("mode: 'same-origin'") && code.Contains("credentials: 'same-origin'")
             && !Regex.IsMatch(code, @"localStorage|sessionStorage|indexedDB|document\.cookie|console\.|https?:|//|\bif\b|\?|switch|location"), "account-form.js weicht ab");
-        checks.That("P5-K1", "Die Browserfunktion liefert nur Status und Endadresse zurück; App.razor bindet sie ein",
+        checks.That("P5-K1", "Die Browserfunktion liefert nur Status und Endadresse zurück; App.razor bindet sie mit Build-Version ein",
             Regex.IsMatch(code, @"return \{ status: response\.status, url: response\.url \};") && Regex.Matches(code, @"\breturn\b").Count == 1
-            && File.ReadAllText(Path.Combine(app, "Components", "App.razor")).Contains("<script src=\"js/account-form.js\"></script>"), "account-form.js oder App.razor weicht ab");
+            && File.ReadAllText(Path.Combine(app, "Components", "App.razor")).Contains("<script src=\"js/account-form.js?v=@Version\"></script>"), "account-form.js oder App.razor weicht ab");
 
         var pages = Path.Combine(app, "Components", "Pages");
         var titles = new[] { ("Login.razor", "Anmelden"), ("RegisterApplicationUser.razor", "Konto registrieren"), ("ResetPassword.razor", "Passwort vergessen"), ("Profile.razor", "Profil") }
