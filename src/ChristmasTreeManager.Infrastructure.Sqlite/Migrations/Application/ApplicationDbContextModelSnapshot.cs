@@ -15,7 +15,7 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.0");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.CollectionTourEntity", b =>
                 {
@@ -103,6 +103,9 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                 {
                     b.Property<string>("PaymentKey")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("Dismissed")
+                        .HasColumnType("INTEGER");
 
                     b.Property<long?>("ExtraDonationCents")
                         .HasColumnType("INTEGER");

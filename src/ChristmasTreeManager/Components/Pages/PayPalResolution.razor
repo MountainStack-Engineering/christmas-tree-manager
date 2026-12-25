@@ -1,0 +1,35 @@
+@if (!Item.Imported)
+{
+    <div class="pp-resolution">
+        @if (confirm)
+        {
+            <p>@(Item.Dismissed
+                ? "Die Zahlung wird wieder geprüft. Die Automatik kann sie bei einem eindeutigen Treffer übernehmen."
+                : "Nur diese Zahlung in CTM erledigen? Es entsteht keine Anmeldung und der Betrag zählt nicht zu Einnahmen oder Spenden. Die Zahlung bei PayPal bleibt unverändert.")</p>
+            <div class="ctm-actions">
+                <button type="button" class="ctm-btn small" @onclick="() => confirm = false">Abbrechen</button>
+                <button type="button" class="ctm-btn small primary pp-accept" @onclick="Apply">
+                    @(Item.Dismissed ? "Wieder öffnen" : "Erledigen")
+                </button>
+            </div>
+        }
+        else
+        {
+            <button type="button" class="ctm-btn small pp-resolve" @onclick="() => confirm = true">
+                @(Item.Dismissed ? "Wieder öffnen" : Item is PayPalDonation ? "Ohne Zuordnung erledigen" : "Ohne Anmeldung erledigen")
+            </button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public PayPalItem Item { get; set; } = null!;
+    [Parameter, EditorRequired] public EventCallback<PayPalItem> Resolve { get; set; }
+    private bool confirm;
+
+    private async Task Apply()
+    {
+        confirm = false;
+        await Resolve.InvokeAsync(Item);
+    }
+}

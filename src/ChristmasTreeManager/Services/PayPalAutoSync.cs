@@ -74,7 +74,7 @@ public sealed class PayPalAutoSync(IServiceScopeFactory scopes, IHttpClientFacto
 
         var selected = new List<(PayPalPayment Source, RegistrationEntity Entry)>();
         var newIds = new Dictionary<string, string>();
-        foreach (var row in preview.Rows.Where(r => !r.Imported && r.ReviewReason == null))
+        foreach (var row in preview.Rows.Where(r => r.Open && r.ReviewReason == null))
         {
             try
             {
@@ -85,7 +85,7 @@ public sealed class PayPalAutoSync(IServiceScopeFactory scopes, IHttpClientFacto
             catch (PayPalImportException) { row.ReviewReason = "Angaben zur Anmeldung prüfen"; }
         }
         var gifts = new List<(PayPalPayment Source, string RegistrationId)>();
-        foreach (var gift in preview.Donations.Where(g => !g.Imported && g.ReviewReason == null))
+        foreach (var gift in preview.Donations.Where(g => g.Open && g.ReviewReason == null))
         {
             var target = gift.Matches.Single();
             if (target.Draft == null) gifts.Add((gift.Source, target.Id));
@@ -111,7 +111,7 @@ public sealed class PayPalAutoSync(IServiceScopeFactory scopes, IHttpClientFacto
         var stored = await db.Registrations.AsNoTracking().Where(r => r.RegistrationDate >= start && r.RegistrationDate < end)
             .Select(r => new { r.StreetId, r.Housenumber, r.HousenumberPostfix }).ToListAsync(token);
         var addresses = stored.Select(r => (r.StreetId, r.Housenumber, r.HousenumberPostfix.Trim().ToUpperInvariant())).ToHashSet();
-        var pending = preview.Rows.Where(r => !r.Imported).ToList();
+        var pending = preview.Rows.Where(r => r.Open).ToList();
         var point = preview.PayPalPointId;
         DateOnly.TryParseExact(config["Aktion:Abholtag"], "yyyy-MM-dd", out var pickup);
         foreach (var row in pending)
@@ -121,15 +121,17 @@ public sealed class PayPalAutoSync(IServiceScopeFactory scopes, IHttpClientFacto
             if (DateOnly.FromDateTime(row.Source.Day) > pickup) row.ReviewReason ??= "Zahlung nach dem Abholtag";
         }
 
-        // Two still-open payments at one address must not be resolved by arbitrary API order.
-        foreach (var group in pending.Where(r => !string.IsNullOrEmpty(r.Form.StreetId) && uint.TryParse(r.Form.Housenumber, out _))
+        // Dismissing one duplicate must not cause another to be registered without review.
+        foreach (var group in preview.Rows.Where(r => !r.Imported && !string.IsNullOrEmpty(r.Form.StreetId) && uint.TryParse(r.Form.Housenumber, out _))
             .GroupBy(r => (r.Form.StreetId!, uint.Parse(r.Form.Housenumber), r.Form.HousenumberPostfix.ToUpperInvariant())))
             if (addresses.Contains(group.Key) || group.Count() > 1)
-                foreach (var row in group) row.ReviewReason ??= "Mögliche Doppelanmeldung an dieser Adresse";
+                foreach (var row in group.Where(r => r.Open)) row.ReviewReason ??= "Mögliche Doppelanmeldung an dieser Adresse";
 
-        foreach (var gift in preview.Donations.Where(d => !d.Imported))
+        foreach (var gift in preview.Donations.Where(d => d.Open))
         {
-            if (gift.Matches.Count != 1)
+            if (gift.RelatedDismissal)
+                gift.ReviewReason = "Anmeldezahlung ohne Anmeldung erledigt · Spende prüfen";
+            else if (gift.Matches.Count != 1)
                 gift.ReviewReason = gift.Matches.Count == 0 ? "Spende ohne passende Anmeldung" : "Mehrere passende Anmeldungen zur Spende";
             else if (gift.Source.Account == "" || gift.Matches[0].Account != gift.Source.Account)
                 gift.ReviewReason = "Spende ohne eindeutiges PayPal-Konto";

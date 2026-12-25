@@ -1,7 +1,7 @@
 @using System.Globalization
 <article class="pp-card @(Gift.Selected ? "chosen" : "")">
     <label class="pp-payment">
-        @if (!Gift.Imported)
+        @if (Gift.Open)
         {
             <input type="checkbox" @bind="Gift.Selected" @bind:after="Notify" aria-label="@($"Spende von {Name} auswählen")" />
         }
@@ -12,7 +12,7 @@
         <strong>@Gift.Source.Amount.ToString("C", CultureInfo.GetCultureInfo("de-DE"))</strong>
     </label>
     <small>@TimeZoneInfo.ConvertTimeFromUtc(Gift.Source.PaidAt, PayPalApi.Berlin).ToString("dd.MM.yyyy · HH:mm") · @Gift.Source.Match · @Gift.Source.TransactionId</small>
-    @if (Gift.Imported)
+    @if (!Gift.Open)
     {
         <div class="pp-done"><CtmIcon Name="check" /> @Gift.Hint</div>
         @if (Targets.Find(t => t.Id == Gift.TargetId) is { } saved)
@@ -66,11 +66,13 @@
             }
         </div>
     }
+    <PayPalResolution Item="Gift" Resolve="Resolve" />
 </article>
 
 @code {
     [Parameter, EditorRequired] public required PayPalDonation Gift { get; set; }
     [Parameter, EditorRequired] public required List<DonationTarget> Targets { get; set; }
+    [Parameter, EditorRequired] public EventCallback<PayPalItem> Resolve { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
     private bool searching;
     private string Name => string.IsNullOrWhiteSpace(Gift.Source.Customer) ? "Name fehlt" : Gift.Source.Customer;

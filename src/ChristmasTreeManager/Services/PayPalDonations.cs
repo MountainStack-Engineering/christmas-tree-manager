@@ -1,3 +1,4 @@
+using ChristmasTreeManager.Data.Application;
 using ChristmasTreeManager.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,26 +13,22 @@ public sealed record DonationTarget(string Id, string Name, string Mail, string 
         : $"Neu · {Draft.Form.Customer} · {Draft.Address} · {Draft.Source.TransactionId}";
 }
 
-public sealed class PayPalDonation
+public sealed class PayPalDonation : PayPalItem
 {
-    internal PayPalPayment Source { get; }
-    public bool Imported { get; }
-    public bool Selected { get; set; }
+    internal bool RelatedDismissal { get; }
     public string Search { get; set; } = "";
     public string TargetId { get; set; } = "";
     public string Hint { get; }
-    public string? ReviewReason { get; internal set; }
     public IReadOnlyList<DonationTarget> Matches { get; }
 
-    internal PayPalDonation(PayPalPayment source, bool imported, string? savedTarget, List<DonationTarget> targets)
+    internal PayPalDonation(PayPalPayment source, PayPalImportEntity? saved, List<DonationTarget> targets,
+        List<DonationTarget> dismissed) : base(source, saved)
     {
-        Source = source;
-        Imported = imported;
-        if (imported)
+        if (saved != null)
         {
             Matches = [];
-            TargetId = savedTarget ?? "";
-            Hint = savedTarget == null ? "Anmeldung gelöscht" : "Bereits zugeordnet";
+            TargetId = saved.RegistrationId ?? "";
+            Hint = Dismissed ? "Ohne Zuordnung erledigt" : saved.RegistrationId == null ? "Anmeldung gelöscht" : "Bereits zugeordnet";
             return;
         }
 
@@ -45,6 +42,8 @@ public sealed class PayPalDonation
             return 0;
         }
         var best = targets.GroupBy(Score).Where(g => g.Key > 0).OrderByDescending(g => g.Key).FirstOrDefault();
+        // A separate gift must not disappear or silently move to another booking on dismissal.
+        RelatedDismissal = dismissed.Any(t => Score(t) >= (best?.Key ?? 1));
         Matches = best?.OrderByDescending(t => t.PaidAt ?? t.Date).ToList() ?? [];
         Hint = best?.Key switch
         {
@@ -53,7 +52,7 @@ public sealed class PayPalDonation
             1 => "Gleicher Name · bitte prüfen",
             _ => "Kein eindeutiger Treffer"
         };
-        if (Matches.Count == 1) TargetId = Matches[0].Id;
+        if (!RelatedDismissal && Matches.Count == 1) TargetId = Matches[0].Id;
     }
 
     public IEnumerable<DonationTarget> Options(List<DonationTarget> targets)

@@ -51,6 +51,7 @@
             <div class="pp-summary">
                 <div>
                     <strong>@(preview.Rows.Count + preview.Donations.Count) Treffer</strong> · @(preview.Rows.Count(r => r.Imported) + preview.Donations.Count(d => d.Imported)) bereits übernommen
+                    @if (preview.DismissedCount > 0) { <span> · @preview.DismissedCount ohne Übernahme erledigt</span> }
                     <small>@from.ToString("dd.MM.yyyy") – @to.ToString("dd.MM.yyyy") · @preview.Scanned Kontobewegungen geprüft</small>
                 </div>
                 <button class="ctm-btn small" type="button" @onclick="Reset">Zeitraum ändern</button>
@@ -67,7 +68,7 @@
                 <p>Nur Spenden für die Aktion auswählen. Die Annahmestelle ergibt sich aus der zugeordneten Anmeldung.</p>
                 @foreach (var gift in preview.Donations.Skip(page * PageSize).Take(PageSize))
                 {
-                    <PayPalDonationCard @key="gift" Gift="gift" Targets="preview.Targets" Changed="StateHasChanged" />
+                    <PayPalDonationCard @key="gift" Gift="gift" Targets="preview.Targets" Changed="StateHasChanged" Resolve="Resolve" />
                 }
             }
             else
@@ -76,7 +77,7 @@
             {
                 <p>Keine passenden Zahlungen im gewählten Zeitraum gefunden.</p>
             }
-            @if (preview.Rows.Any(r => !r.Imported))
+            @if (preview.Rows.Any(r => r.Open))
             {
                 <label class="ctm-field">Annahmestelle für die Auswahl
                     <select id="pp-point" @bind="point">
@@ -100,7 +101,7 @@
                 var expanded = editing == row;
                 <article @key="row" class="pp-card @(row.Selected ? "chosen" : "")">
                     <label class="pp-payment">
-                        @if (!row.Imported)
+                        @if (row.Open)
                         {
                             <input type="checkbox" @bind="row.Selected" aria-label="@($"{source.Customer} auswählen")" />
                         }
@@ -111,9 +112,9 @@
                         <strong>@Euro(source.Amount)</strong>
                     </label>
                     <small>@source.Day.ToString("dd.MM.yyyy") · @source.Match · @source.TransactionId</small>
-                    @if (row.Imported)
+                    @if (!row.Open)
                     {
-                        <div class="pp-done"><CtmIcon Name="check" /> Bereits übernommen</div>
+                        <div class="pp-done"><CtmIcon Name="check" />@(row.Dismissed ? "Ohne Anmeldung erledigt" : "Bereits übernommen")</div>
                     }
                     else
                     {
@@ -167,6 +168,7 @@
                             <small>Abholung · @mapped.Name @form.Housenumber@form.HousenumberPostfix · @mapped.City @mapped.District</small>
                         }
                     }
+                    <PayPalResolution Item="row" Resolve="Resolve" />
                 </article>
             }
             }
@@ -185,9 +187,13 @@
     {
         <div class="pp-error" role="alert">@error</div>
     }
+    @if (notice != null && error == null)
+    {
+        <div class="pp-notice" role="status">@notice</div>
+    }
     <div class="pp-footer">
         <button type="button" class="ctm-btn" disabled="@busy" @onclick="() => Dialog.Close()">Schließen</button>
-        @if (preview != null && (preview.Rows.Any(r => !r.Imported) || preview.Donations.Any(d => !d.Imported)))
+        @if (preview != null && (preview.Rows.Any(r => r.Open) || preview.Donations.Any(d => d.Open)))
         {
             var selected = preview.Rows.Where(r => r.Selected).ToList();
             var gifts = preview.Donations.Where(d => d.Selected).ToList();
@@ -230,6 +236,7 @@
     private DateOnly from = PayPalImporter.Today.AddDays(-6), to = PayPalImporter.Today;
     private string MaxDate => PayPalImporter.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string? error;
+    private string? notice;
     private string point = "";
     private bool busy;
     private int page;
@@ -254,6 +261,7 @@
             season = false;
         }
         preview = null;
+        notice = null;
         editing = null;
         error = null;
         page = 0;
@@ -263,8 +271,21 @@
     {
         try { preview = await Importer.PreviewAsync(from, to, season, cancellation.Token); }
         catch { Reset(); throw; }
-        Switch(preview.Rows.All(r => r.Imported) && preview.Donations.Any(d => !d.Imported));
+        Switch(preview.Rows.All(r => !r.Open) && preview.Donations.Any(d => d.Open));
         point = preview.PayPalPointId ?? "";
+    });
+
+    private Task Resolve(PayPalItem item) => Run(async () =>
+    {
+        var before = preview!;
+        var updated = await Importer.SetDismissedAsync(before, item, !item.Dismissed, cancellation.Token);
+        updated.KeepEdits(before);
+        preview = updated;
+        editing = updated.Rows.FirstOrDefault(r => r.Open && r.Source == editing?.Source);
+        if (!updated.Points.Any(p => p.Id == point)) point = updated.PayPalPointId ?? "";
+        page = Math.Min(page, Math.Max(0, (Total - 1) / PageSize));
+        notice = item.Dismissed ? "Zahlung wieder zur Prüfung geöffnet." :
+            item is PayPalDonation ? "Spende ohne Zuordnung erledigt." : "Zahlung ohne Anmeldung erledigt.";
     });
 
     private Task Import() => Run(async () =>
@@ -281,6 +302,7 @@
         if (busy) return;
         busy = true;
         error = null;
+        notice = null;
         try { await action(); }
         catch (AccessDeniedException ex) { Reset(); error = ex.Message; }
         catch (SeasonException ex) { Reset(); error = ex.Message; }
