@@ -17,23 +17,34 @@ public sealed record PayPalStreet(string Id, string Name, string Zip, string Cit
 
 public sealed record PayPalPoint(string Id, string Name);
 
-public sealed partial class PayPalDraft
+public abstract class PayPalItem
 {
     internal PayPalPayment Source { get; }
     public bool Imported { get; }
-    public string? ReviewReason { get; internal set; }
+    public bool Dismissed { get; }
+    public bool Open => !Imported && !Dismissed;
     public bool Selected { get; set; }
-    public PickupForm Form { get; }
+    public string? ReviewReason { get; internal set; }
+
+    internal PayPalItem(PayPalPayment source, PayPalImportEntity? saved)
+    {
+        Source = source;
+        Imported = saved is { Dismissed: false };
+        Dismissed = saved is { Dismissed: true };
+    }
+}
+
+public sealed partial class PayPalDraft : PayPalItem
+{
+    public PickupForm Form { get; internal set; }
     public string Address => string.Join(", ", new[] { Source.Address, Source.Extra,
         $"{Source.PostalCode} {Source.City}".Trim(), Source.Country is "DE" ? "" : Source.Country }.Where(s => s.Length > 0));
 
     [GeneratedRegex(@"^(.+?)\s*([0-9]+)\s*([a-zA-Z]?)$", RegexOptions.NonBacktracking)]
     private static partial Regex StreetNumber();
 
-    internal PayPalDraft(PayPalPayment source, bool imported, List<PayPalStreet> streets)
+    internal PayPalDraft(PayPalPayment source, PayPalImportEntity? saved, List<PayPalStreet> streets) : base(source, saved)
     {
-        Source = source;
-        Imported = imported;
         Form = PickupForm.CreateDefault(source.Day);
         Form.Customer = source.Customer;
         Form.Mail = source.Email;
@@ -93,6 +104,30 @@ public sealed record PayPalPreview(DateOnly From, DateOnly To, int Scanned, List
     List<PayPalStreet> Streets, List<PayPalPoint> Points, List<PayPalDonation> Donations, List<DonationTarget> Targets)
 {
     internal bool SeasonRange { get; init; }
+    public int DismissedCount => Rows.Count(r => r.Dismissed) + Donations.Count(d => d.Dismissed);
+
+    internal void KeepEdits(PayPalPreview previous)
+    {
+        var rows = previous.Rows.Where(r => r.Open).ToDictionary(r => r.Source);
+        foreach (var row in Rows.Where(r => r.Open))
+        {
+            if (!rows.TryGetValue(row.Source, out var old)) continue;
+            row.Form = old.Form;
+            row.Selected = old.Selected;
+        }
+        var gifts = previous.Donations.Where(d => d.Open).ToDictionary(d => d.Source);
+        foreach (var gift in Donations.Where(d => d.Open))
+        {
+            if (!gifts.TryGetValue(gift.Source, out var old)) continue;
+            gift.Search = old.Search;
+            // Do not carry an old selection over to a different or newly suggested target.
+            if (Targets.Any(t => t.Id == old.TargetId))
+            {
+                gift.TargetId = old.TargetId;
+                gift.Selected = old.Selected;
+            }
+        }
+    }
     internal string? PayPalPointId
     {
         get
@@ -148,7 +183,13 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         var current = await Authorize(token);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var preview = await BuildAsync(db, report, from, to, current.Has(Rights.Money), token);
+        return await ReviewAsync(db, report, from, to, current.Has(Rights.Money), season, token);
+    }
+
+    private async Task<PayPalPreview> ReviewAsync(ApplicationDbContext db, PayPalReport report, DateOnly from, DateOnly to,
+        bool money, bool season, CancellationToken token)
+    {
+        var preview = await BuildAsync(db, report, from, to, money, token);
         if (season)
         {
             await PayPalAutoSync.AssessAsync(db, preview, config, token);
@@ -165,32 +206,83 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         var closed = await db.SeasonReports.Select(x => x.Year).ToListAsync(token);
         report.Payments.RemoveAll(p => closed.Contains(ActionSeason.Year(p.Day)));
         var keys = report.Payments.Select(p => p.Key).ToList();
-        var existing = await db.PayPalImports.Where(i => keys.Contains(i.PaymentKey))
-            .ToDictionaryAsync(i => i.PaymentKey, i => i.RegistrationId, token);
+        var existing = await db.PayPalImports.AsNoTracking().Where(i => keys.Contains(i.PaymentKey))
+            .ToDictionaryAsync(i => i.PaymentKey, token);
         var streets = await Streets(db).ToListAsync(token);
         var points = await db.RegistrationPoints.OrderBy(p => p.Name).Select(p => new PayPalPoint(p.Id, p.Name)).ToListAsync(token);
-        var proposals = report.Payments.Where(p => !p.IsDonation).Select(p => new PayPalDraft(p, existing.ContainsKey(p.Key), streets)).OrderBy(r => r.Imported).ToList();
+        var proposals = report.Payments.Where(p => !p.IsDonation).Select(p => new PayPalDraft(p, existing.GetValueOrDefault(p.Key), streets))
+            .OrderByDescending(r => r.Open).ThenBy(r => r.Imported).ToList();
         List<DonationTarget> targets = [];
         List<PayPalDonation> donations = [];
         if (includeDonations && report.Payments.Any(p => p.IsDonation))
         {
             targets = await PayPalDonations.Existing(db, from, to, report.Payments, token);
-            targets.AddRange(proposals.Where(r => !r.Imported).Select(r => new DonationTarget(r.Source.Key,
-                r.Source.Customer, r.Source.Email, r.Address, "", r.Source.Day, r.Source.PaidAt, r.Source.Account, r)));
+            static DonationTarget Candidate(PayPalDraft r) => new(r.Source.Key, r.Source.Customer, r.Source.Email,
+                r.Address, "", r.Source.Day, r.Source.PaidAt, r.Source.Account, r);
+            targets.AddRange(proposals.Where(r => r.Open).Select(Candidate));
+            var dismissed = proposals.Where(r => r.Dismissed).Select(Candidate).ToList();
             donations = report.Payments.Where(p => p.IsDonation)
-                .Select(p => new PayPalDonation(p, existing.ContainsKey(p.Key), existing.GetValueOrDefault(p.Key), targets))
-                .Where(d => d.Source.Match == "Spendenzweck" || d.Matches.Count > 0 || d.Imported)
-                .OrderBy(d => d.Imported).ToList();
+                .Select(p => new PayPalDonation(p, existing.GetValueOrDefault(p.Key), targets, dismissed))
+                .Where(d => d.Source.Match == "Spendenzweck" || d.Matches.Count > 0 || d.RelatedDismissal || !d.Open)
+                .OrderByDescending(d => d.Open).ThenBy(d => d.Imported).ToList();
         }
         return new(from, to, report.Scanned, proposals, streets, points, donations, targets);
+    }
+
+    public async Task<PayPalPreview> SetDismissedAsync(PayPalPreview preview, PayPalItem item, bool dismiss,
+        CancellationToken token = default)
+    {
+        var actor = await Authorize(token);
+        var source = item.Source;
+        if (source.IsDonation && !actor.Has(Rights.Money))
+            throw new AccessDeniedException(actor.DeniedText(Rights.Money));
+        if (item.Imported || item.Dismissed == dismiss ||
+            !(item is PayPalDraft row && preview.Rows.Contains(row) ||
+              item is PayPalDonation gift && preview.Donations.Contains(gift)))
+            throw new PayPalImportException("Diese Zahlung kann nicht geändert werden. Bitte erneut abrufen.");
+
+        var report = await Fetch(preview.From, preview.To, token, preview.SeasonRange);
+        if (!report.Payments.Contains(source))
+            throw new PayPalImportException("Die Zahlung hat sich geändert. Bitte erneut abrufen.");
+
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        await ActionSeason.RequireOpen(db, [ActionSeason.Year(source.Day)], token);
+        var current = await Authorize(token);
+        if (current.UserId != actor.UserId) throw new PayPalImportException("Konto gewechselt. Bitte neu abrufen.");
+        if (source.IsDonation && !current.Has(Rights.Money))
+            throw new AccessDeniedException(current.DeniedText(Rights.Money));
+
+        // A deleted registration has a null RegistrationId too. Only undo an explicit dismissal.
+        var existing = db.PayPalImports.Where(p => p.PaymentKey == source.Key);
+        const string changed = "Die Zahlung wurde inzwischen bearbeitet. Bitte erneut abrufen.";
+        if (dismiss)
+        {
+            if (await existing.AnyAsync(token)) throw new PayPalImportException(changed);
+            db.PayPalImports.Add(new PayPalImportEntity
+            {
+                PaymentKey = source.Key, PaidAt = source.PaidAt, ImportedAt = DateTime.UtcNow, Dismissed = true
+            });
+            try { await db.SaveChangesAsync(token); }
+            catch (DbUpdateException) { throw new PayPalImportException(changed); }
+        }
+        else if (await existing.Where(p => p.Dismissed && p.RegistrationId == null && p.ExtraDonationCents == null)
+            .ExecuteDeleteAsync(token) != 1)
+            throw new PayPalImportException(changed);
+
+        var updated = await ReviewAsync(db, report, preview.From, preview.To, current.Has(Rights.Money), preview.SeasonRange, token);
+        await tx.CommitAsync(token);
+        scope.ServiceProvider.GetService<PayPalAutoSync>()?.Refresh();
+        return updated;
     }
 
     public async Task<int> ImportAsync(PayPalPreview preview, string pointId, CancellationToken token = default)
     {
         var actor = await Authorize(token);
-        var selected = preview.Rows.Where(r => r.Selected && !r.Imported)
+        var selected = preview.Rows.Where(r => r.Selected && r.Open)
             .Select(r => (r.Source, Entry: r.Prepare(pointId, preview.Streets))).ToList();
-        var gifts = preview.Donations.Where(d => d.Selected && !d.Imported).Select(d =>
+        var gifts = preview.Donations.Where(d => d.Selected && d.Open).Select(d =>
         {
             if (d.Problem(preview.Targets) is { } problem) throw new PayPalImportException(problem);
             var target = preview.Targets.Single(t => t.Id == d.TargetId);
@@ -214,7 +306,7 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         if (gifts.Any(g => ActionSeason.Year(g.Target.Date) != ActionSeason.Year(g.Source.Day)))
             throw new PayPalImportException("Spende und Anmeldung müssen zur selben Aktion gehören.");
         if (keys.Count != sources.Count || await db.PayPalImports.AnyAsync(i => keys.Contains(i.PaymentKey), token))
-            throw new PayPalImportException("Eine Zahlung wurde inzwischen übernommen. Bitte erneut abrufen.");
+            throw new PayPalImportException("Eine Zahlung wurde inzwischen bearbeitet. Bitte erneut abrufen.");
         var streets = await Streets(db).ToListAsync(token);
         if (selected.Count > 0 && !await db.RegistrationPoints.AnyAsync(p => p.Id == pointId, token) ||
             selected.Any(r => !streets.Any(s => s.Id == r.Entry.StreetId && s.Covers(r.Entry.Housenumber)

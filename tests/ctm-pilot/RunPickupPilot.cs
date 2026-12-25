@@ -468,6 +468,21 @@ await Store.RunWithApp(checks, "Automatischer PayPal-Import mit simuliertem Kont
         return sync.Status;
     }
 
+    await Store.Query(services, db =>
+    {
+        db.PayPalImports.Add(new PayPalImportEntity
+        {
+            PaymentKey = "Live:TEST001", PaidAt = DateTime.UtcNow, ImportedAt = DateTime.UtcNow, Dismissed = true
+        });
+        return db.SaveChangesAsync();
+    });
+    paypal.WithoutAccount = false;
+    var muted = await CheckOnce();
+    checks.That("AC6", "Erledigte Zahlung bleibt ohne Warnung und ohne Abholung, zugehörige Spenden bleiben offen",
+        muted is { Error: null, Pickups: 0, Donations: 0, PickupIssues.Length: 2, DonationIssues.Length: 2 } &&
+        !await Store.Query(services, db => db.Registrations.AnyAsync()), muted?.Error ?? "");
+    await Store.Query(services, db => db.PayPalImports.Where(i => i.Dismissed).ExecuteDeleteAsync());
+    paypal.WithoutAccount = true;
     var first = await CheckOnce();
     checks.That("AC6", "Nur klare Anmeldung, keine automatische Spende bei bloßem Namens- oder E-Mail-Treffer",
         first is { Error: null, Pickups: 1, Donations: 0, DonationIssues.Length: 2, PickupIssues.Length: 2 } &&
@@ -6588,7 +6603,7 @@ static class DistributionExamples
         var migrations = await Store.Query(services, db => Task.FromResult(db.Database.GetMigrations().ToList()));
         var columns = (string.Join(",", ExportService.GetProperties(typeof(DistributionTour)).Select(column => column.Key)), string.Join(",", ExportService.GetProperties(typeof(Street)).Select(column => column.Key)));
         checks.That("P4-K4", "G2: Einsatz und Deckblätter haben eigene Migrationen, die Zettel-Exporte behalten 7 und 16 Spalten",
-            migrations.SequenceEqual(["20240104124449_Initial", "20240104225724_AddHousnumberPostfix", "20240106204445_AddTeamLeader", "20240107220741_AddFormCount", "20261225134520_CollectionProgress", "20261225141612_TourAccess", "20261225143037_TourPin", "20261225152420_TourCovers", "20261225154259_PayPalImports", "20261225161139_PayPalDonations", "20261225170101_SeasonReports"])
+            migrations.SequenceEqual(["20240104124449_Initial", "20240104225724_AddHousnumberPostfix", "20240106204445_AddTeamLeader", "20240107220741_AddFormCount", "20261225134520_CollectionProgress", "20261225141612_TourAccess", "20261225143037_TourPin", "20261225152420_TourCovers", "20261225154259_PayPalImports", "20261225161139_PayPalDonations", "20261225170101_SeasonReports", "20261225221942_PayPalDismissal"])
             && columns == (ListHeader, StreetHeader), $"{Shown(migrations)} {columns.Item1}");
 
         // Die englischen Resttexte und alten Namen der bisherigen Seiten kommen nicht mehr vor.
@@ -10792,7 +10807,20 @@ static class Enforcement
         checks.That("AC6", "Eine zwischenzeitliche Stornierung verhindert den gesamten Import",
             await Refused(() => importer.ImportAsync(preview, Stock.PointId))
             && !await Store.Query(services, db => db.PayPalImports.AnyAsync()), "");
+        checks.That("AC6", "Stornierte Zahlung lässt sich nicht mehr erledigen",
+            await Refused(() => importer.SetDismissedAsync(preview, first, true)), "");
         paypal.Reversed = false;
+        var skippedGift = await importer.SetDismissedAsync(preview, preview.Donations[1], true);
+        checks.That("AC6", "Spende ohne Zuordnung erledigen schreibt keinen Betrag gut",
+            skippedGift.Donations.Count(d => d.Open) == 1 && skippedGift.DismissedCount == 1 &&
+            await Store.Query(services, db => db.PayPalImports.SingleAsync()) is
+                { RegistrationId: null, Dismissed: true, ExtraDonationCents: null }, "");
+        await importer.SetDismissedAsync(skippedGift, skippedGift.Donations.Single(d => d.Dismissed), false);
+        var skipped = await importer.SetDismissedAsync(preview, first, true);
+        checks.That("AC6", "Erledigte Zahlung ist kein Spendenziel und auch mit alter Vorschau nicht mehr importierbar",
+            skipped.Donations.Count == 2 && skipped.Donations.All(d => d.Open && d.Matches.Count == 0) &&
+            await Refused(() => importer.ImportAsync(preview, Stock.PointId)), "");
+        await importer.SetDismissedAsync(skipped, skipped.Rows.Single(r => r.Dismissed), false);
         var count = await importer.ImportAsync(preview, Stock.PointId);
         var saved = await Store.Query(services, db => db.Registrations.SingleAsync(r => r.Customer == "Max Sommer"));
         checks.That("AC6", "Nur die Auswahl wird mit korrigierter Baumzahl, Berliner Zahlungstag und unverändertem Bruttobetrag gespeichert",
@@ -10819,6 +10847,18 @@ static class Enforcement
         var again = await importer.PreviewAsync(day, day);
         checks.That("AC6", "PayPal erkennt auch nach Löschen der Abholung die bereits importierte Zahlung",
             again.Rows.Count(r => r.Imported) == 2 && await Store.Query(services, db => db.PayPalImports.CountAsync(i => i.RegistrationId == null)) == 1, "");
+        var unknown = again.Rows.Single(r => r.Open);
+        var cleared = await importer.SetDismissedAsync(again, unknown, true);
+        var closedRow = cleared.Rows.Single(r => r.Dismissed);
+        checks.That("AC6", "Unklare Zahlung nur einmal erledigen, gelöschte Anmeldung weiterhin gegen Doppelimport schützen",
+            !closedRow.Open && !closedRow.Imported && cleared.DismissedCount == 1 &&
+            await Refused(() => importer.SetDismissedAsync(again, unknown, true)) &&
+            await Refused(() => importer.SetDismissedAsync(cleared, cleared.Rows.Single(r => r.Form.Customer == "Max Sommer"), false)) &&
+            (await importer.PreviewAsync(day, day)).DismissedCount == 1, "");
+        var restored = await importer.SetDismissedAsync(cleared, closedRow, false);
+        checks.That("AC6", "Wieder öffnen gibt nur die erledigte Zahlung frei",
+            restored.Rows.Single(r => r.Open).Form.Customer == "Eva Berg" && restored.DismissedCount == 0 &&
+            restored.Rows.Count(r => r.Imported) == 2 && restored.Donations.All(d => d.Imported), "");
         return true;
     }
 

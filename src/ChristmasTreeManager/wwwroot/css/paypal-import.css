@@ -31,6 +31,13 @@
 .pp-payment input { flex-shrink: 0; width: 22px; height: 22px; accent-color: var(--ctm-primary); }
 .pp-tools, .pp-fields { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ctm-line); }
 .pp-tools { margin-bottom: 6px; }
+.pp-resolution { display: grid; justify-items: end; gap: 8px; margin-top: 10px; }
+.pp-resolution p { line-height: 1.4; font-size: 14px; }
+.pp-resolution .pp-resolve { color: var(--ctm-primary); white-space: normal; }
+.pp-notice { margin: 0 12px 8px; padding: 8px 12px; color: var(--ctm-ok-ink); background: var(--ctm-ok-bg); border-radius: 9px; font-size: 14px; }
+@media (max-width: 580px) {
+    .pp-resolution > * { width: 100%; }
+}
 .pp-count { font: inherit; border: 1px solid var(--ctm-line-strong); border-radius: 8px; margin-left: 5px; text-align: center; width: 56px; height: 44px; }
 .pp-tools button { margin-left: auto; }
 .pp-done { background: var(--ctm-ok-bg); color: var(--ctm-ok-ink); width: fit-content; margin-top: 8px; }
