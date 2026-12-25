@@ -62,3 +62,16 @@
 .pp-link .pp-warn { justify-self: start; }
 .pp-target { display: flex; gap: 10px; padding: 12px; background: var(--ctm-ok-bg); color: var(--ctm-ok-ink); border-radius: 10px; font-weight: 700; }
 .pp-target svg { flex: none; }
+
+.pp-sync { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.pp-sync-heading { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 22rem; min-width: 0; overflow-wrap: anywhere; }
+.pp-sync-heading > .ctm-ic { margin-top: 2px; color: var(--ctm-ok-ink); width: 22px; height: 22px; flex: none; }
+.pp-sync.pp-review { border-color: var(--ctm-warn-line); background: var(--ctm-warn-bg); }
+.pp-review .pp-sync-heading > .ctm-ic, .pp-review h2 { color: var(--ctm-warn-ink); }
+.pp-sync h2 { font-size: 1.08rem; }
+.pp-sync ul { padding-left: 1.1em; margin: 6px 0; }
+.pp-sync-stats { font-weight: 700; font-size: .94rem; margin-top: 5px; }
+.pp-sync small { color: var(--ctm-muted); }
+@container (max-width: 610px) {
+    .pp-sync .ctm-btn { width: 100%; }
+}

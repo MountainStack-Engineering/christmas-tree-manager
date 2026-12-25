@@ -23,6 +23,10 @@
     else
     {
         var target = Targets.Find(t => t.Id == Gift.TargetId);
+        @if (Gift.ReviewReason != null)
+        {
+            <span class="pp-warn">@Gift.ReviewReason</span>
+        }
         <div class="pp-link">
             <div class="pp-summary">
                 <strong>@(target != null && !Gift.Matches.Contains(target) ? "Manuell zugeordnet" : Gift.Hint)</strong>

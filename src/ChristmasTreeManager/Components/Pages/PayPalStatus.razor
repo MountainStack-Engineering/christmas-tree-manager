@@ -1,0 +1,59 @@
+@inject DialogService Dialog
+@inject WorkspaceSession Session
+@inject NavigationManager Navigation
+
+@{
+    var reasons = ShowMoney ? State.PickupIssues.Concat(State.DonationIssues).ToArray() : State.PickupIssues;
+    var alert = reasons.Length > 0 || State.Error != null;
+}
+<section class="ctm-card pp-sync @(alert ? "pp-review" : "")" aria-labelledby="pp-status-title">
+    <div class="pp-sync-heading">
+        <CtmIcon Name="@(alert ? "alert" : "check")" />
+        <div aria-live="polite">
+            <h2 id="pp-status-title">PayPal · @(State.Error != null ? "Abruf fehlgeschlagen" :
+                reasons.Length == 0 ? "Automatischer Import" :
+                reasons.Length == 1 ? "1 Zahlung prüfen" : $"{reasons.Length} Zahlungen prüfen")</h2>
+            @if (State.Error != null)
+            {
+                <p role="alert">@State.Error</p>
+            }
+            @if (reasons.Length > 0)
+            {
+                <ul>
+                    @foreach (var group in reasons.GroupBy(r => r))
+                    {
+                        <li>@(group.Count() > 1 ? $"{group.Count()} × " : "")@group.Key</li>
+                    }
+                </ul>
+            }
+            @if (State.CheckedAt is { } time)
+            {
+                <p class="pp-sync-stats">@State.Pickups @(State.Pickups == 1 ? "Anmeldung" : "Anmeldungen")@if (ShowMoney) {<span> · @State.Donations @(State.Donations == 1 ? "Spende" : "Spenden")</span>} übernommen</p>
+                <small>Stand @time.ToString("dd.MM. · HH:mm") Uhr · alle 15 Minuten</small>
+            }
+        </div>
+    </div>
+    <button class="ctm-btn @(alert ? "primary" : "")" disabled="@busy" @onclick="Open">
+        @(reasons.Length > 0 ? "Fälle prüfen" : "PayPal-Import")<CtmIcon Name="arrow" />
+    </button>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public PayPalSyncStatus State { get; set; } = null!;
+    [Parameter] public bool ShowMoney { get; set; }
+    private bool busy;
+
+    private async Task Open()
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            object? result = await Dialog.OpenAsync<PayPalImportDialog>("PayPal-Import", options:
+                new DialogOptions { Width = "min(54rem, 96vw)", ShowClose = false, CloseDialogOnEsc = false });
+            if (result is string message)
+                Session.ShowStatus(new(StatusKind.Ok, message), Navigation.Uri);
+        }
+        finally { busy = false; }
+    }
+}

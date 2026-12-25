@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject PayPalImporter Importer
+@inject IServiceProvider Services
 @inject DialogService Dialog
 @using System.Globalization
 
@@ -13,7 +14,11 @@
             </div>
             <span class="pp-badge">@(Importer.Live ? "Live" : "Sandbox")</span>
         </div>
-        @if (!Importer.Ready)
+        @if (busy && preview == null)
+        {
+            <p role="status">PayPal-Zahlungen werden geprüft …</p>
+        }
+        else if (!Importer.Ready)
         {
             <div class="pp-info">
                 <strong>PayPal-Verbindung einrichten</strong>
@@ -32,7 +37,14 @@
                 <label class="ctm-field">Bis<input type="date" @bind="to" max="@MaxDate" /></label>
             </div>
             <p>Bis zu 31 Tage pro Abruf. Neue Zahlungen können mit bis zu drei Stunden Verzögerung erscheinen.</p>
-            <p>Die Vorschau trennt passende Anmeldungen und mögliche Zusatzspenden. Erst die bestätigte Auswahl wird gespeichert.</p>
+            <p>@if (automatic)
+                {
+                    <text>CTM übernimmt eindeutige Zahlungen alle 15 Minuten. Offene Fälle bitte prüfen und bestätigen.</text>
+                }
+                else
+                {
+                    <text>Die Vorschau trennt Anmeldungen und Zusatzspenden. Erst die bestätigte Auswahl wird gespeichert.</text>
+                }</p>
         }
         else
         {
@@ -105,7 +117,11 @@
                     }
                     else
                     {
-                        @if (source.PayerAddress)
+                        @if (row.ReviewReason != null && problem == null)
+                        {
+                            <span class="pp-warn">@row.ReviewReason</span>
+                        }
+                        else if (source.PayerAddress)
                         {
                             <span class="pp-warn">Zahleradresse · Abholort prüfen</span>
                         }
@@ -115,11 +131,11 @@
                             {
                                 <span class="pp-warn">@problem</span>
                             }
-                            else if (source.Quantity is null)
+                            else if (source.Quantity is null && row.ReviewReason == null)
                             {
                                 <span class="pp-warn">Keine Menge bei PayPal</span>
                             }
-                            else
+                            else if (source.Quantity != null)
                             {
                                 <small>PayPal-Menge @source.Quantity</small>
                             }
@@ -195,6 +211,21 @@
 
 @code {
     private const int PageSize = 10;
+    private bool automatic;
+    private bool season;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var sync = Services.GetService<PayPalAutoSync>();
+        automatic = sync?.Enabled == true;
+        if (automatic && sync?.Status is { CheckedAt: not null } state)
+        {
+            from = state.From;
+            to = state.To;
+            season = true;
+            await Fetch();
+        }
+    }
     private readonly CancellationTokenSource cancellation = new();
     private DateOnly from = PayPalImporter.Today.AddDays(-6), to = PayPalImporter.Today;
     private string MaxDate => PayPalImporter.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -216,6 +247,12 @@
 
     private void Reset()
     {
+        if (season)
+        {
+            from = PayPalImporter.Today.AddDays(-6);
+            to = PayPalImporter.Today;
+            season = false;
+        }
         preview = null;
         editing = null;
         error = null;
@@ -224,10 +261,10 @@
 
     private Task Fetch() => Run(async () =>
     {
-        preview = await Importer.PreviewAsync(from, to, cancellation.Token);
-        Switch(preview.Rows.All(r => r.Imported) && preview.Donations.Count > 0);
-        var matches = preview.Points.Where(p => p.Name.Trim().Equals("PayPal", StringComparison.OrdinalIgnoreCase)).ToList();
-        point = matches.Count == 1 ? matches[0].Id : "";
+        try { preview = await Importer.PreviewAsync(from, to, season, cancellation.Token); }
+        catch { Reset(); throw; }
+        Switch(preview.Rows.All(r => r.Imported) && preview.Donations.Any(d => !d.Imported));
+        point = preview.PayPalPointId ?? "";
     });
 
     private Task Import() => Run(async () =>
