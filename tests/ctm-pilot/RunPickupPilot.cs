@@ -8362,8 +8362,8 @@ static class RoleRights
             var menu = session.Tree().ById("account-menu")!.All(n => n.Name is "a" or "button").Select(n => n.Text().Trim()).ToList();
             var nav = session.Tree().All(n => n.HasClass("ctm-nav-link") || n.HasClass("ctm-side-cta") || n.HasClass("ctm-top-cta")).Select(n => n.Text().Trim()).ToList();
             var tabs = session.Tree().All(n => n.Name == "nav" && n.HasClass("ctm-tabbar")).Single().All(n => n.Name == "a").Select(n => n.Text().Trim()).ToList();
-            checks.That("E2", "Start zeigt nur „Ihr Konto hat noch keine Fachrechte. Bitte wenden Sie sich an die Orga.“, das Menü nur „Profil“ und „Abmelden“",
-                session.Tree().ById("no-rights")?.Text().Trim() == Rights.NoRights && Regex.Replace(start.Text(), @"\s+", string.Empty) == Regex.Replace($"Start{Rights.NoRights}", @"\s+", string.Empty)
+            checks.That("E2", "Start bestätigt die Anmeldung ohne Fachrechte, das Menü zeigt nur „Profil“ und „Abmelden“",
+                session.Tree().ById("no-rights")?.Text().Trim() == Rights.NoRights && Regex.Replace(start.Text(), @"\s+", string.Empty) == Regex.Replace($"Anmeldung erfolgreich{Rights.NoRights}", @"\s+", string.Empty)
                 && start.All(n => n.Name is "a" or "button" or "table").Count() == 0 && menu.SequenceEqual(["Profil", "Abmelden"]) && nav.Count == 0 && tabs.Count == 0 && session.Errors.Count == 0,
                 $"Start=„{Regex.Replace(start.Text(), @"\s+", " ").Trim()}“ Menü=[{string.Join(", ", menu)}] Navigation=[{string.Join(", ", nav)}] unten=[{string.Join(", ", tabs)}] {session.ErrorText}");
 

@@ -63,6 +63,14 @@
                     }
                 </div>
             }
+            @if (Security.IsAuthenticated() && access is { Active: true, MayEditRights: true })
+            {
+                <div class="ctm-nav-group">
+                    <p class="ctm-nav-title">Verwaltung</p>
+                    <a class="ctm-nav-link" href="application-users" aria-current="@(currentKey == "benutzer" ? "page" : null)"><CtmIcon Name="users" /><span>Benutzer</span></a>
+                    <a class="ctm-nav-link" href="application-roles" aria-current="@(currentKey == "rollen" ? "page" : null)"><CtmIcon Name="shield" /><span>Rollen</span></a>
+                </div>
+            }
             <p class="ctm-foot">Freiwillige Feuerwehren<br />Stadt Traunstein und Surberg</p>
         </nav>
         <main class="ctm-main" id="main-content" tabindex="-1">
