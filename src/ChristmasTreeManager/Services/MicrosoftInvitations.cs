@@ -11,6 +11,10 @@ namespace ChristmasTreeManager.Services;
 public sealed class MicrosoftInvitations(IdentityDbContext db, UserManager<ApplicationUser> users,
     AccessService access, IHttpClientFactory clients, IConfiguration config, ILogger<MicrosoftInvitations> log)
 {
+    public static string? ResultCode(Uri page) =>
+        Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(page.Query).TryGetValue("invite", out var value)
+            && value.Count == 1 ? value[0] : null;
+
     public static bool Allowed(string? mail) => mail is { Length: > 0 and <= 254 } &&
         Regex.IsMatch(mail, @"\A[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*@feuerwehr-traunstein\.de\z",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);

@@ -296,6 +296,14 @@ a:focus {
 .ctm-table tfoot td { font-weight: 700; background: var(--ctm-surface-2); }
 .ctm-row-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .ctm-row-title { font-weight: 750; }
+.ctm-account-name { overflow-wrap: anywhere; }
+.ctm-invite { margin-bottom: 20px; }
+.ctm-invite form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.ctm-invite .ctm-field { flex: 1 1 20rem; }
+.ctm-invite button { flex: 0 0 auto; }
+@media (max-width: 700px) {
+    .ctm-invite button { width: 100%; }
+}
 .ctm-cell-sub { display: block; color: var(--ctm-muted); font-size: 14px; }
 
 /* Suche */
