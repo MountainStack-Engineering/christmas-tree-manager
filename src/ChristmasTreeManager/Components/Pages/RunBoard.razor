@@ -1,0 +1,227 @@
+@using ChristmasTreeManager.Data.Application
+@inject CollectionRunService Service
+@inject ILogger<RunBoard> Logger
+
+@if (denied != null)
+{
+    <div class="ctm-denied" role="alert"><h1 id="page-title">Kein Zugriff</h1><p>@denied</p></div>
+}
+else if (run == null)
+{
+    @if (warning != null)
+    {
+        <p role="alert">@warning</p>
+        <button class="ctm-btn" @onclick="Refresh">Erneut laden</button>
+    }
+    else { <p role="status">Touren werden geladen …</p> }
+}
+else if (run.Tours.Count == 0)
+{
+    <h1 id="page-title">@(Overview ? "Keine Tour verfügbar" : "Tour nicht gefunden")</h1>
+    <a class="ctm-btn" href="collection-tours">Alle Touren</a>
+}
+else
+{
+    var total = run.Stops.Count;
+    var collected = run.Stops.Count(s => s.Status == CollectionStatus.Collected);
+    var missing = run.Stops.Count(s => s.Status == CollectionStatus.Missing);
+    var open = total - collected - missing;
+    var unmapped = shown.Count(s => s.Point == null);
+    var tour = run.Tours[0];
+    <section class="ctm-page run-page">
+        <header class="run-head">
+            <div>
+                <div class="run-eyebrow"><CtmIcon Name="truck" />@(Overview ? "Sammlung" : "Einsatzmodus") @(!Overview && tour.Vehicle.Length > 0 ? $" · {tour.Vehicle}" : "")</div>
+                <small class="crew-live @(stale ? "stale" : "")" role="status">@(stale ? "Verbindung gestört" : "Live · alle 4 Sekunden")@(Crew == null ? "" : $" · {Crew.Callsign}")</small>
+                <h1 id="page-title">@(Overview ? "Tourenkarte" : tour.Name)</h1>
+            </div>
+            <div class="ctm-actions">
+                <button class="ctm-btn" disabled="@busy" @onclick="Refresh" aria-label="Stand aktualisieren"><CtmIcon Name="refresh" /><span>Aktualisieren</span></button>
+                @if (!Overview && Crew == null)
+                {
+                    <a class="ctm-btn" href="collection-tours/map" aria-label="Tourenkarte"><CtmIcon Name="map" /><span>Tourenkarte</span></a>
+                }
+            </div>
+        </header>
+        <div class="run-summary">
+            <div><strong>@(collected + missing) von @total</strong> Stopps geprüft</div>
+            <div class="run-meter" aria-hidden="true">
+                <i style="width:@Percent(collected,total)%"></i><i style="width:@Percent(missing,total)%"></i>
+            </div>
+            <div class="run-counts">
+                <span><b>@open</b> offen</span>
+                <span><b>@collected</b> abgeholt</span>
+                <span><b>@missing</b> fehlend</span>
+            </div>
+        </div>
+        @if (warning != null) { <p class="run-warning" role="alert">@warning</p> }
+        @if (info != null) { <div class="run-saved" role="status">@info</div> }
+        @if (total == 0)
+        {
+            <p class="ctm-empty">Keine Abholungen auf den ausgewählten Touren.</p>
+        }
+        else
+        {
+            <div class="run-tools">
+                @if (Overview)
+                {
+                    <select aria-label="Tour auswählen" @bind="filterTour" @bind:after="Filter" disabled="@busy">
+                        <option value="">Alle Touren (@run.Tours.Count)</option>
+                        @foreach (var entry in run.Tours) { <option value="@entry.Id">@entry.Name</option> }
+                    </select>
+                }
+                else
+                {
+                    <input type="search" aria-label="Adresse oder Name suchen" placeholder="Suchen …" @bind="search" @bind:event="oninput" @bind:after="Search" disabled="@(busy || editing != null)" />
+                }
+                <select aria-label="Status filtern" @bind="filterStatus" @bind:after="Filter" disabled="@(busy || editing != null)">
+                    <option value="">Alle Stopps</option>
+                    <option value="Open">Offen</option>
+                    <option value="Missing">Baum fehlt</option>
+                    <option value="Collected">Abgeholt</option>
+                    <option value="Unmapped">Ohne Kartenpunkt</option>
+                </select>
+                <button class="ctm-btn run-toggle" @onclick="ToggleMap" disabled="@(busy || picking)"><CtmIcon Name="@(mapFirst ? "list" : "map")" />@(mapFirst ? "Liste" : "Karte")</button>
+            </div>
+            <div class="run-split @(mapFirst ? "with-map" : "") @(Overview ? "overview" : "")">
+                <section class="run-geography">
+                    @if (picking)
+                    {
+                        <div class="crew-pick">Auf den Ablageort tippen <button class="ctm-btn small" @onclick="() => picking = false">Abbrechen</button></div>
+                    }
+                    <RunMap Stops="shown" Picking="picking" Pin="pin" Editing="@(editing != null)" OnPin="SetPoint" Color="Color" Selected="@active?.Id" OnSelect="Select" Filter="@($"{filterTour}/{filterStatus}/{search}")" />
+                    <div class="run-foot">
+                        <span>@(shown.Count - unmapped) von @shown.Count Stopps auf der Karte</span>
+                        @if (unmapped > 0)
+                        {
+                            <button @onclick="ShowUnmapped" disabled="@(busy || editing != null)">@unmapped ohne Kartenpunkt</button>
+                        }
+                    </div>
+                </section>
+                <div class="run-panel">
+                    @if (undo != null && editing == null)
+                    {
+                        <div class="run-saved" role="status">
+                            <span>@undo.Address · @Label(undo.Status)</span>
+                            <button @onclick="Undo" disabled="@busy">Rückgängig</button>
+                        </div>
+                    }
+                    @if (!Overview && open == 0)
+                    {
+                        <div class="run-finished" role="status">
+                            <strong>Alle Stopps geprüft</strong>
+                            @if (missing > 0) { <button disabled="@(busy || editing != null)" @onclick="ShowMissing">@missing ohne Baum prüfen</button> }
+                        </div>
+                    }
+                    @if (active is { } stop)
+                    {
+                        var ownTour = byTour[stop.TourId];
+                        <article class="run-stop" @key="stop.Id" @ref="stopCard" tabindex="-1">
+                            <div class="run-stop-top">
+                                <span>@(Overview ? ownTour.Name : $"Stopp {positions[stop.Id]} von {total}")</span>
+                                <span class="run-badge @stop.Status">@Label(stop.Status)</span>
+                            </div>
+                            <h2>@stop.Address</h2>
+                            <div class="run-town">@stop.Zip @stop.City</div>
+                            <div class="run-trees"><CtmIcon Name="pine" />@stop.Trees @(stop.Trees == 1 ? "Baum" : "Bäume")</div>
+                            <p class="crew-location"><CtmIcon Name="pin" />@(stop.PickupPoint != null ? "Ablageort markiert" : stop.Point != null ? "Hausadresse · Ablageort offen" : "Kein eindeutiger Kartenpunkt")</p>
+                            @if (Overview)
+                            {
+                                <a class="ctm-btn primary block" href="@RunUrl(stop.TourId, stop.Id)">Im Einsatz öffnen <CtmIcon Name="arrow" /></a>
+                            }
+                            else
+                            {
+                                <p>@stop.Customer</p>
+                                @if (!string.IsNullOrWhiteSpace(stop.Comment)) { <p class="run-note">@stop.Comment</p> }
+                                @if (!string.IsNullOrWhiteSpace(stop.Phone))
+                                {
+                                    <a class="run-phone" href="@("tel:" + Phone(stop.Phone))">@stop.Phone</a>
+                                }
+                                @if (stop.ReportedAt is { } time)
+                                {
+                                    <small class="crew-reporter">Zuletzt gemeldet · @(stop.ReportedBy ?? "Orga") · @BerlinTime(time)</small>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(stop.Note))
+                                {
+                                    <p class="crew-note"><strong>Einsatzinfo</strong> @stop.Note</p>
+                                }
+                                @if (editing != null && ownTour.CanOperate)
+                                {
+                                    <div class="crew-edit">
+                                        <label for="crew-note">Einsatzinfo für das Team</label>
+                                        <textarea id="crew-note" rows="3" maxlength="500" @bind="note" @bind:event="oninput" placeholder="z. B. Baum liegt links am Gartentor"></textarea>
+                                        <button class="ctm-btn block" disabled="@busy" @onclick="PickPoint"><CtmIcon Name="map" />@(pin == null ? "Ablageort markieren" : "Ablageort ändern")</button>
+                                        @if (pin != null)
+                                        {
+                                            <button class="ctm-link-btn" disabled="@busy" @onclick="() => pin = null">Markierung entfernen</button>
+                                        }
+                                        <div class="ctm-actions">
+                                            <button class="ctm-btn primary" disabled="@(busy || picking)" @onclick="SaveInfo">Speichern</button>
+                                            <button class="ctm-btn" disabled="@busy" @onclick="CancelEdit">Abbrechen</button>
+                                        </div>
+                                    </div>
+                                }
+                                else if (ownTour.CanOperate)
+                                {
+                                    <div class="run-buttons">
+                                        @if (stop.Status != CollectionStatus.Collected)
+                                        {
+                                            <button class="ctm-btn collect" disabled="@busy" @onclick="() => Save(stop, CollectionStatus.Collected)"><CtmIcon Name="check" />Abgeholt</button>
+                                        }
+                                        @if (stop.Status != CollectionStatus.Missing)
+                                        {
+                                            <button class="ctm-btn missing" disabled="@busy" @onclick="() => Save(stop, CollectionStatus.Missing)"><CtmIcon Name="alert" />Baum fehlt</button>
+                                        }
+                                        @if (stop.Status != CollectionStatus.Open)
+                                        {
+                                            <button class="ctm-btn" disabled="@busy" @onclick="() => Save(stop, CollectionStatus.Open)">Wieder öffnen</button>
+                                        }
+                                    </div>
+                                    <button class="ctm-btn block crew-edit-btn" disabled="@busy" @onclick="() => EditInfo(stop)"><CtmIcon Name="edit" />Info &amp; Ablageort</button>
+                                }
+                                else { <p class="run-note">Nur Lesezugriff</p> }
+                            }
+                        </article>
+                    }
+                    @if (shown.Count == 0)
+                    {
+                        <p class="ctm-empty">Keine passenden Stopps. <button class="ctm-btn" disabled="@busy" @onclick="Reset">Alle anzeigen</button></p>
+                    }
+                    else if (Overview && filterTour == "" && filterStatus != "Unmapped")
+                    {
+                        <div class="run-queue">
+                            <h2>Fahrzeuge und Touren</h2>
+                            @foreach (var item in run.Tours.Where(t => groups.Contains(t.Id)))
+                            {
+                                var stops = groups[item.Id];
+                                <div class="run-tour">
+                                    <button @onclick="() => FocusTour(item.Id)" disabled="@busy">
+                                        <i style="background:@colors[item.Id]"></i>
+                                        <span><strong>@item.Name</strong><small>@item.Vehicle · @stops.Count(x => x.Status != CollectionStatus.Open)/@stops.Count() geprüft</small></span>
+                                    </button>
+                                    <a href="@RunUrl(item.Id)" class="ctm-btn small">Einsatz <CtmIcon Name="arrow" /></a>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="run-queue">
+                            <h2>Fahrreihenfolge · @shown.Count</h2>
+                            <div class="run-scroll">
+                                @foreach (var row in shown)
+                                {
+                                    <button class="run-row" aria-pressed="@(active?.Id == row.Id ? "true" : "false")" disabled="@(busy || editing != null)" @onclick="() => PickRow(row.Id)">
+                                        <b style="background:@Color(row)">@positions[row.Id]</b>
+                                        <span><strong>@row.Address</strong><small>@(Overview ? byTour[row.TourId].Name + " · " : "")@Label(row.Status)@(row.Point == null ? " · Ohne Kartenpunkt" : "")</small></span>
+                                        <span>@row.Trees <CtmIcon Name="pine" /></span>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </section>
+}

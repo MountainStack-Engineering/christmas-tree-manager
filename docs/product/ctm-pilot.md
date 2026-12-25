@@ -6,9 +6,36 @@ Das Orga-Team erfasst eine Abholung über **Abholung erfassen**, findet sie in d
 
 Seit Issue #20 (Paket P5 der Spezifikation) gehören auch **Anmeldung, Registrierung, „Passwort vergessen“ und das Profil** zur neuen Oberfläche; siehe [Anmeldung und Profil](#anmeldung-und-profil).
 
-Außerhalb dieses Stands liegen die Produktivumstellung, echte Daten, der PayPal-Import und die Datenmigration.
+Unter **Abholungen → PayPal-Import** lassen sich [Zahlungen direkt aus dem PayPal-Konto übernehmen](paypal-import.md). Die Produktivumstellung, echte Daten und die Bestandsmigration stehen noch aus.
+
+## Jahresberichte und Abschluss
+
+Unter **Start → Jahresberichte** zeigt die App für jede erfasste Aktion eine Vorschau oder den dauerhaft gespeicherten Abschluss. Maßgeblich ist das Anmeldedatum. Die Aktion 2027 umfasst den 1. Juli 2026 bis zum 30. Juni 2027. Die Auswahl wechselt zwischen den Jahrgängen. **Drucken / PDF** öffnet die Druckansicht ohne Navigation und Kontoinformationen.
+
+- **Anmeldungen und Sammlung** umfassen die Zahl der Anmeldungen, Bäume, abgeholten, fehlenden und offenen Abholungen sowie Touren und Straßen mit Anmeldungen. Die Abholquote bezieht sich auf die Zahl der Anmeldungen. Für die abgeholten Bäume zählt die eingetragene Baumzahl aller als abgeholt markierten Adressen.
+- **Einnahmen** umfassen den bei Anmeldung erfassten Betrag und spätere bestätigte PayPal-Spenden. Der Spendenanteil ist die Summe der Spenden im Verhältnis zu den Einnahmen. Bei Anmeldungen wird nur der Mehrbetrag über 3 € je Baum als Spende gezählt. Hinzu kommen separate Spenden in voller Höhe. Noch vorhandene Spenden zu einzeln gelöschten Anmeldungen werden nach Zahlungstag berücksichtigt und getrennt ausgewiesen.
+- **Annahmestellen** stehen mit ihrem Namen und ihren Summen im Bericht. Die Veränderungen zeigen den Unterschied zum abgeschlossenen Vorjahr. Ein Vergleich der Spenden je Stelle erscheint nur bei eindeutig übereinstimmenden Namen.
+- Für die Ansicht müssen Rollenrechte aktiv sein und das Konto braucht „Abholungen suchen und lesen“ und „Einnahmen und Spenden sehen“. Für den Abschluss braucht das Konto zusätzlich „Abholungen löschen“ und „Benutzer, Rollen und Rechte verwalten“. In der Entwicklungsumgebung kann auch die Entwickleranmeldung die Funktion testen.
+
+### Ablauf nach der Sammlung
+
+1. Alle Rückmeldungen der Sammelteams und Zahlungseingänge prüfen. Vor dem Abschluss offene Anmeldungen, fehlende Tourzuordnungen und die Namen der Annahmestellen prüfen. Die Namen der Annahmestellen werden im Bericht dauerhaft übernommen. Die Vorschau zeigt auch offene Abholungen. Sie kann ab dem Tag nach dem für diese Saison konfigurierten `Aktion__Abholtag` abgeschlossen werden, sonst nach dem 30. Juni.
+2. Unter **Abschluss vorbereiten** Aktionsjahr und Anzahl der betroffenen Einträge kontrollieren. Für die Aktion 2027 beispielsweise `ABSCHLUSS 2027` eingeben. Erst **Bericht speichern und Anmeldungen löschen** löst die Aktion aus. Es gibt keinen zeitgesteuerten Löschlauf.
+3. Der Server prüft Rechte und Bestand erneut. Er speichert die Summen, entfernt die zur Saison gehörenden PayPal-Importeinträge, die Anmeldungen samt Kontaktdaten, Baumpositionen, Hinweisen und Einsatzdaten sowie abgelaufene Tourzugänge dieser Saison in einer Datenbanktransaktion. Bei einer Abweichung zur Vorschau neu laden. Nach erfolgreichem Abschluss ist der Bericht unveränderlich. Erneute Erfassung und PayPal-Abrufe für den abgeschlossenen Zeitraum sind gesperrt.
+
+### Umfang der Löschung
+
+Die Löschung betrifft die aktive Anwendungsdatenbank. Die Daten bei PayPal, Benachrichtigungen in Postfächern, lokale Exporte, Ausdrucke, Protokolle und Sicherungskopien werden dadurch nicht geändert. Bereits geladene Ansichten in anderen Sitzungen bitte schließen. Bei Wiederherstellung älterer Sicherungen vor Freigabe den Stand der Abschlüsse prüfen.
+
+Straßen, Touren, Teams, Annahmestellen, Deckblätter und Benutzer bleiben als Stammdaten bestehen. Hinweise zu einzelnen Abholungen gehören ins Anmeldeformular. Freitexte auf Deckblättern separat prüfen. Die Jahresberichte sind eine interne Statistik und enthalten auch Summen kleiner Annahmestellen.
 
 ## Was sich geändert hat
+
+### Aktion Christbaum 2027
+
+Die Oberfläche orientiert sich an den Anmeldezetteln und Plakaten der Freiwilligen Feuerwehren Stadt Traunstein und Surberg. Das Wappen, das Löschfahrzeug und die Anmeldestelle stammen aus den beiden Plakaten der Aktion 2027. Die Webversion lädt diese drei Grafiken und die Schrift Nunito Sans lokal. Die [Schriftlizenz](../../src/ChristmasTreeManager/wwwroot/fonts/NunitoSans-LICENSE.txt) liegt bei.
+
+Der auf Start und auf dem Anmeldeplakat angezeigte Samstag, 9. Januar 2027, steht unter `Aktion.Abholtag` in [appsettings.json](../../src/ChristmasTreeManager/appsettings.json). Für eine andere Saison kann der Betrieb `Aktion__Abholtag` im Format `JJJJ-MM-TT` setzen. Bei fehlendem oder ungültigem Wert entfällt die Datumszeile. Der Termin dient der Orientierung. Die Übersicht zählt weiterhin den gesamten Datenbestand im jeweiligen Berechtigungsumfang.
 
 ### Rahmen und Menü
 
@@ -20,7 +47,7 @@ Außerhalb dieses Stands liegen die Produktivumstellung, echte Daten, der PayPal
 - **Start und Sammlung** stehen im neuen Rahmen. Von den Karten auf Start und aus der Tourliste führt **Tour öffnen** in dieselbe Ansicht. Straßen und ihre Tourzuordnung pflegt die Orga auf der Straßenseite; jede Straße hat dort **Bearbeiten**, siehe [Straßen bearbeiten](#straßen-bearbeiten).
 - **Benutzer und Rollen** sind neu gestaltet, siehe [Benutzer und Rollen](#benutzer-und-rollen).
 - **Die Zettelverteilung ist neu gestaltet:** Tourliste, eigene Seiten für **Neue Zetteltour** und **Bearbeiten**, Tourdetail mit Zettelsumme und **Bearbeiten** je Straße und ein Exportdialog mit Vorschau. Siehe [Zettelverteilung planen und drucken](#zettelverteilung-planen-und-drucken).
-- **Die Straßenliste bleibt erreichbar wie bisher.** Die Seite *Straßen* sieht innen aus wie bisher und steht im neuen Rahmen; nur das Bearbeiten einer Straße hat schon eine eigene Seite. Die Liste wird in einem eigenen Auftrag neu gestaltet. Die Annahmestellen sind schon neu gestaltet, siehe [Annahmestellen pflegen](#annahmestellen-pflegen), ebenso das Profil, siehe [Anmeldung und Profil](#anmeldung-und-profil).
+- **Straßen** zeigt auf dem Smartphone Karten mit Ortsteil, Sammeltour und Zetteltour. **Alle Spalten und Filter anzeigen** öffnet die vollständige Tabelle. Am Bürorechner erscheint die Tabelle direkt.
 
 ### Abholung erfassen
 
@@ -69,6 +96,7 @@ Die Liste *Abholungen* zeigt Name, Adresse, Bäume, Betrag, Tour und Annahmestel
 - **Suchen** durchsucht Name, Straße mit Hausnummer und Zusatz, Telefon, E-Mail, Betrag (z. B. 20,00) und Kommentar. Mehrere Wörter müssen alle vorkommen, Groß- und Kleinschreibung spielt keine Rolle. `Ahornweg 7` findet „Ahornweg 7b“. Die Suche startet mit Enter oder **Suchen**.
 - **Filter** für Annahmestelle und Tour, auch **Ohne Tour**, wirken sofort und lassen sich mit der Suche kombinieren.
 - **Sortieren:** „Neueste zuerst“ nach Anmeldedatum, bei gleichem Tag die zuletzt erfasste zuerst; „Name A–Z“; „Straße und Hausnummer“ mit der Hausnummer als Zahl.
+- Auf dem Smartphone öffnet **Filter** die Auswahl von Annahmestelle, Tour und Sortierung. Die Zahl am Knopf zeigt, wie viele Einstellungen von der Standardansicht abweichen.
 - **Trefferzahl** über der Liste: „3 Abholungen“ ohne Suche und Filter, sonst „1 von 3 Abholungen“. Bei Suche oder Filter steht daneben **Suche zurücksetzen**.
 - **Leere Liste:** Zum Saisonstart steht „Noch keine Abholungen erfasst“ mit **Abholung erfassen**. Ohne Treffer steht „Keine Abholung gefunden“ mit **Suche zurücksetzen**; das leert Suchtext und beide Filter.
 
@@ -101,7 +129,7 @@ Bis zu den Folgetickets arbeiten zwei Aktionen wie bisher:
 
 ### Straßen bearbeiten
 
-Seit Issue #41 hat jede Straße eine eigene Bearbeiten-Seite mit ihrer ID in der Adresse. Die Liste **Straßen** (Menü links unter *Stammdaten*, am Smartphone unter **Mehr**) sieht sonst aus wie bisher; **Add**, Export und Löschen arbeiten unverändert.
+Jede Straße hat eine eigene Bearbeiten-Seite mit ihrer ID in der Adresse. Unter **Straßen** öffnet **Neue Straße** den Dialog zum Anlegen. **Ohne Sammeltour** und **Ohne Zetteltour** zeigen die Straßen mit fehlender Zuordnung. **Alle** hebt diese Auswahl auf. Die Links unter **Zu klären** führen direkt zur jeweiligen Auswahl. CSV und Excel berücksichtigen die gewählte Zuordnung und zusätzliche Spaltenfilter.
 
 - **Bearbeiten** steht sichtbar in der ersten Spalte jeder Zeile und lässt sich mit Tab erreichen; ein Doppelklick auf die Zeile öffnet nichts mehr. Der zugängliche Name nennt Straße und Ortsteil, zum Beispiel „Lindenstraße (Mitte) bearbeiten“.
 - Die Seite heißt „*Straßenname* bearbeiten“ und steht unter `/street/edit/{Id}`. Die Liste setzt die ID mit `Uri.EscapeDataString` in die Adresse, zum Beispiel `/street/edit/ex-st-lindenstrasse` für die Lindenstraße des Testbestands. Die Adresse lässt sich direkt aufrufen, als Lesezeichen speichern und neu laden; sie zeigt immer den gespeicherten Stand der Straße. Oben steht der Rückweg **Alle Straßen** zur Liste `/streets`.
@@ -176,13 +204,71 @@ Scheitert etwas anderes, zum Beispiel der Versand der E-Mail, steht über dem Fo
 
 - **Bearbeiten** steht jetzt sichtbar in jeder Zeile, ein Doppelklick ist nicht mehr nötig. Es öffnet weiter den bisherigen Dialog, jetzt mit dem Titel „Abholung bearbeiten“. Nach dem Schließen steht der Fokus wieder auf „Bearbeiten“ der Zeile. Passt die Abholung nach der Korrektur nicht mehr zu Suche oder Filter, verschwindet sie aus den Treffern, und der Fokus steht auf der Überschrift „Abholungen“; Suche und Filter bleiben stehen. Vom Tourdetail aus öffnet **Korrigieren** das Formular als eigene Seite.
 - **Löschen** steht in jeder Zeile und fragt wie bisher nach. Die Rückfrage mit Name, Adresse und Tour folgt.
-- **Alle Abholungen exportieren** liefert als CSV und Excel wie bisher alle Abholungen. Suche und Filter werden noch nicht in die Datei übernommen; das steht an der Aktion.
+- **Exportieren** öffnet die Dateiauswahl. CSV und Excel enthalten alle Abholungen, unabhängig von Suche und Filtern.
+
+## Einsatzmodus und Tourenkarte
+
+Unter **Sammlung** führt **Tourenkarte** zur Übersicht. Jede Farbe steht dort für eine Tour. Die Liste zeigt pro Fahrzeug die Zahl geprüfter Stopps. Mit einem Klick auf den Tournamen lässt sich die Auswahl eingrenzen. Ein Kartenpunkt öffnet die Adresse. **Im Einsatz öffnen** springt zum zugehörigen Stopp. Mehrfaches Antippen wechselt zwischen Abholungen am selben Punkt.
+
+**Einsatzmodus** öffnet die Fahrreihenfolge einer Tour. Am Handy wechselt **Karte** zur Karte und **Liste** zurück. Rot steht für offen, Grün für abgeholt und Orange für fehlend. Die Liste zeigt den Status auch als Text. Ein Stopp entspricht einer Anmeldung, einschließlich aller dort bestellten Bäume.
+
+- **Abgeholt** oder **Baum fehlt** speichert den Status für alle Geräte und wählt den nächsten offenen Stopp. Beide Meldungen zählen als geprüft. **Rückgängig** nimmt die letzte eigene Meldung zurück. Über die Liste lässt sich jeder abgeschlossene Stopp **Wieder öffnen**.
+- **Baum fehlt** im Statusfilter zeigt die Nachkontrolle. **Ohne Kartenpunkt** listet Adressen ohne eindeutigen Treffer auf. Die Stoppliste bleibt vollständig nutzbar.
+- **Aktualisieren** lädt den aktuellen Stand. Beim Auswählen, Filtern und Speichern liest die App die Daten erneut. Bei einer zwischenzeitlichen Änderung meldet sie den Konflikt. Es gibt keine Hintergrundortung und keine Offline-Warteschlange.
+- Die Karte verwendet die gespeicherte Reihenfolge und plant keine Fahrstrecke. Der lokale Adressabgleich verwendet PLZ, Straße, Hausnummer und Zusatz für 83278 und 83362. Die Hausposition kann vom Ablageort des Baums abweichen.
+
+### Sammeltour exportieren
+
+Unter **Sammlung → Tour öffnen → Exportieren** zeigt die Vorschau die ersten drei Stopps. Anzahl und Baumsumme beziehen sich auf die gesamte Tour. Erst der PDF-Download erzeugt gegebenenfalls den Tourzugang.
+
+- **PDF** enthält die Stopps in Tourreihenfolge mit laufender Nummer, Adresse, Name, Baumzahl und Kästchen zum Abhaken. Ein vorhandener Hinweis steht direkt unter dem zugehörigen Stopp in einer eigenen Zeile. Jede A4-Seite trägt den Tournamen, Spaltenköpfe und die Seitenzahl. Die letzte Seite zeigt die Gesamtsumme. Häkchen auf Papier müssen separat im Einsatzmodus erfasst werden.
+- **Excel** behält die bisherigen Spalten und Datentypen. Die Kopfzeile bleibt beim Scrollen sichtbar und die Spalten lassen sich filtern.
+- **CSV** behält die bisherigen Spalten und die Reihenfolge für die Weiterverarbeitung.
+
+### Deckblatt der Sammeltour
+
+Nur der PDF-Export einer **Sammeltour** stellt der Liste ein A4-Deckblatt voran. Die Seitenzählung der Abholliste beginnt weiterhin bei eins. Zetteltouren starten im Einzel- und Sammeldruck direkt mit den beiden Listen zum Auseinanderschneiden. Sie erhalten weder Deckblatt noch QR-Code oder PIN.
+
+- Unter **Sammlung → Tour öffnen → Exportieren → PDF** öffnet **Deckblatt bearbeiten** die Angaben für diese Tour. Das erfordert das Recht **Sammeltouren pflegen**. Wer nur das Druckrecht hat, kann das Deckblatt der eigenen Tour ansehen.
+- **Gemeinsame Vorlage für Sammeltouren bearbeiten** ändert Kummernummer, Ansprechperson, Start, Mittagessen, Hinweise und Sicherheit für alle Sammeltouren ohne eigene Angaben. Die optionale Tournummer steht nur auf einem individuellen Deckblatt. Leere Felder entfallen.
+- **Deckblatt speichern** übernimmt die angezeigten Angaben als eigenständige Kopie für die Tour. Änderungen der gemeinsamen Vorlage wirken dann erst wieder nach **Wieder gemeinsame Vorlage verwenden** und Bestätigung. Tourname, Fahrzeug, Team und Mengen kommen immer frisch aus der Tour.
+- Für die Grundwerte lassen sich `Aktion__Kummernummer` und `Aktion__Kontakt` in der jeweiligen Umgebung setzen. Ohne diese Angaben bleiben beide Felder zunächst leer. Die Orga kann die gemeinsame Vorlage direkt in der Anwendung ausfüllen. Vor dem Druck die Kontaktdaten und Zeiten der aktuellen Aktion prüfen.
+- Der Zugang steht ausschließlich auf dem Deckblatt. Für die Zuteilung von Tourcode und PIN gelten die bisherigen Rechte, der konfigurierte Abholtag und die öffentliche Basisadresse. Der Editor erzeugt keinen Zugang.
+
+### Mit dem gedruckten Tourblatt anmelden
+
+1. Die Orga öffnet **Sammlung → Tour öffnen → Exportieren → PDF**. Auf dem Deckblatt stehen ein achtstelliger Tourcode, eine sechsstellige PIN und die Anmeldeadresse. Pro PDF-Download entsteht ein eigener Zugang. Mehrere Helfer können denselben Ausdruck verwenden. Kopien ermöglichen den gleichen Zugriff, deshalb PDF und Blatt vertraulich behandeln.
+2. **Mit Kamera** den QR-Code scannen oder im PDF antippen. Der Tourcode ist bereits eingetragen. **Ohne Kamera** die gedruckte Adresse mit `/einsatz` öffnen und den Tourcode eintippen. In beiden Fällen die PIN vom Blatt eingeben und **Zur Tour anmelden** wählen. Führende Nullen gehören zur PIN. Der Rufname ist freiwillig und kennzeichnet die Meldung. Ohne Angabe erscheint „Tourteam“. Nach fünf aufeinanderfolgenden Fehlversuchen ist die Anmeldung für diesen Ausdruck fünf Minuten gesperrt. **Abmelden** beendet nur die eigene Sitzung.
+3. **Info & Ablageort** öffnet die Einsatznotiz. Mit **Ablageort markieren** den Punkt auf der Karte antippen und **Speichern** wählen. Eine Markierung ersetzt den Adresspunkt in der Karte. Nach dem Entfernen erscheint wieder die Adresse, sofern sie eindeutig ist. Auch für eine unbekannte Adresse lässt sich ein Punkt setzen.
+4. Über **Karte → Standort** den Standortzugriff auf dem Gerät erlauben. Blau zeigt den eigenen Standort, der Kreis dessen Genauigkeit. Die Entfernung ist die Luftlinie. Das Ziel ist der markierte Ablageort oder ersatzweise die Hausadresse. **GPS aus** beendet die Ortung. GPS-Koordinaten des Geräts bleiben im Browser. Nur die bewusst gesetzte Baummarkierung wird gespeichert.
+5. Die Einsatzansichten und die Tourenkarte lesen alle vier Sekunden den Serverstand. Die Notiz und der Rufname der letzten Meldung sind in der jeweiligen Tour sichtbar. Eine veraltete Bearbeitung kann eine neuere Meldung nicht überschreiben.
+6. Bei Verlust unter **Sammlung → Tour öffnen → Tour-PINs verwalten** die bisherigen Zugänge der Tour sperren und neu drucken. Auch bereits geöffnete Sitzungen verlieren beim nächsten Abgleich den Zugriff. Die Daten auf Papier bleiben lesbar.
+
+### Einführung in bestehende Installationen
+
+Die Anwendungsmigration `TourAccess` legt Einsatznotiz, Ablageort und Tourzugänge an. `TourPin` ergänzt PIN-Prüfwert und Fehlversuche. Frühere QR-Ausdrucke ohne PIN gelten nicht mehr. Die Tourblätter nach dem Update neu erstellen.
+
+Die Datenbank speichert je Ausdruck die Prüfwerte von Tourcode und PIN, Tour, Aussteller, Ablaufdatum und Anmeldeversuche. Die URL enthält nur den Tourcode als Fragment. Ohne die passende PIN zeigt `/einsatz` keine Tourdaten. Nach der Anmeldung speichert der Browser im aktuellen Tab ein geschütztes Sitzungsticket für bis zu zwölf Stunden. Ablaufdatum und Sperre des Tourzugangs gelten unabhängig davon. Die Mannschaft bekommt keine Kontorechte, Telefonnummern, E-Mail-Adressen oder Dateiabrufe.
+
+Für die Direktanmeldung benötigt das ausstellende Konto aktivierte Rollenrechte, Tourpflege, Tourleserecht, PDF und Einsatzrecht der betreffenden Tour. Beim Drucken ohne diese Kombination führt der Code zur regulären Kontoanmeldung für den Einsatzmodus. Der direkte Zugang endet um Mitternacht nach `Aktion__Abholtag` in der Zeitzone Europe/Berlin. Die Berechtigung des Ausstellers wird erneut geprüft. Bei nicht konfigurierter oder abgelaufener Aktion erfolgt die Anmeldung über das Konto.
+
+Für eigene Installationen `Aktion__BasisUrl` auf die von den Handys erreichbare HTTPS-Adresse ohne Unterpfad setzen. Die Saisonumgebung gibt `https://ctm.mountainstack.dev` vor. Ohne gültige Adresse bleibt der Ausdruck ohne QR-Code. Im lokalen Entwicklungsbetrieb ist der Loopback-Test möglich.
+
+Die Anwendungsmigration `CollectionProgress` ergänzt die Abholung um Status, Revision sowie Zeitpunkt und Konto der letzten Meldung. Vorhandene Stopps starten offen. Der Status gehört zur Abholung und bleibt auch bei einer Adresskorrektur erhalten. Bei Bedarf den Stopp wieder öffnen. Die Ausgabeformate der bisherigen Listen bleiben unverändert.
+
+**Sammeltouren lesen** schaltet die Ansicht frei. Zum Melden braucht ein Konto zusätzlich **Abholstatus im Einsatz ändern** für die betreffende Tour. Bei erstmaliger Einrichtung bekommt das Tourteam beides für zugeordnete Touren. Der bisherige Betrieb ohne aktivierte Rollenrechte behandelt weiter alle angemeldeten Konten gleich.
+
+Bereits eingerichtete Rollen bleiben unverändert. Fehlt allen Verwaltungsrollen das neue Recht, kann der Betreiber die [einmalige Freischaltung für eine geprüfte Orga-Rolle](../../tools/enable-collection-status.sql) in der Identity-Datenbank verwenden. Anschließend kann die Orga das Recht im Rolleneditor gezielt an Tourteams vergeben. Konten müssen ihren Touren zugeordnet sein.
+
+### Kartenmaterial aktualisieren
+
+Die [regionalen Daten von Geofabrik](https://download.geofabrik.de/europe/germany/bayern/oberbayern.html) stammen von [OpenStreetMap-Mitwirkenden](https://www.openstreetmap.org/copyright). Die aufbereiteten Daten stehen unter ODbL 1.0 im Ordner `wwwroot/map`. Die Adressdatei enthält öffentliche Gebäudedaten ohne CTM-Anmeldungen. Für ein Update im Projektstamm mit Python, osmium und shapely `python tools/build-collection-map.py oberbayern-latest.osm.pbf` ausführen, Datum in `credits.txt` aktualisieren und die App neu bauen. Karte und Adressverzeichnis gemeinsam ausliefern.
 
 ## Sammeltouren planen und abfahren
 
 Die Schritte beschreiben ein Konto mit allen Rechten, etwa der Orga. Nach dem Einschalten der Rollenrechte sieht jedes Konto nur die Touren, Knöpfe, Formate und Felder seiner Rechte; was sich dann ändert, steht bei den Schritten und unter [Was die Rechte auf den Fachseiten bewirken](#was-die-rechte-auf-den-fachseiten-bewirken).
 
-1. **Start** zeigt die Aufgaben **Abholung erfassen**, **Abholungen suchen** und **Sammeltouren öffnen**. Auf jeder Tourkarte stehen Name, Teamleitung, Fahrzeug und die Zahl der Straßen, Abholungen und Bäume. **Zu klären** führt zur Straßenseite. Die Übersicht enthält weiterhin Bäume, Einnahmen, Spenden und Annahmestellen, darunter **Zuletzt erfasst** mit den fünf zuletzt erfassten Abholungen. Nach dem Einschalten zeigt Start jeden dieser Teile nur mit seinem Recht.
+1. **Start** zeigt je nach Berechtigung die Abholungen, Bäume, Einnahmen und Spenden. **Nach Anmeldedatum** zeigt bis zu sieben Tage mit Anmeldungen. Mit den Pfeilen blättert man zu früheren oder späteren Tagen. Die Auswahl wechselt je nach Recht zwischen Bäumen, Abholungen, Einnahmen und Spenden. Neben den Annahmestellen steht jeweils die Zahl der Bäume. Mit Lese- und Geldrecht zeigt [Spenden je Annahmestelle](paypal-import.md#auswertung) die Mehrbeträge bei Anmeldung, separate PayPal-Spenden und den Durchschnitt pro Anmeldung. **Zuletzt erfasst** zeigt die fünf neuesten Abholungen. **Alle Touren** führt zur Sammlung. Auf jeder Tourkarte stehen Name, Teamleitung, Fahrzeug und die Zahl der Straßen, Abholungen und Bäume.
 2. Unter **Sammlung** stehen die Sammeltouren nach Namen: alle Touren oder, beim Umfang „Zugeordnete Touren“, nur die dem Konto zugeordneten. **Sammeltouren suchen** findet Touren nach Name, Team, Fahrzeug und Erstellungs- oder Änderungsangaben. Diese Angaben stehen in **Erstellt** und **Geändert**. Über **Touren pro Seite**, **Zurück** und **Weiter** lässt sich die Liste durchblättern. Jede Suche liest die Touren neu beim Server, nach einem Entzug also nur noch die erlaubten. **Neue Sammeltour** öffnet das Formular mit Name, Teamleitung, Fahrer, Fahrzeug und Mitarbeitern; sie und **Team bearbeiten** gibt es nur mit „Sammeltouren pflegen“. **Team bearbeiten** führt aus der Liste oder aus dem Detail zum gleichen Formular. **Speichern** öffnet das Detail und meldet, dass die Tour gespeichert wurde.
 3. Das Detail zeigt Team und Zähler und gruppiert die Abholungen nach Straße. Straßen stehen nach Tourposition und Name, Abholungen darin nach Hausnummer und Zusatz. Auf jeder Karte stehen Adresse, Baumzahl, Name und gegebenenfalls Telefon, E-Mail und Kommentar; beim Umfang „Zugeordnete Touren“ ohne E-Mail. **Abholungen dieser Tour suchen** findet Karten über diese Angaben, auch über die Baumzahl. Die Treffer bleiben nach Straßen in Fahrreihenfolge gruppiert. Ohne zugeordnete Straßen führt **Straßen zuordnen** zur Straßenseite. Bei zugeordneten Straßen ohne Abholungen führt **Abholung erfassen** zur Erfassung.
 4. Über **Korrigieren** auf einer Karte öffnet sich **Abholung bearbeiten** mit einem Link zur aktuellen Tour. Wird eine Straße einer anderen Tour gewählt, öffnet **Speichern** das neue Tourdetail und die Meldung nennt die alte und die neue Zuordnung.
@@ -228,7 +314,7 @@ Bekannte Abweichungen vom Entwurf, für die Abnahme:
 
 Die Orga verwaltet Konten und Rollen über **Benutzer** und **Rollen** im Konto-Menü oben rechts, am Smartphone unter **Mehr**. Beide Seiten haben die neue Gestaltung: Tabellen mit sichtbaren Aktionen, am Smartphone Karten, eigene Formularseiten statt Dialogen. Ein Doppelklick ist nirgends nötig.
 
-**Rollen tragen Rechte.** Was ein Konto sehen und tun darf, bestimmen die Rechte seiner Rollen, sobald Rollenrechte eingeschaltet sind. Bis dahin sieht und bearbeitet jedes angemeldete Konto alles, wie bisher. Einzelheiten stehen unter [Rollenrechte](#rollenrechte).
+**Rollen tragen Rechte.** Was ein Konto sehen und tun darf, bestimmen die Rechte seiner Rollen, sobald Rollenrechte eingeschaltet sind. Bis dahin gelten die bisherigen Zugriffe. Der Live-Abruf von PayPal-Zahlungen erfordert aktivierte Rollenrechte. Einzelheiten stehen unter [Rollenrechte](#rollenrechte).
 
 ### Benutzer
 
@@ -288,23 +374,23 @@ Rollenrechte legen je Rolle fest, was ihre Konten sehen und tun dürfen. Ein Kon
 | Bereich | Rechte |
 | --- | --- |
 | Abholungen | Abholungen erfassen; Abholungen suchen und lesen; Abholungen korrigieren; Abholungen löschen; Abholungen als Datei ausgeben |
-| Geld | Einnahmen und Spenden sehen |
-| Sammlung | Sammeltouren lesen; Tour als PDF ausdrucken; Sammellisten als Datei ausgeben; Sammeltouren pflegen |
+| Geld | PayPal-Zahlungen importieren und Einnahmen und Spenden sehen |
+| Sammlung | Sammeltouren lesen; Tour als PDF ausdrucken; Sammellisten als Datei ausgeben, Abholstatus im Einsatz ändern und Sammeltouren pflegen |
 | Zettelverteilung | Zettelverteilung lesen und ausgeben; Zettelverteilung pflegen |
 | Straßen | Straßen lesen und ausgeben; Straßen pflegen |
 | Annahmestellen | Annahmestellen lesen und ausgeben; Annahmestellen pflegen |
 | Verwaltung | Benutzer, Rollen und Rechte verwalten (privilegiert) |
 
-Die Rechteseite nennt zu jedem Recht seine Wirkung und seine feste Kennung, zum Beispiel `abholungen.lesen`. Die drei Sammlungsrechte „Sammeltouren lesen“, „Tour als PDF ausdrucken“ und „Sammellisten als Datei ausgeben“ haben einen gemeinsamen Umfang: „Alle Touren“ oder „Zugeordnete Touren“. Mit „Zugeordnete Touren“ zählen die Sammeltouren, die dem Konto im Benutzerformular zugeordnet sind. Hat ein Konto über zwei Rollen beide Umfänge, gilt „Alle Touren“.
+Die Rechteseite nennt zu jedem Recht seine Wirkung und seine feste Kennung, zum Beispiel `abholungen.lesen`. Die vier Sammlungsrechte „Sammeltouren lesen“, „Tour als PDF ausdrucken“, „Abholstatus im Einsatz ändern“ und „Sammellisten als Datei ausgeben“ haben einen gemeinsamen Umfang: „Alle Touren“ oder „Zugeordnete Touren“. Mit „Zugeordnete Touren“ zählen die Sammeltouren, die dem Konto im Benutzerformular zugeordnet sind. Hat ein Konto über zwei Rollen beide Umfänge, gilt „Alle Touren“.
 
 Jedes angemeldete Konto darf ohne Rolle sein Profil lesen, sein Passwort ändern und sich abmelden. Ein Konto ohne Fachrecht sieht auf Start nur „Ihr Konto hat noch keine Fachrechte. Bitte wenden Sie sich an die Orga.“ und im Menü nur **Profil** und **Abmelden**. Eine Seite ohne passendes Recht zeigt „Kein Zugriff. Ihrem Konto fehlt das Recht „…“. Bitte wenden Sie sich an die Orga.“ Menüpunkte und Startabschnitte ohne Recht sind ausgeblendet.
 
 ### Rechte einer Rolle bearbeiten
 
-Die Rollenliste zeigt je Rolle die Zahl der Benutzer und der Rechte und den Knopf **Rechte**. Er öffnet die Seite „Rechte der Rolle …“ unter `/application-role/{Id}/rights`. Oben stehen die Konten mit dieser Rolle, darunter die 17 Rechte in sieben Gruppen.
+Die Rollenliste zeigt je Rolle die Zahl der Benutzer und der Rechte und den Knopf **Rechte**. Er öffnet die Seite „Rechte der Rolle …“ unter `/application-role/{Id}/rights`. Oben stehen die Konten mit dieser Rolle, darunter die 19 Rechte in sieben Gruppen.
 
 - Ein Haken vergibt ein Recht, ein entfernter Haken entzieht es.
-- Korrigieren, Löschen, Dateien, PDF und Pflegen brauchen das Leserecht ihres Bereichs. Der Haken setzt es mit und sperrt es mit dem Hinweis „Wird für „…“ gebraucht.“, solange es gebraucht wird.
+- Korrigieren, Löschen, Dateien, PDF, Einsatz und Pflegen brauchen das Leserecht ihres Bereichs. Der Haken setzt es mit und sperrt es mit dem Hinweis „Wird für „…“ gebraucht.“, solange es gebraucht wird.
 - „Sammeltouren pflegen“ geht nur mit dem Umfang „Alle Touren“.
 - Rechts fasst „Was Konten mit dieser Rolle können“ zusammen, was erlaubt und was gesperrt ist. Eine Rolle ohne Recht zeigt „Noch kein Fachrecht. Konten sehen nur ihr Profil.“
 
@@ -334,11 +420,11 @@ Rollenrechte schaltet die App einmal beim Start ein. Bis dahin sieht und bearbei
 | Wert | Bedeutung |
 | --- | --- |
 | `Rechte__Verwaltungskonto` | Die E-Mail eines nutzbaren Kontos mit der Orga-Rolle. Es behält das Verwaltungsrecht. |
-| `Rechte__Rollen__Orga` | Die Rolle für die Vorlage Orga: alle 17 Rechte mit „Alle Touren“. |
+| `Rechte__Rollen__Orga` | Die Rolle für die Vorlage Orga: alle 19 Rechte mit „Alle Touren“. |
 | `Rechte__Rollen__Annahme` | Die Rolle für die Vorlage Annahme: Abholungen erfassen, suchen und lesen, korrigieren. |
-| `Rechte__Rollen__Tourteam` | Die Rolle für die Vorlage Tourteam: Sammeltouren lesen und Tour als PDF ausdrucken mit „Zugeordnete Touren“. |
+| `Rechte__Rollen__Tourteam` | Die Rolle für die Vorlage Tourteam: Sammeltouren lesen, Abholstatus im Einsatz ändern und Tour als PDF ausdrucken mit „Zugeordnete Touren“. |
 
-Gibt es eine eingetragene Rolle noch nicht, legt die App sie ohne Konten an. Andere Rollen bekommen kein Recht. Konten, Passwörter und Rollenzuordnungen bleiben unverändert. Das Log zeigt dann zum Beispiel „Rollenrechte eingeschaltet: Orga 17 Rechte, Annahme 3 Rechte, Tourteam 2 Rechte.“
+Gibt es eine eingetragene Rolle noch nicht, legt die App sie ohne Konten an. Andere Rollen bekommen kein Recht. Konten, Passwörter und Rollenzuordnungen bleiben unverändert. Das Log zeigt dann zum Beispiel „Rollenrechte eingeschaltet: Orga 19 Rechte, Annahme 3 Rechte, Tourteam 3 Rechte.“
 
 Fehlt etwas, schreibt die App nichts und nennt alle Gründe im Log und als Hinweis auf der Rollenseite, zum Beispiel „Rollenrechte sind nicht eingeschaltet: Für die Vorlage Annahme ist keine Rolle eingetragen.“ Gründe sind: kein Verwaltungskonto eingetragen, das Konto gibt es nicht, es ist „SuperUser“, es hat keine bestätigte E-Mail, kein Passwort oder eine laufende Sperre, es hat die Orga-Rolle nicht, für eine Vorlage ist keine Rolle eingetragen, eine Rolle steht bei mehreren Vorlagen. Nach der Korrektur genügt ein Neustart.
 
@@ -450,7 +536,7 @@ Die Abschnitte von Issue #36 starten die App wie die Abschnitte von P6 im selben
 
 | ID | Was der Test prüft |
 | --- | --- |
-| AC1 | Rollenliste mit Benutzer- und Rechtezahl und **Rechte**; Rechteseite mit allen 17 Rechten in sieben Gruppen, Bezeichnung, Wirkung und Kennung; mitgesetzte und gesperrte Leserechte; Umfang der Sammlungsrechte; Zusammenfassung; neue Rolle ohne Recht; Gruppe „Sammeltouren“ im Benutzerformular, ohne verwaiste Zuordnung nach dem Löschen einer Tour; dieselbe leere Tour wirkt vor ihrer Löschung über den Fachdienst und danach weder im Entscheider noch im Formular noch in der Kontoantwort. |
+| AC1 | Rollenliste mit Benutzer- und Rechtezahl und **Rechte**; Rechteseite mit allen 19 Rechten in sieben Gruppen, Bezeichnung, Wirkung und Kennung; mitgesetzte und gesperrte Leserechte; Umfang der Sammlungsrechte; Zusammenfassung; neue Rolle ohne Recht; Gruppe „Sammeltouren“ im Benutzerformular, ohne verwaiste Zuordnung nach dem Löschen einer Tour; dieselbe leere Tour wirkt vor ihrer Löschung über den Fachdienst und danach weder im Entscheider noch im Formular noch in der Kontoantwort. |
 | AC2 | Ein über zwei Rollen vergebenes Verwaltungsrecht: Nach dem ersten Entzug liefert die Benutzerliste mit demselben Cookie weiter Daten, nach dem letzten 403. Der Entzug einer Rolle wirkt ebenso bei der nächsten Anfrage. Dazu die Zeilen der Tabelle „Entzug wirkt ab der nächsten Fachaktion“ in derselben gerenderten Seite und mit demselben Cookie: Suche in der offenen Abholungsliste, in der offenen Sammeltourenliste nach Entzug einer Tourzuordnung und des Leserechts, Blättern und größere Seitenlänge dort, Filter in der offenen Straßenliste und im offenen Tourdetail, Datei- und Seitenaufruf per HTTP, neues Löschrecht ab dem nächsten Laden. Die Exportauswahl der offenen Annahmestellenliste mit zwei Rollen, die das Leserecht gewähren: nach dem ersten Entzug weiter Treffer, nach dem letzten für Text, Sortierung und Reihenfolge nur die Zugriffsmeldung, auch im Zwischenrender keine neue Trefferzahl, CSV und Excel mit demselben Cookie 403. Der offene Exportdialog einer Zetteltour nach Entzug des Straßenrechts: Der Wechsel von PDF auf CSV oder Excel zeigt nur die Zugriffsmeldung ohne Vorschau, Bearbeiter und Link, auch im Zwischenrender keine Tabelle, die Straßendatei mit demselben Cookie 403. Die Tourauswahl von Straßenpflege und Abholungsfilter vor und nach einer zusätzlichen Rolle Tourteam nur für Tour Nord mit Tour Nord und Tour Süd, während Tourliste, Detail, PDF und Dateien beim Umfang des Tourteams bleiben. |
 | AC3 | Ohne Anmeldung antwortet jede Dateiadresse unter `/export` samt Dateinamen- und Parametervarianten 401 ohne Datei. Berichte und Uploads antworten einem Konto ohne Verwaltungsrecht 403, mit Verwaltungsrecht gehen sie weiter. Das Inventar des Entwurfs (`ROUTES` und `SERVICE` in `openspec/changes/issue-32-rechte-je-rolle/mockup.html`) gegen den Quelltext: jede öffentliche Methode des Fachdienstes steht darin und weist ein Konto ohne Recht ab, lässt aber jedes ihrer Rechte zu; jede Seite verlangt ihr Recht; jede Dateiadresse samt Varianten antwortet ohne ihr Recht 403 ohne Datei und mit ihrem Recht mit der Datei; Parameter auf nicht enthaltene Felder 400, auch `$select` und `$expand` und beim PDF einer Zetteltour, während die Abfragen der Seiten gültig bleiben; Vorschau gleich Datei bei Leserecht für alle und Dateirecht für zugeordnete Touren, auch mit `$top`, und die Zugriffsmeldung im neu geöffneten Exportdialog nach dem Entzug; Zetteltouren ohne Schreibaktionen und ohne Straßendateien für ein Konto, das sie nur liest; Tourdetail, Ausdruck und Straßen des Fachdienstes mit dem Zettelrecht allein nur mit den Feldern der Zettelverteilung, ohne verknüpfte Sammeltour samt Team und ohne Bearbeiter; Start mit „Zuletzt erfasst“ und mit dem Geldrecht allein ohne Daten einzelner Abholungen; Entwickleranmeldung vor dem Einschalten ohne technische Adressen; Auswahllisten nur mit den Feldern des Formulars; Löschen mit Abholungen ohne „Abholungen löschen“ abgewiesen, Bestand unverändert; Korrektur einer vorhandenen Abholung als Annahme in einer frischen Sitzung mit Rückgabe, Dialogschluss, Liste und Bestand. |
 | AC4 | Vor dem Einschalten: Hinweis der Rollenseite, keine Rechteseite, kein Speichern von Rollenrechten, Technikadressen 403. Jeder Abbruchgrund des Übergangs einzeln und zusammen mit Log und unverändertem Bestand. Die Regeln 1 bis 5 an beiden Schreibweisen der Identity-Adressen, Löschen der letzten Verwaltungsrolle über die Adresse und auf der Rollenseite mit ihrer Meldung, Rollenanlage unter der gemeinsamen Sperre, „SuperUser“ ohne Fachrecht auch nach einer Änderung seiner E-Mail und zwei gleichzeitige Entzüge; Regel 5 mit der Entwickleranmeldung, wenn das Verwaltungsrecht das letzte gespeicherte Rollenrecht ist. |
@@ -472,7 +558,7 @@ Die Pilotfälle tragen Baumanzahl und Betrag ausdrücklich ein. Sie hängen dami
 
 | ID | Was der Test prüft |
 | --- | --- |
-| Pilot-AC3 (Einrichtung) | Beide Straßen, über **Straßen → Add** mit Sammlungstour angelegt: Der Dialog schließt, und die gespeicherte Straße ist über einen neuen Datenkontext der gewählten Tour zugeordnet. |
+| Pilot-AC3 (Einrichtung) | Beide Straßen, über **Straßen → Neue Straße** mit Sammlungstour angelegt: Der Dialog schließt, und die gespeicherte Straße ist über einen neuen Datenkontext der gewählten Tour zugeordnet. |
 | Pilot-AC2 | Vier Fälle: fehlende Straße mit **Speichern**, fehlende Hausnummer mit **Speichern & neu**, fehlende Straße mit **Strg+Enter** und fehlende Hausnummer mit **Strg+Enter**. In jedem Fall: Die deutsche Meldung steht am leeren Feld, und dessen Beschriftung verweist auf dieses Feld. Annahmestelle, Name, Hausnummer oder Straße, Zusatz, Baumanzahl und Betrag bleiben erhalten. Die Seite bleibt stehen, es öffnet sich kein Dialog, und es erscheint kein Speicherfehler. Über einen neuen Datenkontext bleiben die Datenbank und beide Touren leer. |
 | Pilot-AC1 | Eine gültige Abholung *Ahornweg 7b* mit zwei Bäumen, über **Speichern** erfasst: kein Fehlerhinweis, die Seite wechselt zur Liste, und die Statusausgabe meldet die Abholung mit ihrer Tour. Nach erneutem Laden gibt es genau eine Abholung. Die Pilot-Tour Nord zeigt genau eine Karte in der Gruppe *Ahornweg* mit der Adresse `Musterstadt \| Ahornweg 7b` und der Anzahl `2`. |
 | Pilot-AC3 | Beide Touren werden getrennt über ihre IDs geöffnet. Die ID der gespeicherten Abholung steht genau einmal auf einer Karte der Pilot-Tour Nord. In der Pilot-Tour Süd fehlt sowohl die Abhol-ID als auch die Adresse. Beide Durchläufe beginnen auf einem neuen, leeren Store und erzeugen je eine eigene Abholung. |
@@ -504,7 +590,7 @@ Diese Suite arbeitet anders als die Prüfungen der Abholungen, weil Anmeldung, R
 | P5-K1 | P5-E1, P5-E2 und P5-E4, dazu: Das Formular trägt `novalidate` und prüft nur „nicht leer“; ein Konto mit einem Benutzernamen ohne „@“ meldet sich an. Die Rücksprungadresse mit Querystring bleibt nach einem Fehlversuch und nach dem Wechsel zu Registrierung und Passwortanfrage und zurück erhalten und wird nach der Anmeldung genau angesteuert; ein fremdes oder absolutes Ziel wird nicht angesteuert und führt zum Start. Die Rückmeldungen des Controllers und der Bestätigungslinks werden zu den deutschen Anzeigen der Tabelle oben. Ein unbekannter Fehlerwert zeigt die allgemeine Meldung, ein unbekannter Hinweiswert nichts, und ein frei gewählter Text aus der Adresse erscheint nicht auf der Seite. Weder E-Mail noch Passwort stehen in einer Adresse. |
 | P5-K2 | P5-E3, P5-E5 und P5-E6, dazu: Die E-Mails der Registrierung und der Passwortanfrage haben den bisherigen Text und Link. Der Link der Registrierung bestätigt das Konto. Der Link der Passwortanfrage löst die E-Mail „New password“ aus; danach gilt das Passwort aus der E-Mail. Eine unbekannte Adresse bekommt denselben neutralen Hinweis, und das Postfach bleibt leer. Vorhandenes Konto, zu einfaches Passwort, E-Mail ohne „@“, abweichende Wiederholung und Versandfehler ergeben die deutsche Meldung; kein Antworttext des Servers steht auf der Seite, die E-Mail bleibt, die Passwortfelder sind leer. Die Passwortregel der Anzeige entspricht den Regeln, die Identity anwendet. |
 | P5-K3 | P5-E7, P5-E8 und P5-E9, dazu: Das Profil zeigt E-Mail und Rollen. Falsches bisheriges Passwort und zu einfaches neues Passwort stehen als deutsche Meldung am Feld, das Passwort bleibt unverändert. **Abmelden** unter „Mehr“ und im Profil nutzt denselben Abmeldevorgang wie das Konto-Menü; danach ist niemand angemeldet. |
-| P5-K4 | Ohne Anmeldung erreichbar sind genau vier Adressen: `/login`, `/application-user/register`, `/forgot-password` und `/unauthorized`. Alle anderen Adressen der App führen ohne Anmeldung über den Router zur Anmeldeseite; angemeldet öffnen sie sich wie bisher. Die Kontenschnittstelle und die Passwortänderung leiten ohne Anmeldung zur Anmeldeseite und tun nichts. Der `AccountController` hat dieselben Aktionen mit demselben Schutz. Die Passwortfelder sind beschriftet, tragen `current-password` beziehungsweise `new-password` und sperren weder Einfügen noch Passwortmanager. Jedes Formular trägt `method="post"`, die Anmeldung zusätzlich die Zieladresse `Account/Login`. Die Browserfunktion der Anmeldung sendet per POST an die eigene App und nutzt weder Browserspeicher noch Protokollausgaben. |
+| P5-K4 | Ohne Anmeldung erreichbar sind der QR-Einstieg `/einsatz`, `/login`, `/application-user/register`, `/forgot-password` und `/unauthorized`. Alle anderen Adressen der App führen ohne Anmeldung über den Router zur Anmeldeseite; angemeldet öffnen sie sich wie bisher. Die Kontenschnittstelle und die Passwortänderung leiten ohne Anmeldung zur Anmeldeseite und tun nichts. Der `AccountController` hat dieselben Aktionen mit demselben Schutz. Die Passwortfelder sind beschriftet, tragen `current-password` beziehungsweise `new-password` und sperren weder Einfügen noch Passwortmanager. Jedes Formular trägt `method="post"`, die Anmeldung zusätzlich die Zieladresse `Account/Login`. Die Browserfunktion der Anmeldung sendet per POST an die eigene App und nutzt weder Browserspeicher noch Protokollausgaben. |
 | P5-K5 | Je Seite eine Überschrift erster Ebene, verknüpfte Beschriftungen und Feldmeldungen, Fehlerliste als Alarm, Statusausgabe mit Statusrolle vor dem Inhalt, Fokus im ersten betroffenen Feld, nur native Bedienelemente, kein Doppelklick. Die Karte der Anmeldung trägt die Klasse des Rahmens; Bild, Logo und „Willkommen!“ der alten Anmeldung sind entfallen. Schaltflächen und die Links „Passwort vergessen?“, „Konto registrieren“ und „Zur Anmeldung“ sind mindestens 44 Pixel hoch; die Karte passt sich schmalen Flächen an. Die Suite läuft auf einer frischen SQLite-Datenbank mit dem vollständigen Testbestand des Entwurfs (vier Abholungen, 6 Bäume, 58 Euro, vier Konten) und einem eigenen Test-Postfach. |
 
 Der Pilot prüft zu P5-K1 und P5-K4 auch den Formularversand vor Aufbau der interaktiven Verbindung. Er ruft Abholungen mit zwei Query-Parametern, Profil und „Mehr“ anonym auf, sendet das Anmeldeformular direkt per HTTP und prüft nach einem Fehlversuch, dass das Ziel erhalten bleibt und die richtige Anmeldung genau dorthin führt.
@@ -599,7 +685,7 @@ Beim Start legt die App die Tabellen über die Migrationen an. Auf der Konsole n
 
 ### Stammdaten anlegen
 
-Dieselben synthetischen Daten wie im Test über die Oberfläche anlegen. In **Sammlung** öffnet **Neue Sammeltour** das Formular, in **Zettelverteilung** **Neue Zetteltour**. Auf **Annahmestellen** öffnet **Neue Annahmestelle** eine eigene Seite mit den Feldern **Name** und **Adresse**; **Speichern** führt zurück zur Liste. Auf **Straßen** heißt die Aktion **Add** und öffnet einen Dialog.
+Dieselben synthetischen Daten wie im Test über die Oberfläche anlegen. In **Sammlung** öffnet **Neue Sammeltour** das Formular, in **Zettelverteilung** **Neue Zetteltour**. Auf **Annahmestellen** öffnet **Neue Annahmestelle** eine eigene Seite mit den Feldern **Name** und **Adresse**; **Speichern** führt zurück zur Liste. Auf **Straßen** heißt die Aktion **Neue Straße** und öffnet einen Dialog.
 
 | Menü | Eingaben |
 | --- | --- |
@@ -650,7 +736,7 @@ Für die **Zettelverteilung** (Issue #19) kommen diese Punkte dazu. Vorher auf *
 - **Lesbarkeit der Straßensumme auf schmalen Flächen:** Im Tourdetail von `Zettel West` steht die Summe `65` am Bürorechner in der Fußzeile unter der Spalte *Zettel*, am Smartphone als letzte Karte „Summe“ mit „Zettel 65“. Sie ist von den Straßenzeilen klar zu unterscheiden und nicht abgeschnitten.
 - **Dialoge auf schmalen Flächen:** **Exportieren** im Tourdetail öffnen, zwischen PDF, CSV und Excel wechseln und die Vorschau seitlich schieben; **Datei herunterladen** und **Schließen** bleiben erreichbar. In `Zettel West bearbeiten` auf **Löschen**: Der Sperrdialog nennt beide Straßen und liegt über dem Menü unten. Bei `Zettel Ost` ohne Straße erscheint die Rückfrage „Tour löschen?“.
 - **Tastatur:** Export-, Sperr- und Löschdialog mit Esc schließen und prüfen, dass der Fokus wieder auf **Exportieren** beziehungsweise **Löschen** steht. Mit Tab durch Tourliste und Formular gehen; der blaue Rahmen zeigt den Fokus.
-- **Ausdruck:** Den PDF-Ausdruck einer Tour öffnen und drucken: Kopf, Team, jede Straße zweimal nebeneinander, zweimal die Summe.
+- **Ausdruck** einer Zetteltour öffnen und entlang der gestrichelten Mittellinie teilen. Beide Hälften enthalten den Tourkopf, das Team, die Straßen mit Zettelzahl und Kästchen sowie die Summe. Die Seitenzählung beginnt pro Tour bei eins. Die Handyvorschau zeigt ein Exemplar, das PDF immer beide.
 - **Sammeldruck:** In der Tourliste **Exportieren** wählen und `zetteltouren.pdf` herunterladen. Die Kopfzeile der nächsten Tour beginnt auf einer neuen Seite. Touren ohne Straßen fehlen, Touren mit Straßen und 0 Zetteln sind enthalten.
 - **Bekannte Abweichungen:** Die Reiter „Sammlung“ und „Zettelverteilung“ aus dem Entwurf gibt es nicht. „Bearbeiten“ je Straße im Tourdetail folgt mit der Seite „Straße bearbeiten“.
 

@@ -1,0 +1,104 @@
+@page "/einsatz"
+@layout CrewLayout
+@inject TourPassService Passes
+@inject IJSRuntime JS
+@inject ILogger<CrewLogin> Logger
+
+<PageTitle>Touranmeldung · Aktion Christbaum</PageTitle>
+<header class="crew-top">
+    <div class="ctm-brand"><CtmBrand /></div>
+    @if (session != null)
+    {
+        <button class="ctm-btn small" @onclick="Leave">Abmelden</button>
+    }
+</header>
+<main class="crew-main">
+    @if (session != null)
+    {
+        <RunBoard TourId="@session.TourId" Crew="session" />
+    }
+    else
+    {
+        <section class="crew-login">
+            <img src="images/feuerwehr.webp" alt="" />
+            <h1>Touranmeldung</h1>
+            @if (loading)
+            {
+                <p role="status">Zugang wird geprüft …</p>
+            }
+            else
+            {
+                <p>@(scanned ? "Tourcode übernommen. Gib die PIN neben dem QR-Code ein." : "Tourcode und PIN stehen neben dem QR-Code auf deinem Tourblatt.")</p>
+                <form @onsubmit="Join" @onsubmit:preventDefault autocomplete="off">
+                    <label for="crew-code">Tourcode</label>
+                    <input id="crew-code" required maxlength="9" autocapitalize="characters" spellcheck="false"
+                           placeholder="XXXX XXXX" @bind="code" @bind:event="oninput" />
+                    <label for="crew-pin">PIN vom Tourblatt</label>
+                    <input id="crew-pin" type="password" maxlength="6" minlength="6" required
+                           autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" placeholder="6 Ziffern"
+                           @bind="pin" @bind:event="oninput" />
+                    <label for="crew-name">Rufname <span>(optional)</span></label>
+                    <input id="crew-name" autocomplete="off" placeholder="z. B. Florian" maxlength="32" @bind="name" @bind:event="oninput" />
+                    @if (error != null) { <p class="run-warning" role="alert">@error</p> }
+                    <button class="ctm-btn primary block" type="submit" disabled="@(joining || pin.Length != 6 || code.Length < 8)">
+                        <CtmIcon Name="truck" />@(joining ? "Anmelden …" : "Zur Tour anmelden")
+                    </button>
+                </form>
+            }
+        </section>
+    }
+</main>
+
+@code {
+    private bool loading = true, joining, scanned;
+    private CrewSession? session;
+    private string? error;
+    private string code = "", pin = "", name = "";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var state = await JS.InvokeAsync<string[]>("ctmCrew.read");
+        code = state[0];
+        scanned = code.Length > 0;
+        if (state[1].Length > 0)
+        {
+            try { session = await Passes.ResumeAsync(state[1]); }
+            catch (AccessDeniedException)
+            {
+                await JS.InvokeVoidAsync("ctmCrew.clear");
+                error = "Sitzung beendet. Bitte mit dem aktuellen Tourblatt anmelden.";
+            }
+        }
+        loading = false;
+        StateHasChanged();
+    }
+
+    private async Task Join()
+    {
+        if (joining) return;
+        joining = true;
+        error = null;
+        try
+        {
+            session = await Passes.SignInAsync(code, pin, name);
+            await JS.InvokeVoidAsync("ctmCrew.remember", Passes.Ticket(session));
+        }
+        catch (AccessDeniedException ex) { error = ex.Message; }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Touranmeldung fehlgeschlagen");
+            error = "Anmeldung nicht möglich. Bitte erneut versuchen.";
+        }
+        finally { joining = false; pin = ""; }
+    }
+
+    private async Task Leave()
+    {
+        session = null;
+        code = pin = name = "";
+        scanned = false;
+        error = null;
+        await JS.InvokeVoidAsync("ctmCrew.clear");
+    }
+}

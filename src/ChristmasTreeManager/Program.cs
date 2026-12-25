@@ -56,6 +56,8 @@ builder.Services
          }
      })
     .AddScoped<ApplicationDbService>()
+    .AddScoped<CollectionRunService>()
+    .AddScoped<TourPassService>()
     .AddScoped<ExportService>();
 
 builder.Services
@@ -81,6 +83,8 @@ builder.Services
     .AddScoped<SecurityService>()
     .AddScoped<AuthenticationStateProvider, ApplicationAuthenticationStateProvider>()
     .AddScoped<AccessService>()
+    .AddScoped<PayPalImporter>()
+    .AddScoped<SeasonReportService>()
     .AddScoped<AccountAdministration>();
 
 builder.Services.AddAuthentication();
@@ -94,6 +98,11 @@ builder.Services.AddIdentity<ApplicationUser, ApplicationRole>()
 builder.Services.ConfigureApplicationCookie(ProtectedAddresses.UseStatusCodes);
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient(PayPalApi.ClientName, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(30);
+    client.MaxResponseContentBufferSize = 8 * 1024 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 
 var isDevelopment = builder.Environment.IsDevelopment();
 

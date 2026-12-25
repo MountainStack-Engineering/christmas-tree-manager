@@ -7,13 +7,21 @@
     <base href="/" />
     @* Helles Grundthema für alle Seiten; ein Themenwechsel ist nicht mehr vorgesehen. *@
     <RadzenTheme @rendermode="@InteractiveServer" Theme="standard" />
+    <link rel="preload" href="fonts/nunito-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="css/site.css" />
-    <link rel="icon" href="favicon.ico" />
+    <link rel="stylesheet" href="css/dashboard.css" />
+    <link rel="stylesheet" href="map/leaflet.css" />
+    <link rel="stylesheet" href="css/collection-run.css" />
+    <link rel="stylesheet" href="css/collection-export.css" />
+    <link rel="stylesheet" href="css/paypal-import.css" />
+    <link rel="stylesheet" href="css/jahresberichte.css" />
+    <link rel="icon" href="images/wappen.webp" />
     <HeadOutlet @rendermode="@InteractiveServer" />
 </head>
 
 <body>
     <Routes @rendermode="@InteractiveServer" />
+    <script src="js/crew.js"></script>
     <script src="_framework/blazor.web.js"></script>
     <script src="_content/Radzen.Blazor/Radzen.Blazor.js?v=@(typeof(Radzen.Colors).Assembly.GetName().Version)"></script>
     <script src="js/registration-form.js"></script>

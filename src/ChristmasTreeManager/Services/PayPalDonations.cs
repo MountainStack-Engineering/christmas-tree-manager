@@ -1,0 +1,95 @@
+using ChristmasTreeManager.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+
+namespace ChristmasTreeManager.Services;
+
+// Die PayPal-Kontonummer wird nur innerhalb des aktuellen Abrufs verglichen.
+public sealed record DonationTarget(string Id, string Name, string Mail, string Address, string Point,
+    DateTime Date, DateTime? PaidAt, string Account, PayPalDraft? Draft)
+{
+    public string Label => Draft == null
+        ? $"{Date:dd.MM.} · {Name} · {Address} · {Point}"
+        : $"Neu · {Draft.Form.Customer} · {Draft.Address} · {Draft.Source.TransactionId}";
+}
+
+public sealed class PayPalDonation
+{
+    internal PayPalPayment Source { get; }
+    public bool Imported { get; }
+    public bool Selected { get; set; }
+    public string Search { get; set; } = "";
+    public string TargetId { get; set; } = "";
+    public string Hint { get; }
+    public IReadOnlyList<DonationTarget> Matches { get; }
+
+    internal PayPalDonation(PayPalPayment source, bool imported, string? savedTarget, List<DonationTarget> targets)
+    {
+        Source = source;
+        Imported = imported;
+        if (imported)
+        {
+            Matches = [];
+            TargetId = savedTarget ?? "";
+            Hint = savedTarget == null ? "Anmeldung gelöscht" : "Bereits zugeordnet";
+            return;
+        }
+
+        int Score(DonationTarget target)
+        {
+            if (ActionSeason.Year(target.Date) != ActionSeason.Year(source.Day)) return 0;
+            if (target.PaidAt > source.PaidAt || target.Date.Date > source.Day || source.Day - target.Date.Date > TimeSpan.FromDays(7)) return 0;
+            if (source.Account != "" && target.Account != "") return source.Account == target.Account ? 3 : 0;
+            if (source.Email != "" && string.Equals(source.Email, target.Mail.Trim(), StringComparison.OrdinalIgnoreCase)) return 2;
+            if (source.Customer != "" && string.Equals(source.Customer, target.Name.Trim(), StringComparison.OrdinalIgnoreCase)) return 1;
+            return 0;
+        }
+        var best = targets.GroupBy(Score).Where(g => g.Key > 0).OrderByDescending(g => g.Key).FirstOrDefault();
+        Matches = best?.OrderByDescending(t => t.PaidAt ?? t.Date).ToList() ?? [];
+        Hint = best?.Key switch
+        {
+            3 => "Gleiches PayPal-Konto",
+            2 => "Gleiche E-Mail-Adresse",
+            1 => "Gleicher Name · bitte prüfen",
+            _ => "Kein eindeutiger Treffer"
+        };
+        if (Matches.Count == 1) TargetId = Matches[0].Id;
+    }
+
+    public IEnumerable<DonationTarget> Options(List<DonationTarget> targets)
+    {
+        var query = Search.Trim();
+        if (query == "") return Matches;
+        return targets.Where(t => t.Label.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            t.Mail.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(25);
+    }
+
+    public string? Problem(List<DonationTarget> targets) => targets.Find(t => t.Id == TargetId) switch
+    {
+        null => "Anmeldung auswählen",
+        { Draft.Selected: false } => "Zuerst die neue Anmeldung anhaken",
+        _ => null
+    };
+}
+
+internal static class PayPalDonations
+{
+    public static async Task<List<DonationTarget>> Existing(ApplicationDbContext db, DateOnly from, DateOnly to,
+        List<PayPalPayment> payments, CancellationToken token)
+    {
+        var start = from.AddDays(-90).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var accounts = payments.Where(p => !p.IsDonation).ToDictionary(p => p.Key, p => p.Account);
+        var candidates = await (
+            from r in db.Registrations.AsNoTracking()
+            where r.RegistrationDate >= start && r.RegistrationDate < end
+            join p in db.PayPalImports.Where(i => i.ExtraDonationCents == null) on r.Id equals p.RegistrationId into imports
+            from payment in imports.DefaultIfEmpty()
+            orderby r.RegistrationDate descending, r.Customer
+            select new { r.Id, r.Customer, r.Mail, r.Street.Name, r.Housenumber, r.HousenumberPostfix,
+                Point = r.RegistrationPoint.Name, r.RegistrationDate, Key = payment == null ? null : payment.PaymentKey,
+                PaidAt = payment == null ? null : payment.PaidAt }).ToListAsync(token);
+        return candidates.Select(r => new DonationTarget(r.Id, r.Customer, r.Mail,
+            $"{r.Name} {r.Housenumber}{r.HousenumberPostfix}", r.Point, r.RegistrationDate, r.PaidAt,
+            accounts.GetValueOrDefault(r.Key ?? "", ""), null)).ToList();
+    }
+}

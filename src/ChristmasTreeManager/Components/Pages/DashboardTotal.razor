@@ -1,0 +1,10 @@
+<div class="ctm-card ctm-total">
+    <span class="ctm-symbol @Icon"><CtmIcon Name="@Icon" /></span>
+    <div><h2>@Label</h2><strong>@Value</strong></div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required string Label { get; set; }
+    [Parameter, EditorRequired] public required string Icon { get; set; }
+    [Parameter, EditorRequired] public required string Value { get; set; }
+}

@@ -1,0 +1,121 @@
+@using System.Globalization
+
+<section class="ctm-metrics" aria-label="Gesamtsummen">
+    @if (Data.ShowPickups)
+    {
+        <DashboardTotal Label="Abholungen" Icon="pin" Value="@Data.Pickups.ToString("N0", German)" />
+        <DashboardTotal Label="Bäume" Icon="pine" Value="@Data.Trees.ToString("N0", German)" />
+    }
+    @if (Data.ShowMoney)
+    {
+        <DashboardTotal Label="Einnahmen" Icon="euro" Value="@Data.Revenue.ToString("C", German)" />
+        <DashboardTotal Label="Spenden" Icon="heart" Value="@Data.Donations.ToString("C", German)" />
+    }
+</section>
+
+<div class="ctm-reports">
+    <section class="ctm-card ctm-daily">
+        <div class="ctm-panel-head">
+            <h2>Nach Anmeldedatum</h2>
+            @if (Data.ShowPickups)
+            {
+                <select aria-label="Kennzahl pro Tag" @bind="metric">
+                    <option value="Trees">Bäume</option>
+                    <option value="Pickups">Abholungen</option>
+                    @if (Data.ShowMoney)
+                    {
+                        <option value="Revenue">Einnahmen</option>
+                        <option value="Donations">Spenden</option>
+                    }
+                </select>
+            }
+            else
+            {
+                <span>Einnahmen</span>
+            }
+        </div>
+        @if (Data.Days.Count == 0)
+        {
+            <p class="ctm-muted">Noch keine Anmeldungen.</p>
+        }
+        else
+        {
+            var end = Data.Days.Count - offset;
+            var first = Math.Max(0, end - PageSize);
+            var days = Data.Days.Skip(first).Take(end - first).ToArray();
+            var max = days.Max(day => Math.Abs(Value(day)));
+            <div class="ctm-bars" aria-live="polite">
+                @foreach (var day in days)
+                {
+                    var value = Value(day);
+                    var label = value.ToString(metric is Measure.Revenue or Measure.Donations ? "C" : "N0", German);
+                    <div class="ctm-bar" title="@($"{day.Date:dd.MM.yyyy} · {label}")">
+                        <strong>@label</strong>
+                        <span style="height: @Percentage(Math.Abs(value), max, 70)" aria-hidden="true"></span>
+                        <time datetime="@day.Date.ToString("yyyy-MM-dd")">@day.Date.ToString("dd.MM.")</time>
+                    </div>
+                }
+            </div>
+            <div class="ctm-days">
+                @if (Data.Days.Count > PageSize)
+                {
+                    <button class="ctm-btn" aria-label="Frühere Anmeldetage" disabled="@(first == 0)" @onclick="() => offset += PageSize"><CtmIcon Name="back" /></button>
+                }
+                <span>@days[0].Date.ToString("d. MMM yyyy", German)@if (days.Length > 1) {<text> – @days[^1].Date.ToString("d. MMM yyyy", German)</text>}</span>
+                @if (Data.Days.Count > PageSize)
+                {
+                    <button class="ctm-btn" aria-label="Spätere Anmeldetage" disabled="@(offset == 0)" @onclick="() => offset -= PageSize"><CtmIcon Name="next" /></button>
+                }
+            </div>
+        }
+    </section>
+    @if (Data.ShowPickups)
+    {
+        <section class="ctm-card">
+            <div class="ctm-panel-head"><h2>Annahmestellen</h2><span>Bäume</span></div>
+            @if (Data.Points.Count == 0)
+            {
+                <p class="ctm-muted">Noch keine Bäume erfasst.</p>
+            }
+            else
+            {
+                <ol class="ctm-ranking">
+                    @foreach (var point in Data.Points)
+                    {
+                        <li>
+                            <div><span>@point.Name</span><strong>@point.Trees.ToString("N0", German)</strong></div>
+                            <span aria-hidden="true"><span style="width: @Percentage(point.Trees, Data.Points[0].Trees)"></span></span>
+                        </li>
+                    }
+                </ol>
+            }
+        </section>
+    }
+</div>
+
+@if (Data.ShowMoney && Data.ShowPickups && (Data.Points.Count > 0 || Data.Unassigned > 0))
+{
+    <DonationReport Data="Data" />
+}
+
+@code {
+    [Parameter, EditorRequired] public required PickupOverview Data { get; set; }
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+    private const int PageSize = 7;
+    private enum Measure { Trees, Pickups, Revenue, Donations }
+    private Measure metric;
+    private int offset;
+
+    protected override void OnInitialized() => metric = Data.ShowPickups ? Measure.Trees : Measure.Revenue;
+
+    private double Value(PickupDay day) => metric switch
+    {
+        Measure.Pickups => day.Pickups ?? 0,
+        Measure.Revenue => day.Revenue ?? 0,
+        Measure.Donations => day.Donations ?? 0,
+        _ => day.Trees
+    };
+
+    private static string Percentage(double value, double max, int scale = 100) =>
+        (max > 0 ? scale * value / max : 0).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+}

@@ -1,0 +1,230 @@
+@page "/jahresberichte"
+@attribute [Authorize]
+@using System.Globalization
+@inject SeasonReportService Reports
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Jahresbericht @year – Aktion Christbaum</PageTitle>
+<div class="ctm-page season-page">
+    <div class="season-tools">
+        <a class="ctm-btn" href="./"><CtmIcon Name="back" />Start</a>
+        @if (years.Length > 0)
+        {
+            <label>Aktionsjahr
+                <select disabled="@busy" @bind="year" @bind:after="Load" id="season-year">
+                    @foreach (var entry in years) { <option value="@entry">@entry</option> }
+                </select>
+            </label>
+            <button type="button" class="ctm-btn" disabled="@(busy || view == null)" @onclick="Print">
+                <CtmIcon Name="download" />Drucken / PDF
+            </button>
+        }
+    </div>
+    @if (error != null)
+    {
+        <div class="ctm-err-summary" role="alert">
+            <p>@error</p>
+            <button class="ctm-btn" type="button" disabled="@busy" @onclick="Refresh">Neu laden</button>
+        </div>
+    }
+    else if (view is { } report)
+    {
+        var data = report.Summary;
+        var prior = report.Previous;
+        <header class="season-hero">
+            <div>
+                <span>AKTION CHRISTBAUM · TRAUNSTEIN UND SURBERG</span>
+                <h1>Jahresbericht @year</h1>
+                <p>01.07.@(year - 1) – 30.06.@year</p>
+            </div>
+            @if (report.ClosedAt is { } closed)
+            {
+                <strong><CtmIcon Name="check" />Abgeschlossen am @TimeZoneInfo.ConvertTimeFromUtc(closed, PayPalApi.Berlin).ToString("dd.MM.yyyy")</strong>
+            }
+            else
+            {
+                <strong><CtmIcon Name="calendar" />Vorschau</strong>
+            }
+        </header>
+        <div class="season-kpis">
+            @foreach (var metric in Metrics(data, prior))
+            {
+                <div class="ctm-card">
+                    <span>@metric.Title</span>
+                    <strong>@Format(metric.Value, metric.Money)</strong>
+                    @if (metric.Last is decimal last)
+                    {
+                        <small>@Delta(metric.Value, last, metric.Money) zum Vorjahr</small>
+                    }
+                </div>
+            }
+        </div>
+        <div class="season-sections">
+            <section class="ctm-card">
+                <h2><CtmIcon Name="truck" />Sammlung</h2>
+                <div class="season-bar" aria-hidden="true">
+                    <i style="width:@Width(data.Collected, data.Registrations)"></i>
+                    <i style="width:@Width(data.Missing, data.Registrations)"></i>
+                </div>
+                <dl>
+                    <div><dt>Abholquote</dt><dd>@((data.Registrations == 0 ? 0m : (decimal)data.Collected / data.Registrations).ToString("P1", German))</dd></div>
+                    <div><dt>Abgeholt</dt><dd>@data.Collected von @data.Registrations</dd></div>
+                    <div><dt>Abgeholte Bäume</dt><dd>@data.CollectedTrees</dd></div>
+                    <div><dt>Nicht gefunden</dt><dd>@data.Missing</dd></div>
+                    <div><dt>Offen</dt><dd>@data.Open</dd></div>
+                    <div><dt>Ohne Tour</dt><dd>@data.WithoutTour</dd></div>
+                    <div><dt>Touren mit Abholungen</dt><dd>@data.TourCount</dd></div>
+                    <div><dt>Straßen mit Abholungen</dt><dd>@data.StreetCount</dd></div>
+                </dl>
+            </section>
+            <section class="ctm-card">
+                <h2><CtmIcon Name="heart" />Spenden und Zahlungen</h2>
+                <dl>
+                    <div><dt>Betrag bei Anmeldung</dt><dd>@Format(data.SignupAmount)</dd></div>
+                    <div><dt>Davon Spenden</dt><dd>@Format(data.SignupDonations)</dd></div>
+                    <div><dt>Weitere Spenden per PayPal (@data.AdditionalPayments)</dt><dd>@Format(data.LaterDonations)</dd></div>
+                    <div><dt>Ø Spende je Anmeldung</dt><dd>@Format(data.Average)</dd></div>
+                    <div><dt>Spendenanteil</dt><dd>@((data.Revenue == 0 ? 0m : data.Donations / data.Revenue).ToString("P1", German))</dd></div>
+                    <div><dt>Anmeldungen per PayPal</dt><dd>@data.PayPalRegistrations</dd></div>
+                </dl>
+                <p>Bei der Anmeldung zählt der Betrag über <span style="white-space:nowrap">@Format(data.PricePerTree)</span> je Baum als Spende.</p>
+            </section>
+        </div>
+        <section class="ctm-card season-points">
+            <h2><CtmIcon Name="pin" />Annahmestellen</h2>
+            <table>
+                <thead><tr><th>Stelle</th><th>Anmeldungen</th><th>Bäume</th><th>Einnahmen</th><th>Bei Anmeldung gespendet</th><th>Später gespendet</th><th>Spenden gesamt</th>
+                    @if (prior != null) { <th>Zum Vorjahr</th> }
+                </tr></thead>
+                <tbody>
+                    @foreach (var point in data.Points)
+                    {
+                        <tr>
+                            <th scope="row">@point.Name</th>
+                            <td data-label="Anmeldungen">@point.Registrations</td>
+                            <td data-label="Bäume">@point.Trees</td>
+                            <td data-label="Einnahmen">@Format(point.Revenue)</td>
+                            <td data-label="Bei Anmeldung gespendet">@Format(point.SignupDonations)</td>
+                            <td data-label="Später gespendet">@Format(point.LaterDonations)</td>
+                            <td data-label="Spenden gesamt"><strong>@Format(point.Donations)</strong></td>
+                            @if (prior != null)
+                            {
+                                var last = prior.Points.Where(p => p.Name == point.Name).ToList();
+                                <td data-label="Spenden zum Vorjahr">@(last.Count == 1 && data.Points.Count(p => p.Name == point.Name) == 1 ? Delta(point.Donations, last[0].Donations, true) : "–")</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (data.WithoutRegistration != 0)
+            {
+                <p>@Format(data.WithoutRegistration) aus PayPal-Spenden zu gelöschten Anmeldungen sind nur in der Gesamtsumme enthalten.</p>
+            }
+        </section>
+
+        @if (report.ClosedAt == null)
+        {
+            <section class="ctm-card season-close">
+                <h2><CtmIcon Name="shield" />Aktion @year abschließen</h2>
+                <p>Dieser Schritt speichert den Jahresbericht mit Summen und Namen der Annahmestellen. Er löscht unwiderruflich
+                    <strong>@data.Registrations Anmeldungen und @report.PaymentCount PayPal-Importeinträge</strong> dieser Aktion aus der App.
+                    Dazu gehören Kontaktdaten, Adressen, Hinweise, Positionen und Transaktionsnummern.</p>
+                <p>Stammdaten, externe Dateien und Sicherungen bleiben erhalten. Für dieses Aktionsjahr sind danach keine weiteren Anmeldungen oder Importe möglich.</p>
+                @if (report.LockedReason != null)
+                {
+                    <strong>@report.LockedReason</strong>
+                }
+                else if (!confirming)
+                {
+                    <button class="ctm-btn" id="season-review" type="button" disabled="@busy" @onclick="() => confirming = true">Abschluss vorbereiten</button>
+                }
+                else
+                {
+                    @if (data.Open > 0)
+                    {
+                        <p role="alert">Noch @data.Open offene Abholungen. Auch diese werden gelöscht.</p>
+                    }
+                    <label class="ctm-field">Zur Bestätigung „ABSCHLUSS @year“ eingeben
+                        <input id="season-confirm" autocomplete="off" disabled="@busy" @bind="confirmation" @bind:event="oninput" />
+                    </label>
+                    <div class="ctm-actions">
+                        <button class="ctm-btn" type="button" disabled="@busy" @onclick="Cancel">Abbrechen</button>
+                        <button class="ctm-btn primary" id="season-close" type="button" disabled="@(busy || confirmation != $"ABSCHLUSS {year}")" @onclick="Close">
+                            @(busy ? "Abschluss läuft …" : "Bericht speichern und Anmeldungen löschen")
+                        </button>
+                    </div>
+                }
+            </section>
+        }
+    }
+    else
+    {
+        <h1>Jahresberichte</h1>
+        <p role="status">@(busy ? "Bericht wird geladen …" : "Noch keine Anmeldungen oder gespeicherten Jahresberichte vorhanden.")</p>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "jahr")] public int? RequestedYear { get; set; }
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+    private SeasonView? view;
+    private int[] years = [];
+    private int year;
+    private bool busy;
+    private bool confirming;
+    private string confirmation = "";
+    private string? error;
+
+    protected override Task OnInitializedAsync() => Refresh();
+
+    private Task Refresh() => Run(async () =>
+    {
+        years = await Reports.YearsAsync();
+        if (!years.Contains(year)) year = RequestedYear is int requested && years.Contains(requested) ? requested : years.FirstOrDefault();
+        view = year == 0 ? null : await Reports.LoadAsync(year);
+    });
+
+    private Task Load() => Run(async () => view = await Reports.LoadAsync(year));
+
+    private void Cancel()
+    {
+        confirmation = "";
+        confirming = false;
+    }
+
+    private Task Close() => Run(async () =>
+    {
+        await Reports.CloseAsync(year, view!.Fingerprint!, confirmation);
+        Navigation.NavigateTo($"jahresberichte?jahr={year}", forceLoad: true, replace: true);
+    });
+
+    private async Task Run(Func<Task> work)
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        try { await work(); }
+        catch (Exception ex)
+        {
+            view = null;
+            error = ex is SeasonException or AccessDeniedException ? ex.Message :
+                "Der Bericht konnte nicht verarbeitet werden. Bitte den aktuellen Stand neu laden.";
+        }
+        finally { Cancel(); busy = false; }
+    }
+
+    private async Task Print() => await JS.InvokeVoidAsync("window.print");
+    private static string Format(decimal amount, bool money = true) => amount.ToString(money ? "C" : "N0", German);
+    private static string Delta(decimal amount, decimal previous, bool money) =>
+        (amount > previous ? "+" : "") + Format(amount - previous, money);
+    private static string Width(int count, int total) =>
+        (total == 0 ? 0 : 100d * count / total).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+    private static (string Title, decimal Value, decimal? Last, bool Money)[] Metrics(SeasonSummary data, SeasonSummary? prior) =>
+    [
+        ("Anmeldungen", data.Registrations, prior?.Registrations, false),
+        ("Bäume", data.Trees, prior?.Trees, false),
+        ("Einnahmen", data.Revenue, prior?.Revenue, true),
+        ("Spenden", data.Donations, prior?.Donations, true)
+    ];
+}

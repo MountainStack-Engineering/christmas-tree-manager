@@ -121,7 +121,7 @@ foreach (var run in new[] { 1, 2 })
     {
         checks.That("Pilot-AC3", $"Durchlauf {run}: Store ist neu", databaseWasNew, "Datenbankdatei existiert bereits");
         await Pilot.CreateDatabaseWithSyntheticData(services, checks, run);
-        // Straßen wie in der Anleitung über Straßen -> Add mit gewählter Sammlungstour anlegen.
+        // Straßen wie in der Anleitung über Straßen -> Neue Straße mit gewählter Sammlungstour anlegen.
         await Pilot.CreateStreetThroughForm(services, checks, Synthetic.TargetStreetName, Synthetic.TargetTourName, Synthetic.TargetTourId);
         await Pilot.CreateStreetThroughForm(services, checks, Synthetic.OtherStreetName, Synthetic.OtherTourName, Synthetic.OtherTourId);
 
@@ -422,6 +422,23 @@ await Store.RunWithApp(checks, "Inventar der Seiten, Dateien und Fachdienstmetho
     await Accounts.Seed(app);
     await Enforcement.AC3_Inventory(services, app, checks);
 });
+await Store.RunWithApp(checks, "Jahresabschluss mit Vorschau, Sperre und Löschprüfung", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.SeedStock(services);
+    await Grants.SwitchOn(app);
+    await Enforcement.SeasonClose(services, checks);
+});
+await Store.RunWithApp(checks, "PayPal-Import mit simuliertem Konto", async (services, app) =>
+{
+    await Accounts.Seed(app);
+    await Enforcement.SeedStock(services);
+    await Grants.SwitchOn(app);
+    checks.That("AC6", "PayPal ist für die Annahme vor dem ersten HTTP-Aufruf gesperrt",
+        !await Enforcement.CheckPayPal(services, Accounts.Annahme), "");
+    checks.That("AC6", "Die Orga kann PayPal-Zahlungen übernehmen",
+        await Enforcement.CheckPayPal(services, Accounts.Orga, checks), "");
+});
 await Store.RunWithApp(checks, "Startbelegung je Konto über Fachdienst und Adressen: AC6", async (services, app) =>
 {
     await Accounts.Seed(app);
@@ -554,6 +571,7 @@ static class Store
         services.AddScoped<IJSRuntime>(sp => sp.GetRequiredService<PilotJsRuntime>());
         services.AddScoped<PilotNavigationManager>();
         services.AddScoped<NavigationManager>(sp => sp.GetRequiredService<PilotNavigationManager>());
+        services.AddSupplyValueFromQueryProvider();
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
@@ -588,13 +606,13 @@ static class Pilot
         await db.SaveChangesAsync();
     }
 
-    /// <summary>Legt eine Straße über Straßen -> Add (AddStreet) an und prüft die gespeicherte Tourzuordnung.</summary>
+    /// <summary>Legt eine Straße über Straßen -> Neue Straße (AddStreet) an und prüft die gespeicherte Tourzuordnung.</summary>
     public static async Task CreateStreetThroughForm(IServiceProvider services, Checks checks, string streetName, string tourName, string tourId)
     {
         var name = $"Einrichtung Straße {streetName} mit Sammlungstour {tourName}";
         await using (var session = await UiSession.Start<Streets>(services, "streets"))
         {
-            await session.OpenRadzenDialog<AddStreet>("Add");
+            await session.OpenRadzenDialog<AddStreet>("Neue Straße");
             await session.ChangeInDialog<AddStreet>("ZipCode", "99999");
             await session.ChangeInDialog<AddStreet>("City", Synthetic.City);
             await session.ChangeInDialog<AddStreet>("District", "Pilot");
@@ -1849,7 +1867,7 @@ static class Frame
             .Select(t => (Type: t, Routes: t.GetCustomAttributes<RouteAttribute>().Select(r => r.Template).ToList()))
             .Where(p => p.Routes.Count > 0).ToList();
         var open = pages.Where(p => !p.Type.GetCustomAttributes<AuthorizeAttribute>().Any()).SelectMany(p => p.Routes).Order(StringComparer.Ordinal).ToList();
-        checks.That("P1-K1", "Jede Seite mit Route außer Anmeldung, Registrierung, „Passwort vergessen“ und /unauthorized trägt das Authorize-Attribut, auch „Mehr“",
+        checks.That("P1-K1", "Jede Seite mit Route außer QR-Einstieg, Anmeldung, Registrierung, „Passwort vergessen“ und /unauthorized trägt das Authorize-Attribut, auch „Mehr“",
             open.SequenceEqual(AccountExamples.OpenAddresses) && typeof(More).GetCustomAttributes<AuthorizeAttribute>().Any(), string.Join(", ", open));
         var routes = pages.SelectMany(p => p.Routes).ToHashSet();
         var targets = new[] { "/", "/registrations", "/registration/add", "/collection-tours", "/collection-tours/{collectionTourId}/registrations", "/distribution-tours", "/streets", "/registration-points", "/profile", "/application-users", "/application-roles", "/more" };
@@ -3419,7 +3437,7 @@ static class Rules
         const string ThemeScope = ":root:has(.ctm-app)";
         var unscoped = rules.Concat(phoneRules).Where(r => r.Selector != ThemeScope && !r.Selector.Split(',').All(s => s.Trim().StartsWith(".ctm-"))).Select(r => r.Selector).ToList();
         checks.That("P1-K8", "Stylesheet: Die projektspezifischen Regeln beginnen mit einer Klasse des Rahmens; das eigene Thema gilt nur auf Seiten mit der Rahmenklasse, seit P5 auch auf der Anmeldung",
-            phone.Success && unscoped.Count == 0 && Body(rules, ThemeScope).Contains("--rz-primary: #0f5c46"), string.Join(" | ", unscoped));
+            phone.Success && unscoped.Count == 0 && Body(rules, ThemeScope).Contains("--rz-primary: #b91e12"), string.Join(" | ", unscoped));
 
         checks.That("P1-K1", "Stylesheet: Menü links am Desktop, am Smartphone ausgeblendet zugunsten der festen Navigation unten",
             Body(rules, ".ctm-shell").Contains("grid-template-columns: 248px minmax(0, 1fr)") && Body(rules, ".ctm-tabbar") == "display: none;" && Body(phoneRules, ".ctm-sidebar") == "display: none;"
@@ -3438,8 +3456,8 @@ static class Rules
             Body(phoneRules, ".ctm-table thead") == "display: none;" && Body(phoneRules, ".ctm-table td[data-label]::before").Contains("content: attr(data-label)")
             && Body(phoneRules, ".ctm-row-actions").Contains("flex-direction: column") && Body(phoneRules, ".ctm-row-actions").Contains("gap: 12px") && Body(phoneRules, ".ctm-row-actions .ctm-btn").Contains("width: 100%"),
             Body(phoneRules, ".ctm-row-actions"));
-        checks.That("P1-K8", "Stylesheet: Systemschrift in 16 Pixel, gleich breite Ziffern in Zahlenspalten und Feldern",
-            Body(rules, ".ctm-app").Contains("font-size: 16px") && Body(rules, ":root:has(.ctm-app)").Contains("--rz-text-font-family: system-ui") && Body(rules, ".ctm-table .num").Contains("tabular-nums"), Body(rules, ".ctm-table .num"));
+        checks.That("P1-K8", "Stylesheet: Aktionsschrift mit Systemschrift als Ersatz in 16 Pixel, gleich breite Ziffern in Zahlenspalten und Feldern",
+            Body(rules, ".ctm-app").Contains("font-size: 16px") && Body(rules, ":root:has(.ctm-app)").Contains("--rz-text-font-family: \"Nunito Sans\", system-ui") && Body(rules, ".ctm-table .num").Contains("tabular-nums"), Body(rules, ".ctm-table .num"));
     }
 
     /// <summary>P5: Die Anmeldekarte erbt die Regeln des Rahmens; ihre Links sind hoch genug, und die Karte passt sich dem Smartphone an.</summary>
@@ -3901,6 +3919,16 @@ static class CollectionExamples
         await SeedContactPickups(services);
         await using var session = await Detail(services);
         var export = await Export(services, session, "Excel");
+        using (var workbook = SpreadsheetDocument.Open(export.File.FileStream, false))
+        {
+            var sheet = workbook.WorkbookPart!.WorksheetParts.Single().Worksheet;
+            var errors = new DocumentFormat.OpenXml.Validation.OpenXmlValidator().Validate(workbook).Take(3).ToArray();
+            checks.That("P2-K3", "Excel hat eine fixierte Kopfzeile und Filter für die ganze Tour",
+                errors.Length == 0 && sheet.Descendants<Pane>().Single().State?.Value == PaneStateValues.Frozen
+                && sheet.Descendants<AutoFilter>().Single().Reference?.Value == "A1:G3",
+                string.Join(", ", errors.Select(e => e.Description)));
+        }
+        export.File.FileStream.Position = 0;
         var rows = ReadExcel(export.File);
         checks.That("P2-E10", nameof(E10_DetailExcel), string.Join(",", rows[0].Select(cell => cell.Value)) == DetailHeader && rows.Count == 3
             && rows.All(row => row.Length == 7) && (rows[1][2].Value, rows[1][5].Value) == ("Lea Probe", Phone)
@@ -3927,6 +3955,49 @@ static class CollectionExamples
         checks.That("P2-K3", "PDF-Vorschau zeigt Kopf, erste Abholungen, Zeilenzahl und Dateiname des Ausdrucks und enthält keine Kontaktdaten",
             InOrder(export.Preview, lines) && export.Count == 2 && export.Rows.Length == 2 && export.Name == export.File.FileDownloadName
             && export.Name == "sammeltour-tour-nord.pdf" && !export.Preview.Contains(Phone) && !export.Preview.Contains(Mail), export.Preview);
+
+        await session.Click(session.Tree().ById("cover-open")!);
+        await session.Type("CoverNumber", "04");
+        await session.Type("CoverNotes", "Treffpunkt an Tor 7");
+        await session.Click(session.Tree().ById("cover-save")!);
+        var saved = await Download(services, session);
+        await using var savedFile = saved.FileStream;
+        var savedPages = PdfText.Pages(savedFile);
+        checks.That("P2-K3", "Eigene Nummer und Hinweise werden nur auf dem Sammeltour-Deckblatt gespeichert",
+            savedPages.Count == 2 && savedPages[0].Any(run => run.Text == "04")
+            && savedPages[0].Any(run => run.Text == "Treffpunkt an Tor 7")
+            && savedPages[1].All(run => !run.Text.Contains("Treffpunkt an Tor 7")));
+        await session.Click(session.Tree().ById("cover-open")!);
+        await session.Click(session.Tree().ById("cover-reset")!);
+        await session.Click(session.Tree().ById("cover-reset")!);
+        var reset = await Download(services, session);
+        await using var resetFile = reset.FileStream;
+        checks.That("P2-K3", "Zurücksetzen entfernt den individuellen Sammeltour-Hinweis",
+            !PdfText.Read(resetFile).Contains("Treffpunkt an Tor 7") && session.Errors.Count == 0);
+
+        var tour = new CollectionTourExport
+        {
+            Name = "Druckprobe",
+            Registrations = Enumerable.Range(1, 50).Select(n => new RegistrationExport
+            {
+                Address = $"Waldweg {n}", Customer = "Test", TreeCount = 2,
+                Comment = n == 50 ? "Letzter Stopp" : ""
+            }).ToList()
+        };
+        var link = new TourPrintLink("https://example.org/einsatz#TESTABCD", new DateOnly(2027, 1, 9), "TESTABCD", "012345");
+        await using var multi = new ExportService().CollectionToursToPDF(tour, link: link).FileStream;
+        var runs = PdfText.Pages(multi);
+        var pages = runs.Select(PdfText.LineText).ToArray();
+        var lastAddress = runs[^1].Single(run => run.Text == "Waldweg 50");
+        var note = runs[^1].Single(run => run.Text == "Letzter Stopp");
+        checks.That("P2-K3", "Der Hinweis steht in einer eigenen Zeile unter der Adresse",
+            note.Top > lastAddress.Top + 8 && Math.Abs(note.X - lastAddress.X) < 12);
+        checks.That("P2-K3", "Nur das Deckblatt hat den Zugang, die folgenden Listen haben Spaltenköpfe und enden mit der Summe",
+            pages.Length > 2 && pages[0].Contains("SAMMELTOUR") && pages[0].Contains("Druckprobe") && pages[0].Contains("Sicherheit")
+            && pages.Skip(1).All(page => page.Contains("Druckprobe") && page.Contains("Adresse") && page.Contains("Hinweise"))
+            && pages[0].Contains("012345") && pages[0].Contains("TESTABCD")
+            && pages.Skip(1).All(page => !page.Contains("012345") && !page.Contains("TESTABCD"))
+            && pages[^1].Contains("Letzter Stopp") && pages[^1].Contains("Summe Bäume: 100"));
     }
 
     private static async Task E12_EmptyCsv(IServiceProvider services, Checks checks)
@@ -5186,7 +5257,7 @@ static class DistributionExamples
         string? href = link is null ? null : list.PathOf(link);
         checks.That("P4-K3", "Sammeldruck vorausgewählt: Vorschau nennt drei druckbare Touren, 19 Zettel und drei Hinweise auf Lücken",
             dialog.ById("tour-export-format")?.Attr("value") == "pdf"
-            && Part(dialog, "tour-export-count") == "3" && Part(dialog, "tour-export-sum") == "19"
+            && dialog.ById("cover-open") == null && Part(dialog, "tour-export-count") == "3" && Part(dialog, "tour-export-sum") == "19"
             && Part(dialog, "tour-export-empty-tours")?.Contains("1 Tour ohne Straßen") == true
             && Part(dialog, "tour-export-zero-forms")?.Contains("1 Tour mit 0 Zetteln") == true
             && Part(dialog, "tour-export-unassigned-streets")?.Contains("1 Straße") == true
@@ -5342,12 +5413,16 @@ static class DistributionExamples
         using var stream = file.FileStream;
         var duration = elapsed.Elapsed.TotalMilliseconds;
         var pages = PdfText.Pages(stream);
+        checks.That("P4-K3", "Zetteltouren starten direkt mit den beiden Listen, ohne Deckblatt und ohne Einsatzdaten",
+            pages.All(page => page.Count(r => r.Text.StartsWith("Zetteltour:")) == 2 &&
+                !page.Any(r => r.Text.Contains("Einsatzmodus") || r.Text.Contains("Tourcode") || r.Text.Contains("Kummernummer"))));
         var headings = pages.Select(page => page.First(run => run.Text.StartsWith("Zetteltour:")).Text).ToArray();
         var firstTour = pages.TakeWhile((_, i) => headings[i] == "Zetteltour: Beispieltour 01").ToList();
         var result = $"{pages.Count} Seiten, erste Tour {firstTour.Count} Seiten, {stream.Length} Bytes, Abruf und PDF-Erzeugung {duration:F0} ms";
         checks.That("P4-K3", "Zeitprobe: 28 Touren in Reihenfolge, jede beginnt auf einer neuen Seite; die erste läuft über mehrere Seiten und endet mit ihrer Summe",
             firstTour.Count > 1 && pages.Count == firstTour.Count + 27
             && headings.Distinct().SequenceEqual(Enumerable.Range(1, 28).Select(i => $"Zetteltour: Beispieltour {i:D2}"))
+            && pages.All(page => page.Count(run => run.Text.StartsWith("Zetteltour:")) == 2 && page.Count(run => run.Text == "Straße") == 2)
             && firstTour[^1].Count(run => run.Text == "Summe Zettel: 1124") == 2
             && pages.SelectMany(page => page).Count(run => run.Text.StartsWith("Beispielweg ")) == 900,
             result);
@@ -5580,7 +5655,7 @@ static class DistributionExamples
         var export = await Export(services, session, "PDF");
         var print = Texts(Pdf(export));
         checks.That("P4-E2", "Der PDF-Ausdruck von Zettel West enthält „Team: Pfadfinder West“",
-            print.Contains("Team: Pfadfinder West") && print.Contains("Zetteltour: Zettel West") && !print.Any(line => line.Contains("Jugendgruppe A")) && export.File.FileDownloadName == "zetteltour-zettel-west.pdf",
+            print.Contains("Team: Pfadfinder West Team: Pfadfinder West") && print.Contains("Zetteltour: Zettel West Zetteltour: Zettel West") && !print.Any(line => line.Contains("Jugendgruppe A")) && export.File.FileDownloadName == "zetteltour-zettel-west.pdf",
             Shown(print));
         var stored = await Store.Query(services, db => db.DistributionTours.AsNoTracking().SingleAsync(tour => tour.Id == Stock.WestId));
         checks.That("P4-K1", "Team bearbeiten: Dieselbe Tour trägt den neuen Mitarbeiter und den Bearbeiter; Name und Straßen bleiben",
@@ -5605,7 +5680,7 @@ static class DistributionExamples
             kastanie is { DistributionTourId: Stock.OstId, DistributionTourFormCount: 30 } && linde.DistributionTourId is null
             && await Store.Query(services, db => db.Streets.CountAsync(street => street.DistributionTourId == Stock.OstId)) == 1
             && await Store.Query(services, db => db.Streets.CountAsync(street => street.DistributionTourId == null)) == 1
-            && hintBefore == "1 Straßen ohne Zetteltour Straßen zuordnen",
+            && hintBefore == "1 Straße ohne Zetteltour Straßen zuordnen",
             $"Kastanienweg={kastanie.DistributionTourId}/{kastanie.DistributionTourFormCount}, Lindenstraße={linde.DistributionTourId ?? "ohne"}, Start: {hintBefore ?? "kein Hinweis"}");
 
         // P4-K2: „Bearbeiten“ der Detailzeile führt über die ID der Straße zur Seite aus P3.
@@ -5757,15 +5832,17 @@ static class DistributionExamples
         var lines = Pdf(export);
         var print = Texts(lines);
         checks.That("P4-E8", "Der Ausdruck zeigt „Zetteltour: Zettel West“ und „Team: Jugendgruppe A“",
-            print.Take(2).SequenceEqual(["Zetteltour: Zettel West", "Team: Jugendgruppe A"]), Shown(print));
+            lines.Count >= 4 && TwiceSideBySide(lines[0], "AKTION CHRISTBAUM")
+            && TwiceSideBySide(lines[1], "Zetteltour: Zettel West") && print[2] == "Team: Jugendgruppe A Team: Jugendgruppe A"
+            && TwiceSideBySide(lines[3], "Ort", "Straße", "Zettel", "OK"), Shown(print));
         checks.That("P4-E8", "Dann folgt je Straße eine Zeile „Musterstadt, Ahornweg, 40“, „Musterstadt, Birkenallee, 25“, „Musterstadt, Eichenstraße, 35“, die zweimal nebeneinander steht",
-            lines.Count == 6 && TwiceSideBySide(lines[2], "Musterstadt", "Ahornweg", "40") && TwiceSideBySide(lines[3], "Musterstadt", "Birkenallee", "25")
-            && TwiceSideBySide(lines[4], "Musterstadt", "Eichenstraße", "35"),
+            lines.Count == 9 && TwiceSideBySide(lines[4], "Musterstadt", "Ahornweg", "40") && TwiceSideBySide(lines[5], "Musterstadt", "Birkenallee", "25")
+            && TwiceSideBySide(lines[6], "Musterstadt", "Eichenstraße", "35"),
             Shown(lines.Select(line => string.Join(" ", line.Select(run => $"{run.Text}@{run.X:F0}/{run.Top:F0}")))));
         checks.That("P4-E8", "Am Ende steht zweimal „Summe Zettel: 100“",
-            lines.Count == 6 && TwiceSideBySide(lines[5], "Summe Zettel: 100"), lines.Count == 0 ? "leer" : PdfText.LineText(lines[^1]));
+            lines.Count == 9 && TwiceSideBySide(lines[^2], "Summe Zettel: 100") && print[^1].Contains("Seite 1 von 1"), Shown(print));
         checks.That("P4-K3", "Tourdetail als PDF: Dateiname „zetteltour-zettel-west.pdf“; die Vorschau zeigt Kopf, Team, die Zeilen doppelt und zweimal die Summe wie der Ausdruck",
-            export.Name == "zetteltour-zettel-west.pdf" && export.Name == export.File.FileDownloadName && export.Count == 3 && export.Rows.Length == 3
+            session.Tree().ById("cover-open") == null && export.Name == "zetteltour-zettel-west.pdf" && export.Name == export.File.FileDownloadName && export.Count == 3 && export.Rows.Length == 3
             && export.Href == $"/export/distributiontours/{Stock.WestId}/streets/pdf"
             && export.Preview.Contains("Zetteltour: Zettel West") && export.Preview.Contains("Team: Jugendgruppe A")
             && export.Rows.Select(Plain).SequenceEqual(given.Select(row => $"{row} · {row}")) && export.Preview.Contains("Summe Zettel: 100 · Summe Zettel: 100")
@@ -5826,8 +5903,8 @@ static class DistributionExamples
 
         var export = await Export(services, session, "PDF");
         var print = Texts(Pdf(export));
-        checks.That("P4-E11", "Der Ausdruck zeigt „Zetteltour: Zettel Süd“ und „Team: Jugendgruppe C“", print.Take(2).SequenceEqual(["Zetteltour: Zettel Süd", "Team: Jugendgruppe C"]), Shown(print));
-        checks.That("P4-E11", "Er enthält keine Straßenzeile und zweimal „Summe Zettel: 0“", print.Skip(2).SequenceEqual(["Summe Zettel: 0 Summe Zettel: 0"]) && print.Count == 3, Shown(print));
+        checks.That("P4-E11", "Der Ausdruck zeigt „Zetteltour: Zettel Süd“ und „Team: Jugendgruppe C“", print.Skip(1).Take(2).SequenceEqual(["Zetteltour: Zettel Süd Zetteltour: Zettel Süd", "Team: Jugendgruppe C Team: Jugendgruppe C"]), Shown(print));
+        checks.That("P4-E11", "Er enthält keine Straßenzeile und zweimal „Summe Zettel: 0“", print.Count == 5 && print[3] == "Summe Zettel: 0 Summe Zettel: 0" && print[4].Contains("Seite 1 von 1"), Shown(print));
         checks.That("P4-K3", "Leerer Ausdruck: Dateiname „zetteltour-zettel-sued.pdf“; die Vorschau nennt 0 Zeilen, Kopf, Team und zweimal die Summe 0",
             export.Name == "zetteltour-zettel-sued.pdf" && export.Name == export.File.FileDownloadName && export.Count == 0 && export.Rows.Length == 0
             && export.Preview.Contains("Zetteltour: Zettel Süd") && export.Preview.Contains("Team: Jugendgruppe C") && export.Preview.Contains("Summe Zettel: 0 · Summe Zettel: 0")
@@ -6038,7 +6115,7 @@ static class DistributionExamples
         var foreignKey = false;
         try { await Store.Query(services, db => db.DistributionTours.Where(tour => tour.Id == freeId).ExecuteDeleteAsync()); }
         catch (System.Data.Common.DbException) { foreignKey = true; }
-        checks.That("P4-K1", "Der bestehende Fremdschlüssel lässt den direkten Löschbefehl für eine belegte Tour nicht zu; es gibt keine neue Migration",
+        checks.That("P4-K1", "Der bestehende Fremdschlüssel lässt den direkten Löschbefehl für eine belegte Tour nicht zu",
             foreignKey && (await TourNames(services)).Contains("Zettel Frei"), $"abgelehnt={foreignKey}");
 
         await Assign(services, Stock.Lindenstrasse, null, 0);
@@ -6116,7 +6193,7 @@ static class DistributionExamples
         var excel = await Export(services, detail, "Excel", openDialog: false);
         var excelRows = Excel(excel, out _);
         var pdf = await Export(services, detail, "PDF", openDialog: false);
-        var print = Pdf(pdf);
+        var print = Pdf(pdf).Skip(4).SkipLast(1).ToList();
         checks.That("P4-K2", "Tourdetail: nach Straßennamen, bei gleichem Namen nach ID; die Summe zählt alle fünf Straßen",
             rowIds.SequenceEqual(streetIds) && FooterCells(detail.PageNode<StreetsForDistributionTour>()).Select(Plain).SequenceEqual(["Summe", "112"]), Shown(rowIds));
         checks.That("P4-K3", "Tourdetail: CSV und Excel stehen samt Vorschau in der Reihenfolge der Tabelle",
@@ -6124,9 +6201,9 @@ static class DistributionExamples
             && PreviewMatches(csv, csvRows) && PreviewMatches(excel, excelRows),
             $"CSV {Shown(csvRows.Skip(1).Select(row => row[StreetId]))} Excel {Shown(excelRows.Skip(1).Select(row => row[StreetId]))}");
         checks.That("P4-K3", "Tourdetail: Der Ausdruck und seine Vorschau stehen in derselben Reihenfolge und nennen zweimal die Summe 112",
-            print.Count == 8 && TwiceSideBySide(print[2], "Probedorf", "Ahornweg", "7") && TwiceSideBySide(print[3], "Musterstadt", "Ahornweg", "40")
-            && TwiceSideBySide(print[4], "Musterstadt", "Birkenallee", "25") && TwiceSideBySide(print[5], "Musterstadt", "Eichenstraße", "35")
-            && TwiceSideBySide(print[6], "Musterstadt", "Zedernweg", "5") && TwiceSideBySide(print[7], "Summe Zettel: 112")
+            print.Count == 6 && TwiceSideBySide(print[0], "Probedorf", "Ahornweg", "7") && TwiceSideBySide(print[1], "Musterstadt", "Ahornweg", "40")
+            && TwiceSideBySide(print[2], "Musterstadt", "Birkenallee", "25") && TwiceSideBySide(print[3], "Musterstadt", "Eichenstraße", "35")
+            && TwiceSideBySide(print[4], "Musterstadt", "Zedernweg", "5") && TwiceSideBySide(print[5], "Summe Zettel: 112")
             && pdf.Rows.Select(Plain).SequenceEqual(["Probedorf, Ahornweg, 7 · Probedorf, Ahornweg, 7", "Musterstadt, Ahornweg, 40 · Musterstadt, Ahornweg, 40", "Musterstadt, Birkenallee, 25 · Musterstadt, Birkenallee, 25"])
             && pdf.Count == 5 && pdf.Preview.Contains("Summe Zettel: 112 · Summe Zettel: 112"), Shown(Texts(print)));
         checks.That("P4-K3", "Eine Reihenfolge für alle Ausgaben: Keine Renderfehler", list.Errors.Count == 0 && detail.Errors.Count == 0, list.ErrorText + detail.ErrorText);
@@ -6172,7 +6249,7 @@ static class DistributionExamples
         var westPdf = Texts(Pdf(await Export(services, west, "PDF", openDialog: false)));
         checks.That("P4-K3", "Der Export des Tourdetails folgt der Tour: PDF, CSV und Excel von Zettel West enthalten Ahornweg, Birkenallee und Eichenstraße, nie Kastanienweg oder Lindenstraße",
             westRows.Skip(1).Select(row => row[StreetName]).SequenceEqual(["Ahornweg", "Birkenallee", "Eichenstraße"]) && westExcelRows.Skip(1).Select(row => row[StreetName]).SequenceEqual(["Ahornweg", "Birkenallee", "Eichenstraße"])
-            && westPdf.Count == 6 && new[] { "Kastanienweg", "Lindenstraße" }.All(other => !westPdf.Any(line => line.Contains(other)) && westRows.All(row => row[StreetName] != other) && westExcelRows.All(row => row[StreetName] != other)),
+            && westPdf.Count == 9 && new[] { "Kastanienweg", "Lindenstraße" }.All(other => !westPdf.Any(line => line.Contains(other)) && westRows.All(row => row[StreetName] != other) && westExcelRows.All(row => row[StreetName] != other)),
             Shown(westPdf));
 
         // Die bisherigen Adressen behalten ihre Möglichkeiten: ausdrücklicher Dateiname, Sortierung, Zeilenlimit, alle Straßen ohne Angabe.
@@ -6416,8 +6493,8 @@ static class DistributionExamples
             Shown(Routes(typeof(EditDistributionTour))));
         var migrations = await Store.Query(services, db => Task.FromResult(db.Database.GetMigrations().ToList()));
         var columns = (string.Join(",", ExportService.GetProperties(typeof(DistributionTour)).Select(column => column.Key)), string.Join(",", ExportService.GetProperties(typeof(Street)).Select(column => column.Key)));
-        checks.That("P4-K4", "G2: Keine Migration und keine neuen Felder: Die Anwendungsdatenbank hat weiter ihre vier Migrationen, die Exporte behalten 7 und 16 Spalten",
-            migrations.SequenceEqual(["20240104124449_Initial", "20240104225724_AddHousnumberPostfix", "20240106204445_AddTeamLeader", "20240107220741_AddFormCount"])
+        checks.That("P4-K4", "G2: Einsatz und Deckblätter haben eigene Migrationen, die Zettel-Exporte behalten 7 und 16 Spalten",
+            migrations.SequenceEqual(["20240104124449_Initial", "20240104225724_AddHousnumberPostfix", "20240106204445_AddTeamLeader", "20240107220741_AddFormCount", "20261225134520_CollectionProgress", "20261225141612_TourAccess", "20261225143037_TourPin", "20261225152420_TourCovers", "20261225154259_PayPalImports", "20261225161139_PayPalDonations", "20261225170101_SeasonReports"])
             && columns == (ListHeader, StreetHeader), $"{Shown(migrations)} {columns.Item1}");
 
         // Die englischen Resttexte und alten Namen der bisherigen Seiten kommen nicht mehr vor.
@@ -7804,9 +7881,9 @@ static class RoleRights
             var boxes = session.Tree().All(n => n.Name == "input" && n.Attr("name") == "Rights").ToList();
             var groups = session.Tree().All(n => n.Name == "fieldset" && n.Attr("data-group") is not null).Select(n => n.All(c => c.Name == "legend").First().Text().Trim()).ToList();
             var ticked = Editor.Checked(session);
-            checks.That("E1", "Neu geöffnet: „Konten mit dieser Rolle: annahme@beispiel.de, leitung@beispiel.de, springer@beispiel.de.“, alle 17 Rechte in sieben Gruppen, genau fünf Haken, keiner bei „Abholungen löschen“",
+            checks.That("E1", "Neu geöffnet: „Konten mit dieser Rolle: annahme@beispiel.de, leitung@beispiel.de, springer@beispiel.de.“, alle 19 Rechte in sieben Gruppen, genau fünf Haken, keiner bei „Abholungen löschen“",
                 session.Tree().ById("members")?.Text().Trim() == "Konten mit dieser Rolle: annahme@beispiel.de, leitung@beispiel.de, springer@beispiel.de."
-                && boxes.Count == 17 && groups.SequenceEqual(["Abholungen", "Geld", "Sammlung", "Zettelverteilung", "Straßen", "Annahmestellen", "Verwaltung"])
+                && boxes.Count == 19 && groups.SequenceEqual(["Abholungen", "Geld", "Sammlung", "Zettelverteilung", "Straßen", "Annahmestellen", "Verwaltung"])
                 && ticked.Count == 5 && !ticked.Contains(Rights.PickupsDelete),
                 $"{session.Tree().ById("members")?.Text()} Haken=[{string.Join(", ", ticked)}] Gruppen=[{string.Join(", ", groups)}] Rechte={boxes.Count}");
             var admin = session.Tree().All(n => n.Name == "fieldset" && n.Attr("data-group") == "verwaltung").Single();
@@ -7825,7 +7902,7 @@ static class RoleRights
             var granted = session.Tree().ById("summary-granted")!.All(n => n.Name == "li").Select(n => n.Text().Trim()).ToList();
             checks.That("AC1", "Jedes Recht steht mit Bezeichnung, Wirkung und Kennung wie im Katalog; der Umfang der Sammlungsrechte steht als Auswahl „Alle Touren“/„Zugeordnete Touren“; rechts „Was Konten mit dieser Rolle können“ mit „Erlaubt“ und „Gesperrt“",
                 shown.All(ok => ok) && radios.Select(r => r.Attr("value")).SequenceEqual([Rights.AllTours, Rights.AssignedTours]) && radios[0].Attributes.ContainsKey("checked")
-                && granted.Count == 5 && granted.Contains("Tour als PDF ausdrucken (Alle Touren)") && session.Tree().ById("summary-blocked")!.All(n => n.Name == "li").Count() == 12
+                && granted.Count == 5 && granted.Contains("Tour als PDF ausdrucken (Alle Touren)") && session.Tree().ById("summary-blocked")!.All(n => n.Name == "li").Count() == Rights.Catalog.Count - granted.Count
                 && session.Tree().ById("summary-title")?.Text().Trim() == "Was Konten mit dieser Rolle können", string.Join(" | ", granted));
 
             // Abhängige Haken: „Sammeltouren pflegen“ sperrt „Zugeordnete Touren“; mit „Zugeordnete Touren“ ist „Sammeltouren pflegen“ gesperrt.
@@ -7857,8 +7934,8 @@ static class RoleRights
         await using (var session = await Editor.Open(services, await Grants.RoleId(app, "Tourteam")))
         {
             var assigned = session.Tree().All(n => n.Name == "input" && n.Attr("type") == "radio" && n.Attr("value") == Rights.AssignedTours).Single();
-            checks.That("AC1", "Die Rechteseite von Tourteam zeigt „Sammeltouren lesen“ und „Tour als PDF ausdrucken“ mit „Zugeordnete Touren“",
-                Editor.Checked(session).Order().SequenceEqual([Rights.ToursPrint, Rights.ToursRead]) && assigned.Attributes.ContainsKey("checked"), string.Join(", ", Editor.Checked(session)));
+            checks.That("AC1", "Die Rechteseite von Tourteam zeigt „Sammeltouren lesen“, Einsatz und „Tour als PDF ausdrucken“ mit „Zugeordnete Touren“",
+                Editor.Checked(session).Order().SequenceEqual([Rights.ToursPrint, Rights.ToursOperate, Rights.ToursRead]) && assigned.Attributes.ContainsKey("checked"), string.Join(", ", Editor.Checked(session)));
         }
 
         // Benutzerformular: Gruppe „Sammeltouren“; die Zuordnung steht als Konto-Claim; eine gelöschte Tour erscheint nicht mehr.
@@ -7957,13 +8034,13 @@ static class RoleRights
             await Editor.Save(session);
             var errors = session.Tree().ById("editor-errors")?.Text().Trim();
             checks.That("E5", "Oben steht „Danach hätte kein nutzbares Konto mehr das Recht „Benutzer, Rollen und Rechte verwalten“. Nichts wurde gespeichert.“, die Haken bleiben, keine Navigation",
-                errors == Rights.LastAdmin && Editor.Checked(session).Count == 16 && !Editor.Checked(session).Contains(Rights.Admin) && session.Nav.Navigations.Count == 0
+                errors == Rights.LastAdmin && Editor.Checked(session).Count == Rights.Catalog.Count - 1 && !Editor.Checked(session).Contains(Rights.Admin) && session.Nav.Navigations.Count == 0
                 && session.Tree().ById("editor-errors")?.Attr("role") == "alert", $"{errors}; Haken={Editor.Checked(session).Count}");
         }
         await using (var session = await Editor.Open(services, orga))
         {
-            checks.That("E5", "Die neu geöffnete Rechteseite von Orga zeigt alle 17 Rechte; der Bestand ist unverändert",
-                Editor.Checked(session).Count == 17 && await Grants.Snapshot(app) == before, string.Join(", ", Editor.Checked(session)));
+            checks.That("E5", "Die neu geöffnete Rechteseite von Orga zeigt alle 19 Rechte; der Bestand ist unverändert",
+                Editor.Checked(session).Count == 19 && await Grants.Snapshot(app) == before, string.Join(", ", Editor.Checked(session)));
         }
 
         // AC4: Regel 5 auch beim Löschen der Rolle und des letzten Kontos, über beide Schreibweisen.
@@ -8479,27 +8556,27 @@ static class RoleRights
         {
             ("abholungen.erfassen", "Abholungen erfassen", "abholungen"), ("abholungen.lesen", "Abholungen suchen und lesen", "abholungen"),
             ("abholungen.aendern", "Abholungen korrigieren", "abholungen"), ("abholungen.loeschen", "Abholungen löschen", "abholungen"),
-            ("abholungen.exportieren", "Abholungen als Datei ausgeben", "abholungen"), ("geld.kennzahlen", "Einnahmen und Spenden sehen", "geld"),
+            ("abholungen.exportieren", "Abholungen als Datei ausgeben", "abholungen"), ("geld.paypal", "PayPal-Zahlungen importieren", "geld"), ("geld.kennzahlen", "Einnahmen und Spenden sehen", "geld"),
             ("sammlung.lesen", "Sammeltouren lesen", "sammlung"), ("sammlung.ausdruck", "Tour als PDF ausdrucken", "sammlung"),
-            ("sammlung.exportieren", "Sammellisten als Datei ausgeben", "sammlung"), ("sammlung.pflegen", "Sammeltouren pflegen", "sammlung"),
+            ("sammlung.exportieren", "Sammellisten als Datei ausgeben", "sammlung"), ("sammlung.einsatz", "Abholstatus im Einsatz ändern", "sammlung"), ("sammlung.pflegen", "Sammeltouren pflegen", "sammlung"),
             ("zettel.lesen", "Zettelverteilung lesen und ausgeben", "zettel"), ("zettel.pflegen", "Zettelverteilung pflegen", "zettel"),
             ("strassen.lesen", "Straßen lesen und ausgeben", "strassen"), ("strassen.pflegen", "Straßen pflegen", "strassen"),
             ("annahmestellen.lesen", "Annahmestellen lesen und ausgeben", "annahmestellen"), ("annahmestellen.pflegen", "Annahmestellen pflegen", "annahmestellen"),
             ("verwaltung.konten", "Benutzer, Rollen und Rechte verwalten", "verwaltung")
         };
-        checks.That("AC5", "Der Katalog hat genau die 17 Rechte mit Kennung, Bezeichnung und Bereich; nur die Sammlungsrechte lesen, PDF und Dateien haben einen Umfang; nur die Verwaltung ist privilegiert",
+        checks.That("AC5", "Der Katalog hat genau die 19 Rechte mit Kennung, Bezeichnung und Bereich; nur die Sammlungsrechte lesen, PDF, Dateien und Einsatz haben einen Umfang; nur die Verwaltung ist privilegiert",
             Rights.Catalog.Select(r => (r.Id, r.Label, r.Group)).SequenceEqual(expected)
-            && Rights.Catalog.Where(r => r.Scoped).Select(r => r.Id).SequenceEqual(["sammlung.lesen", "sammlung.ausdruck", "sammlung.exportieren"])
+            && Rights.Catalog.Where(r => r.Scoped).Select(r => r.Id).SequenceEqual(["sammlung.lesen", "sammlung.ausdruck", "sammlung.exportieren", "sammlung.einsatz"])
             && Rights.Catalog.Where(r => r.Privileged).Select(r => r.Id).SequenceEqual(["verwaltung.konten"]),
             string.Join(", ", Rights.Catalog.Select(r => r.Id)));
         checks.That("AC5", "Die drei Profilaktionen „Eigenes Profil lesen“, „Eigenes Passwort ändern“ und „Abmelden“ hat jedes Konto; sie stehen nicht im Editor",
             Rights.ProfileActions.Select(a => (a.Id, a.Label)).SequenceEqual([("konto.profil", "Eigenes Profil lesen"), ("konto.passwort", "Eigenes Passwort ändern"), ("konto.abmelden", "Abmelden")])
             && Rights.ProfileActions.All(a => Rights.Find(a.Id) is null), string.Join(", ", Rights.ProfileActions.Select(a => a.Id)));
-        checks.That("AC6", "Die Startbelegung: Orga alle 17 Rechte mit „Alle Touren“, Annahme erfassen, lesen und korrigieren, Tourteam Sammeltouren lesen und PDF mit „Zugeordnete Touren“",
+        checks.That("AC6", "Die Startbelegung: Orga alle 19 Rechte mit „Alle Touren“, Annahme erfassen, lesen und korrigieren, Tourteam Sammeltouren lesen, Einsatz und PDF mit „Zugeordnete Touren“",
             Rights.Templates.Select(t => t.Template).SequenceEqual(["Orga", "Annahme", "Tourteam"])
-            && Rights.Templates[0].Grants.Count == 17 && Rights.Templates[0].Grants.Values.All(v => v == Rights.AllTours)
+            && Rights.Templates[0].Grants.Count == 19 && Rights.Templates[0].Grants.Values.All(v => v == Rights.AllTours)
             && Rights.Templates[1].Grants.Keys.Order().SequenceEqual(["abholungen.aendern", "abholungen.erfassen", "abholungen.lesen"])
-            && Rights.Templates[2].Grants.OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Value}").SequenceEqual(["sammlung.ausdruck:zugeordnet", "sammlung.lesen:zugeordnet"]), "Startbelegung");
+            && Rights.Templates[2].Grants.OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Value}").SequenceEqual(["sammlung.ausdruck:zugeordnet", "sammlung.einsatz:zugeordnet", "sammlung.lesen:zugeordnet"]), "Startbelegung");
     }
 
     // ---- Vor dem Einschalten: Gleichbehandlung, kein Editor, Technik gesperrt; alle Abbruchgründe ----
@@ -8630,13 +8707,13 @@ static class RoleRights
             && (await Accounts.RolesOf(legacy, Accounts.TeamNord)).Count == 0 && legacy.Log.Any(l => l.StartsWith(Rights.NotActivePrefix, StringComparison.Ordinal)), before);
 
         var app = await start(Grants.Settings());
-        checks.That("E6", "Das Log zeigt „Rollenrechte eingeschaltet: Orga 17 Rechte, Annahme 3 Rechte, Tourteam 2 Rechte.“",
-            app.Log.SequenceEqual(["Rollenrechte eingeschaltet: Orga 17 Rechte, Annahme 3 Rechte, Tourteam 2 Rechte."]), string.Join(" | ", app.Log));
+        checks.That("E6", "Das Log zeigt „Rollenrechte eingeschaltet: Orga 19 Rechte, Annahme 3 Rechte, Tourteam 3 Rechte.“",
+            app.Log.SequenceEqual(["Rollenrechte eingeschaltet: Orga 19 Rechte, Annahme 3 Rechte, Tourteam 3 Rechte."]), string.Join(" | ", app.Log));
         var claims = await Grants.Claims(app);
         var tourteamUsers = await Accounts.Identity(app, async (users, _) => (await users.GetUsersInRoleAsync("Tourteam")).Count);
-        checks.That("E6", "Die Rolle Tourteam ist neu, hat 0 Benutzer und „Sammeltouren lesen“ und „Tour als PDF ausdrucken“ mit „Zugeordnete Touren“",
-            !before.Contains("Rolle Tourteam") && tourteamUsers == 0 && claims["Tourteam"].SequenceEqual(["sammlung.ausdruck:zugeordnet", "sammlung.lesen:zugeordnet"])
-            && claims["Orga"].Count == 17 && claims["Annahme"].SequenceEqual(["abholungen.aendern", "abholungen.erfassen", "abholungen.lesen"]),
+        checks.That("E6", "Die Rolle Tourteam ist neu, hat 0 Benutzer und „Sammeltouren lesen“, Einsatz und „Tour als PDF ausdrucken“ mit „Zugeordnete Touren“",
+            !before.Contains("Rolle Tourteam") && tourteamUsers == 0 && claims["Tourteam"].SequenceEqual(["sammlung.ausdruck:zugeordnet", "sammlung.einsatz:zugeordnet", "sammlung.lesen:zugeordnet"])
+            && claims["Orga"].Count == 19 && claims["Annahme"].SequenceEqual(["abholungen.aendern", "abholungen.erfassen", "abholungen.lesen"]),
             string.Join(" | ", claims.Select(c => $"{c.Key}: {string.Join(",", c.Value)}")));
         var signIns = new List<string>();
         foreach (var email in new[] { Accounts.Orga, Accounts.Annahme, Accounts.TeamNord, Accounts.SuperUser })
@@ -8647,8 +8724,8 @@ static class RoleRights
             signIns.Count == 0 && roles == "Orga/Annahme/" && hashes.Count == hashesAfter.Count && hashes.All(h => hashesAfter[h.Key] == h.Value), $"{roles}; ohne Anmeldung: {string.Join(", ", signIns)}");
         var superUser = await Grants.AccessOf(app, Accounts.SuperUser);
         var orga = await Grants.AccessOf(app, Accounts.Orga);
-        checks.That("E6", "SuperUser bleibt der Rolle Orga zugeordnet, hat aber kein Fachrecht; orga@beispiel.de hat alle 17",
-            (await Accounts.RolesOf(app, Accounts.SuperUser)).SequenceEqual(["Orga"]) && superUser is { Active: true, HasAnyRight: false } && !superUser.Has(Rights.Admin) && orga.Grants.Count == 17,
+        checks.That("E6", "SuperUser bleibt der Rolle Orga zugeordnet, hat aber kein Fachrecht; orga@beispiel.de hat alle 19",
+            (await Accounts.RolesOf(app, Accounts.SuperUser)).SequenceEqual(["Orga"]) && superUser is { Active: true, HasAnyRight: false } && !superUser.Has(Rights.Admin) && orga.Grants.Count == 19,
             $"SuperUser: {superUser.Grants.Count} Rechte");
 
         // AC6: Startbelegung je Konto des Testbestands.
@@ -8705,11 +8782,11 @@ static class RoleRights
         await Accounts.Identity(first, async (_, roles) => (await roles.AddClaimAsync((await roles.FindByNameAsync("Annahme"))!, new Claim(Rights.ClaimType, Rights.PickupsDelete))).Succeeded);
         var given = await Grants.Snapshot(first);
         checks.That("E8", "Gegeben: Rollenrechte sind eingeschaltet, Annahme hat danach „Abholungen löschen“ bekommen (4 Rechte)",
-            first.Log.SequenceEqual(["Rollenrechte eingeschaltet: Orga 17 Rechte, Annahme 3 Rechte, Tourteam 2 Rechte."]) && await Grants.RightCount(first, "Annahme") == 4, string.Join(" | ", first.Log));
+            first.Log.SequenceEqual(["Rollenrechte eingeschaltet: Orga 19 Rechte, Annahme 3 Rechte, Tourteam 3 Rechte."]) && await Grants.RightCount(first, "Annahme") == 4, string.Join(" | ", first.Log));
 
         var second = await start(Grants.Settings(orga: "Annahme", annahme: "Orga"));
-        checks.That("E8", "Annahme hat weiter 4 Rechte und Orga 17 Rechte; das Log zeigt „Rollenrechte sind schon eingeschaltet. Nichts wurde geändert.“",
-            await Grants.RightCount(second, "Annahme") == 4 && await Grants.RightCount(second, "Orga") == 17 && await Grants.Snapshot(second) == given
+        checks.That("E8", "Annahme hat weiter 4 Rechte und Orga 19 Rechte; das Log zeigt „Rollenrechte sind schon eingeschaltet. Nichts wurde geändert.“",
+            await Grants.RightCount(second, "Annahme") == 4 && await Grants.RightCount(second, "Orga") == 19 && await Grants.Snapshot(second) == given
             && second.Log.SequenceEqual(["Rollenrechte sind schon eingeschaltet. Nichts wurde geändert."]), string.Join(" | ", second.Log));
     });
 }
@@ -8927,6 +9004,7 @@ static class Enforcement
         await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
         await using (var editor = await Editor.Open(services, await Grants.RoleId(app, "Tourteam")))
         {
+            await Editor.Tick(editor, Rights.ToursOperate, false);
             await Editor.Tick(editor, Rights.ToursPrint, false);
             await Editor.Tick(editor, Rights.ToursRead, false);
             await Editor.Save(editor);
@@ -8964,6 +9042,90 @@ static class Enforcement
         await Accounts.Identity(app, async (users, _) => (await users.AddClaimAsync((await users.FindByNameAsync(Accounts.TeamNord))!, new Claim(Rights.TourClaimType, Stock.NordId))).Succeeded);
         using var team = await Grants.ClientOf(app, Accounts.TeamNord);
 
+        await using var runScope = services.CreateAsyncScope();
+        var runServices = runScope.ServiceProvider;
+        async Task SignIn(string email) => await runServices.GetRequiredService<SecurityService>().InitializeAsync(
+            new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, email)], "Pilot"))));
+        await SignIn(Accounts.TeamNord);
+        var run = new CollectionRunService(runServices.GetRequiredService<IServiceScopeFactory>(), runServices.GetRequiredService<AccessService>());
+        var map = await run.LoadAsync(null);
+        var firstStop = (await run.LoadAsync(Stock.NordId)).Stops.First();
+        checks.That("AC3", "Tourenkarte zeigt nur zugeordnete Touren ohne Kontakte, im Einsatz bleibt die Fahrreihenfolge erhalten",
+            map.Tours.Single().Id == Stock.NordId && map.Stops.Count == 2 && map.Stops.All(s => s.TourId == Stock.NordId && s.Customer == "" && s.Comment == "" && s.Phone == "")
+            && firstStop.Address == "Ahornweg 3" && firstStop.Point is null && firstStop.Status == CollectionStatus.Open);
+        checks.That("AC3", "Fremde Touren erlauben weder Karte noch Statusänderungen, eine fremde Abhol-ID passt nicht zur Tour",
+            await Refusal(() => run.LoadAsync(Stock.SuedId)) != null &&
+            await Refusal(() => run.SetStatusAsync(firstStop with { TourId = Stock.SuedId }, CollectionStatus.Missing)) != null &&
+            !await run.SetStatusAsync(firstStop with { Id = "ungueltig" }, CollectionStatus.Missing));
+        var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Aktion:BasisUrl"] = "https://ctm.example.org",
+            ["Aktion:Abholtag"] = DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-dd")
+        }).Build();
+        var passes = new TourPassService(runServices.GetRequiredService<IServiceScopeFactory>(),
+            runServices.GetRequiredService<AccessService>(), settings, app.Services.GetRequiredService<IHostEnvironment>(),
+            new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider());
+        var req = new DefaultHttpContext().Request;
+        var regular = await passes.PrintAsync(Stock.NordId, req);
+        checks.That("AC3", "Ein Teamdruck gibt keinen neuen Gastzugang weiter", regular?.LastDay == null && regular?.Url.Contains("/run") == true);
+        await SignIn(Accounts.Orga);
+        var invitation = await passes.PrintAsync(Stock.NordId, req);
+        var token = new Uri(invitation!.Url).Fragment.TrimStart('#');
+        var tourPin = invitation.Pin!;
+        var wrong = tourPin == "000000" ? "000001" : "000000";
+        checks.That("AC3", "Der QR-Link enthält nur den Tourcode, die separate PIN ist zwingend",
+            token == invitation.Code && token.Length == 8 && tourPin.Length == 6 && tourPin.All(char.IsAsciiDigit)
+            && await Refusal(() => passes.SignInAsync(token, "", "Nord 1")) != null
+            && await Refusal(() => passes.SignInAsync(token, wrong, "Nord 1")) != null);
+        var crew = await passes.SignInAsync(token, tourPin, "Nord 1");
+        var ticket = passes.Ticket(crew);
+        var resumed = await passes.ResumeAsync(ticket);
+        var manual = await passes.SignInAsync(token.ToLowerInvariant().Insert(4, " "), tourPin, "");
+        checks.That("AC3", "Sitzung und manuelle Anmeldung bleiben auf Tour Nord beschränkt",
+            resumed.TourId == Stock.NordId && resumed.Callsign == "Nord 1" && manual.TourId == Stock.NordId &&
+            manual.Callsign == "Tourteam" && await Refusal(() => passes.ResumeAsync(token)) != null);
+        var blocked = (await passes.PrintAsync(Stock.NordId, req))!;
+        var badPin = blocked.Pin == "000000" ? "000001" : "000000";
+        for (var i = 0; i < 5; i++)
+            await Refusal(() => passes.SignInAsync(blocked.Code!, badPin, "Nord 1"));
+        checks.That("AC3", "Nach fünf Fehlversuchen ist nur dieser Ausdruck vorübergehend gesperrt",
+            await Refusal(() => passes.SignInAsync(blocked.Code!, blocked.Pin!, "Nord 1")) != null &&
+            (await passes.SignInAsync(token, tourPin, "Nord 1")).TourId == Stock.NordId);
+        var stop = (await run.LoadAsync(Stock.NordId, crew)).Stops.First();
+        checks.That("AC3", "QR-Anmeldung erlaubt nur die gedruckte Tour, ohne Telefon, auch bei weitergehender Kontoanmeldung",
+            invitation.LastDay != null && stop.Phone == "" && await Refusal(() => run.LoadAsync(null, crew)) != null &&
+            await Refusal(() => run.LoadAsync(Stock.SuedId, crew)) != null &&
+            await Refusal(() => passes.SignInAsync("x" + token, tourPin, "Nord 1")) != null);
+        var pin = new MapPoint(47.865, 12.64);
+        var changed = await run.SaveInfoAsync(stop, "Am Zaun", pin, crew);
+        var reported = (await run.LoadAsync(Stock.NordId, crew)).Stops.First();
+        checks.That("AC3", "Hinweis und markierter Ablageort erscheinen gemeinsam und schützen ältere Meldungen vor Überschreiben",
+            changed && reported.Note == "Am Zaun" && reported.Point == pin && reported.ReportedBy == "Nord 1" &&
+            !await run.SetStatusAsync(stop, CollectionStatus.Collected, crew));
+        await passes.RevokeAsync(Stock.NordId);
+        checks.That("AC3", "Die Sperre wirkt auf erneute Anmeldung, offene Ansicht und Schreibzugriff",
+            await Refusal(() => passes.SignInAsync(token, tourPin, "Nord 1")) != null &&
+            await Refusal(() => passes.ResumeAsync(ticket)) != null &&
+            await Refusal(() => run.LoadAsync(Stock.NordId, crew)) != null &&
+            await Refusal(() => run.SetStatusAsync(reported, CollectionStatus.Missing, crew)) != null);
+        await SignIn(Accounts.TeamNord);
+        firstStop = (await run.LoadAsync(Stock.NordId)).Stops.First();
+        var collected = await run.SetStatusAsync(firstStop, CollectionStatus.Collected);
+        var stale = await run.SetStatusAsync(firstStop, CollectionStatus.Missing);
+        var saved = (await run.LoadAsync(Stock.NordId)).Stops.First();
+        checks.That("AC3", "Der Einsatzstatus bleibt gespeichert und eine veraltete Meldung überschreibt ihn nicht",
+            collected && !stale && saved.Status == CollectionStatus.Collected && saved.Revision == firstStop.Revision + 1 && saved.Note == "Am Zaun");
+        await run.SetStatusAsync(saved, CollectionStatus.Missing);
+        var missing = (await run.LoadAsync(Stock.NordId)).Stops.First();
+        checks.That("AC3", "Baum fehlt kann wieder geöffnet werden", missing.Status == CollectionStatus.Missing &&
+            await run.SetStatusAsync(missing, CollectionStatus.Open) && (await run.LoadAsync(Stock.NordId)).Stops.First().Status == CollectionStatus.Open);
+        await Grants.Role(app, "Kartenleser", Rights.ClaimValue(Rights.ToursRead, Rights.AssignedTours));
+        await Grants.Account(app, "leser@beispiel.de", ["Kartenleser"], [Stock.NordId]);
+        await SignIn("leser@beispiel.de");
+        var readOnly = await run.LoadAsync(Stock.NordId);
+        checks.That("AC3", "Leserecht allein kann im Einsatz keinen Status setzen", !readOnly.Tours.Single().CanOperate &&
+            await Refusal(() => run.SetStatusAsync(readOnly.Stops.First(), CollectionStatus.Collected)) != null);
+
         await using var nord = await Open<RegistrationsForCollectionTour>(services, app, Accounts.TeamNord, $"collection-tours/{Stock.NordId}/registrations");
         await nord.WaitFor(() => nord.Tree().All(n => n.HasClass("ctm-tour-pickup")).Any(), "Tour Nord ist geladen");
         var shown = Text(nord);
@@ -8979,7 +9141,7 @@ static class Enforcement
         var csv = await Get(team, $"export/collectiontours/{Stock.NordId}/registrations/csv");
         var excel = await Get(team, $"export/collectiontours/{Stock.NordId}/registrations/excel");
         checks.That("E11", "In der Ausgabe ist nur PDF wählbar; CSV und Excel der Tour antworten 403",
-            formats.SequenceEqual(["PDF"]) && csv.Status == HttpStatusCode.Forbidden && !csv.File && excel.Status == HttpStatusCode.Forbidden && !excel.File,
+            formats.SequenceEqual(["PDF"]) && nord.Tree().ById("cover-template") == null && csv.Status == HttpStatusCode.Forbidden && !csv.File && excel.Status == HttpStatusCode.Forbidden && !excel.File,
             $"[{string.Join(", ", formats)}] CSV {(int)csv.Status}, Excel {(int)excel.Status}");
 
         using var pdfResponse = await team.GetAsync($"export/collectiontours/{Stock.NordId}/registrations/pdf");
@@ -9572,6 +9734,9 @@ static class Enforcement
         var given = await Totals(services);
 
         var inventory = ServiceInventory();
+        // Der Start liefert ein eigenes Lesemodell. Die Rechte der alten Abfrage gelten unverändert.
+        var overviewIndex = inventory.FindIndex(entry => entry.Name == "GetRegistrationEntities");
+        inventory[overviewIndex] = (nameof(ApplicationDbService.GetPickupOverview), inventory[overviewIndex].Rights);
         // P4 und der Sammeldruck ergänzen den ursprünglichen Entwurf.
         inventory.Add((nameof(ApplicationDbService.GetDistributionTourSummaries), [Rights.FlyersRead]));
         inventory.Add((nameof(ApplicationDbService.GetDistributionTourDetail), [Rights.FlyersRead]));
@@ -9624,9 +9789,9 @@ static class Enforcement
         checks.That("AC3", "Jede Seite des Inventars verlangt genau ihr Recht; Start, Mehr, Profil, Anmeldung und Registrieren nur die Anmeldung",
             routes.Count(r => r.Method == "SEITE") > 25 && pages.Count == 0, string.Join(", ", pages));
 
-        // Umgekehrt: Jede Seite des Quelltexts steht im Inventar. Zwei Adressen kamen nach dem Entwurf mit #18 und #20
-        // hinzu; sie folgen dem Recht ihrer Schwesteradresse im Inventar.
-        var later = new Dictionary<string, string?> { ["/registration-point/edit/{Id}"] = Rights.PointsMaintain, ["/street/edit/{Id}"] = Rights.StreetsMaintain, ["/distribution-tour/edit/{Id}"] = Rights.FlyersMaintain, ["/forgot-password"] = null };
+        // Nach dem Entwurf ergänzte Adressen und die für sie erforderlichen Rechte.
+        var later = new Dictionary<string, string?> { ["/registration-point/edit/{Id}"] = Rights.PointsMaintain, ["/street/edit/{Id}"] = Rights.StreetsMaintain, ["/distribution-tour/edit/{Id}"] = Rights.FlyersMaintain, ["/forgot-password"] = null,
+            ["/jahresberichte"] = Rights.Money, ["/collection-tours/{TourId}/run"] = Rights.ToursRead, ["/collection-tours/map"] = Rights.ToursRead, ["/einsatz"] = null };
         var listed = routes.Where(r => r.Method == "SEITE").Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var sourcePages = typeof(App).Assembly.GetTypes().SelectMany(t => t.GetCustomAttributes<RouteAttribute>()).Select(a => a.Template).Distinct().ToList();
         var unlisted = sourcePages.Where(p => !listed.Contains(p)).Select(p =>
@@ -9634,7 +9799,9 @@ static class Enforcement
             : PageRights.For(Regex.Replace(p, @"\{[^}]+\}", "x1").TrimStart('/'))?.Right == right ? null
             : $"{p}: {PageRights.For(p.TrimStart('/'))?.Right ?? "-"} statt {right ?? "-"}").OfType<string>().ToList();
         checks.That("AC3", "Jede Seite des Quelltexts steht im Inventar; /registration-point/edit/{Id} verlangt „Annahmestellen pflegen“, /forgot-password nur die Anmeldeseite",
-            sourcePages.Count > 25 && unlisted.Count == 0 && later.Keys.All(sourcePages.Contains), string.Join(", ", unlisted));
+            sourcePages.Count > 25 && unlisted.Count == 0 && later.Keys.All(sourcePages.Contains)
+            && PageRights.For("collection-tours/x1/run")?.TourId == "x1"
+            && PageRights.For("collection-tours/map")?.TourId == null, string.Join(", ", unlisted));
 
         // Dateiadressen: ohne ihr Recht 403 ohne Datei, mit ihrem Recht die Datei; Namens- und Parametervarianten gleich.
         var files = routes.Where(r => r.Method == "GET" && r.Path.StartsWith("/export/", StringComparison.Ordinal)).ToList();
@@ -9694,6 +9861,7 @@ static class Enforcement
         await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
         await using (var editor = await Editor.Open(services, await Grants.RoleId(app, "Tourteam")))
         {
+            await Editor.Tick(editor, Rights.ToursOperate, false);
             await Editor.Tick(editor, Rights.ToursPrint, false);
             await Editor.Tick(editor, Rights.ToursRead, false);
             await Editor.Save(editor);
@@ -9844,6 +10012,20 @@ static class Enforcement
                 && revoked && DeniedText(streets) == Rights.Denied(Rights.Missing(Rights.StreetsRead))
                 && !Text(streets).Contains("Ahornweg", StringComparison.Ordinal) && !Text(streets).Contains("Eichenstraße", StringComparison.Ordinal) && streets.Errors.Count == 0,
                 $"gefiltert: {filtered.Contains("Ahornweg", StringComparison.Ordinal)}; danach {DeniedText(streets)} {streets.ErrorText}");
+        }
+
+        foreach (var filter in new[] { "sammlung", "zettel" })
+        {
+            await using var missing = await Open<Streets>(services, app, Accounts.Orga, $"streets?ohne={filter}");
+            await missing.WaitFor(() => Text(missing).Contains("Lindenstraße", StringComparison.Ordinal), "Straße ohne Tour ist sichtbar");
+            var before = Text(missing);
+            await FilterColumn<Street>(missing, "Name", "Eichen");
+            var after = Text(missing);
+            checks.That("AC2", $"Startfilter {filter} und Spaltenfilter wirken zusammen",
+                !before.Contains("Ahornweg") && !after.Contains("Lindenstraße")
+                && before.Contains("Eichenstraße") == (filter == "zettel")
+                && after.Contains("Eichenstraße") == (filter == "zettel")
+                && missing.Errors.Count == 0, $"{before} -> {after} {missing.ErrorText}");
         }
 
         // Der Filter auf die Spalte einer Verknüpfung wirkt weiter, auch für Straßen ohne Sammeltour (Lindenstraße).
@@ -10062,12 +10244,12 @@ static class Enforcement
         // Der Fachdienst selbst fasst mit dem Geldrecht allein je Tag zusammen: Eine zweite Abholung am 5. Dezember
         // erscheint nicht als eigener Eintrag, sondern nur in der Tagessumme.
         await Stock.AddPickup(services, "Zoe Zeder", Stock.Eichenstrasse, 14, "", 5, 3, 25, phone: "0151 0000099");
-        var money = await AsAccount(services, geld, service => service.GetRegistrationEntities());
-        var days = money.Select(r => $"{r.RegistrationDate:dd.MM.}: {r.Donation} Euro, {r.TreeCount} Bäume").ToList();
-        checks.That("AC3", "GetRegistrationEntities mit „Einnahmen und Spenden sehen“ allein: nur Summen je Tag (5. Dezember 45 Euro und 5 Bäume aus zwei Abholungen), ohne einzelne Abholung, Id, Name, Adresse, Kontakt, Kommentar oder Annahmestelle",
+        var money = await AsAccount(services, geld, service => service.GetPickupOverview());
+        var days = money.Days.Select(r => $"{r.Date:dd.MM.}: {r.Revenue} Euro, {r.Trees} Bäume").ToList();
+        checks.That("AC3", "Start liefert mit dem Geldrecht allein ausschließlich Tageswerte ohne Abholungen oder Annahmestellen",
             days.SequenceEqual(["05.12.: 45 Euro, 5 Bäume", "06.12.: 10 Euro, 1 Bäume", "07.12.: 18 Euro, 2 Bäume", "08.12.: 10 Euro, 1 Bäume"])
-            && money.All(r => r.Id.Length == 0 && r.Customer.Length == 0 && r.Phone.Length == 0 && r.Mail.Length == 0 && r.Comment.Length == 0 && r.StreetId.Length == 0
-                && r.RegistrationPointId.Length == 0 && r.Street is null && r.RegistrationPoint is null && r.CreatedBy.Length == 0 && r.RegistrationDate == r.RegistrationDate.Date),
+            && money is { ShowMoney: true, ShowPickups: false, Recent.Count: 0, Points.Count: 0, Revenue: 83, Donations: 56 }
+            && money.Days.All(r => r.Pickups is null && r.Date == r.Date.Date),
             string.Join(" | ", days));
     }
 
@@ -10299,11 +10481,12 @@ static class Enforcement
         await Grants.Account(app, south, ["Straßenpflege", "Tourteam"], [Stock.SuedId]);
         foreach (var email in new[] { Accounts.Annahme, south })
         {
-            var reference = await AsAccount(services, email, async service =>
-                (await service.GetRegistrationEntities()).Single(r => r.Customer == "Anna Ahorn").Street.CollectionTour);
-            checks.That("AC3", $"Abholung für {email} verweist auf Nord ohne Fahrzeug und Besetzung",
-                reference?.Id == Stock.NordId && reference.Name == Stock.NordName
-                && reference.Vehicle == "" && reference.Driver == "" && reference.TeamLeader == "" && reference.Staff == "", reference?.Name);
+            var overview = await AsAccount(services, email, service => service.GetPickupOverview());
+            var reference = overview.Recent.Single(r => r.Customer == "Anna Ahorn");
+            checks.That("AC3", $"Abholung für {email} hat nur den Tourverweis und keine Geldkennzahlen",
+                reference.TourId == Stock.NordId && reference.TourName == Stock.NordName
+                && overview.ShowPickups && !overview.ShowMoney && overview.Days.All(day => day.Revenue is null)
+                && overview.Points.Sum(point => point.Trees) == overview.Trees, reference.TourName);
         }
         static bool ReferenceOnly(Street? street) => street?.CollectionTour is { Vehicle: "", Driver: "", TeamLeader: "", Staff: "" } tour
             && tour.Id == Stock.NordId && tour.Name == Stock.NordName && street.CollectionTourOrderNumber == 1
@@ -10376,6 +10559,175 @@ static class Enforcement
 
     // ---- AC6: jede Zelle der Startbelegung je Konto über Fachdienst und Adressen ----
 
+    public static async Task SeasonClose(IServiceProvider services, Checks checks)
+    {
+        var date = new DateTime(2023, 12, 12, 0, 0, 0, DateTimeKind.Utc);
+        await Store.Query(services, async db =>
+        {
+            var r = await db.Registrations.SingleAsync(r => r.Customer == "Anna Ahorn");
+            r.RegistrationDate = date;
+            r.PickupLatitude = 48;
+            r.CrewNote = "privater Hinweis";
+            r.CollectionStatus = CollectionStatus.Collected;
+            var january = await db.Registrations.SingleAsync(r => r.Customer == "Erik Eiche");
+            january.RegistrationDate = date.AddMonths(1);
+            january.CollectionStatus = CollectionStatus.Missing;
+            db.PayPalImports.AddRange(
+                new PayPalImportEntity { PaymentKey = "Test:DEZ", RegistrationId = r.Id, PaidAt = date, ImportedAt = date },
+                new PayPalImportEntity { PaymentKey = "Test:Extra", RegistrationId = r.Id, PaidAt = date, ImportedAt = date, ExtraDonationCents = 525 },
+                new PayPalImportEntity { PaymentKey = "Test:Weg", ImportedAt = date, ExtraDonationCents = 125 },
+                new PayPalImportEntity { PaymentKey = "Test:Sommer", ImportedAt = new DateTime(2024, 6, 30, 22, 0, 0, DateTimeKind.Utc) });
+            return await db.SaveChangesAsync();
+        });
+        static async Task<bool> Refused(Func<Task> work)
+        {
+            try { await work(); return false; }
+            catch (Exception ex) when (ex is AccessDeniedException or SeasonException) { return true; }
+        }
+        async Task<SeasonReportService> Reports(IServiceProvider sp, string email)
+        {
+            var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, email)], "Pilot"));
+            await sp.GetRequiredService<SecurityService>().InitializeAsync(new AuthenticationState(principal));
+            return new SeasonReportService(sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<AccessService>(),
+                new ConfigurationBuilder().AddInMemoryCollection().Build());
+        }
+
+        await using var denied = services.CreateAsyncScope();
+        var counter = await Reports(denied.ServiceProvider, Accounts.Annahme);
+        await using var scope = services.CreateAsyncScope();
+        var service = await Reports(scope.ServiceProvider, Accounts.Orga);
+        var preview = await service.LoadAsync(2024);
+        const string confirm = "ABSCHLUSS 2024";
+        checks.That("AC6", "Die Vorschau zählt Dezember und Januar gemeinsam. Unzugeordnete Spenden bleiben in der Gesamtsumme",
+            preview.Summary is { Registrations: 2, Collected: 1, CollectedTrees: 2, Missing: 1, Trees: 3, Revenue: 36.50m,
+                Donations: 27.50m, WithoutRegistration: 1.25m, PayPalRegistrations: 1 }
+            && preview.PaymentCount == 3 && preview.Summary.Points.Single().LaterDonations == 5.25m
+            && (await service.YearsAsync()).SequenceEqual([2027, 2025, 2024]), preview.Summary.ToString());
+        checks.That("AC6", "Die Annahme sieht keine Berichte und kann nicht abschließen. Falsche Bestätigung lässt die Daten stehen",
+            await Refused(() => counter.YearsAsync()) && await Refused(() => counter.LoadAsync(2024))
+            && await Refused(() => counter.CloseAsync(2024, preview.Fingerprint!, confirm))
+            && await Refused(() => service.CloseAsync(2024, preview.Fingerprint!, "ABSCHLUSS 2023")), "");
+        await Store.Query(services, db => db.Registrations.Where(r => r.Customer == "Anna Ahorn")
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.Donation, 22d)));
+        checks.That("AC6", "Veraltete Vorschau speichert und löscht nichts",
+            await Refused(() => service.CloseAsync(2024, preview.Fingerprint!, confirm))
+            && await Store.Query(services, async db => !await db.SeasonReports.AnyAsync() && await db.Registrations.CountAsync() == 4), "");
+        var current = await service.LoadAsync(2024);
+        await Store.Query(services, db => db.Database.ExecuteSqlRawAsync(
+            "CREATE TRIGGER AbortSeason BEFORE DELETE ON Registrations BEGIN SELECT RAISE(ABORT, 'Test'); END;"));
+        var failed = false;
+        try { await service.CloseAsync(2024, current.Fingerprint!, confirm); }
+        catch (Microsoft.Data.Sqlite.SqliteException) { failed = true; }
+        checks.That("AC6", "Fehler während der Löschung setzt auch Bericht und PayPal-Löschung zurück",
+            failed && await Store.Query(services, async db => !await db.SeasonReports.AnyAsync() && await db.PayPalImports.CountAsync() == 4
+                && await db.Registrations.CountAsync() == 4), "");
+        await Store.Query(services, db => db.Database.ExecuteSqlRawAsync("DROP TRIGGER AbortSeason"));
+        await service.CloseAsync(2024, current.Fingerprint!, confirm);
+        var saved = await service.LoadAsync(2024);
+        var json = await Store.Query(services, db => db.SeasonReports.Select(x => x.Summary).SingleAsync());
+        checks.That("AC6", "Der Jahresbericht enthält nur Summen und Annahmestellen, im Folgejahr steht der Vergleich bereit",
+            saved.ClosedAt != null && saved.Summary.Revenue == 38.50m && (await service.LoadAsync(2025)).Previous?.Donations == 29.50m
+            && !new[] { "Anna Ahorn", "Ahornweg", "Erik Eiche", "Eichenstraße", "0151", "privater Hinweis", "Latitude", "Test:", "RegistrationId", "@", "Fingerprint" }
+                .Any(value => json.Contains(value, StringComparison.OrdinalIgnoreCase))
+            && await Store.Query(services, async db => await db.Registrations.CountAsync() == 2 && (await db.PayPalImports.SingleAsync()).PaymentKey == "Test:Sommer"
+                && await db.Streets.AnyAsync() && await db.RegistrationPoints.AnyAsync()), "");
+        using var gateway = new PayPalFixture();
+        var paypal = new PayPalImporter(scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
+            scope.ServiceProvider.GetRequiredService<AccessService>(), gateway, new ConfigurationBuilder().AddInMemoryCollection().Build());
+        checks.That("AC6", "PayPal ruft keine Daten eines abgeschlossenen Aktionsjahres ab",
+            await Refused(() => paypal.PreviewAsync(new DateOnly(2024, 6, 30), new DateOnly(2024, 7, 1))) && gateway.Calls == 0, "");
+        var writer = scope.ServiceProvider.GetRequiredService<ApplicationDbService>();
+        var draft = new Registration { RegistrationDate = date, RegistrationPointId = Stock.PointId,
+            StreetId = Stock.Ahornweg, Customer = "Probe", Housenumber = 9 };
+        checks.That("AC6", "Geschlossenes Jahr bleibt gegen doppelten Abschluss und erneute Erfassung gesperrt",
+            await Refused(() => service.CloseAsync(2024, current.Fingerprint!, confirm)) &&
+            await Refused(() => writer.CreateRegistration(Accounts.Orga, draft)), "");
+    }
+
+    public static async Task<bool> CheckPayPal(IServiceProvider services, string email, Checks? checks = null)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, email)], "Pilot"));
+        var sp = scope.ServiceProvider;
+        await sp.GetRequiredService<SecurityService>().InitializeAsync(new AuthenticationState(principal));
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["PayPal:ClientId"] = "test", ["PayPal:ClientSecret"] = "fixture"
+        }).Build();
+        using var paypal = new PayPalFixture();
+        var importer = new PayPalImporter(sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<AccessService>(), paypal, config);
+        var day = new DateOnly(2026, 12, 21);
+        PayPalPreview preview;
+        try { preview = await importer.PreviewAsync(day, day); }
+        catch (AccessDeniedException) when (paypal.Calls == 0) { return false; }
+        if (checks == null) return preview.Rows.Count == 3;
+        var rows = preview.Rows;
+        checks.That("AC6", "PayPal prüft beide Seiten, filtert Fremdzahlungen, offene und erstattete Zahlungen und zeigt jede Transaktion einmal",
+            paypal.Calls == 3 && preview.Scanned == 11 && rows.Count == 3 && rows.All(r => !r.Selected && !r.Imported), rows.Count.ToString());
+        var first = rows[0];
+        var second = rows[1];
+        checks.That("AC6", "PayPal ordnet Lieferadresse und Menge zu, erkennt den Verwendungszweck und setzt fehlende Mengen auf einen Baum",
+            first.Form is { Customer: "Lena Winter", Housenumber: "7", HousenumberPostfix: "b", TreeCount: "2", StreetId: Stock.Ahornweg }
+            && second.Form is { Customer: "Max Sommer", TreeCount: "1", StreetId: Stock.Eichenstrasse }
+            && rows[2].Problem(preview.Streets) != null, first.Form.StreetId);
+        checks.That("AC6", "Nur die zwei Spenden desselben Kontos werden vorgeschlagen. Ohne aktive Auswahl entsteht keine Zuordnung",
+            preview.Donations.Count == 2 && preview.Donations.All(d => !d.Selected && d.Matches.Single().Draft == first
+                && d.Problem(preview.Targets) != null), "");
+        paypal.WithoutAccount = true;
+        var ambiguous = await importer.PreviewAsync(day, day);
+        checks.That("AC6", "Mehrere passende Anmeldungen zur gleichen E-Mail bleiben ohne Vorauswahl",
+            ambiguous.Donations.Count == 2 && ambiguous.Donations.All(d => d.TargetId == "" && d.Matches.Count == 3), "");
+        paypal.WithoutAccount = false;
+        preview.Donations[0].Selected = true;
+        first.Selected = true;
+        second.Selected = true;
+        second.Form.TreeCount = "3";
+        second.Form.Donation = "0";
+        paypal.Reversed = true;
+        static async Task<bool> Refused(Func<Task> work)
+        {
+            try { await work(); return false; }
+            catch (PayPalImportException) { return true; }
+        }
+        checks.That("AC6", "PayPal lehnt zu lange Zeiträume vor dem Abruf ab",
+            await Refused(() => importer.PreviewAsync(day.AddDays(-31), day)) && paypal.Calls == 6, "");
+        rows[2].Selected = true;
+        checks.That("AC6", "Eine unbekannte Straße verhindert die Übernahme vor dem erneuten Abruf",
+            await Refused(() => importer.ImportAsync(preview, Stock.PointId)) && paypal.Calls == 6, "");
+        rows[2].Selected = false;
+        checks.That("AC6", "Eine zwischenzeitliche Stornierung verhindert den gesamten Import",
+            await Refused(() => importer.ImportAsync(preview, Stock.PointId))
+            && !await Store.Query(services, db => db.PayPalImports.AnyAsync()), "");
+        paypal.Reversed = false;
+        var count = await importer.ImportAsync(preview, Stock.PointId);
+        var saved = await Store.Query(services, db => db.Registrations.SingleAsync(r => r.Customer == "Max Sommer"));
+        checks.That("AC6", "Nur die Auswahl wird mit korrigierter Baumzahl, Berliner Zahlungstag und unverändertem Bruttobetrag gespeichert",
+            count == 2 && saved.TreeCount == 3 && saved.Donation == 12.50 && saved.RegistrationDate.Day == 21 && saved.CreatedBy == email
+            && saved.Comment == "" && saved.Mail == "test@example.org" && await Refused(() => importer.ImportAsync(preview, Stock.PointId)), "");
+        var overview = await AsAccount(services, email, service => service.GetPickupOverview());
+        checks.That("AC6", "Zusatzspende erhöht nur Spenden und Einnahmen der passenden Stelle, keine Extra-Bäume",
+            overview is { Pickups: 6, Trees: 11, Revenue: 95.50, Donations: 62.50 }
+            && overview.Points.Single(p => p.Name == Stock.PointName).Extra == 12.50
+            && overview.Points.Sum(p => p.Donations) == overview.Donations, overview.ToString());
+        var followUp = await importer.PreviewAsync(day, day);
+        var later = followUp.Donations.Single(d => !d.Imported);
+        later.Selected = true;
+        checks.That("AC6", "Eine spätere Spende kann ohne neue Annahmestelle derselben gespeicherten Abholung zugeordnet werden",
+            later.Matches.Single() is { Name: "Lena Winter", Draft: null }
+            && followUp.Donations.Single(d => d.Imported).TargetId == later.TargetId
+            && await importer.ImportAsync(followUp, "") == 0
+            && await Refused(() => importer.ImportAsync(followUp, "")), "");
+        var updated = await AsAccount(services, email, service => service.GetPickupOverview());
+        checks.That("AC6", "Zwei Spenden an einer Abholung zählen genau einmal, der Anmeldebetrag bleibt erhalten",
+            updated is { Pickups: 6, Trees: 11, Revenue: 108, Donations: 75 }
+            && updated.Points.Sum(p => p.Extra) == 25, updated.ToString());
+        await Store.Query(services, db => db.Registrations.Where(r => r.Id == saved.Id).ExecuteDeleteAsync());
+        var again = await importer.PreviewAsync(day, day);
+        checks.That("AC6", "PayPal erkennt auch nach Löschen der Abholung die bereits importierte Zahlung",
+            again.Rows.Count(r => r.Imported) == 2 && await Store.Query(services, db => db.PayPalImports.CountAsync(i => i.RegistrationId == null)) == 1, "");
+        return true;
+    }
+
     public static async Task AC6_EveryCellPerAccount(IServiceProvider services, AppBackend app, Checks checks)
     {
         await SeedStock(services);
@@ -10425,6 +10777,7 @@ static class Enforcement
                     return !await Store.Query(services, db => db.Registrations.AnyAsync(r => r.Id == probe));
                 }),
                 Rights.PickupsExport => await Download(client, "export/registrations/csv"),
+                Rights.PayPalImport => await CheckPayPal(services, email) ? "Ja" : "—",
                 Rights.Money => await StartShowsMoney(email) ? "Ja" : "—",
                 Rights.ToursMaintain => await Act(email, async s =>
                 {
@@ -10661,6 +11014,7 @@ sealed class AccountLab : IAsyncDisposable
         services.AddScoped<IJSRuntime>(sp => sp.GetRequiredService<PilotJsRuntime>());
         services.AddScoped(_ => new PilotNavigationManager(baseAddress.AbsoluteUri) { ForceLoadLeavesPage = true });
         services.AddScoped<NavigationManager>(sp => sp.GetRequiredService<PilotNavigationManager>());
+        services.AddSupplyValueFromQueryProvider();
         services.AddSingleton<INavigationInterception, NoNavigationInterception>();
         services.AddSingleton<IScrollToLocationHash, NoScrollToLocationHash>();
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
@@ -10838,7 +11192,7 @@ static class AccountExamples
     private static readonly string[] StockNames = ["Lea Probe", "Jonas Muster", "Karl Test", "Mia Platzhalter"];
 
     /// <summary>Die vier Adressen der App ohne Anmeldung, sortiert.</summary>
-    public static readonly string[] OpenAddresses = ["/application-user/register", "/forgot-password", "/login", "/unauthorized"];
+    public static readonly string[] OpenAddresses = ["/application-user/register", "/einsatz", "/forgot-password", "/login", "/unauthorized"];
 
     private const string RegistrationSubject = "Confirm your registration";
     private const string ResetSubject = "Confirm your password reset";
@@ -11601,7 +11955,7 @@ static class AccountExamples
             .Select(t => (Type: t, Routes: t.GetCustomAttributes<RouteAttribute>().Select(r => r.Template).ToList()))
             .Where(p => p.Routes.Count > 0).ToList();
         var open = pages.Where(p => !p.Type.GetCustomAttributes<AuthorizeAttribute>().Any()).SelectMany(p => p.Routes).Order(StringComparer.Ordinal).ToList();
-        checks.That("P5-K4", "Ohne Anmeldung erreichbar sind genau vier Adressen: Anmeldung, Registrierung, „Passwort vergessen“ und /unauthorized; die Registrierung behält ihre Adresse",
+        checks.That("P5-K4", "Ohne Anmeldung erreichbar sind nur der QR-Einstieg, Anmeldung, Registrierung, „Passwort vergessen“ und /unauthorized; die Registrierung behält ihre Adresse",
             open.SequenceEqual(OpenAddresses) && typeof(RegisterApplicationUser).GetCustomAttributes<RouteAttribute>().Single().Template == "/application-user/register"
             && typeof(ResetPassword).GetCustomAttributes<RouteAttribute>().Single().Template == "/forgot-password" && typeof(Profile).GetCustomAttributes<AuthorizeAttribute>().Any(), Show(open));
         checks.That("P5-K4", "Anmeldung, Registrierung und „Passwort vergessen“ nutzen das Layout der Anmeldung, nicht den Arbeitsrahmen",
@@ -12359,4 +12713,51 @@ static class ConnectionLogExamples
     private static string Redacted(List<string> lines, (string Name, string Value)[] forbidden) =>
         "Zeilen: " + string.Join(" | ", lines.Select(line => forbidden.Where(item => item.Value.Length > 0).OrderByDescending(item => item.Value.Length)
             .Aggregate(line, (text, item) => text.Replace(item.Value, $"<{item.Name}>", StringComparison.OrdinalIgnoreCase))));
+}
+
+sealed class PayPalFixture : HttpMessageHandler, IHttpClientFactory
+{
+    public bool Reversed;
+    public bool WithoutAccount;
+    public int Calls;
+    public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        Calls++;
+        var uri = request.RequestUri!;
+        if (uri.Host != "api-m.sandbox.paypal.com") throw new InvalidOperationException("Falsche Umgebung");
+        static Task<HttpResponseMessage> Response(object data) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                { Content = System.Net.Http.Json.JsonContent.Create(data) });
+        if (uri.AbsolutePath == "/v1/oauth2/token" && request.Method == HttpMethod.Post && request.Headers.Authorization?.Scheme == "Basic")
+            return Response(new { access_token = "test-token" });
+        if (uri.AbsolutePath != "/v1/reporting/transactions" || request.Headers.Authorization?.Parameter != "test-token")
+            throw new InvalidOperationException("Falscher Zahlungsabruf");
+        const string marker = "Aktion Christbaum 2027 - Anmeldung";
+        object Payment(string id, string name, string address, string? quantity, string article = marker,
+            string? note = null, string status = "S", string code = "T0006", string? reference = null) => new
+        {
+            transaction_info = new
+            {
+                transaction_id = id, transaction_status = status, transaction_event_code = code,
+                transaction_amount = new { currency_code = "EUR", value = "12.50" },
+                transaction_initiation_date = "2026-12-20T23:10:00Z", transaction_note = note, paypal_reference_id = reference
+            },
+            cart_info = new { item_details = new[] { new { item_name = article, item_quantity = quantity } } },
+            shipping_info = new { name, address = new { line1 = address, postal_code = "99999", city = "Musterstadt", country_code = "DE" } },
+            payer_info = new { email_address = "test@example.org", account_id = id is "GIFT1" or "GIFT2" ? (WithoutAccount ? null : "TEST001") : id }
+        };
+        var first = Payment("TEST001", "Lena Winter", "Ahornweg 7 b", "2", status: Reversed ? "V" : "S");
+        object[] rows = uri.Query.EndsWith("&page=1", StringComparison.Ordinal)
+            ? [first, Payment("TEST003", "Anderer Zweck", "", "2", marker + " Extra"),
+                Payment("TEST004", "Offen", "", "1", status: "P"), Payment("TEST005", "Erstattet", "", "1")]
+            : [first, Payment("TEST002", "Max Sommer", "Eichenstr. 15", null, "", marker),
+                Payment("TEST006", "Eva Berg", "Unbekannter Weg 8", "1"),
+                Payment("GIFT1", "Lena Winter", "", "1", "Spende", code: "T0013"),
+                Payment("GIFT2", "Lena Winter", "", "1", "Spende", code: "T0013"),
+                Payment("GIFT3", "Unbekannt", "", "1", "Spende", code: "T0013"),
+                Payment("TEST007", "Erstattung", "", "1", code: "T1107", reference: "TEST005")];
+        return Response(new { transaction_details = rows, total_pages = 2, total_items = 11 });
+    }
 }

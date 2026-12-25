@@ -15,7 +15,7 @@ namespace ChristmasTreeManager.Services;
 /// Identity-Speicher. Ohne Recht wirft sie <see cref="AccessDeniedException"/> mit der Meldung für die Oberfläche und
 /// ändert nichts. Interne Teilabfragen laufen über den Datenkontext; für sie zählt die Prüfung der äußeren Methode.
 /// </summary>
-public class ApplicationDbService(ApplicationDbContext context, AccessService access)
+public partial class ApplicationDbService(ApplicationDbContext context, AccessService access, IConfiguration? configuration = null)
 {
     private readonly ApplicationDbContext _context = context;
     private readonly AccessService _access = access;
@@ -110,43 +110,63 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
         }
     }
 
-    /// <summary>
-    /// Für Start: mit dem Leserecht die Abholungen samt Straße, Sammeltour und Annahmestelle für Bäume je Tag und
-    /// Annahmestelle und zuletzt Erfasstes. Mit dem Geldrecht allein nur die Summen je Tag: ein Eintrag je Tag mit
-    /// Datum, Summe der Beträge und Summe der Bäume, ohne einzelne Abholung, Namen, Adresse, Kontakt oder Annahmestelle.
-    /// </summary>
-    public async Task<List<RegistrationEntity>> GetRegistrationEntities(CancellationToken cancellationToken = default)
+    /// <summary>Start liest Tageswerte und nur die fünf angezeigten Adressen. Mit dem Geldrecht
+    /// allein verlassen ausschließlich Tageswerte für Bäume und Beträge die Datenbank.</summary>
+    public async Task<PickupOverview> GetPickupOverview(CancellationToken cancellationToken = default)
     {
         var current = await Require(Rights.PickupsRead, Rights.Money);
-        if (current.Has(Rights.PickupsRead))
+        var read = current.Has(Rights.PickupsRead);
+        var money = current.Has(Rights.Money);
+        var rows = _context.Registrations.AsNoTracking();
+        // Überzahlungen je Anmeldung zählen einzeln. Eine Unterzahlung schmälert keine andere Spende.
+        // Separate Zahlungen werden zuerst gruppiert, damit Bäume und Grundbetrag nur einmal zählen.
+        var extras = _context.PayPalImports.AsNoTracking().Where(p => p.ExtraDonationCents != null);
+        var extraDays = money ? await extras.Where(p => p.RegistrationId != null)
+            .GroupBy(p => p.Registration!.RegistrationDate.Date)
+            .Select(g => new { Day = g.Key, Amount = g.Sum(p => p.ExtraDonationCents!.Value) })
+            .ToDictionaryAsync(g => g.Day, g => g.Amount / 100d, cancellationToken) : new Dictionary<DateTime, double>();
+        var unassigned = money ? await extras.Where(p => p.RegistrationId == null)
+            .SumAsync(p => p.ExtraDonationCents!.Value, cancellationToken) / 100d : 0;
+        var amounts = rows.Select(r => new
         {
-            // Das Abholungsrecht umfasst den Tourverweis, nicht Fahrzeug und Besetzung.
-            var rows = await _context.Registrations.AsNoTracking()
-                .Include(item => item.RegistrationPoint)
-                .Include(item => item.Street)
-                .Select(item => new
-                {
-                    Pickup = item,
-                    TourName = item.Street.CollectionTour == null ? null : item.Street.CollectionTour.Name
-                }).ToListAsync(cancellationToken);
-            foreach (var row in rows)
-            {
-                if (row.Pickup.Street.CollectionTourId is { } id && row.TourName is { } name)
-                    row.Pickup.Street.CollectionTour = new CollectionTourEntity { Id = id, Name = name };
-            }
-            return rows.Select(row => row.Pickup).ToList();
-        }
-
-        // Die Einzelwerte verlassen den Dienst nicht: Er fasst sie hier zu Tagessummen zusammen.
-        var values = await _context.Registrations.AsNoTracking()
-            .Select(item => new { item.RegistrationDate, item.Donation, item.TreeCount })
+            r.RegistrationDate, r.RegistrationPointId, Point = r.RegistrationPoint.Name,
+            Trees = (long)r.TreeCount, r.Donation,
+            Extra = r.Donation > r.TreeCount * PickupOverview.PricePerTree
+                ? r.Donation - r.TreeCount * PickupOverview.PricePerTree : 0
+        });
+        var summaries = await amounts.GroupBy(item => item.RegistrationDate.Date).OrderBy(g => g.Key)
+            .Select(g => new PickupDay(g.Key, g.Sum(i => i.Trees), read ? g.Count() : null,
+                money ? g.Sum(i => i.Donation) : null, money ? g.Sum(i => i.Extra) : null))
             .ToListAsync(cancellationToken);
-        return values.GroupBy(item => item.RegistrationDate.Date).OrderBy(day => day.Key)
-            .Select(day => new RegistrationEntity
-            {
-                Id = string.Empty, RegistrationPointId = string.Empty, Customer = string.Empty, StreetId = string.Empty, Housenumber = 0,
-                RegistrationDate = day.Key, Donation = day.Sum(item => item.Donation), TreeCount = (uint)day.Sum(item => (long)item.TreeCount)
-            }).ToList();
+        var days = summaries.Select(d => d with
+        {
+            Revenue = d.Revenue + extraDays.GetValueOrDefault(d.Date),
+            Donations = d.Donations + extraDays.GetValueOrDefault(d.Date)
+        }).ToList();
+        if (!read) return new(days, [], [], read, money, unassigned);
+
+        var extraPoints = money ? await extras.Where(p => p.RegistrationId != null)
+            .GroupBy(p => p.Registration!.RegistrationPointId)
+            .Select(g => new { Id = g.Key, Amount = g.Sum(p => p.ExtraDonationCents!.Value) })
+            .ToDictionaryAsync(g => g.Id, g => g.Amount / 100d, cancellationToken) : new Dictionary<string, double>();
+        var groups = await amounts.GroupBy(i => new { i.RegistrationPointId, i.Point })
+            .OrderByDescending(g => g.Sum(i => i.Trees)).ThenBy(g => g.Key.Point)
+            .Select(g => new { g.Key, Trees = g.Sum(i => i.Trees), Count = g.Count(),
+                Revenue = money ? g.Sum(i => i.Donation) : (double?)null,
+                Tips = money ? g.Sum(i => i.Extra) : (double?)null })
+            .ToListAsync(cancellationToken);
+        var points = groups.Select(g =>
+        {
+            double? extra = money ? extraPoints.GetValueOrDefault(g.Key.RegistrationPointId) : null;
+            return new PointTotal(g.Key.Point, g.Trees, g.Count, g.Revenue + extra, g.Tips, extra);
+        }).ToList();
+        var recent = await rows.OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
+            .Take(5)
+            .Select(item => new OverviewPickup(item.Customer, item.Street.Name, item.Housenumber,
+                item.HousenumberPostfix, item.TreeCount, item.Street.CollectionTourId,
+                item.Street.CollectionTour == null ? null : item.Street.CollectionTour.Name))
+            .ToListAsync(cancellationToken);
+        return new(days, points, recent, read, money, unassigned);
     }
 
     public async Task<IQueryable<Registration>> GetRegistrations(Query? query = null)
@@ -262,8 +282,12 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
 
         try
         {
+            await using var tx = _context.Database.CurrentTransaction == null
+                ? await _context.Database.BeginTransactionAsync() : null;
+            await ActionSeason.RequireOpen(_context, [ActionSeason.Year(entity.RegistrationDate)]);
             _context.Registrations.Add(entity);
             _context.SaveChanges();
+            if (tx != null) await tx.CommitAsync();
         }
         catch
         {
@@ -282,6 +306,9 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
     public async Task<Registration> UpdateRegistration(string user, string id, Registration registration)
     {
         await Require(Rights.PickupsEdit);
+        await using var tx = _context.Database.CurrentTransaction == null
+            ? await _context.Database.BeginTransactionAsync() : null;
+        await ActionSeason.RequireOpen(_context, [ActionSeason.Year(registration.RegistrationDate)]);
         var itemToUpdate = _context.Registrations
             .Where(i => i.Id == id)
             .FirstOrDefault();
@@ -290,10 +317,21 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
             throw new Exception("Item no longer available");
         }
 
+        if (ActionSeason.Year(itemToUpdate.RegistrationDate) != ActionSeason.Year(registration.RegistrationDate)
+            && await _context.PayPalImports.AnyAsync(p => p.RegistrationId == id))
+            throw new SeasonException("Eine Abholung mit PayPal-Zahlung kann nicht in ein anderes Aktionsjahr verschoben werden.");
         var entryToUpdate = _context.Entry(itemToUpdate);
         entryToUpdate.Entity.RegistrationPointId = registration.RegistrationPointId!;
         entryToUpdate.Entity.RegistrationDate = registration.RegistrationDate;
         entryToUpdate.Entity.Customer = registration.Customer!;
+        if (itemToUpdate.StreetId != registration.StreetId || itemToUpdate.Housenumber != registration.Housenumber ||
+            itemToUpdate.HousenumberPostfix != registration.HousenumberPostfix)
+        {
+            entryToUpdate.Entity.PickupLatitude = null;
+            entryToUpdate.Entity.PickupLongitude = null;
+            entryToUpdate.Property(r => r.PickupLatitude).IsModified = true;
+            entryToUpdate.Property(r => r.PickupLongitude).IsModified = true;
+        }
         entryToUpdate.Entity.StreetId = registration.StreetId!;
         entryToUpdate.Entity.Housenumber = registration.Housenumber!.Value;
         entryToUpdate.Entity.HousenumberPostfix = registration.HousenumberPostfix;
@@ -304,8 +342,9 @@ public class ApplicationDbService(ApplicationDbContext context, AccessService ac
         entryToUpdate.Entity.Comment = registration.Comment;
         entryToUpdate.Entity.UpdatedBy = user;
         entryToUpdate.Entity.UpdatedAt = DateTime.UtcNow;
-        entryToUpdate.State = EntityState.Modified;
+        // Nur geänderte Felder schreiben. Das Fahrzeug kann inzwischen den Einsatzstatus geändert haben.
         _context.SaveChanges();
+        if (tx != null) await tx.CommitAsync();
 
         // FromEntity liest Straße und Annahmestelle. Dieser Kontext hat sie nicht unbedingt geladen, und nach einem Wechsel
         // gehören sie zur neuen Zuordnung: Die gespeicherte Abholung samt beider Beziehungen frisch lesen.

@@ -1,7 +1,7 @@
 @inject DialogService Dialogs
 @inject IJSRuntime JS
 
-<button id="tour-export" type="button" class="ctm-btn" @onclick="Open">Exportieren</button>
+<button id="tour-export" type="button" class="ctm-btn" @onclick="Open"><CtmIcon Name="download" />Exportieren</button>
 
 @code {
     /// <summary>Die Tour des Tourdetails; ohne Tour gibt der Dialog die Tourliste aus. Die Zeilen liest der Dialog selbst.</summary>
