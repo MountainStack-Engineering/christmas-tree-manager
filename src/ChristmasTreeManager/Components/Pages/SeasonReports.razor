@@ -5,7 +5,7 @@
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 
-<PageTitle>Jahresbericht @year – Aktion Christbaum</PageTitle>
+<PageTitle>Aktion-Christbaum-@(year)_Jahresbericht</PageTitle>
 <div class="ctm-page season-page">
     <div class="season-tools">
         <a class="ctm-btn" href="./"><CtmIcon Name="back" />Start</a>
@@ -40,7 +40,7 @@
             </div>
             @if (report.ClosedAt is { } closed)
             {
-                <strong><CtmIcon Name="check" />Abgeschlossen am @TimeZoneInfo.ConvertTimeFromUtc(closed, PayPalApi.Berlin).ToString("dd.MM.yyyy")</strong>
+                <strong><CtmIcon Name="check" />@(data.Historical ? "Archiviert" : "Abgeschlossen") am @TimeZoneInfo.ConvertTimeFromUtc(closed, PayPalApi.Berlin).ToString("dd.MM.yyyy")</strong>
             }
             else
             {
@@ -63,6 +63,12 @@
         <div class="season-sections">
             <section class="ctm-card">
                 <h2><CtmIcon Name="truck" />Sammlung</h2>
+                @if (data.Historical)
+                {
+                    <p>Der Abholstatus wurde in dieser Saison noch nicht erfasst.</p>
+                }
+                else
+                {
                 <div class="season-bar" aria-hidden="true">
                     <i style="width:@Width(data.Collected, data.Registrations)"></i>
                     <i style="width:@Width(data.Missing, data.Registrations)"></i>
@@ -73,6 +79,10 @@
                     <div><dt>Abgeholte Bäume</dt><dd>@data.CollectedTrees</dd></div>
                     <div><dt>Nicht gefunden</dt><dd>@data.Missing</dd></div>
                     <div><dt>Offen</dt><dd>@data.Open</dd></div>
+                </dl>
+                }
+                <dl>
+                    @if (data.WithoutTrees > 0) { <div><dt>Einträge ohne Baum</dt><dd>@data.WithoutTrees</dd></div> }
                     <div><dt>Ohne Tour</dt><dd>@data.WithoutTour</dd></div>
                     <div><dt>Touren mit Abholungen</dt><dd>@data.TourCount</dd></div>
                     <div><dt>Straßen mit Abholungen</dt><dd>@data.StreetCount</dd></div>
@@ -83,11 +93,15 @@
                 <dl>
                     <div><dt>Betrag bei Anmeldung</dt><dd>@Format(data.SignupAmount)</dd></div>
                     <div><dt>Davon Spenden</dt><dd>@Format(data.SignupDonations)</dd></div>
-                    <div><dt>Weitere Spenden per PayPal (@data.AdditionalPayments)</dt><dd>@Format(data.LaterDonations)</dd></div>
+                    @if (!data.Historical)
+                    {
+                        <div><dt>Weitere Spenden per PayPal (@data.AdditionalPayments)</dt><dd>@Format(data.LaterDonations)</dd></div>
+                    }
                     <div><dt>Ø Spende je Anmeldung</dt><dd>@Format(data.Average)</dd></div>
                     <div><dt>Spendenanteil</dt><dd>@((data.Revenue == 0 ? 0m : data.Donations / data.Revenue).ToString("P1", German))</dd></div>
-                    <div><dt>Anmeldungen per PayPal</dt><dd>@data.PayPalRegistrations</dd></div>
+                    <div><dt>@(data.Historical ? "Annahmestelle PayPal" : "Anmeldungen per PayPal")</dt><dd>@data.PayPalRegistrations</dd></div>
                 </dl>
+                @if (data.Historical) { <p>Spätere Einzelspenden sind im Altbestand nicht gesondert erfasst.</p> }
                 <p>Bei der Anmeldung zählt der Betrag über <span style="white-space:nowrap">@Format(data.PricePerTree)</span> je Baum als Spende.</p>
             </section>
         </div>
@@ -106,7 +120,7 @@
                             <td data-label="Bäume">@point.Trees</td>
                             <td data-label="Einnahmen">@Format(point.Revenue)</td>
                             <td data-label="Bei Anmeldung gespendet">@Format(point.SignupDonations)</td>
-                            <td data-label="Später gespendet">@Format(point.LaterDonations)</td>
+                            <td data-label="Später gespendet">@(data.Historical ? "–" : Format(point.LaterDonations))</td>
                             <td data-label="Spenden gesamt"><strong>@Format(point.Donations)</strong></td>
                             @if (prior != null)
                             {

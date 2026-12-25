@@ -4,6 +4,8 @@
 @using Microsoft.EntityFrameworkCore
 @inject ApplicationDbService ApplicationDbService
 @inject AccessService AccessService
+@inject IConfiguration Configuration
+@inject IServiceProvider Services
 
 <PageTitle>Start – Christbaum Manager</PageTitle>
 <div class="ctm-page ctm-dashboard">
@@ -30,7 +32,7 @@
                 {
                     <a class="ctm-btn" href="registrations"><CtmIcon Name="search" />Abholungen suchen</a>
                 }
-                @if (access?.MayViewSeasons == true)
+                @if (access?.MayViewSeasons == true && archive == null)
                 {
                     <a class="ctm-btn" href="jahresberichte"><CtmIcon Name="calendar" />Jahresberichte</a>
                 }
@@ -43,7 +45,21 @@
 
         @if (overview is not null)
         {
-            <DashboardMetrics Data="overview" />
+            @if (archive != null)
+            {
+                <div class="archive-heading">
+                    <div>
+                        <h2>Rückblick @archiveYear</h2>
+                        <p>Für @ExportNames.Year(Configuration) sind noch keine Anmeldungen erfasst.</p>
+                    </div>
+                    <a class="ctm-btn" href="@($"jahresberichte?jahr={archiveYear}")">Jahresbericht @archiveYear<CtmIcon Name="arrow" /></a>
+                </div>
+                <DashboardMetrics Data="archive" Historical="true" />
+            }
+            else
+            {
+                <DashboardMetrics Data="overview" />
+            }
         }
         @if (Shows(Rights.StreetsRead) && (withoutCollection > 0 || withoutDistribution > 0))
         {
@@ -69,7 +85,7 @@
                 }
             </section>
         }
-        @if (overview is { ShowPickups: true })
+        @if (archive == null && overview is { ShowPickups: true })
         {
             <section class="ctm-table-wrap" aria-labelledby="h-recent">
                 <div class="ctm-panel-head">
@@ -150,6 +166,8 @@
 
 @code {
     private PickupOverview? overview;
+    private PickupOverview? archive;
+    private int archiveYear;
     private List<CollectionTourSummary> tours = [];
     private int withoutCollection;
     private int withoutDistribution;
@@ -166,6 +184,16 @@
         if (Shows(Rights.ToursRead)) tours = await ApplicationDbService.GetCollectionTourSummaries();
         if (Shows(Rights.PickupsRead) || Shows(Rights.Money))
             overview = await ApplicationDbService.GetPickupOverview();
+        if (overview is { Pickups: 0, Revenue: 0, Days.Count: 0 } && access.MayViewSeasons &&
+            Services.GetService<SeasonReportService>() is { } reports)
+        {
+            archiveYear = ExportNames.Year(Configuration) - 1;
+            var prior = await reports.ArchiveAsync(archiveYear);
+            if (prior is { Days.Count: > 0 })
+                archive = new PickupOverview(prior.Days, prior.Points.OrderByDescending(p => p.Trees)
+                    .Select(p => new PointTotal(p.Name, p.Trees, p.Registrations, (double)p.Revenue, (double)p.SignupDonations, (double)p.LaterDonations))
+                    .ToList(), [], true, true, (double)prior.WithoutRegistration);
+        }
         if (Shows(Rights.StreetsRead))
         {
             var streets = await ApplicationDbService.GetStreetEntities();

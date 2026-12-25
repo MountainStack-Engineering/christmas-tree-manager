@@ -1,3 +1,4 @@
+@inject IConfiguration Configuration
 @inject DialogService Dialogs
 @inject AccessService AccessService
 @inject ApplicationDbService ApplicationDbService
@@ -24,9 +25,10 @@ else if (loading)
 }
 else
 {
-    var filename = Detail is null ? CollectionTourFiles.ListName : CollectionTourFiles.DetailName(export?.Name ?? Detail.Tour.Name);
+    var defaultName = Detail is null ? CollectionTourFiles.ListName : CollectionTourFiles.DetailName(export?.Name ?? Detail.Tour.Name);
     var isPdf = format == "pdf";
     var extension = format == "excel" ? "xlsx" : format;
+    var filename = ExportNames.Download(Configuration, null, defaultName);
     var count = rows.Count;
     var path = Detail is null
         ? $"export/collectiontours/{format}"
