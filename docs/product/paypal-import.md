@@ -21,6 +21,14 @@ Der Import verwendet die Lieferadresse und ersatzweise die Zahleradresse. Straß
 
 Bei einem passenden Artikel zählen die übermittelten Stückzahlen dieses Artikels. Bei einem passenden Verwendungszweck kann die Menge einer einzelnen Position dienen. Fehlt eine eindeutige Menge, ist **1 Baum** voreingestellt. Der Betrag kann eine zusätzliche Spende enthalten. Er fließt als Bruttobetrag der gesamten Zahlung vor PayPal-Gebühren ein. Gemischte Warenkörbe und schon von Hand erfasste Anmeldungen bitte gesondert prüfen.
 
+## Zahlung ohne Anmeldung erledigen
+
+Bei einer Zahlung, für die keine neue Abholung nötig ist, **Ohne Anmeldung erledigen** wählen und mit **Erledigen** bestätigen. Für separate Spenden gibt es **Ohne Zuordnung erledigen**. Das gilt jeweils nur für die gewählte Zahlung. Andere Spenden und mögliche Doppelanmeldungen bleiben zur Prüfung offen.
+
+CTM speichert den Erledigungsvermerk mit dem Zahlungsschlüssel und den Zeitpunkten bis zum Saisonabschluss. Es entstehen keine Anmeldung und keine Gutschrift in der Einnahmen- oder Spendenstatistik. Bei PayPal ändert sich nichts. Die Automatik überspringt den Fall und die Warnung auf der Startseite entfällt nach der nächsten Prüfung.
+
+Im PayPal-Import den betreffenden Zeitraum abrufen und **Wieder öffnen** bestätigen, um den Fall erneut prüfen zu lassen. Eindeutige Zahlungen kann die Automatik dann wieder übernehmen. Bereits übernommene Zahlungen bleiben auch nach dem Löschen der Anmeldung gegen Doppelimport geschützt.
+
 ## Zusätzliche PayPal-Spenden
 
 Die Registerkarte **Spenden** erscheint für Konten mit Import- und Geldrecht, sobald der Abruf Spendenvorschläge enthält. Die Menge auf einem Spendenbeleg hat keinen Einfluss auf die Baumzahl.

@@ -6,6 +6,8 @@ namespace ChristmasTreeManager.Data.Application;
 public sealed class PayPalImportEntity
 {
     [Key] public required string PaymentKey { get; set; }
+    // Separat vom Fall einer nachträglich gelöschten Abholung.
+    public bool Dismissed { get; set; }
     public string? RegistrationId { get; set; }
     public RegistrationEntity? Registration { get; set; }
     // Nur für separat bezahlte Spenden belegt. Eine Anmeldung behält ihren ursprünglichen Betrag.

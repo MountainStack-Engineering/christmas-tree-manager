@@ -17,7 +17,7 @@ namespace ChristmasTreeManager.Infrastructure.Postgres.Migrations.Application
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.0")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -108,6 +108,9 @@ namespace ChristmasTreeManager.Infrastructure.Postgres.Migrations.Application
                 {
                     b.Property<string>("PaymentKey")
                         .HasColumnType("text");
+
+                    b.Property<bool>("Dismissed")
+                        .HasColumnType("boolean");
 
                     b.Property<long?>("ExtraDonationCents")
                         .HasColumnType("bigint");
