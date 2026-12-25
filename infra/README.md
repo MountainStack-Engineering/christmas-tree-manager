@@ -6,7 +6,7 @@ Der Christmas Tree Manager läuft vom 28. Dezember 2026 bis Mitte Februar 2027 a
 
 ```mermaid
 flowchart LR
-    Browser --> Cloudflare["Cloudflare: Anmeldung per Einmalcode, Tunnel"]
+    Browser --> Cloudflare["Cloudflare Tunnel"]
     subgraph Server["Contabo-Server"]
         tunnel --> proxy
         proxy --> app["app (CTM + SQLite)"]
@@ -19,7 +19,7 @@ flowchart LR
 
 Ein zweiter Server (`ctb-ctm-prod-app02`) steht als [Ersatz](#ersatzserver-übernehmen) bereit. Er ist gleich eingerichtet, hat aber keine Daten und kein Tunnel-Token.
 
-Die App hat keinen Weg ins Internet. Server, Zugang und DNS beschreibt [Terraform](terraform/README.md).
+Die App erreicht über den internen TCP-Proxy nur die festgelegten Ziele für Microsoft 365 und die Live-API von PayPal. Die TLS-Verbindung endet in der App. Server, Zugang und DNS beschreibt [Terraform](terraform/README.md).
 
 Jeder Merge nach `main` kommt von selbst auf den Server: Herkunft prüfen, Datenbank kopieren, neue Version starten, prüfen. Schlägt das fehl, läuft wieder die vorige Version und Teams meldet es.
 

@@ -38,6 +38,7 @@ Bei der Anmeldung zählt der positive Anteil über 3 € pro Baum. Ein zu niedri
 | Umgebungsvariable | Einstellung |
 | --- | --- |
 | `PayPal__Mode` | `Sandbox` als Standard oder ausdrücklich `Live` für das echte Konto |
+| `PayPal__Gateway` | Im Produktions-Compose auf `true` gesetzt. Der interne TCP-Proxy leitet Port 8445 ausschließlich an `api-m.paypal.com:443` weiter. Die Sandbox bleibt in Produktion gesperrt. |
 | `PayPal__ClientId` | Client-ID der REST-App aus dieser Umgebung |
 | `PayPal__ClientSecret` | Secret derselben REST-App aus dem Secret-Speicher |
 | `PayPal__Marker` | Optional für einen Saisonwechsel. Standard ist `Aktion Christbaum 2027 - Anmeldung` |
