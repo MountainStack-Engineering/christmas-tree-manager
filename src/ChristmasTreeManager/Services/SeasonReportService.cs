@@ -16,7 +16,8 @@ public sealed record SeasonPoint(string Name, int Registrations, long Trees, dec
 public sealed record SeasonSummary(int Year, int Registrations, long Trees, int Collected, long CollectedTrees,
     int Missing, int Open, int WithoutTour, int TourCount, int StreetCount, int PayPalRegistrations,
     int AdditionalPayments, decimal SignupAmount, decimal SignupDonations, decimal LaterDonations,
-    decimal WithoutRegistration, decimal PricePerTree, List<SeasonPoint> Points)
+    decimal WithoutRegistration, decimal PricePerTree, List<SeasonPoint> Points,
+    bool Historical = false, List<PickupDay>? Days = null, int WithoutTrees = 0)
 {
     public decimal Revenue => SignupAmount + LaterDonations;
     public decimal Donations => SignupDonations + LaterDonations;
@@ -60,6 +61,15 @@ public sealed class SeasonReportService(IServiceScopeFactory scopes, AccessServi
 
     private static SeasonSummary Read(SeasonReportEntity report) =>
         JsonSerializer.Deserialize<SeasonSummary>(report.Summary, Json) ?? throw new SeasonException("Bericht nicht lesbar.");
+
+    internal async Task<SeasonSummary?> ArchiveAsync(int year, CancellationToken token = default)
+    {
+        await Authorize(false, token);
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var report = await Saved(db, year, token);
+        return report == null ? null : Read(report);
+    }
 
     public async Task<SeasonView> LoadAsync(int year, CancellationToken token = default)
     {

@@ -8,24 +8,28 @@
     @* Helles Grundthema für alle Seiten; ein Themenwechsel ist nicht mehr vorgesehen. *@
     <RadzenTheme @rendermode="@InteractiveServer" Theme="standard" />
     <link rel="preload" href="fonts/nunito-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="css/site.css" />
-    <link rel="stylesheet" href="css/dashboard.css" />
-    <link rel="stylesheet" href="map/leaflet.css" />
-    <link rel="stylesheet" href="css/collection-run.css" />
-    <link rel="stylesheet" href="css/collection-export.css" />
-    <link rel="stylesheet" href="css/paypal-import.css" />
-    <link rel="stylesheet" href="css/jahresberichte.css" />
+    <link rel="stylesheet" href="css/site.css?v=@Version" />
+    <link rel="stylesheet" href="css/dashboard.css?v=@Version" />
+    <link rel="stylesheet" href="map/leaflet.css?v=@Version" />
+    <link rel="stylesheet" href="css/collection-run.css?v=@Version" />
+    <link rel="stylesheet" href="css/collection-export.css?v=@Version" />
+    <link rel="stylesheet" href="css/paypal-import.css?v=@Version" />
+    <link rel="stylesheet" href="css/jahresberichte.css?v=@Version" />
     <link rel="icon" href="images/wappen.webp" />
     <HeadOutlet @rendermode="@InteractiveServer" />
 </head>
 
 <body>
     <Routes @rendermode="@InteractiveServer" />
-    <script src="js/crew.js"></script>
+    <script src="js/crew.js?v=@Version"></script>
     <script src="_framework/blazor.web.js"></script>
     <script src="_content/Radzen.Blazor/Radzen.Blazor.js?v=@(typeof(Radzen.Colors).Assembly.GetName().Version)"></script>
-    <script src="js/registration-form.js"></script>
-    <script src="js/account-form.js"></script>
+    <script src="js/registration-form.js?v=@Version"></script>
+    <script src="js/account-form.js?v=@Version"></script>
 </body>
 
 </html>
+
+@code {
+    private static readonly string Version = typeof(App).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..12];
+}

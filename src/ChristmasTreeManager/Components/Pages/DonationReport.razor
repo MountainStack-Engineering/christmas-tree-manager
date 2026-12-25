@@ -10,7 +10,7 @@
     </div>
     <div class="donation-legend">
         <span>Bei Anmeldung <strong>@Euro(Data.Points.Sum(p => p.AtSignup))</strong></span>
-        <span>Später per PayPal <strong>@Euro(Data.Points.Sum(p => p.Extra))</strong></span>
+        @if (!Historical) { <span>Später per PayPal <strong>@Euro(Data.Points.Sum(p => p.Extra))</strong></span> }
     </div>
     @foreach (var point in Points.Take(all ? int.MaxValue : 5))
     {
@@ -28,7 +28,7 @@
                 <div><dt>Anmeldungen</dt><dd>@point.Pickups</dd></div>
                 <div><dt>Einnahmen</dt><dd>@Euro(point.Revenue)</dd></div>
                 <div><dt>Bei Anmeldung</dt><dd>@Euro(point.AtSignup)</dd></div>
-                <div><dt>Später per PayPal</dt><dd>@Euro(point.Extra)</dd></div>
+                @if (!Historical) { <div><dt>Später per PayPal</dt><dd>@Euro(point.Extra)</dd></div> }
                 <div><dt>Anteil aller Spenden</dt><dd>@((Data.Donations > 0 ? point.Donations / Data.Donations : 0)?.ToString("P1", German))</dd></div>
             </dl>
         </details>
@@ -44,6 +44,7 @@
     <p>Bei der Anmeldung zählt der Betrag über @Euro(PickupOverview.PricePerTree) je Baum als Spende. Der Durchschnitt bezieht sich auf alle Anmeldungen der Stelle.</p>
 </section>
 @code {
+    [Parameter] public bool Historical { get; set; }
     [Parameter, EditorRequired] public required PickupOverview Data { get; set; }
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
     private bool all;
