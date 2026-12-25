@@ -1,0 +1,74 @@
+@using System.Globalization
+<article class="pp-card @(Gift.Selected ? "chosen" : "")">
+    <label class="pp-payment">
+        @if (!Gift.Imported)
+        {
+            <input type="checkbox" @bind="Gift.Selected" @bind:after="Notify" aria-label="@($"Spende von {Name} auswählen")" />
+        }
+        <span>
+            <strong>@Name</strong>
+            <small>@Gift.Source.Email</small>
+        </span>
+        <strong>@Gift.Source.Amount.ToString("C", CultureInfo.GetCultureInfo("de-DE"))</strong>
+    </label>
+    <small>@TimeZoneInfo.ConvertTimeFromUtc(Gift.Source.PaidAt, PayPalApi.Berlin).ToString("dd.MM.yyyy · HH:mm") · @Gift.Source.Match · @Gift.Source.TransactionId</small>
+    @if (Gift.Imported)
+    {
+        <div class="pp-done"><CtmIcon Name="check" /> @Gift.Hint</div>
+        @if (Targets.Find(t => t.Id == Gift.TargetId) is { } saved)
+        {
+            <small>@saved.Label</small>
+        }
+    }
+    else
+    {
+        var target = Targets.Find(t => t.Id == Gift.TargetId);
+        <div class="pp-link">
+            <div class="pp-summary">
+                <strong>@(target != null && !Gift.Matches.Contains(target) ? "Manuell zugeordnet" : Gift.Hint)</strong>
+                <button type="button" class="ctm-btn small" @onclick="() => searching = !searching">
+                    <CtmIcon Name="search" />@(searching ? "Schließen" : "Suchen")
+                </button>
+            </div>
+            @if (searching)
+            {
+                <label class="ctm-field">Anmeldung suchen
+                    <input type="search" placeholder="Name, Straße oder E-Mail" @bind="Gift.Search" @bind:event="oninput" />
+                </label>
+            }
+            @if (searching || Gift.Matches.Count > 1)
+            {
+                <label class="ctm-field">Passende Anmeldung
+                    <select @bind="Gift.TargetId" @bind:after="Notify">
+                        <option value="">Bitte auswählen</option>
+                        @if (target != null)
+                        {
+                            <option value="@target.Id">@target.Label</option>
+                        }
+                        @foreach (var entry in Gift.Options(Targets).Where(t => t != target))
+                        {
+                            <option value="@entry.Id">@entry.Label</option>
+                        }
+                    </select>
+                </label>
+            }
+            @if (target != null)
+            {
+                <div class="pp-target"><CtmIcon Name="heart" />@target.Label</div>
+            }
+            @if (Gift.Problem(Targets) is { } problem)
+            {
+                <span class="pp-warn">@problem</span>
+            }
+        </div>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public required PayPalDonation Gift { get; set; }
+    [Parameter, EditorRequired] public required List<DonationTarget> Targets { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    private bool searching;
+    private string Name => string.IsNullOrWhiteSpace(Gift.Source.Customer) ? "Name fehlt" : Gift.Source.Customer;
+    private Task Notify() => Changed.InvokeAsync();
+}

@@ -17,11 +17,14 @@ public partial class ExportController : Controller
     private readonly ExportService _exportService;
     private readonly AccessService _access;
 
-    public ExportController(ApplicationDbService service, ExportService exportService, AccessService access)
+    private readonly TourPassService? _passes;
+
+    public ExportController(ApplicationDbService service, ExportService exportService, AccessService access, TourPassService? passes = null)
     {
         _applicationDbService = service;
         _exportService = exportService;
         _access = access;
+        _passes = passes;
     }
 
     [HttpGet("/export/collectiontours/csv")]
@@ -46,7 +49,10 @@ public partial class ExportController : Controller
     {
         var tour = await _applicationDbService.GetCollectionTourExport(collectionTourId, CollectionTourOutput.Pdf);
         if (!ExportFields.Allows(Request.Query, ExportFields.Pdf)) return BadRequest();
-        return _exportService.CollectionToursToPDF(tour, fileName ?? CollectionTourFiles.DetailName(tour?.Name));
+        Response.Headers.CacheControl = "private, no-store";
+        if (tour != null) tour.Cover = (await _applicationDbService.LoadCover(collectionTourId)).Text;
+        var link = tour == null || _passes == null ? null : await _passes.PrintAsync(collectionTourId, Request);
+        return _exportService.CollectionToursToPDF(tour, fileName ?? CollectionTourFiles.DetailName(tour?.Name), link);
     }
 
     [HttpGet("/export/collectiontours/excel")]
@@ -54,7 +60,7 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportCollectionToursToExcel(string? fileName = null)
     {
         var tours = await CollectionToursInScope();
-        return tours is null ? BadRequest() : _exportService.ToExcel(tours, fileName ?? CollectionTourFiles.ListName);
+        return tours is null ? BadRequest() : _exportService.ToExcel(tours, fileName ?? CollectionTourFiles.ListName, tourSheetName: "Sammeltouren");
     }
 
     [HttpGet("export/collectiontours/{collectionTourId}/registrations/excel")]
@@ -62,7 +68,7 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportCollectionToursToExcel(string collectionTourId, string? fileName = null)
     {
         var (tour, rows) = await CollectionTourFile(collectionTourId);
-        return rows is null ? BadRequest() : _exportService.ToExcel(rows, fileName ?? CollectionTourFiles.DetailName(tour?.Name));
+        return rows is null ? BadRequest() : _exportService.ToExcel(rows, fileName ?? CollectionTourFiles.DetailName(tour?.Name), tourSheetName: "Sammeltouren");
     }
 
     // Die Adressen der Zettelverteilung behalten ihre bisherige Zugriffsregel. Ohne weitere Angabe liefern sie alle
@@ -87,7 +93,7 @@ public partial class ExportController : Controller
         return await Listed(typeof(DistributionTour), [], async query =>
         {
             if (string.IsNullOrEmpty(query.OrderBy)) query.OrderBy = "Name, Id";
-            return _exportService.ToExcel(await _applicationDbService.GetDistributionTours(query), fileName ?? DistributionTourFiles.ListName);
+            return _exportService.ToExcel(await _applicationDbService.GetDistributionTours(query), fileName ?? DistributionTourFiles.ListName, tourSheetName: "Zetteltouren");
         });
     }
 
@@ -156,7 +162,9 @@ public partial class ExportController : Controller
     public async Task<IActionResult> ExportStreetsToExcel(string? fileName = null)
     {
         await Require(Rights.StreetsRead);
-        return await Listed(typeof(Street), StreetPaths, async query => _exportService.ToExcel(await _applicationDbService.GetStreets(query), fileName));
+        return await Listed(typeof(Street), StreetPaths, async query => _exportService.ToExcel(
+            await _applicationDbService.GetStreets(query), fileName,
+            tourSheetName: DistributionTourFiles.IsStreetFilter(query.Filter) ? "Zetteltour" : null));
     }
 
     /// <summary>

@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inject ApplicationDbService ApplicationDbService
 @inject AccessService AccessService
+@inject IServiceProvider Services
 @using System.Globalization
 
 @if (denied is not null)
@@ -29,6 +30,7 @@ else
         <header class="ctm-page-head">
             <h1 id="page-title">@tour.Name</h1>
             <div class="ctm-actions">
+                <a class="ctm-btn primary" href="collection-tours/@Uri.EscapeDataString(collectionTourId)/run"><CtmIcon Name="truck" />Einsatzmodus</a>
                 @if (Shows(Rights.ToursMaintain))
                 {
                 <a class="ctm-btn" href="collection-tour/edit/@Uri.EscapeDataString(collectionTourId)">Team bearbeiten</a>
@@ -40,6 +42,15 @@ else
                 }
             </div>
         </header>
+        @if (access?.Has(Rights.ToursMaintain) == true)
+        {
+            <details class="crew-revoke">
+                <summary>Tour-PINs verwalten</summary>
+                <p>Alle bisherigen Ausdrucke dieser Tour verlieren den direkten Zugang. Aktive Tourblatt-Sitzungen werden beim nächsten Abgleich gesperrt. Neue Ausdrucke erhalten neue Zugänge.</p>
+                <button class="ctm-btn danger" @onclick="Revoke">Bisherige Tour-PINs sperren</button>
+                <p role="status">@revoked</p>
+            </details>
+        }
         <CollectionTourTeam Tour="tour" />
         <CollectionTourCounts StreetCount="detail.StreetCount" PickupCount="pickups.Count" TreeCount="pickups.Sum(item => (long)item.TreeCount)" />
 
@@ -119,6 +130,17 @@ else
     [Parameter] public required string collectionTourId { get; set; }
 
     private CollectionTourDetail? detail;
+    private string? revoked;
+    private async Task Revoke()
+    {
+        try
+        {
+            var count = await Services.GetRequiredService<TourPassService>().RevokeAsync(collectionTourId);
+            revoked = $"Gesperrte Tour-PINs: {count}";
+        }
+        catch (AccessDeniedException ex) { denied = ex.Message; }
+        catch { revoked = "Sperren fehlgeschlagen. Bitte erneut versuchen."; }
+    }
     private bool loading = true;
     private string search = "";
     // Der Stand der Rechte beim letzten Laden; jede Suche liest die Tour neu und prüft dabei das Recht.
@@ -137,6 +159,7 @@ else
     protected override async Task OnParametersSetAsync()
     {
         loading = true;
+        revoked = null;
         search = "";
         await LoadAsync();
         loading = false;

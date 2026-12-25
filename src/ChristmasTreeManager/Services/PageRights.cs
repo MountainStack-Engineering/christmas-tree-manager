@@ -15,6 +15,7 @@ public static class PageRights
         var second = segments.Length > 1 ? segments[1].ToLowerInvariant() : string.Empty;
         return first switch
         {
+            "jahresberichte" => (Rights.Money, null),
             "registrations" => (Rights.PickupsRead, null),
             "registration" when second == "add" => (Rights.PickupsCreate, null),
             "registration" => (Rights.PickupsEdit, null),

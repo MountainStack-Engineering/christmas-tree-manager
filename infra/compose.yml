@@ -25,6 +25,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://0.0.0.0:8080
       AllowedHosts: ctm.mountainstack.dev
+      Aktion__BasisUrl: https://ctm.mountainstack.dev
       # The app builds its own address from X-Forwarded-Proto. Without this it ignores
       # the header of a non-loopback proxy and /login fails. Only our proxy reaches it.
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"

@@ -17,8 +17,13 @@
             {
                 <a class="ctm-btn ctm-back" href="@back.Href"><CtmIcon Name="back" />@back.Label</a>
             }
-            <a class="ctm-brand" href="./"><span class="ctm-brand-mark"><CtmIcon Name="tree" /></span><span>Christbaum Manager</span></a>
+            <a class="ctm-brand" href="./"><CtmBrand /></a>
+            @if (back is null && CurrentItem is { } location)
+            {
+                <span class="ctm-location"><CtmIcon Name="@location.Icon" />@location.Label</span>
+            }
             <span class="ctm-grow"></span>
+            <span class="ctm-today"><CtmIcon Name="calendar" />@Today</span>
             @if (Shows(Rights.PickupsCreate))
             {
                 <a class="ctm-btn primary ctm-top-cta" href="registration/add"><CtmIcon Name="plus" /><span class="ctm-cta-text">Abholung erfassen</span></a>
@@ -26,8 +31,9 @@
             @if (Security.IsAuthenticated())
             {
                 <div class="ctm-account" @onkeydown="AccountKeyDown">
-                    <button type="button" id="account-toggle" class="ctm-btn" aria-expanded="@(accountOpen ? "true" : "false")" aria-controls="account-menu" aria-label="@($"Konto {Security.UserName}")" @onclick="ToggleAccount">
-                        <CtmIcon Name="user" /><span class="ctm-who">@Security.UserName</span>
+                    <button type="button" id="account-toggle" class="ctm-btn" aria-expanded="@(accountOpen ? "true" : "false")" aria-controls="account-menu" aria-label="@($"Konto {AccountName}")" @onclick="ToggleAccount">
+                        <span class="ctm-avatar" aria-hidden="true">@Initial</span>
+                        <span class="ctm-who">@AccountName</span><CtmIcon Name="down" />
                     </button>
                     <div class="ctm-menu" id="account-menu" hidden="@(!accountOpen)">
                         <a href="profile"><CtmIcon Name="user" />Profil</a>
@@ -42,7 +48,7 @@
             }
         </header>
         <nav class="ctm-sidebar" aria-label="Hauptmenü">
-            <a class="ctm-brand" href="./"><span class="ctm-brand-mark"><CtmIcon Name="tree" /></span><span>Christbaum Manager</span></a>
+            <a class="ctm-brand" href="./"><CtmBrand /></a>
             @if (Shows(Rights.PickupsCreate))
             {
                 <a class="ctm-btn primary ctm-side-cta" href="registration/add"><CtmIcon Name="plus" />Abholung erfassen</a>
@@ -57,7 +63,7 @@
                     }
                 </div>
             }
-            <p class="ctm-foot">ChristmasTreeManager v1.0.0<br />Copyright Schoizei Ⓒ 2024</p>
+            <p class="ctm-foot">Freiwillige Feuerwehren<br />Stadt Traunstein und Surberg</p>
         </nav>
         <main class="ctm-main" id="main-content" tabindex="-1">
             @* Dauerhafte Statusausgabe: bleibt stehen, bis die nächste Aktion oder Navigation sie ersetzt. *@
@@ -110,7 +116,13 @@
     private sealed record Tab(string[] Keys, string Href, string Label, string Icon, string[]? AnyRight = null);
     private sealed record BackLink(string Href, string Label);
 
-    // Menüpunkte späterer Pakete führen bis dahin auf die heutigen Seiten.
+    private NavItem? CurrentItem => NavGroups.SelectMany(group => group.Items).FirstOrDefault(item => item.Key == currentKey);
+    private string AccountName => access?.Developer == true ? "Admin" : Security.UserName;
+    private string Initial => string.IsNullOrEmpty(AccountName) ? "?" :
+        System.Globalization.StringInfo.GetNextTextElement(AccountName).ToUpperInvariant();
+    private static string Today => TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "Europe/Berlin")
+        .ToString("dddd, d. MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("de-DE"));
+
     private static readonly NavGroup[] NavGroups =
     [
         new("Arbeit",

@@ -5,206 +5,172 @@
 @inject ApplicationDbService ApplicationDbService
 @inject AccessService AccessService
 
-<h1>Start</h1>
-@if (access is { Active: true, HasAnyRight: false })
-{
-    @* Ohne Fachrecht zeigt Start nur den Hinweis; das Konto hat Profil und Abmelden. *@
-    <p class="ctm-lead" id="no-rights">@Rights.NoRights</p>
-}
-else if (loading)
-{
-    <p role="status">Übersicht wird geladen …</p>
-}
-else
-{
-<div class="ctm-actions">
-    @if (Shows(Rights.PickupsCreate))
+<PageTitle>Start – Christbaum Manager</PageTitle>
+<div class="ctm-page ctm-dashboard">
+    @if (access is { Active: true, HasAnyRight: false })
     {
-        <a class="ctm-btn primary" href="registration/add">Abholung erfassen</a>
+        <h1>Start</h1>
+        <p class="ctm-lead" id="no-rights">@Rights.NoRights</p>
     }
-    @if (Shows(Rights.PickupsRead))
+    else if (loading)
     {
-        <a class="ctm-btn" href="registrations">Abholungen suchen</a>
+        <p role="status">Übersicht wird geladen …</p>
     }
-    @if (Shows(Rights.ToursRead))
+    else
     {
-        <a class="ctm-btn" href="collection-tours">Sammeltouren öffnen</a>
+        <header class="ctm-campaign">
+            <h1>AKTION Christbaum</h1>
+            <CollectionDate />
+            <div class="ctm-actions">
+                @if (Shows(Rights.PickupsCreate))
+                {
+                    <a class="ctm-btn primary" href="registration/add"><CtmIcon Name="plus" />Abholung erfassen</a>
+                }
+                @if (Shows(Rights.PickupsRead))
+                {
+                    <a class="ctm-btn" href="registrations"><CtmIcon Name="search" />Abholungen suchen</a>
+                }
+                @if (access?.MayViewSeasons == true)
+                {
+                    <a class="ctm-btn" href="jahresberichte"><CtmIcon Name="calendar" />Jahresberichte</a>
+                }
+                @if (!Shows(Rights.PickupsRead) && Shows(Rights.ToursRead))
+                {
+                    <a class="ctm-btn" href="collection-tours"><CtmIcon Name="truck" />Sammeltouren öffnen</a>
+                }
+            </div>
+        </header>
+
+        @if (overview is not null)
+        {
+            <DashboardMetrics Data="overview" />
+        }
+        @if (Shows(Rights.StreetsRead) && (withoutCollection > 0 || withoutDistribution > 0))
+        {
+            <section class="ctm-attention">
+                <h2><CtmIcon Name="alert" />Zu klären</h2>
+                @if (withoutCollection > 0)
+                {
+                    <p>@StreetCount(withoutCollection) ohne Sammeltour
+                        @if (Shows(Rights.StreetsMaintain))
+                        {
+                            <a href="streets?ohne=sammlung">Straßen zuordnen<CtmIcon Name="arrow" /></a>
+                        }
+                    </p>
+                }
+                @if (withoutDistribution > 0)
+                {
+                    <p id="streets-without-distribution-tour">@StreetCount(withoutDistribution) ohne Zetteltour
+                        @if (Shows(Rights.StreetsMaintain))
+                        {
+                            <a href="streets?ohne=zettel">Straßen zuordnen<CtmIcon Name="arrow" /></a>
+                        }
+                    </p>
+                }
+            </section>
+        }
+        @if (overview is { ShowPickups: true })
+        {
+            <section class="ctm-table-wrap" aria-labelledby="h-recent">
+                <div class="ctm-panel-head">
+                    <h2 id="h-recent">Zuletzt erfasst</h2>
+                    <a href="registrations">Alle Abholungen<CtmIcon Name="arrow" /></a>
+                </div>
+                @if (overview.Recent.Count == 0)
+                {
+                    <p class="ctm-empty">Noch keine Abholungen.</p>
+                }
+                else
+                {
+                    <table class="ctm-table" id="recent-pickups">
+                        <caption class="ctm-sr-only">Die fünf zuletzt erfassten Abholungen</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Name</th>
+                                <th scope="col">Adresse</th>
+                                <th scope="col">Bäume</th>
+                                <th scope="col">Tour</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in overview.Recent)
+                            {
+                                <tr class="ctm-recent-pickup">
+                                    <td class="title-cell">@row.Customer</td>
+                                    <td data-label="Adresse">@row.Address</td>
+                                    <td data-label="Bäume">@row.Trees</td>
+                                    <td data-label="Tour">
+                                        @if (row.TourName is null)
+                                        {
+                                            <span class="ctm-badge warn">keine Tour</span>
+                                        }
+                                        else if (row.TourId is { } id && access!.CoversTour(Rights.ToursRead, id))
+                                        {
+                                            <a href="collection-tours/@Uri.EscapeDataString(id)/registrations">@row.TourName</a>
+                                        }
+                                        else
+                                        {
+                                            @row.TourName
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </section>
+        }
+        @if (Shows(Rights.ToursRead))
+        {
+            <section>
+                <div class="ctm-panel-head">
+                    <h2>Sammeltouren <span class="ctm-badge">@tours.Count</span></h2>
+                    <a href="collection-tours">Alle Touren<CtmIcon Name="arrow" /></a>
+                </div>
+                @if (tours.Count == 0)
+                {
+                    <p class="ctm-empty">Es gibt noch keine Sammeltouren.</p>
+                }
+                <div class="ctm-tour-grid">
+                    @foreach (var summary in tours)
+                    {
+                        <article class="ctm-tour-card" data-tour-id="@summary.Tour.Id">
+                            <h3><CtmIcon Name="truck" />@summary.Tour.Name</h3>
+                            <p>Teamleitung: @TeamInfo(summary.Tour.TeamLeader)</p>
+                            <p>Fahrzeug: @TeamInfo(summary.Tour.Vehicle)</p>
+                            <CollectionTourCounts StreetCount="summary.StreetCount" PickupCount="summary.PickupCount" TreeCount="summary.TreeCount" />
+                            <a class="ctm-btn" href="collection-tours/@Uri.EscapeDataString(summary.Tour.Id!)/registrations">Tour öffnen<CtmIcon Name="arrow" /></a>
+                        </article>
+                    }
+                </div>
+            </section>
+        }
     }
 </div>
 
-    @if (Shows(Rights.ToursRead))
-    {
-    <h2>Sammeltouren</h2>
-    @if (tours.Count == 0)
-    {
-        <p>Es gibt noch keine Sammeltouren.</p>
-    }
-    <div class="ctm-tour-grid">
-        @foreach (var summary in tours)
-        {
-            <article class="ctm-tour-card" data-tour-id="@summary.Tour.Id">
-                <h3>@summary.Tour.Name</h3>
-                <p>Teamleitung: @summary.Tour.TeamLeader</p>
-                <p>Fahrzeug: @summary.Tour.Vehicle</p>
-                <CollectionTourCounts StreetCount="summary.StreetCount" PickupCount="summary.PickupCount" TreeCount="summary.TreeCount" />
-                <a class="ctm-btn" href="collection-tours/@Uri.EscapeDataString(summary.Tour.Id!)/registrations">Tour öffnen</a>
-            </article>
-        }
-    </div>
-    }
-
-    @if (Shows(Rights.StreetsRead))
-    {
-    <h2>Zu klären</h2>
-    <p>@streetsWithoutCollectionTour Straßen ohne Sammeltour @if (Shows(Rights.StreetsMaintain)) { <a class="ctm-btn small" href="streets">Straßen zuordnen</a> }</p>
-    @if (streetsWithoutDistributionTour > 0)
-    {
-        <p id="streets-without-distribution-tour">@streetsWithoutDistributionTour Straßen ohne Zetteltour @if (Shows(Rights.StreetsMaintain)) { <a class="ctm-btn small" href="streets">Straßen zuordnen</a> }</p>
-    }
-    }
-
-    @if (Shows(Rights.PickupsRead) || Shows(Rights.Money))
-    {
-    <h2>Übersicht</h2>
-    <RadzenRow>
-        @if (Shows(Rights.PickupsRead))
-        {
-        <RadzenColumn Size="12" SizeMD="8" SizeLG="4">
-            <RadzenCard Style="position: relative;">
-                <RadzenText TextStyle="TextStyle.H5">B&auml;ume</RadzenText>
-                <RadzenText TextStyle="TextStyle.H3" Class="rz-color-success" Style="position: absolute; right: 1.5rem; top: 1rem;">@registrations?.Sum(x => x.TreeCount) St&uuml;ck</RadzenText>
-                <RadzenChart Style="width: 100%; height: 240px; margin-bottom: -30px;">
-                    <RadzenColumnSeries Data=@registrationsByDate ValueProperty="TreeSum" CategoryProperty="Day" Title="B&auml;ume" Fill="var(--rz-success)"  />
-                    <RadzenValueAxis Visible="false" />
-                    <RadzenCategoryAxis Visible="false" />
-                    <RadzenColumnOptions Margin="10" />
-                    <RadzenLegend Visible="false" />
-                </RadzenChart>
-            </RadzenCard>
-        </RadzenColumn>
-        }
-        @if (Shows(Rights.Money))
-        {
-        <RadzenColumn Size="12" SizeMD="8" SizeLG="4">
-            <RadzenCard Style="position: relative;">
-                <RadzenText TextStyle="TextStyle.H5">Einnahmen</RadzenText>
-                <RadzenText TextStyle="TextStyle.H3" Class="rz-color-danger" Style="position: absolute; right: 1.5rem; top: 1rem;">@registrations?.Sum(x => x.Donation) &euro;</RadzenText>
-                <RadzenText TextStyle="TextStyle.H5">Spenden</RadzenText>
-                <RadzenText TextStyle="TextStyle.H3" Class="rz-color-success" Style="position: absolute; right: 1.5rem; top: 3rem;">@profit &euro;</RadzenText>
-                <RadzenChart Style="width: 100%; height: 205px; margin-bottom: -30px;">
-                    <RadzenColumnSeries Data=@donationByDate ValueProperty="DonationSum" CategoryProperty="Day" Title="Einnahmen" Fill="var(--rz-danger)" />
-                    <RadzenValueAxis Visible="false" />
-                    <RadzenCategoryAxis Visible="false" />
-                    <RadzenColumnOptions Margin="10" />
-                    <RadzenLegend Visible="false" />
-                </RadzenChart>
-            </RadzenCard>
-        </RadzenColumn>
-        }
-        @if (Shows(Rights.PickupsRead))
-        {
-        <RadzenColumn Size="12" SizeMD="8" SizeLG="4">
-            <RadzenCard Style="position: relative;">
-                <RadzenText TextStyle="TextStyle.H5">Annahmestellen</RadzenText>
-                <RadzenChart Style="width: 100%; height: 240px; margin-bottom: -30px;">
-                    <RadzenPieSeries Data="@registrationsByPoint" Title="Annahmestellen" CategoryProperty="Name" ValueProperty="TreeSum">
-                        <RadzenSeriesDataLabels Visible="false" />
-                        <RadzenLegend Visible="false" />
-                    </RadzenPieSeries>
-                </RadzenChart>
-            </RadzenCard>
-        </RadzenColumn>
-        }
-    </RadzenRow>
-    }
-
-    @if (Shows(Rights.PickupsRead))
-    {
-    <section aria-labelledby="h-recent">
-        <h2 id="h-recent">Zuletzt erfasst</h2>
-        @if (recent.Count == 0)
-        {
-            <p>Noch keine Abholungen.</p>
-        }
-        else
-        {
-            <div class="ctm-table-wrap">
-                <table class="ctm-table" id="recent-pickups">
-                    <caption>Die fünf zuletzt erfassten</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col">Name</th>
-                            <th scope="col">Adresse</th>
-                            <th scope="col">Bäume</th>
-                            <th scope="col">Tour</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var row in recent)
-                        {
-                            <tr class="ctm-recent-pickup">
-                                <td data-label="Name">@row.Customer</td>
-                                <td data-label="Adresse">@row.Address</td>
-                                <td data-label="Bäume">@row.TreeCount</td>
-                                <td data-label="Tour">@if (row.CollectionTourName is null) { <span class="ctm-badge warn">keine Tour</span> } else { @row.CollectionTourName }</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
-    </section>
-    }
-}
-
 @code {
-    private sealed record RegistrationDateGroup(DateTime Day, double TreeSum);
-    private sealed record RegistrationPointGroup(string Name, double TreeSum);
-    private sealed record DonationGroup(DateTime Day, double DonationSum);
-
-    private List<ChristmasTreeManager.Data.Application.RegistrationEntity> registrations = [];
-    private List<RegistrationDateGroup> registrationsByDate = [];
-    private List<RegistrationPointGroup> registrationsByPoint = [];
-    private List<DonationGroup> donationByDate = [];
-    private List<PickupRow> recent = [];
+    private PickupOverview? overview;
     private List<CollectionTourSummary> tours = [];
-    private double profit;
-    private int streetsWithoutCollectionTour;
-    private int streetsWithoutDistributionTour;
+    private int withoutCollection;
+    private int withoutDistribution;
     private bool loading = true;
     private Access? access;
 
-    /// <summary>Vor dem Einschalten zeigt Start alles wie heute; danach je Abschnitt nur mit Recht.</summary>
     private bool Shows(string right) => access?.Has(right) == true;
+    private static string StreetCount(int count) => count == 1 ? "1 Straße" : $"{count} Straßen";
+    private static string TeamInfo(string? value) => string.IsNullOrWhiteSpace(value) ? "offen" : value;
 
     protected override async Task OnInitializedAsync()
     {
         access = await AccessService.CurrentAsync();
-        if (access is { Active: true, HasAnyRight: false }) return;
-        // Jeder Abschnitt liest nur mit seinem Recht; der Fachdienst prüft es selbst noch einmal.
         if (Shows(Rights.ToursRead)) tours = await ApplicationDbService.GetCollectionTourSummaries();
         if (Shows(Rights.PickupsRead) || Shows(Rights.Money))
-        {
-            // Mit dem Geldrecht allein liefert der Fachdienst nur Summen je Tag.
-            registrations = await ApplicationDbService.GetRegistrationEntities();
-        }
-        registrationsByDate = registrations.GroupBy(item => item.RegistrationDate.Date)
-            .Select(group => new RegistrationDateGroup(group.Key, group.Sum(item => item.TreeCount))).ToList();
-        if (Shows(Rights.PickupsRead))
-        {
-            registrationsByPoint = registrations.GroupBy(item => item.RegistrationPoint.Name)
-                .Select(group => new RegistrationPointGroup(group.Key, group.Sum(item => item.TreeCount))).ToList();
-            recent = registrations.OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id, StringComparer.Ordinal)
-                .Take(5).Select(PickupRow.FromEntity).ToList();
-        }
-        donationByDate = registrations.GroupBy(item => item.RegistrationDate.Date)
-            .Select(group => new DonationGroup(group.Key, group.Sum(item => item.Donation))).ToList();
-        profit = registrations.Sum(item => item.Donation) - registrations.Sum(item => item.TreeCount) * 3;
+            overview = await ApplicationDbService.GetPickupOverview();
         if (Shows(Rights.StreetsRead))
         {
             var streets = await ApplicationDbService.GetStreetEntities();
-            streetsWithoutCollectionTour = await streets.CountAsync(item => string.IsNullOrEmpty(item.CollectionTourId));
-            streetsWithoutDistributionTour = await streets.CountAsync(item => string.IsNullOrEmpty(item.DistributionTourId));
+            withoutCollection = await streets.CountAsync(item => string.IsNullOrEmpty(item.CollectionTourId));
+            withoutDistribution = await streets.CountAsync(item => string.IsNullOrEmpty(item.DistributionTourId));
         }
         loading = false;
     }

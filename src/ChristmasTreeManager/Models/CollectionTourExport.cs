@@ -2,6 +2,8 @@ namespace ChristmasTreeManager.Models;
 
 public class CollectionTourExport
 {
+    public TourCover Cover { get; set; } = TourCover.Default();
+
     public string Id { get; set; } = string.Empty;
 
     public string Name { get; set; } = string.Empty;

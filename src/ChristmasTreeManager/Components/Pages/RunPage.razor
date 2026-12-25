@@ -1,0 +1,11 @@
+@page "/collection-tours/{TourId}/run"
+@page "/collection-tours/map"
+@attribute [Authorize]
+
+<PageTitle>@(TourId == null ? "Tourenkarte" : "Einsatzmodus") – Aktion Christbaum</PageTitle>
+<RunBoard @key="TourId" TourId="@TourId" StartStop="@Stop" />
+
+@code {
+    [Parameter] public string? TourId { get; set; }
+    [SupplyParameterFromQuery(Name = "stopp")] public string? Stop { get; set; }
+}

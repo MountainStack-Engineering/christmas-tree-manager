@@ -1,6 +1,8 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace ChristmasTreeManager.Data.Application;
+
+public enum CollectionStatus { Open, Collected, Missing }
 
 public class RegistrationEntity : AuditableEntity
 {
@@ -30,6 +32,14 @@ public class RegistrationEntity : AuditableEntity
     public double Donation { get; set; } = 0.0;
 
     public string Comment { get; set; } = string.Empty;
+
+    public CollectionStatus CollectionStatus { get; set; }
+    public long CollectionRevision { get; set; }
+    public DateTime? CollectionChangedAt { get; set; }
+    public string? CollectionChangedBy { get; set; }
+    public string? CrewNote { get; set; }
+    public double? PickupLatitude { get; set; }
+    public double? PickupLongitude { get; set; }
 
     public string DisplayHousenumber
     {

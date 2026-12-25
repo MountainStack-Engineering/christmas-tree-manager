@@ -31,10 +31,12 @@ public static class Rights
     public const string PickupsEdit = "abholungen.aendern";
     public const string PickupsDelete = "abholungen.loeschen";
     public const string PickupsExport = "abholungen.exportieren";
+    public const string PayPalImport = "geld.paypal";
     public const string Money = "geld.kennzahlen";
     public const string ToursRead = "sammlung.lesen";
     public const string ToursPrint = "sammlung.ausdruck";
     public const string ToursExport = "sammlung.exportieren";
+    public const string ToursOperate = "sammlung.einsatz";
     public const string ToursMaintain = "sammlung.pflegen";
     public const string FlyersRead = "zettel.lesen";
     public const string FlyersMaintain = "zettel.pflegen";
@@ -66,6 +68,8 @@ public static class Rights
             "Abholung endgültig löschen. Nötig auch, um eine Straße oder Annahmestelle mit Abholungen zu löschen."),
         new(PickupsExport, "abholungen", "Abholungen als Datei ausgeben", false, [PickupsRead], false,
             "CSV und Excel der Abholungsliste mit allen 20 Spalten samt Telefon, E-Mail und Betrag."),
+        new(PayPalImport, "geld", "PayPal-Zahlungen importieren", false, [PickupsRead, PickupsCreate], false,
+            "Zahlungseingänge mit Abholadresse aus PayPal lesen und nach Prüfung als Abholung übernehmen."),
         new(Money, "geld", "Einnahmen und Spenden sehen", false, [], false,
             "Auf Start die Summen „Einnahmen“ und „Spenden“ und ihr Verlauf je Tag."),
         new(ToursRead, "sammlung", "Sammeltouren lesen", true, [], false,
@@ -74,6 +78,8 @@ public static class Rights
             "PDF des Tourdetails samt Vorschau: Kopf, Adresse, Name, Bäume, Kommentar, Summe; ohne Telefon und E-Mail."),
         new(ToursExport, "sammlung", "Sammellisten als Datei ausgeben", true, [ToursRead], false,
             "CSV und Excel von Tourliste und Tourdetail samt Vorschau, mit Telefon und E-Mail; bei zugeordneten Touren ohne E-Mail."),
+        new(ToursOperate, "sammlung", "Abholstatus im Einsatz ändern", true, [ToursRead], false,
+            "Abholungen der freigegebenen Sammeltouren als abgeholt oder fehlend markieren und wieder öffnen."),
         new(ToursMaintain, "sammlung", "Sammeltouren pflegen", false, [ToursRead], false,
             "Touren anlegen, Name, Team und Fahrzeug ändern, leere Touren löschen. Nur mit Umfang „Alle Touren“."),
         new(FlyersRead, "zettel", "Zettelverteilung lesen und ausgeben", false, [], false,
@@ -104,7 +110,7 @@ public static class Rights
     [
         ("Orga", Catalog.ToDictionary(right => right.Id, _ => AllTours)),
         ("Annahme", new Dictionary<string, string> { [PickupsCreate] = AllTours, [PickupsRead] = AllTours, [PickupsEdit] = AllTours }),
-        ("Tourteam", new Dictionary<string, string> { [ToursRead] = AssignedTours, [ToursPrint] = AssignedTours })
+        ("Tourteam", new Dictionary<string, string> { [ToursRead] = AssignedTours, [ToursPrint] = AssignedTours, [ToursOperate] = AssignedTours })
     ];
 
     public static Right? Find(string id) => Catalog.FirstOrDefault(right => right.Id == id);
