@@ -221,6 +221,9 @@ Unter **Sammlung** führt **Tourenkarte** zur Übersicht. Jede Farbe steht dort 
 
 Unter **Sammlung → Tour öffnen → Exportieren** zeigt die Vorschau die ersten drei Stopps. Anzahl und Baumsumme beziehen sich auf die gesamte Tour. Erst der PDF-Download erzeugt gegebenenfalls den Tourzugang.
 
+- **Route** folgt im Sammeltour-PDF auf das Deckblatt. Die Nummern entsprechen der Sammelliste. Die rote Linie folgt dem lokalen Straßennetz in der gespeicherten Reihenfolge. Pfeile zeigen die Richtung. Nahe beieinanderliegende, fortlaufende Stopps können einen gemeinsamen Nummernbereich tragen. Pro Blatt stehen bis zu 48 Stopps und 14 Straßenabschnitte. Der letzte Stopp erscheint als Anschluss auf der Folgeseite.
+- Ein markierter Ablageort hat Vorrang vor der Hausadresse. Fehlende Kartenpunkte und Lücken im Straßennetz stehen unter der Karte. CTM zeichnet keine Verbindung über fehlende Stopps hinweg. Fehlen alle Punkte, steht die Straßenfolge bei der Liste. Leere Touren und Zetteltouren erhalten keine Routenkarte.
+- Der Vorschlag verbindet aufeinanderfolgende Stopps über das örtliche Straßennetz mit hinterlegten Einbahnstraßen. Die Reihenfolge bleibt unverändert. Abbiegeverbote, Durchfahrtshöhen, Fahrzeuggewicht und aktuelle Sperren werden nicht vollständig berücksichtigt. Das Team prüft die Anfahrt vor Ort. Für die Berechnung werden keine Abholadressen an externe Dienste übertragen.
 - **PDF** enthält die Stopps in Tourreihenfolge mit laufender Nummer, Adresse, Name, Baumzahl und Kästchen zum Abhaken. Ein vorhandener Hinweis steht direkt unter dem zugehörigen Stopp in einer eigenen Zeile. Jede A4-Seite trägt den Tournamen, Spaltenköpfe und die Seitenzahl. Die letzte Seite zeigt die Gesamtsumme. Häkchen auf Papier müssen separat im Einsatzmodus erfasst werden.
 - **Excel** behält die bisherigen Spalten und Datentypen. Die Kopfzeile bleibt beim Scrollen sichtbar und die Spalten lassen sich filtern.
 - **CSV** behält die bisherigen Spalten und die Reihenfolge für die Weiterverarbeitung.
@@ -262,7 +265,7 @@ Bereits eingerichtete Rollen bleiben unverändert. Fehlt allen Verwaltungsrollen
 
 ### Kartenmaterial aktualisieren
 
-Die [regionalen Daten von Geofabrik](https://download.geofabrik.de/europe/germany/bayern/oberbayern.html) stammen von [OpenStreetMap-Mitwirkenden](https://www.openstreetmap.org/copyright). Die aufbereiteten Daten stehen unter ODbL 1.0 im Ordner `wwwroot/map`. Die Adressdatei enthält öffentliche Gebäudedaten ohne CTM-Anmeldungen. Für ein Update im Projektstamm mit Python, osmium und shapely `python tools/build-collection-map.py oberbayern-latest.osm.pbf` ausführen, Datum in `credits.txt` aktualisieren und die App neu bauen. Karte und Adressverzeichnis gemeinsam ausliefern.
+Die [regionalen Daten von Geofabrik](https://download.geofabrik.de/europe/germany/bayern/oberbayern.html) stammen von [OpenStreetMap-Mitwirkenden](https://www.openstreetmap.org/copyright). Die aufbereiteten Daten stehen unter ODbL 1.0 im Ordner `wwwroot/map`. Die Adressdatei enthält öffentliche Gebäudedaten ohne CTM-Anmeldungen. Für ein Update im Projektstamm mit Python, osmium und shapely `python tools/build-collection-map.py oberbayern-latest.osm.pbf` und `python tools/build-collection-roads.py oberbayern-latest.osm.pbf` ausführen, Datum in `credits.txt` aktualisieren und die App neu bauen. Karte und Adressverzeichnis gemeinsam ausliefern.
 
 ## Sammeltouren planen und abfahren
 

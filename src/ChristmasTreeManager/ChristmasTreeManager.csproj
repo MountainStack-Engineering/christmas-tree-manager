@@ -33,6 +33,8 @@
     <ProjectReference Include="..\ChristmasTreeManager.Infrastructure.Sqlite\ChristmasTreeManager.Infrastructure.Sqlite.csproj" />
   </ItemGroup>	
   <ItemGroup>
+    <EmbeddedResource Include="wwwroot/map/traunstein.json.gz" LogicalName="TourMap" />
+    <EmbeddedResource Include="wwwroot/map/roads.json.gz" LogicalName="TourRoads" />
     <EmbeddedResource Include="wwwroot/map/addresses.txt" LogicalName="CollectionAddresses" />
     <EmbeddedResource Include="wwwroot/images/wappen.webp" LogicalName="TourCrest" />
     <EmbeddedResource Include="wwwroot/images/feuerwehr.webp" LogicalName="TourTruck" />
