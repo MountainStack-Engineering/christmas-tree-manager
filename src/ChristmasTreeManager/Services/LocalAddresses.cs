@@ -9,7 +9,10 @@ internal static class LocalAddresses
     private static readonly Lazy<Dictionary<string, MapPoint?>> Lookup = new(Read);
 
     public static MapPoint? Find(RunStop stop) =>
-        Lookup.Value.GetValueOrDefault(Key(stop.Zip, stop.Street, $"{stop.Number}{stop.Suffix}"));
+        Find(stop.Zip, stop.Street, $"{stop.Number}{stop.Suffix}");
+
+    internal static MapPoint? Find(string zip, string street, string number) =>
+        Lookup.Value.GetValueOrDefault(Key(zip, street, number));
 
     private static string Key(string zip, string street, string number)
     {

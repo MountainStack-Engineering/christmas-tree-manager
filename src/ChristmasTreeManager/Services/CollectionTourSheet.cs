@@ -37,6 +37,15 @@ internal static class CollectionTourSheet
                         Field("Anzahl", $"{total} {(total == 1 ? "Baum" : "Bäume")} · {StopCount(tour)}");
                     });
                 });
+                if (tour.Registrations.Count > 0 && tour.Registrations.All(r => r.Location == null))
+                {
+                    var streets = tour.Registrations.Select(r => r.Street).Where((s, i) => s.Length > 0 && (i == 0 || s != tour.Registrations[i - 1].Street));
+                    body.Item().PaddingBottom(9).BorderLeft(3).BorderColor(Red).PaddingLeft(7).Column(route =>
+                    {
+                        route.Item().Text("Route ohne Kartenpunkte · Adressen vor Ort prüfen").Bold();
+                        route.Item().Text(string.Join(" → ", streets));
+                    });
+                }
                 body.Item().Table(table =>
                 {
                     table.ColumnsDefinition(c => c.RelativeColumn());
@@ -59,9 +68,12 @@ internal static class CollectionTourSheet
             });
             Footer(page.Footer());
         }));
-        return tour == null ? list.GeneratePdf() :
-            Document.Merge(TourCoverPage.Collection(tour, link, crest, truck), list)
-                .UseOriginalPageNumbers().GeneratePdf();
+        if (tour == null) return list.GeneratePdf();
+        var cover = TourCoverPage.Collection(tour, link, crest, truck);
+        var packet = tour.Registrations.Any(r => r.Location != null)
+            ? Document.Merge(cover, TourRoutePage.Create(tour, crest, truck), list)
+            : Document.Merge(cover, list);
+        return packet.UseOriginalPageNumbers().GeneratePdf();
     }
 
     // Gemeinsames Raster für die wiederholte Kopfzeile und jeden Stopp.
