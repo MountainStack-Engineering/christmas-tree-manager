@@ -74,7 +74,7 @@
                         var name = AccountTexts.NameOf(user);
                         var roles = AccountTexts.RoleNamesOf(user);
                         <tr @key="user.Id">
-                            <td class="title-cell"><span class="ctm-row-title ctm-account-name">@name</span>
+                            <td class="title-cell ctm-account-name"><span class="ctm-row-title">@name</span>
                                 @if (linked?.Contains(user.Id) == true) { <small class="ctm-cell-sub">Microsoft 365 verknüpft</small> }
                             </td>
                             <td data-label="Rollen">
