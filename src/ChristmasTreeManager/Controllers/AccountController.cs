@@ -1,5 +1,7 @@
 using ChristmasTreeManager.Infrastructure.Identity;
 using ChristmasTreeManager.Models;
+using ChristmasTreeManager.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -52,9 +54,31 @@ public partial class AccountController : Controller
         return Redirect("~/Login");
     }
 
+    [HttpGet]
+    public IActionResult Microsoft(string? redirectUrl)
+    {
+        if (!MicrosoftLogin.Enabled(configuration)) return NotFound();
+        return Challenge(new AuthenticationProperties { RedirectUri = "/" + AccountFeedback.LocalTarget(redirectUrl) }, MicrosoftLogin.Scheme);
+    }
+
+    [HttpPost, Authorize]
+    public async Task<IActionResult> Invite([FromForm] string? email, [FromServices] AccessService access,
+        [FromServices] global::Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery)
+    {
+        if (!await antiforgery.IsRequestValidAsync(HttpContext)) return BadRequest();
+        if (!MicrosoftLogin.Enabled(configuration) || !User.HasClaim(c => c.Type == MicrosoftLogin.Binding) ||
+            !(await access.ForAsync(User)).MayEditRights) return Forbid();
+        var address = email?.Trim().ToLowerInvariant();
+        if (!MicrosoftInvitations.Allowed(address)) return LocalRedirect("/application-users?invite=invalid");
+        var properties = new AuthenticationProperties { RedirectUri = "/application-users" };
+        properties.Items[MicrosoftLogin.InviteTarget] = address;
+        return Challenge(properties, MicrosoftLogin.Scheme);
+    }
+
     [HttpPost]
     public async Task<IActionResult> Login(string userName, string password, string redirectUrl)
     {
+        if (MicrosoftLogin.Only(configuration)) return NotFound();
         redirectUrl = string.IsNullOrEmpty(redirectUrl) ? "~/" : redirectUrl.StartsWith("/") ? $"~{redirectUrl}" : $"~/{redirectUrl}";
 
         if (env.EnvironmentName == "Development" && userName == "admin" && password == "admin")
@@ -103,6 +127,7 @@ public partial class AccountController : Controller
     [Authorize]
     public async Task<IActionResult> ChangePassword(string oldPassword, string newPassword)
     {
+        if (MicrosoftLogin.Only(configuration)) return NotFound();
         if (string.IsNullOrEmpty(oldPassword) || string.IsNullOrEmpty(newPassword))
         {
             return BadRequest("Invalid password");
@@ -139,8 +164,10 @@ public partial class AccountController : Controller
 
     public async Task<IActionResult> Logout()
     {
+        var microsoft = User.HasClaim(c => c.Type == MicrosoftLogin.Binding);
         await signInManager.SignOutAsync();
-
+        if (microsoft && MicrosoftLogin.Enabled(configuration))
+            return SignOut(new AuthenticationProperties { RedirectUri = "/login" }, MicrosoftLogin.Scheme);
         return Redirect("~/");
     }
 
