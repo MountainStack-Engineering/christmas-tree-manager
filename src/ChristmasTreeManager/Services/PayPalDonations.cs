@@ -20,6 +20,7 @@ public sealed class PayPalDonation
     public string Search { get; set; } = "";
     public string TargetId { get; set; } = "";
     public string Hint { get; }
+    public string? ReviewReason { get; internal set; }
     public IReadOnlyList<DonationTarget> Matches { get; }
 
     internal PayPalDonation(PayPalPayment source, bool imported, string? savedTarget, List<DonationTarget> targets)

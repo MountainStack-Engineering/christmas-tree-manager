@@ -439,6 +439,65 @@ await Store.RunWithApp(checks, "PayPal-Import mit simuliertem Konto", async (ser
     checks.That("AC6", "Die Orga kann PayPal-Zahlungen übernehmen",
         await Enforcement.CheckPayPal(services, Accounts.Orga, checks), "");
 });
+await Store.RunWithApp(checks, "Automatischer PayPal-Import mit simuliertem Konto", async (services, app) =>
+{
+    await Stock.SeedMasterData(services);
+    await Store.Query(services, async db =>
+    {
+        (await db.RegistrationPoints.SingleAsync(p => p.Id == Stock.PointId)).Name = "PayPal";
+        return await db.SaveChangesAsync();
+    });
+    using var paypal = new PayPalFixture { Live = true, WithoutAccount = true };
+    var day = PayPalImporter.Today;
+    var year = ActionSeason.Year(day.ToDateTime(TimeOnly.MinValue));
+    var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["PayPal:Mode"] = "Live", ["PayPal:ClientId"] = "test", ["PayPal:ClientSecret"] = "fixture",
+        ["PayPal:AutoFrom"] = day.ToString("yyyy-MM-dd"), ["Aktion:Abholtag"] = $"{year}-06-30"
+    }).Build();
+
+    async Task<PayPalSyncStatus?> CheckOnce()
+    {
+        using var sync = new PayPalAutoSync(services.GetRequiredService<IServiceScopeFactory>(), paypal, config,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<PayPalAutoSync>.Instance);
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        sync.Changed += () => done.TrySetResult();
+        await sync.StartAsync(default);
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        await sync.StopAsync(default);
+        return sync.Status;
+    }
+
+    var first = await CheckOnce();
+    checks.That("AC6", "Nur klare Anmeldung, keine automatische Spende bei bloßem Namens- oder E-Mail-Treffer",
+        first is { Error: null, Pickups: 1, Donations: 0, DonationIssues.Length: 2, PickupIssues.Length: 2 } &&
+        first.PickupIssues.Contains("Straße zuordnen") && first.PickupIssues.Contains("Baumzahl fehlt oder ist unklar"), first?.Error ?? "");
+    paypal.WithoutAccount = false;
+    var next = await CheckOnce();
+    var again = await CheckOnce();
+    checks.That("AC6", "Zwei Spenden desselben Kontos werden auch nach erneutem Start genau einmal zugeordnet",
+        next is { Error: null, Donations: 2, DonationIssues.Length: 0 } && again is { Error: null, Pickups: 1, Donations: 2 } &&
+        await Store.Query(services, async db =>
+        {
+            var entry = await db.Registrations.SingleAsync();
+            return entry.TreeCount == 2 && entry.CreatedBy == "PayPal-Automatik" &&
+                await db.PayPalImports.CountAsync() == 3 &&
+                await db.PayPalImports.CountAsync(i => i.RegistrationId == entry.Id && i.ExtraDonationCents == 1250) == 2;
+        }), next?.Error ?? again?.Error ?? "");
+    paypal.SecondPayment = true;
+    var duplicate = await CheckOnce();
+    checks.That("AC6", "Weitere Zahlung an derselben Adresse bleibt offen",
+        duplicate is { Error: null, Pickups: 1 } && duplicate.PickupIssues.Contains("Mögliche Doppelanmeldung an dieser Adresse"), "");
+    paypal.Fail = true;
+    checks.That("AC6", "Abruffehler wird ohne Zahlungsdaten gemeldet", (await CheckOnce())?.Error != null, "");
+    await Store.Query(services, async db =>
+    {
+        db.SeasonReports.Add(new SeasonReportEntity { Year = year, ClosedAtUtc = DateTime.UtcNow, Summary = "{}" });
+        return await db.SaveChangesAsync();
+    });
+    var calls = paypal.Calls;
+    checks.That("AC6", "Nach Abschluss erfolgt kein Kontoabruf", await CheckOnce() == null && paypal.Calls == calls, "");
+});
 await Store.RunWithApp(checks, "Startbelegung je Konto über Fachdienst und Adressen: AC6", async (services, app) =>
 {
     await Accounts.Seed(app);
@@ -12718,6 +12777,9 @@ static class ConnectionLogExamples
 
 sealed class PayPalFixture : HttpMessageHandler, IHttpClientFactory
 {
+    public bool Live;
+    public bool Fail;
+    public bool SecondPayment;
     public bool Reversed;
     public bool WithoutAccount;
     public int Calls;
@@ -12727,7 +12789,8 @@ sealed class PayPalFixture : HttpMessageHandler, IHttpClientFactory
     {
         Calls++;
         var uri = request.RequestUri!;
-        if (uri.Host != "api-m.sandbox.paypal.com") throw new InvalidOperationException("Falsche Umgebung");
+        if (Fail) throw new HttpRequestException();
+        if (uri.Host != (Live ? "api-m.paypal.com" : "api-m.sandbox.paypal.com")) throw new InvalidOperationException("Falsche Umgebung");
         static Task<HttpResponseMessage> Response(object data) =>
             Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
                 { Content = System.Net.Http.Json.JsonContent.Create(data) });
@@ -12743,7 +12806,7 @@ sealed class PayPalFixture : HttpMessageHandler, IHttpClientFactory
             {
                 transaction_id = id, transaction_status = status, transaction_event_code = code,
                 transaction_amount = new { currency_code = "EUR", value = "12.50" },
-                transaction_initiation_date = "2026-12-20T23:10:00Z", transaction_note = note, paypal_reference_id = reference
+                transaction_initiation_date = Live ? $"{PayPalImporter.Today:yyyy-MM-dd}T00:00:00Z" : "2026-12-20T23:10:00Z", transaction_note = note, paypal_reference_id = reference
             },
             cart_info = new { item_details = new[] { new { item_name = article, item_quantity = quantity } } },
             shipping_info = new { name, address = new { line1 = address, postal_code = "99999", city = "Musterstadt", country_code = "DE" } },
@@ -12753,7 +12816,7 @@ sealed class PayPalFixture : HttpMessageHandler, IHttpClientFactory
         object[] rows = uri.Query.EndsWith("&page=1", StringComparison.Ordinal)
             ? [first, Payment("TEST003", "Anderer Zweck", "", "2", marker + " Extra"),
                 Payment("TEST004", "Offen", "", "1", status: "P"), Payment("TEST005", "Erstattet", "", "1")]
-            : [first, Payment("TEST002", "Max Sommer", "Eichenstr. 15", null, "", marker),
+            : [SecondPayment ? Payment("TEST008", "Zweite Anmeldung", "Ahornweg 7 B", "1") : first, Payment("TEST002", "Max Sommer", "Eichenstr. 15", null, "", marker),
                 Payment("TEST006", "Eva Berg", "Unbekannter Weg 8", "1"),
                 Payment("GIFT1", "Lena Winter", "", "1", "Spende", code: "T0013"),
                 Payment("GIFT2", "Lena Winter", "", "1", "Spende", code: "T0013"),
