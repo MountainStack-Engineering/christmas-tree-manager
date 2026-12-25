@@ -30,7 +30,6 @@ internal static class TourRoutePage
                     first++;
                 }
                 var map = chunk.Any(s => s.Location != null) ? new TourRouteMap(chunk) : null;
-                var drawing = map?.Draw();
                 var missing = chunk.Where(s => s.Location == null).Select(s => s.Number).ToList();
                 var start = chunk[0].Number;
                 var last = chunk[^1].Number;
@@ -47,8 +46,8 @@ internal static class TourRoutePage
                                 .ExtraBold().FontSize(14).FontColor(Red);
                             row.AutoItem().AlignMiddle().Text("Nummern wie auf der Sammelliste").Bold().FontColor(Grey);
                         });
-                        if (drawing != null)
-                            body.Item().Border(.7f).BorderColor(Line).Svg(drawing).FitWidth();
+                        if (map != null)
+                            body.Item().Border(.7f).BorderColor(Line).Element(map.Render);
                         body.Item().Background(Shade).Padding(7).Row(row =>
                         {
                             void Endpoint(int number, string label) => row.RelativeItem().PaddingHorizontal(3).Column(entry =>

@@ -4088,6 +4088,7 @@ static class CollectionExamples
         checks.That("P2-K3", "Routenkarte zwischen Deckblatt und Liste mit Straßenverlauf, markiertem Baum und offenem Kartenpunkt",
             pages.Length == 3 && pages[0].Contains("SAMMELTOUR") && pages[1].Contains("Route · Tour Nord")
             && pages[1].Contains("OpenStreetMap") && pages[1].Contains("vorgeschlagene Route")
+            && pages[1].Contains("1 2 4 ") && pages[1].Contains(" m N START")
             && pages[1].Contains("Ohne Kartenpunkt · Nr. 3 –") && pages[1].Contains("Eichenstraße 38")
             && !pages[1].Contains("Erste Person") && pages[2].Contains("Erste Person") && pages[2].Contains("Summe Bäume: 4")
             && export.Preview.Contains("3 von 4 Stopps mit Kartenpunkt"), string.Join(" / ", pages));

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
-using System.Security;
+using QuestPDF.Fluent;
+using QuestPDF.Infrastructure;
 using System.Text;
 using static ChristmasTreeManager.Services.TourSheet;
 
@@ -87,8 +88,24 @@ internal sealed class TourRouteMap
     private void Line(Vector2 a, Vector2 b, string color, float width) =>
         svg.Append($"<path d='M{XY(a)} L{XY(b)}' stroke='{color}' stroke-width='{N(width)}'/>");
 
-    private void Label(Vector2 p, string text, string color, int size) =>
-        svg.Append($"<text x='{N(p.X)}' y='{N(p.Y + size * .34f)}' text-anchor='middle' font-family='Lato' font-weight='700' font-size='{size}' fill='{color}'>{SecurityElement.Escape(text)}</text>");
+    // SVG text depends on fonts installed in the host OS. Use QuestPDF's bundled
+    // Lato for all labels, in the same point coordinate system as the vector map.
+    private readonly List<(Vector2 Center, string Text, string Color, int Size, float Width)> captions = [];
+    private void Label(Vector2 p, string text, string color, int size, float width) =>
+        captions.Add((p, text, color, size, width));
+
+    internal void Render(IContainer box)
+    {
+        var drawing = Draw();
+        box.Width(Width).Height(Height).Layers(layers =>
+        {
+            layers.PrimaryLayer().Svg(drawing).FitWidth();
+            foreach (var (p, text, color, size, width) in captions)
+                layers.Layer().Unconstrained().TranslateX(p.X - width / 2).TranslateY(p.Y - 6)
+                    .Width(width).Height(12).AlignCenter().AlignMiddle().ScaleToFit()
+                    .Text(text).FontSize(size).ExtraBold().FontColor(color);
+        });
+    }
 
     private bool Reserve(Vector2 p, float w, float h)
     {
@@ -99,7 +116,7 @@ internal sealed class TourRouteMap
         return true;
     }
 
-    internal string Draw()
+    private string Draw()
     {
         svg.Append($"<svg xmlns='http://www.w3.org/2000/svg' width='{Width}' height='{Height}' viewBox='0 0 {Width} {Height}'>");
         svg.Append("<defs><clipPath id='frame'><rect width='520' height='455'/></clipPath></defs><g clip-path='url(#frame)'>");
@@ -160,14 +177,14 @@ internal sealed class TourRouteMap
             if (!Reserve(p, w, 7)) continue;
             names.Add(f.Name);
             svg.Append($"<rect x='{N(p.X-w)}' y='{N(p.Y-6)}' width='{N(2*w)}' height='12' rx='2' fill='white' fill-opacity='.87'/>");
-            Label(p, f.Name, "#515455", 9);
+            Label(p, f.Name, "#515455", 9, 2 * w);
         }
         var metres = new[] { 10, 20, 50, 100, 200, 500, 1000, 2000, 5000 }.LastOrDefault(m => m * scale <= 85);
         var end = new Vector2(12 + metres * scale, Height - 8);
         svg.Append("<rect x='4' y='429' width='102' height='23' rx='3' fill='white'/><rect x='490' y='4' width='26' height='37' rx='3' fill='white'/>");
         Line(new(12, end.Y), end, Ink, 1.6f);
-        Label(new(55, Height - 17), $"{metres} m", Ink, 9);
-        Label(new(503, 12), "N", Ink, 10);
+        Label(new(55, Height - 17), $"{metres} m", Ink, 9, 90);
+        Label(new(503, 12), "N", Ink, 10, 20);
         svg.Append("<path d='M503 19 L510 36 L503 32 L496 36 Z' fill='#241F1E'/></g></svg>");
         return svg.ToString();
     }
@@ -210,7 +227,7 @@ internal sealed class TourRouteMap
         foreach (var (p, text, w, color) in labels)
         {
             svg.Append($"<rect x='{N(p.X-w)}' y='{N(p.Y-10)}' width='{N(2*w)}' height='20' rx='10' stroke='white' stroke-width='1.6' fill='{color}'/>");
-            Label(p, text, "white", 10);
+            Label(p, text, "#FFFFFF", 10, 2 * w - 1);
         }
     }
 }
