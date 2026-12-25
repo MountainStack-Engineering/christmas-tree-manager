@@ -50,7 +50,12 @@
         .season-sections { grid-template-columns: 1fr; }
         .season-hero span { font-size: .73rem; }
         .season-hero strong { font-size: .9rem; }
-        .season-tools button { flex-grow: 1; }
+    }
+    @container (max-width: 820px) {
+        .season-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+        .season-tools label { grid-column: 1 / -1; grid-row: 1; justify-content: space-between; margin: 0; }
+        .season-tools .ctm-btn { padding-inline: 5px; font-size: 14px; white-space: normal; }
+        .season-close .ctm-actions { grid-auto-flow: row; }
     }
 }
 @media print {
