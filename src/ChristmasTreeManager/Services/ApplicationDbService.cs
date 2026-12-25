@@ -202,7 +202,7 @@ public partial class ApplicationDbService(ApplicationDbContext context, AccessSe
     /// <summary>Beim Umfang „Zugeordnete Touren“ zeigt keine Tourausgabe die E-Mail.</summary>
     private static bool WithoutMail(Access current, string right) => current.ScopeOf(right) != Rights.AllTours;
 
-    private async Task<List<CollectionStreetGroup>> GetCollectionStreetGroups(string collectionTourId, bool withoutMail)
+    private async Task<List<CollectionStreetGroup>> GetCollectionStreetGroups(string collectionTourId, bool withoutMail, bool printMap = false)
     {
         var registrations = await _context.Registrations.AsNoTracking()
             .Where(item => item.Street.CollectionTourId == collectionTourId)
@@ -217,7 +217,7 @@ public partial class ApplicationDbService(ApplicationDbContext context, AccessSe
 
         return registrations.GroupBy(item => new { item.StreetId, item.Street.CollectionTourOrderNumber, item.Street.Name })
             .Select(group => new CollectionStreetGroup(group.Key.StreetId, group.Key.CollectionTourOrderNumber, group.Key.Name,
-                group.Select(RegistrationExport.FromEntity).Select(pickup =>
+                group.Select(r => RegistrationExport.FromEntity(r, printMap)).Select(pickup =>
                 {
                     if (withoutMail) pickup.Mail = string.Empty;
                     return pickup;
@@ -468,7 +468,8 @@ public partial class ApplicationDbService(ApplicationDbContext context, AccessSe
         var tour = await GetCollectionTourById(collectionTourId);
         if (tour is null) return null;
 
-        var pickups = (await GetCollectionStreetGroups(collectionTourId, WithoutMail(current, right))).SelectMany(street => street.Pickups).ToList();
+        var pickups = (await GetCollectionStreetGroups(collectionTourId, WithoutMail(current, right),
+            printMap: output == CollectionTourOutput.Pdf)).SelectMany(street => street.Pickups).ToList();
         if (output == CollectionTourOutput.Pdf)
         {
             foreach (var pickup in pickups)

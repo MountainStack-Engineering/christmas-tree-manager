@@ -3720,7 +3720,7 @@ static class CollectionExamples
             (E5_CorrectPickup, nameof(E5_CorrectPickup)), (E6_BlockDeletion, nameof(E6_BlockDeletion)),
             (E7_ListCsv, nameof(E7_ListCsv)), (E8_ListExcel, nameof(E8_ListExcel)),
             (E9_DetailCsv, nameof(E9_DetailCsv)), (E10_DetailExcel, nameof(E10_DetailExcel)),
-            (E11_DetailPdf, nameof(E11_DetailPdf)), (E12_EmptyCsv, nameof(E12_EmptyCsv)),
+            (E11_DetailPdf, nameof(E11_DetailPdf)), (PrintedRoute, nameof(PrintedRoute)), (E12_EmptyCsv, nameof(E12_EmptyCsv)),
             (StartCards, nameof(StartCards)), (DeleteAndRecheck, nameof(DeleteAndRecheck)),
             (AccessibilityAndLinks, nameof(AccessibilityAndLinks)), (StableTourOrder, nameof(StableTourOrder)),
             (TourPositionAndIsolation, nameof(TourPositionAndIsolation)), (EmptyExcel, nameof(EmptyExcel)),
@@ -4057,6 +4057,40 @@ static class CollectionExamples
             && pages[0].Contains("012345") && pages[0].Contains("TESTABCD")
             && pages.Skip(1).All(page => !page.Contains("012345") && !page.Contains("TESTABCD"))
             && pages[^1].Contains("Letzter Stopp") && pages[^1].Contains("Summe Bäume: 100"));
+    }
+
+    private static async Task PrintedRoute(IServiceProvider services, Checks checks)
+    {
+        await Store.Query(services, async db =>
+        {
+            var street = await db.Streets.SingleAsync(s => s.Id == Stock.Ahornweg);
+            street.Name = "Bahnhofstraße";
+            street.ZipCode = "83278";
+            street.City = "Traunstein";
+            street.LowestHouseNumber = 1;
+            return await db.SaveChangesAsync();
+        });
+        await Stock.AddPickup(services, "Erste Person", Stock.Ahornweg, 1, "", 10, 1, 3);
+        await Stock.AddPickup(services, "Zweite Person", Stock.Ahornweg, 18, "", 10, 1, 3);
+        await Stock.AddPickup(services, "Ohne Treffer", Stock.Eichenstrasse, 22, "", 10, 1, 3);
+        var pin = await Stock.AddPickup(services, "Markierter Baum", Stock.Eichenstrasse, 38, "", 10, 1, 3);
+        await Store.Query(services, async db =>
+        {
+            var entry = await db.Registrations.SingleAsync(r => r.Id == pin);
+            entry.PickupLatitude = 47.869479;
+            entry.PickupLongitude = 12.644659;
+            return await db.SaveChangesAsync();
+        });
+        await using var session = await Detail(services);
+        var export = await Export(services, session, "PDF");
+        await using var pdf = export.File.FileStream;
+        var pages = PdfText.Pages(pdf).Select(PdfText.LineText).ToArray();
+        checks.That("P2-K3", "Routenkarte zwischen Deckblatt und Liste mit Straßenverlauf, markiertem Baum und offenem Kartenpunkt",
+            pages.Length == 3 && pages[0].Contains("SAMMELTOUR") && pages[1].Contains("Route · Tour Nord")
+            && pages[1].Contains("OpenStreetMap") && pages[1].Contains("vorgeschlagene Route")
+            && pages[1].Contains("Ohne Kartenpunkt · Nr. 3 –") && pages[1].Contains("Eichenstraße 38")
+            && !pages[1].Contains("Erste Person") && pages[2].Contains("Erste Person") && pages[2].Contains("Summe Bäume: 4")
+            && export.Preview.Contains("3 von 4 Stopps mit Kartenpunkt"), string.Join(" / ", pages));
     }
 
     private static async Task E12_EmptyCsv(IServiceProvider services, Checks checks)

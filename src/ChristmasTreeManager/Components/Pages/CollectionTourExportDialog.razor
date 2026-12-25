@@ -75,6 +75,11 @@ else
             var treeCount = pickups.Sum(pickup => (long)pickup.TreeCount);
             <section id="tour-export-preview" aria-label="Vorschau" class="export-paper">
                 <TourExportHeader Caption="@($"Sammeltour: {export.Name}")" />
+                @if (count > 0)
+                {
+                    var mapped = pickups.Count(r => r.Location != null);
+                    <p class="export-band">@(mapped == 0 ? "Straßenfolge ohne Karte" : $"Routenkarte nach dem Deckblatt · {mapped} von {count} Stopps mit Kartenpunkt")</p>
+                }
                 <div class="export-roster">
                     <p><b>Fahrzeug: </b>@Value(export.Vehicle)</p>
                     <p><b>Fahrer: </b>@Value(export.Driver)</p>
