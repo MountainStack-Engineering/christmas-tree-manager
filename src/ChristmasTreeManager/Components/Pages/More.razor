@@ -2,6 +2,7 @@
 
 @attribute [Authorize]
 @inject AccessService AccessService
+@inject IConfiguration Configuration
 
 <PageTitle>Mehr – Christbaum Manager</PageTitle>
 <div class="ctm-page">
@@ -31,7 +32,7 @@
         }
         <section class="ctm-stack" aria-labelledby="more-account">
             <h2 id="more-account" class="ctm-section-title">Konto</h2>
-            <a class="ctm-task" href="profile"><CtmIcon Name="user" /><strong>Profil und Passwort</strong></a>
+            <a class="ctm-task" href="profile"><CtmIcon Name="user" /><strong>@(MicrosoftLogin.Only(Configuration) ? "Profil" : "Profil und Passwort")</strong></a>
             @if (Shows(Rights.Admin))
             {
             <a class="ctm-task" href="application-users"><CtmIcon Name="users" /><strong>Benutzer</strong></a>
