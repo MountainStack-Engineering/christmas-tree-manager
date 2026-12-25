@@ -2,9 +2,9 @@
 
 ## Gast einladen
 
-Mit Microsoft 365 und einem CTM-Konto mit Verwaltungsrecht anmelden. Unter **Benutzer → Microsoft-Gast einladen** die persönliche Feuerwehr-Adresse eingeben und bestätigen. Microsoft kann die Verwaltungsperson erneut zur Anmeldung oder zur Zustimmung auffordern. Dasselbe Konto verwenden.
+Mit Microsoft 365 und einem CTM-Konto mit Verwaltungsrecht anmelden. Am Computer unter **Verwaltung → Benutzer**, am Smartphone unter **Mehr → Benutzer** den Abschnitt **Microsoft-Gast einladen** öffnen. Dort die persönliche Feuerwehr-Adresse eingeben und bestätigen. Microsoft kann die Verwaltungsperson erneut zur Anmeldung oder zur Zustimmung auffordern. Dasselbe Konto verwenden.
 
-Microsoft versendet eine Einladung zur Gastmitgliedschaft im MountainStack-Mandanten. CTM speichert den verknüpften Gast zunächst ohne Passwort, Rollen und Touren. Erst danach die benötigten Rollen und Touren unter **Bearbeiten** vergeben. „Microsoft 365 verknüpft“ bestätigt die lokale Zuordnung. Die Annahme der Einladung ist in Entra sichtbar.
+Microsoft versendet eine Einladung zur Gastmitgliedschaft im MountainStack-Mandanten. CTM speichert den verknüpften Gast zunächst ohne Passwort, Rollen und Touren. Die Startseite bestätigt die Anmeldung, auch wenn noch keine Fachrechte vergeben wurden. Die Orga weist die benötigten Rollen und Touren unter **Bearbeiten** zu. „Microsoft 365 verknüpft“ bestätigt die lokale Zuordnung. Die Annahme der Einladung ist in Entra sichtbar.
 
 Die Einladungsfunktion akzeptiert nur neue Adressen unter `feuerwehr-traunstein.de`. Bestehende Konten werden niemals allein aufgrund einer übereinstimmenden Adresse zusammengeführt. Bei einer unklaren Versandmeldung zuerst in Entra nachsehen. Die Graph-Einladung und das lokale Speichern bilden keine gemeinsame Transaktion. Löschen eines CTM-Kontos löscht den Gast im Verzeichnis nicht.
 

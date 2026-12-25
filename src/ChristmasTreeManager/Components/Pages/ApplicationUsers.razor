@@ -14,7 +14,16 @@
     <div class="ctm-page-head">
         <div>
             <h1 id="page-title" tabindex="-1">Benutzer</h1>
-            <p class="ctm-lead">Konten, die sich am Christbaum Manager anmelden können.</p>
+            <p class="ctm-lead">
+                @if (MicrosoftLogin.Only(Configuration))
+                {
+                    <text>Nur verknüpfte Microsoft-Konten können sich anmelden.</text>
+                }
+                else
+                {
+                    <text>Konten, die sich am Christbaum Manager anmelden können.</text>
+                }
+            </p>
         </div>
         <div class="ctm-actions">
             @if (!MicrosoftLogin.Only(Configuration))
@@ -34,11 +43,11 @@
     {
         @if (linked != null)
         {
-            <section class="ctm-card ctm-stack" aria-labelledby="guest-heading">
+            <section class="ctm-card ctm-stack ctm-invite" aria-labelledby="guest-heading">
                 <h2 id="guest-heading">Microsoft-Gast einladen</h2>
                 @if (invitation != null) { <p role="status">@invitation</p> }
-                <p>Microsoft sendet eine Einladung an die Feuerwehr-Adresse. Danach kannst du dem neuen Konto Rollen und Sammeltouren zuweisen.</p>
-                <form action="Account/Invite" method="post" class="ctm-stack" data-enhance="false">
+                <p>Microsoft sendet die Einladung an die Feuerwehr-Adresse. Rollen und Sammeltouren vergibst du anschließend unter „Bearbeiten“.</p>
+                <form action="Account/Invite" method="post" data-enhance="false">
                     <AntiforgeryToken />
                     <div class="ctm-field">
                         <label for="guest-mail">Feuerwehr-E-Mail</label>
@@ -53,7 +62,7 @@
                 <caption class="ctm-sr-only">Benutzer</caption>
                 <thead>
                     <tr>
-                        <th scope="col">E-Mail</th>
+                        <th scope="col">Konto</th>
                         <th scope="col">Rollen</th>
                         <th scope="col">Sammeltouren</th>
                         <th scope="col"><span class="ctm-sr-only">Aktion</span></th>
@@ -65,8 +74,8 @@
                         var name = AccountTexts.NameOf(user);
                         var roles = AccountTexts.RoleNamesOf(user);
                         <tr @key="user.Id">
-                            <td class="title-cell"><span class="ctm-row-title">@name</span>
-                                @if (linked?.Contains(user.Id) == true) { <small class="ctm-muted">Microsoft 365 verknüpft</small> }
+                            <td class="title-cell ctm-account-name"><span class="ctm-row-title">@name</span>
+                                @if (linked?.Contains(user.Id) == true) { <small class="ctm-cell-sub">Microsoft 365 verknüpft</small> }
                             </td>
                             <td data-label="Rollen">
                                 @if (roles.Count > 0)
