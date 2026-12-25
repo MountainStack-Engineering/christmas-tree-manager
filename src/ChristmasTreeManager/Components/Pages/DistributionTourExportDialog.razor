@@ -1,3 +1,4 @@
+@inject IConfiguration Configuration
 @inject DialogService Dialogs
 @inject AccessService AccessService
 @inject ApplicationDbService ApplicationDbService
@@ -32,7 +33,8 @@ else if (detail is null && Detail is not null)
 else
 {
     var extension = format == Excel ? "xlsx" : format;
-    var filename = detail is null ? DistributionTourFiles.ListName : DistributionTourFiles.DetailName(detail.Tour.Name);
+    var defaultName = detail is null ? DistributionTourFiles.ListName : DistributionTourFiles.DetailName(detail.Tour.Name);
+    var filename = ExportNames.Download(Configuration, null, defaultName);
     var count = printPreview?.Tours.Count ?? rows.Count;
     var sum = printPreview?.Tours.Sum(tour => tour.FormCount)
         ?? (detail is null ? 0 : format == Pdf ? detail.FormCount : rows.Cast<Street>().Sum(street => (long)street.DistributionTourFormCount));

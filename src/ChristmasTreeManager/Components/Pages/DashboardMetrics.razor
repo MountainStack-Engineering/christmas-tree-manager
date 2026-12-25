@@ -3,7 +3,7 @@
 <section class="ctm-metrics" aria-label="Gesamtsummen">
     @if (Data.ShowPickups)
     {
-        <DashboardTotal Label="Abholungen" Icon="pin" Value="@Data.Pickups.ToString("N0", German)" />
+        <DashboardTotal Label="@(Historical ? "Anmeldungen" : "Abholungen")" Icon="pin" Value="@Data.Pickups.ToString("N0", German)" />
         <DashboardTotal Label="Bäume" Icon="pine" Value="@Data.Trees.ToString("N0", German)" />
     }
     @if (Data.ShowMoney)
@@ -95,11 +95,12 @@
 
 @if (Data.ShowMoney && Data.ShowPickups && (Data.Points.Count > 0 || Data.Unassigned > 0))
 {
-    <DonationReport Data="Data" />
+    <DonationReport Data="Data" Historical="Historical" />
 }
 
 @code {
     [Parameter, EditorRequired] public required PickupOverview Data { get; set; }
+    [Parameter] public bool Historical { get; set; }
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
     private const int PageSize = 7;
     private enum Measure { Trees, Pickups, Revenue, Donations }
