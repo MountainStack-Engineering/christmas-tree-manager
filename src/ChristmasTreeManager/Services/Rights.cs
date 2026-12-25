@@ -135,7 +135,7 @@ public static class Rights
 
     // ---- Meldungen ----
 
-    public const string NoRights = "Ihr Konto hat noch keine Fachrechte. Bitte wenden Sie sich an die Orga.";
+    public const string NoRights = "Ihr Konto hat noch keine Fachrechte. Bitte wenden Sie sich für die Freischaltung an die Orga.";
     public const string RoleNote = "Rollen bestimmen, was ihre Konten sehen und bearbeiten dürfen. Ein Konto hat die Rechte aller seiner Rollen. Neue Rollen haben noch kein Recht.";
     public const string NoRightYet = "Noch kein Fachrecht. Konten sehen nur ihr Profil.";
     public const string OwnAccount = "Ihr eigenes Konto ändert ein anderes Konto mit Verwaltungsrecht.";

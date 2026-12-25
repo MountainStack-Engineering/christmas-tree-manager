@@ -114,6 +114,7 @@ async Task<string> SignIn(Guid tid, Guid account, string? mail = null)
     var parameters = QueryHelpers.ParseQuery(start.Headers.Location!.Query);
     Check(parameters["code_challenge_method"] == "S256" && parameters["scope"].ToString().Contains("User.Invite.All") == (mail != null),
         "PKCE and delegated scope only for invites");
+    if (mail == null) Check(parameters["prompt"] == "select_account", "choose work or guest account");
     provider.IdToken = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
     {
         Issuer = issuer, Audience = client.ToString(),
@@ -130,12 +131,22 @@ Check(await SignIn(tenant,Guid.NewGuid()) == "/login?error=microsoft", "unlinked
 Check(await SignIn(tenant,oid) == "/", "linked user and safe return");
 Check(await (await Send("/access")).Content.ReadAsStringAsync() == "true", "local role active");
 Check((await Send("/Account/Invite",new())).StatusCode == HttpStatusCode.BadRequest, "invite needs antiforgery");
+var list = new Uri(browser.BaseAddress, "/application-users");
+Check(MicrosoftInvitations.ResultCode(list) == null && MicrosoftInvitations.ResultCode(new(list, "?other=1")) == null,
+    "user list opens without invite parameter");
+Check(MicrosoftInvitations.ResultCode(new(list, "?invite=sent")) == "sent" &&
+    MicrosoftInvitations.ResultCode(new(list, "?invite=sent&invite=failed")) == null, "unambiguous invitation result");
 Check(!MicrosoftInvitations.Allowed("test@external.invalid"), "unapproved guest domain");
 const string mail = "fixture@feuerwehr-traunstein.de";
 Check(await SignIn(tenant,oid,mail) == "/application-users?invite=sent", "guest invitation");
 var guest = await manager.FindByLoginAsync(MicrosoftLogin.Scheme, $"{tenant}:{provider.Guest}");
 Check(guest?.Email == mail && guest.PasswordHash == null && (await manager.GetRolesAsync(guest)).Count == 0, "guest without rights or local password");
 Check(await SignIn(tenant,oid,mail) == "/application-users?invite=exists" && provider.Count == 1, "duplicate prevented");
+var adminCookies = jar;
+jar = new CookieContainer();
+Check(await SignIn(tenant,provider.Guest) == "/" && await (await Send("/access")).Content.ReadAsStringAsync() == "false",
+    "guest signs in without administrative rights");
+jar = adminCookies;
 await manager.RemoveLoginAsync(admin,MicrosoftLogin.Scheme,$"{tenant}:{oid}");
 Check(await (await Send("/access")).Content.ReadAsStringAsync() == "false", "unlink revokes existing session");
 
