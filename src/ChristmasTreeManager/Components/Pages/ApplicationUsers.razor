@@ -6,6 +6,8 @@
 @inject WorkspaceSession Session
 @inject ILogger<ApplicationUsers> Logger
 @inject AccountAdministration Administration
+@inject IConfiguration Configuration
+@inject IServiceProvider Services
 
 <PageTitle>Benutzer – Christbaum Manager</PageTitle>
 <div class="ctm-page">
@@ -15,7 +17,10 @@
             <p class="ctm-lead">Konten, die sich am Christbaum Manager anmelden können.</p>
         </div>
         <div class="ctm-actions">
-            <a class="ctm-btn primary" href="application-user/add"><CtmIcon Name="plus" />Neuer Benutzer</a>
+            @if (!MicrosoftLogin.Only(Configuration))
+            {
+                <a class="ctm-btn primary" href="application-user/add"><CtmIcon Name="plus" />Neuer Benutzer</a>
+            }
         </div>
     </div>
 
@@ -27,6 +32,22 @@
     }
     else if (users is not null)
     {
+        @if (linked != null)
+        {
+            <section class="ctm-card ctm-stack" aria-labelledby="guest-heading">
+                <h2 id="guest-heading">Microsoft-Gast einladen</h2>
+                @if (invitation != null) { <p role="status">@invitation</p> }
+                <p>Microsoft sendet eine Einladung an die Feuerwehr-Adresse. Danach kannst du dem neuen Konto Rollen und Sammeltouren zuweisen.</p>
+                <form action="Account/Invite" method="post" class="ctm-stack" data-enhance="false">
+                    <AntiforgeryToken />
+                    <div class="ctm-field">
+                        <label for="guest-mail">Feuerwehr-E-Mail</label>
+                        <input id="guest-mail" name="email" type="email" placeholder="name@@feuerwehr-traunstein.de" autocomplete="off" required maxlength="254" />
+                    </div>
+                    <button class="ctm-btn primary" type="submit">Gast ohne Rechte einladen</button>
+                </form>
+            </section>
+        }
         <div class="ctm-table-wrap">
             <table class="ctm-table">
                 <caption class="ctm-sr-only">Benutzer</caption>
@@ -44,7 +65,9 @@
                         var name = AccountTexts.NameOf(user);
                         var roles = AccountTexts.RoleNamesOf(user);
                         <tr @key="user.Id">
-                            <td class="title-cell"><span class="ctm-row-title">@name</span></td>
+                            <td class="title-cell"><span class="ctm-row-title">@name</span>
+                                @if (linked?.Contains(user.Id) == true) { <small class="ctm-muted">Microsoft 365 verknüpft</small> }
+                            </td>
                             <td data-label="Rollen">
                                 @if (roles.Count > 0)
                                 {
@@ -85,6 +108,8 @@
     [Inject]
     protected SecurityService Security { get; set; } = null!;
 
+    private HashSet<string>? linked;
+    private string? invitation;
     private List<ApplicationUser>? users;
     private bool loadFailed;
     private Dictionary<string, string> tourNames = [];
@@ -93,6 +118,21 @@
     {
         try
         {
+            if (MicrosoftLogin.Enabled(Configuration) && Security.Principal?.HasClaim(c => c.Type == MicrosoftLogin.Binding) == true)
+            {
+                linked = await Services.GetRequiredService<MicrosoftInvitations>().LinkedAsync();
+                var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(NavigationManager.ToAbsoluteUri(NavigationManager.Uri).Query);
+                invitation = query["invite"].ToString() switch
+                {
+                    "sent" => "Einladung verschickt. Das Konto hat noch keine Rollen.",
+                    "exists" => "Diese Adresse ist bereits vorhanden. Es wurde keine Einladung verschickt.",
+                    "invalid" => "Bitte eine Adresse der Feuerwehr Traunstein verwenden.",
+                    "denied" => "Einladung nicht erlaubt. Microsoft-Berechtigung und CTM-Verwaltung prüfen.",
+                    "failed" => "Microsoft hat die Einladung abgelehnt. Bitte später erneut versuchen.",
+                    "check" => "Der Versand ist unklar. Bitte vor einem neuen Versuch den Gast in Microsoft Entra prüfen.",
+                    _ => null
+                };
+            }
             // Jedes Öffnen der Liste liest Konten und Rollen frisch.
             tourNames = (await Administration.TourChoicesAsync()).ToDictionary(t => t.Id, t => t.Name);
             users = (await Security.GetUsers()).OrderBy(AccountTexts.NameOf, AccountTexts.GermanOrder).ThenBy(user => user.Id, StringComparer.Ordinal).ToList();
