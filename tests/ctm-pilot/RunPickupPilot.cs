@@ -1349,7 +1349,8 @@ static class Listing
         var action = empty?.All(n => n.Name == "a").SingleOrDefault();
         checks.That("P1-K4", "Saisonstart: Ohne Abholungen erklärt die Liste den nächsten Schritt mit „Abholung erfassen“",
             empty is not null && empty.Text().Contains("Noch keine Abholungen erfasst") && action?.Text().Trim() == "Abholung erfassen" && session.PathOf(action) == "/registration/add"
-            && session.Tree().All(n => n.Name == "table").Count() == 0 && Count(session) is null && session.Errors.Count == 0, $"{empty?.Text()} {session.ErrorText}");
+            && session.Tree().All(n => n.Name == "table").Count() == 0 && Count(session) is null
+            && session.Tree().ById("result-tree-count") is null && session.Errors.Count == 0, $"{empty?.Text()} {session.ErrorText}");
     }
 
     public static async Task P1_E6_SearchFindsOneRow(IServiceProvider services, Checks checks)
@@ -1387,10 +1388,23 @@ static class Listing
             $"Schaltflächen={reset.Count}");
         checks.That("P1-K4", "P1-E7: Über dem Leerzustand steht „0 von 3 Abholungen“", Count(session) == "0 von 3 Abholungen", Count(session));
 
+        string? TreeCount() => session.Tree().ById("result-tree-count")?.Text().Trim();
+        checks.That("P1-K4", "Ohne Treffer steht „0 Bäume“ neben der Trefferzahl", TreeCount() == "0 Bäume", TreeCount());
+
         await session.Click(reset[0]);
         checks.That("P1-E7", "Nach „Suche zurücksetzen“ zeigt die Liste wieder alle drei Abholungen",
             Names(session).Count == 3 && Count(session) == "3 Abholungen" && session.Value("q") == "" && session.Tree().All(n => n.HasClass("ctm-empty")).Count() == 0,
             $"[{string.Join(", ", Names(session))}] {Count(session)}");
+        checks.That("P1-K4", "Nach dem Zurücksetzen zählen wieder alle sechs Bäume", TreeCount() == "6 Bäume", TreeCount());
+
+        await session.Choose("tour", Stock.NordName);
+        checks.That("P1-K4", "Der Tourfilter zählt nur die drei Bäume der beiden sichtbaren Abholungen",
+            Count(session) == "2 von 3 Abholungen" && TreeCount() == "3 Bäume", $"{Count(session)} | {TreeCount()}");
+        await session.Choose("sort", "Straße und Hausnummer");
+        checks.That("P1-K4", "Die Sortierung ändert die Baumzahl nicht", TreeCount() == "3 Bäume", TreeCount());
+        await Search(session, "Lea Probe");
+        checks.That("P1-K4", "Bleibt in der Suche ein einzelner Baum sichtbar, steht dort „1 Baum“",
+            Count(session) == "1 von 3 Abholungen" && TreeCount() == "1 Baum", $"{Count(session)} | {TreeCount()}");
         checks.That("P1-E7", "Keine Renderfehler", session.Errors.Count == 0, session.ErrorText);
     }
 
@@ -10331,7 +10345,7 @@ static class Enforcement
                 DeniedText(page) == Rights.Denied(Rights.Missing(Rights.PickupsRead)) && ListNames(page).Count == 0
                 && page.Tree().ById("f-q") is null && page.Tree().ById("f-stelle") is null && page.Tree().ById("f-tour") is null
                 && !Text(page).Contains(Stock.NordName) && !Text(page).Contains(Stock.SuedName)
-                && page.Tree().ById("result-count") is null && !Text(page).Contains("0151 0000001")
+                && page.Tree().ById("result-count") is null && page.Tree().ById("result-tree-count") is null && !Text(page).Contains("0151 0000001")
                 && !Text(page).Contains("anna@beispiel.de") && page.Errors.Count == 0, Text(page));
         }
 

@@ -87,8 +87,10 @@
     {
         @if (rows.Count > 0)
         {
+            var treeCount = view.Sum(row => (long)row.TreeCount);
             <div class="ctm-result-line">
                 <p id="result-count">@CountText</p>
+                <p id="result-tree-count">@(treeCount == 1 ? "1 Baum" : $"{treeCount} Bäume")</p>
                 @if (applied.IsFiltered && view.Count > 0)
                 {
                     <button type="button" class="ctm-link-btn" @onclick="ResetSearch">Suche zurücksetzen</button>
