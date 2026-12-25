@@ -8,7 +8,7 @@ TBD - created by archiving change issue-32-rechte-je-rolle. Update Purpose after
 
 ### Requirement: Rechtekatalog
 
-Der Christbaum Manager kennt genau diese 17 Fachrechte in sieben Bereichen. Jedes Recht hat eine feste Kennung; Bezeichnung und Wirkung stehen so im Editor.
+Der Christbaum Manager kennt genau diese 18 Fachrechte in sieben Bereichen. Jedes Recht hat eine feste Kennung; Bezeichnung und Wirkung stehen so im Editor.
 
 | Kennung | Bezeichnung | Bereich | Wirkung |
 | --- | --- | --- | --- |
@@ -17,10 +17,12 @@ Der Christbaum Manager kennt genau diese 17 Fachrechte in sieben Bereichen. Jede
 | `abholungen.aendern` | Abholungen korrigieren | Abholungen | Abholung öffnen und jedes Feld samt Betrag ändern, auch über „Korrigieren“ im Tourdetail. |
 | `abholungen.loeschen` | Abholungen löschen | Abholungen | Abholung endgültig löschen. Nötig auch, um eine Straße oder Annahmestelle mit Abholungen zu löschen. |
 | `abholungen.exportieren` | Abholungen als Datei ausgeben | Abholungen | CSV und Excel der Abholungsliste mit allen 20 Spalten samt Telefon, E-Mail und Betrag. |
-| `geld.kennzahlen` | Einnahmen und Spenden sehen | Geld | Auf Start die Summen „Einnahmen“ und „Spenden“ und ihr Verlauf je Tag. |
+| `geld.paypal` | PayPal-Zahlungen importieren | Geld | Passende Zahlungseingänge abrufen, prüfen und als Abholungen übernehmen. Benötigt „Abholungen suchen und lesen“ und „Abholungen erfassen“. Der Live-Abruf setzt aktivierte Rollenrechte und ein berechtigtes Benutzerkonto voraus. |
+| `geld.kennzahlen` | Einnahmen und Spenden sehen | Geld | Auf Start die Summen „Einnahmen“ und „Spenden“ und ihr Verlauf je Tag. Zusammen mit dem Abholungsleserecht auch die Aufteilung je Annahmestelle und bei aktivierten Rollenrechten die Jahresberichte. Für den Abschluss sind zusätzlich „Abholungen löschen“ und „Benutzer, Rollen und Rechte verwalten“ erforderlich. Zusammen mit dem PayPal-Importrecht und seinen Voraussetzungen außerdem die Zuordnung separater Spenden. |
 | `sammlung.lesen` | Sammeltouren lesen | Sammlung | Tourkarten auf Start, Tourliste, Tourdetail mit Kopf und Suche. Bei zugeordneten Touren nur diese und ohne E-Mail. |
 | `sammlung.ausdruck` | Tour als PDF ausdrucken | Sammlung | PDF des Tourdetails samt Vorschau: Kopf, Adresse, Name, Bäume, Kommentar, Summe; ohne Telefon und E-Mail. |
 | `sammlung.exportieren` | Sammellisten als Datei ausgeben | Sammlung | CSV und Excel von Tourliste und Tourdetail samt Vorschau, mit Telefon und E-Mail; bei zugeordneten Touren ohne E-Mail. |
+| `sammlung.einsatz` | Abholstatus im Einsatz ändern | Sammlung | Abholungen der freigegebenen Sammeltouren als abgeholt oder fehlend markieren und wieder öffnen. |
 | `sammlung.pflegen` | Sammeltouren pflegen | Sammlung | Touren anlegen, Name, Team und Fahrzeug ändern, leere Touren löschen. Nur mit Umfang „Alle Touren“. |
 | `zettel.lesen` | Zettelverteilung lesen und ausgeben | Zettelverteilung | Zetteltouren mit Straßen und Zettelzahl, Tourliste als PDF, CSV und Excel, Tourdetail als PDF. |
 | `zettel.pflegen` | Zettelverteilung pflegen | Zettelverteilung | Zetteltouren anlegen, ändern und löschen. |
@@ -30,7 +32,7 @@ Der Christbaum Manager kennt genau diese 17 Fachrechte in sieben Bereichen. Jede
 | `annahmestellen.pflegen` | Annahmestellen pflegen | Annahmestellen | Annahmestellen anlegen, ändern und löschen; mit Abholungen nur zusammen mit „Abholungen löschen“. |
 | `verwaltung.konten` | Benutzer, Rollen und Rechte verwalten | Verwaltung | Alle Konten sehen, anlegen, ändern, löschen; Rollen, Touren und Rechte vergeben, höchstens bis zu den eigenen Rechten. Auch die technischen Adressen für Berichte und Uploads. |
 
-„Sammeltouren lesen“, „Tour als PDF ausdrucken“ und „Sammellisten als Datei ausgeben“ haben einen Umfang: „Alle Touren“ oder „Zugeordnete Touren“. Nur „Benutzer, Rollen und Rechte verwalten“ ist privilegiert.
+„Sammeltouren lesen“, „Tour als PDF ausdrucken“, „Abholstatus im Einsatz ändern“ und „Sammellisten als Datei ausgeben“ haben einen Umfang: „Alle Touren“ oder „Zugeordnete Touren“. Nur „Benutzer, Rollen und Rechte verwalten“ ist privilegiert.
 
 Jedes angemeldete Konto hat ohne Rolle die drei Profilaktionen der heutigen Profilseite: Eigenes Profil lesen (`konto.profil`), Eigenes Passwort ändern (`konto.passwort`) und Abmelden (`konto.abmelden`). Sie stehen nicht im Editor. Die Profilseite bleibt, wie sie ist. Anmelden, „Passwort vergessen“ und Registrieren bleiben wie heute erreichbar.
 
@@ -50,7 +52,7 @@ Ein Konto ohne Fachrecht sieht auf Start nur „Ihr Konto hat noch keine Fachrec
 
 Im Konto-Menü unter „Rollen“ zeigt die Rollenliste je Rolle die Zahl der Benutzer und Rechte und den Knopf „Rechte“. Der Hinweis der Rollenseite lautet „Rollen bestimmen, was ihre Konten sehen und bearbeiten dürfen. Ein Konto hat die Rechte aller seiner Rollen. Neue Rollen haben noch kein Recht.“
 
-Auf der Seite „Rechte der Rolle …“ vergibt ein Haken ein Recht, ein entfernter Haken entzieht es. Korrigieren, Löschen, Dateien, PDF und Pflegen brauchen das Leserecht ihres Bereichs. Der Editor setzt dieses Leserecht beim Anhaken mit und sperrt seinen Haken mit dem Hinweis „Wird für „<Recht>“ gebraucht.“, solange es gebraucht wird. Ein Haken vergibt also nie mehr als sein Recht und dieses Leserecht. Die Sammlungsrechte einer Rolle haben einen gemeinsamen Umfang; „Sammeltouren pflegen“ geht nur mit „Alle Touren“. Rechts fasst „Was Konten mit dieser Rolle können“ Erlaubtes und Gesperrtes zusammen.
+Auf der Seite „Rechte der Rolle …“ vergibt ein Haken ein Recht, ein entfernter Haken entzieht es. Korrigieren, Löschen, Dateien, PDF, Einsatz und Pflegen brauchen das Leserecht ihres Bereichs. Der Editor setzt dieses Leserecht beim Anhaken mit und sperrt seinen Haken mit dem Hinweis „Wird für „<Recht>“ gebraucht.“, solange es gebraucht wird. Ein Haken vergibt also nie mehr als sein Recht und dieses Leserecht. Die Sammlungsrechte einer Rolle haben einen gemeinsamen Umfang; „Sammeltouren pflegen“ geht nur mit „Alle Touren“. Rechts fasst „Was Konten mit dieser Rolle können“ Erlaubtes und Gesperrtes zusammen.
 
 „Speichern“ speichert die ganze Auswahl und führt zur Rollenliste mit der Meldung „Rechte gespeichert: <Rolle>, <Zahl> Rechte.“ Erneutes Öffnen zeigt genau die gespeicherte Auswahl. „Abbrechen“ verwirft alle nicht gespeicherten Haken. Lehnt der Server ab, steht seine Meldung oben, die Haken bleiben und nichts ist gespeichert. Eine neue Rolle hat kein Recht; ihre Rechteseite sagt „Noch kein Fachrecht. Konten sehen nur ihr Profil.“
 
@@ -61,7 +63,7 @@ Das Benutzerformular hat die Gruppe „Sammeltouren“ mit einem Haken je Sammel
 - **GIVEN** die Rolle Annahme hat „Abholungen erfassen“, „Abholungen suchen und lesen“ und „Abholungen korrigieren“; annahme@beispiel.de, leitung@beispiel.de und springer@beispiel.de haben die Rolle Annahme; orga@beispiel.de hat ihre Rechteseite offen
 - **WHEN** orga@beispiel.de hakt „Abholungen löschen“ an und klickt „Abbrechen“, öffnet die Rechteseite erneut, hakt „Tour als PDF ausdrucken“ an und klickt „Speichern“
 - **THEN** die Rollenliste zeigt „Rechte gespeichert: Annahme, 5 Rechte.“
-- **AND** die neu geöffnete Rechteseite zeigt „Konten mit dieser Rolle: annahme@beispiel.de, leitung@beispiel.de, springer@beispiel.de.“, alle 17 Rechte in sieben Gruppen und genau fünf Haken, keinen bei „Abholungen löschen“
+- **AND** die neu geöffnete Rechteseite zeigt „Konten mit dieser Rolle: annahme@beispiel.de, leitung@beispiel.de, springer@beispiel.de.“, alle 19 Rechte in sieben Gruppen und genau fünf Haken, keinen bei „Abholungen löschen“
 - **AND** „Sammeltouren lesen“ ist angehakt und gesperrt mit „Wird für „Tour als PDF ausdrucken“ gebraucht.“; die Verwaltung trägt „privilegiert“
 
 ### Requirement: Verwaltung ohne Selbstvergabe
@@ -96,7 +98,7 @@ Das eingebaute Konto „SuperUser“ hat nie ein Fachrecht, auch wenn ihm eine R
 - **GIVEN** orga@beispiel.de hat die Rolle Orga; alt@beispiel.de hat die Rolle „Kontenpflege“ mit „Benutzer, Rollen und Rechte verwalten“, ist aber gesperrt; SuperUser hat die Rolle Orga; sonst hat kein Konto dieses Recht
 - **WHEN** orga@beispiel.de nimmt in der Rolle Orga den Haken bei „Benutzer, Rollen und Rechte verwalten“ weg und klickt „Speichern“
 - **THEN** oben steht „Danach hätte kein nutzbares Konto mehr das Recht „Benutzer, Rollen und Rechte verwalten“. Nichts wurde gespeichert.“ und die Haken bleiben
-- **AND** die neu geöffnete Rechteseite von Orga zeigt alle 17 Rechte
+- **AND** die neu geöffnete Rechteseite von Orga zeigt alle 19 Rechte
 
 ### Requirement: Startbelegung
 
@@ -113,6 +115,7 @@ Beim Einschalten bekommen die Rollen Orga, Annahme und Tourteam genau diese Rech
 | Sammeltouren lesen | Alle Touren | — | Zugeordnete Touren | — |
 | Tour als PDF ausdrucken | Alle Touren | — | Zugeordnete Touren | — |
 | Sammellisten als Datei ausgeben | Alle Touren | — | — | — |
+| Abholstatus im Einsatz ändern | Alle Touren | — | Zugeordnete Touren | — |
 | Sammeltouren pflegen | Ja | — | — | — |
 | Zettelverteilung lesen und ausgeben | Ja | — | — | — |
 | Zettelverteilung pflegen | Ja | — | — | — |
@@ -128,8 +131,8 @@ Damit sieht die Orga alle Felder, alle Dateien und alle Konten. Die Annahme sieh
 
 - **GIVEN** eine bestehende Datenbank ohne Rollenrechte mit der Rolle Orga (orga@beispiel.de und SuperUser), der Rolle Annahme (annahme@beispiel.de) und team-nord@beispiel.de ohne Rolle; eingetragen sind Verwaltungskonto orga@beispiel.de und die Rollen Orga, Annahme und Tourteam
 - **WHEN** die App startet
-- **THEN** das Log zeigt „Rollenrechte eingeschaltet: Orga 17 Rechte, Annahme 3 Rechte, Tourteam 2 Rechte.“
-- **AND** die Rolle Tourteam ist neu, hat 0 Benutzer und „Sammeltouren lesen“ und „Tour als PDF ausdrucken“ mit „Zugeordnete Touren“
+- **THEN** das Log zeigt „Rollenrechte eingeschaltet: Orga 19 Rechte, Annahme 3 Rechte, Tourteam 3 Rechte.“
+- **AND** die Rolle Tourteam ist neu, hat 0 Benutzer und „Sammeltouren lesen“, „Abholstatus im Einsatz ändern“ und „Tour als PDF ausdrucken“ mit „Zugeordnete Touren“
 - **AND** alle Konten haben ihre bisherigen Rollen und melden sich mit dem bisherigen Passwort an; SuperUser bleibt der Rolle Orga zugeordnet, hat aber kein Fachrecht
 
 ### Requirement: Übergang für bestehende Installationen
@@ -154,5 +157,5 @@ Die Dateiadressen verlangen ab der neuen Version immer eine Anmeldung, auch vor 
 
 - **GIVEN** Rollenrechte sind eingeschaltet; orga@beispiel.de hat danach der Rolle Annahme „Abholungen löschen“ gegeben; in der Konfiguration steht jetzt Annahme für die Vorlage Orga
 - **WHEN** die App erneut startet
-- **THEN** Annahme hat weiter 4 Rechte und Orga 17 Rechte
+- **THEN** Annahme hat weiter 4 Rechte und Orga 19 Rechte
 - **AND** das Log zeigt „Rollenrechte sind schon eingeschaltet. Nichts wurde geändert.“

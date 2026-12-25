@@ -3,6 +3,7 @@
 @inject ApplicationDbService ApplicationDbService
 @inject AccessService AccessService
 
+<PageTitle>Sammeltouren – Christbaum Manager</PageTitle>
 @if (denied is not null)
 {
     @* Das Recht fehlt seit dem Öffnen der Seite: die Zugriffsmeldung statt der Touren. *@
@@ -17,9 +18,10 @@ else
     <header class="ctm-page-head">
         <h1 id="page-title">Sammeltouren</h1>
         <div class="ctm-actions">
+            <a class="ctm-btn" href="collection-tours/map"><CtmIcon Name="pin" />Tourenkarte</a>
             @if (Shows(Rights.ToursMaintain))
             {
-            <a class="ctm-btn primary" href="collection-tour/add">Neue Sammeltour</a>
+            <a class="ctm-btn primary" href="collection-tour/add"><CtmIcon Name="plus" />Neue Sammeltour</a>
             }
             @if (tours is not null && Shows(Rights.ToursExport))
             {
@@ -89,6 +91,7 @@ else
                                 <td class="action-cell">
                                     <div class="ctm-row-actions">
                                         <a class="ctm-btn small" href="collection-tours/@id/registrations">Tour öffnen</a>
+                                        <a class="ctm-btn primary small" href="collection-tours/@id/run"><CtmIcon Name="truck" />Einsatzmodus</a>
                                         @if (Shows(Rights.ToursMaintain))
                                         {
                                         <a class="ctm-btn small" href="collection-tour/edit/@id">Team bearbeiten</a>

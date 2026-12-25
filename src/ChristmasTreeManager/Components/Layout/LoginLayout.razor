@@ -7,8 +7,13 @@
 <PageTitle>Christbaum Manager</PageTitle>
 @* Die Klasse des Rahmens gibt Farben, Schriftgröße und Fokusrahmen; Menü und Konto gibt es vor der Anmeldung nicht. *@
 <div class="ctm-app ctm-login">
+    <div class="ctm-poster">
+        <p>Freiwillige Feuerwehren<br />Stadt Traunstein und Surberg</p>
+        <strong>AKTION<br />Christbaum</strong>
+        <CollectionDate />
+    </div>
     <main class="ctm-login-card" id="main-content" tabindex="-1">
-        <div class="ctm-brand"><span class="ctm-brand-mark"><CtmIcon Name="tree" /></span><span>Christbaum Manager</span></div>
+        <div class="ctm-brand"><CtmBrand /></div>
         @* Dauerhafte Statusausgabe wie im Arbeitsrahmen: bleibt stehen, bis die nächste Aktion oder Navigation sie ersetzt. *@
         <div id="status" class="ctm-status" role="status" aria-live="polite">
             @if (Session.Status is { } status)
@@ -23,7 +28,7 @@
         </div>
         @Body
     </main>
-    <p class="ctm-login-foot">ChristmasTreeManager v1.0.0, Copyright Schoizei Ⓒ 2024</p>
+    <p class="ctm-login-foot">© Schoizei</p>
 </div>
 
 @code {

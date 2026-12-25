@@ -3,15 +3,11 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using Microsoft.AspNetCore.Mvc;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 using System.Data;
 using System.Globalization;
 using System.Linq.Dynamic.Core;
 using System.Reflection;
 using System.Text;
-using Fonts = QuestPDF.Helpers.Fonts;
 
 namespace ChristmasTreeManager.Services;
 
@@ -58,105 +54,11 @@ public class ExportService
         return query;
     }
 
-    public FileStreamResult CollectionToursToPDF(CollectionTourExport? data, string? fileName = null)
-    {
-        using var background = typeof(ExportService).Assembly.GetManifestResourceStream("CollectionTourPdfBackground")
-            ?? throw new InvalidOperationException("PDF-Hintergrund fehlt.");
-        var document = QuestPDF.Fluent.Document.Create(container =>
+    public FileStreamResult CollectionToursToPDF(CollectionTourExport? data, string? fileName = null, TourPrintLink? link = null) =>
+        new(new MemoryStream(CollectionTourSheet.Render(data, link)), "application/pdf")
         {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4);
-                page.MarginHorizontal(1.5f, Unit.Centimetre);
-                page.MarginTop(4.2f, Unit.Centimetre);
-                page.MarginBottom(2.0f, Unit.Centimetre);
-                page.DefaultTextStyle(TextStyle.Default.FontFamily(Fonts.Arial).FontSize(11));
-                page.Background()
-                    .AlignTop()
-                    .ExtendHorizontal()
-                    .Image(background);
-
-                if (data is not null)
-                {
-                    page.Header()
-                        .Text($"Sammeltour: {data.Name}")
-                        .FontSize(22).FontColor("#231F20");
-
-                    page.Content()
-                        .PaddingTop(0.5f, Unit.Centimetre)
-                        .Column(column =>
-                        {
-                            column.Item().Text(text =>
-                            {
-                                text.DefaultTextStyle(x => x.FontSize(12));
-
-                                text.Span("Fahrzeug: ").ExtraBold();
-                                text.Span(data.Vehicle);
-                            });
-                            column.Item().Text(text =>
-                            {
-                                text.DefaultTextStyle(x => x.FontSize(12));
-
-                                text.Span("Fahrer: ").ExtraBold();
-                                text.Span(data.Driver);
-                            });
-                            column.Item().Text(text =>
-                            {
-                                text.DefaultTextStyle(x => x.FontSize(12));
-
-                                text.Span("Teamleiter: ").ExtraBold();
-                                text.Span(data.TeamLeader);
-                            });
-                            column.Item().Text(text =>
-                            {
-                                text.DefaultTextStyle(x => x.FontSize(12));
-
-                                text.Span("Team: ").ExtraBold();
-                                text.Span(data.Staff);
-                            });
-                            column.Item().Text(text =>
-                            {
-                                text.DefaultTextStyle(x => x.FontSize(12));
-
-                                text.Span("Anzahl: ").Bold();
-                                text.Span(data.Registrations.Sum(x => (long)x.TreeCount).ToString());
-                            });
-
-                            column.Item().PaddingTop(0.5f, Unit.Centimetre).Table(table =>
-                            {
-                                table.ColumnsDefinition(columns =>
-                                {
-                                    columns.RelativeColumn(4);
-                                    columns.RelativeColumn(3);
-                                    columns.ConstantColumn(0.5f, Unit.Centimetre);
-                                    columns.RelativeColumn(3);
-                                });
-
-                                long treeSum = 0;
-                                foreach (var item in data.Registrations)
-                                {
-                                    table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.Address}".Trim()).FontSize(10);
-                                    table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.Customer}".Trim());
-                                    table.Cell().Border(1).AlignMiddle().AlignCenter().Text($"{item.TreeCount}".Trim());
-                                    table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.Comment}".Trim());
-                                    treeSum += item.TreeCount;
-                                }
-
-                                table.Cell().ColumnSpan(2).AlignMiddle().AlignRight().Padding(2).Text("Summe Bäume:").FontSize(14).FontColor("#C30707");
-                                table.Cell().ColumnSpan(2).AlignMiddle().AlignLeft().PaddingLeft(3).Text(treeSum.ToString()).FontSize(14).FontColor("#C30707");
-                            });
-                        });
-                }
-            });
-        });
-
-        // use the following invocation
-        //document.ShowInCompanion();
-
-        var result = new FileStreamResult(new MemoryStream(document.GeneratePdf()), "application/pdf");
-        result.FileDownloadName = (!string.IsNullOrEmpty(fileName) ? fileName : "Export") + ".pdf";
-        return result;
-    }
+            FileDownloadName = (string.IsNullOrEmpty(fileName) ? "Export" : fileName) + ".pdf"
+        };
 
     public FileStreamResult DistributionToursToPDF(DistributionTourExport? data, string? fileName = null) =>
         CreateDistributionTourPdf([data], fileName, "text/pdf");
@@ -166,86 +68,10 @@ public class ExportService
 
     private static FileStreamResult CreateDistributionTourPdf(IEnumerable<DistributionTourExport?> tours, string? fileName, string contentType)
     {
-        using var resource = typeof(ExportService).Assembly.GetManifestResourceStream("CollectionTourPdfBackground")
-            ?? throw new InvalidOperationException("PDF-Hintergrund fehlt.");
-        using var background = QuestPDF.Infrastructure.Image.FromStream(resource);
-        var document = QuestPDF.Fluent.Document.Create(container =>
+        return new FileStreamResult(new MemoryStream(DistributionTourSheet.Render(tours)), contentType)
         {
-            foreach (var tour in tours)
-                container.Page(page => DrawDistributionTour(page, tour, background));
-        });
-
-        return new FileStreamResult(new MemoryStream(document.GeneratePdf()), contentType)
-        {
-            FileDownloadName = (!string.IsNullOrEmpty(fileName) ? fileName : "Export") + ".pdf"
+            FileDownloadName = (string.IsNullOrEmpty(fileName) ? "Export" : fileName) + ".pdf"
         };
-    }
-
-    private static void DrawDistributionTour(PageDescriptor page, DistributionTourExport? data, QuestPDF.Infrastructure.Image background)
-    {
-        page.Size(PageSizes.A4);
-        page.MarginHorizontal(1.5f, Unit.Centimetre);
-        page.MarginTop(4.2f, Unit.Centimetre);
-        page.MarginBottom(2.0f, Unit.Centimetre);
-        page.DefaultTextStyle(TextStyle.Default.FontFamily(Fonts.Arial).FontSize(11));
-        page.Background()
-            .AlignTop()
-            .ExtendHorizontal()
-            .Image(background);
-
-        if (data is not null)
-        {
-            page.Header()
-                .Text($"Zetteltour: {data.Name}")
-                .FontSize(22).FontColor("#231F20");
-
-            page.Content()
-                .PaddingTop(0.5f, Unit.Centimetre)
-                .Column(column =>
-                {
-                    column.Item().Text(text =>
-                    {
-                        text.DefaultTextStyle(x => x.FontSize(12));
-
-                        text.Span("Team: ").ExtraBold();
-                        text.Span(data.Staff);
-                    });
-
-                    column.Item().PaddingTop(0.5f, Unit.Centimetre).Table(table =>
-                    {
-                        table.ColumnsDefinition(columns =>
-                        {
-                            columns.RelativeColumn(2);
-                            columns.RelativeColumn(4);
-                            columns.ConstantColumn(1.0f, Unit.Centimetre);
-
-                            columns.RelativeColumn(1);
-
-                            columns.RelativeColumn(2);
-                            columns.RelativeColumn(4);
-                            columns.ConstantColumn(1.0f, Unit.Centimetre);
-                        });
-
-                        long formCount = 0;
-                        foreach (var item in data.Streets)
-                        {
-                            table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.City}".Trim()).FontSize(10);
-                            table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.Name}".Trim());
-                            table.Cell().Border(1).AlignMiddle().AlignCenter().Text($"{item.DistributionTourFormCount}".Trim());
-                            table.Cell().Border(0).AlignMiddle().PaddingLeft(2);
-                            table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.City}".Trim()).FontSize(10);
-                            table.Cell().Border(1).AlignMiddle().PaddingLeft(2).Text($"{item.Name}".Trim());
-                            table.Cell().Border(1).AlignMiddle().AlignCenter().Text($"{item.DistributionTourFormCount}".Trim());
-                            formCount += item.DistributionTourFormCount;
-                        }
-
-                        var total = $"Summe Zettel: {formCount}";
-                        table.Cell().ColumnSpan(3).AlignMiddle().AlignRight().Padding(2).Text(total).FontSize(14).FontColor("#C30707");
-                        table.Cell();
-                        table.Cell().ColumnSpan(3).AlignMiddle().AlignRight().Padding(2).Text(total).FontSize(14).FontColor("#C30707");
-                    });
-                });
-        }
     }
 
     public FileStreamResult ToCSV(IQueryable query, string? fileName = null)
@@ -274,7 +100,7 @@ public class ExportService
         return result;
     }
 
-    public FileStreamResult ToExcel(IQueryable query, string? fileName = null)
+    public FileStreamResult ToExcel(IQueryable query, string? fileName = null, string? tourSheetName = null)
     {
         var columns = GetProperties(query.ElementType);
         var stream = new MemoryStream();
@@ -288,10 +114,11 @@ public class ExportService
             worksheetPart.Worksheet = new Worksheet();
 
             var workbookStylesPart = workbookPart.AddNewPart<WorkbookStylesPart>();
-            GenerateWorkbookStylesPartContent(workbookStylesPart);
+            if (tourSheetName != null) workbookStylesPart.Stylesheet = TourWorkbook.Styles();
+            else GenerateWorkbookStylesPartContent(workbookStylesPart);
 
             var sheets = workbookPart.Workbook.AppendChild(new Sheets());
-            var sheet = new Sheet() { Id = workbookPart.GetIdOfPart(worksheetPart), SheetId = 1, Name = "Sheet1" };
+            var sheet = new Sheet() { Id = workbookPart.GetIdOfPart(worksheetPart), SheetId = 1, Name = tourSheetName ?? "Sheet1" };
             sheets.Append(sheet);
 
             workbookPart.Workbook.Save();
@@ -362,7 +189,7 @@ public class ExportService
 
                 sheetData.AppendChild(row);
             }
-
+            if (tourSheetName != null) TourWorkbook.Layout(worksheetPart.Worksheet, sheetData);
 
             workbookPart.Workbook.Save();
         }

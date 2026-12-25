@@ -15,7 +15,7 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "8.0.0");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.0");
 
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.CollectionTourEntity", b =>
                 {
@@ -99,10 +99,49 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                         });
                 });
 
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.PayPalImportEntity", b =>
+                {
+                    b.Property<string>("PaymentKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("ExtraDonationCents")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("ImportedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RegistrationId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("PaymentKey");
+
+                    b.HasIndex("RegistrationId");
+
+                    b.ToTable("PayPalImports", t =>
+                        {
+                            t.HasTrigger("PayPalImports_Trigger");
+                        });
+                });
+
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.RegistrationEntity", b =>
                 {
                     b.Property<string>("Id")
                         .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CollectionChangedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CollectionChangedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CollectionRevision")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CollectionStatus")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Comment")
                         .IsRequired()
@@ -113,6 +152,9 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
 
                     b.Property<string>("CreatedBy")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CrewNote")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Customer")
@@ -136,6 +178,12 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                     b.Property<string>("Phone")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<double?>("PickupLatitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("PickupLongitude")
+                        .HasColumnType("REAL");
 
                     b.Property<DateTime>("RegistrationDate")
                         .HasColumnType("TEXT");
@@ -205,6 +253,26 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                         });
                 });
 
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.SeasonReportEntity", b =>
+                {
+                    b.Property<int>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("ClosedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Year");
+
+                    b.ToTable("SeasonReports", t =>
+                        {
+                            t.HasTrigger("SeasonReports_Trigger");
+                        });
+                });
+
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.StreetEntity", b =>
                 {
                     b.Property<string>("Id")
@@ -270,6 +338,77 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                         });
                 });
 
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.TourCoverEntity", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CollectionTourId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CollectionTourId");
+
+                    b.ToTable("TourCovers", t =>
+                        {
+                            t.HasTrigger("TourCovers_Trigger");
+                        });
+                });
+
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.TourPassEntity", b =>
+                {
+                    b.Property<string>("Digest")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CollectionTourId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ExpiresUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IssuerId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastAttemptUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PinHash")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Digest");
+
+                    b.HasIndex("CollectionTourId");
+
+                    b.ToTable("TourPasses", t =>
+                        {
+                            t.HasTrigger("TourPasses_Trigger");
+                        });
+                });
+
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.PayPalImportEntity", b =>
+                {
+                    b.HasOne("ChristmasTreeManager.Data.Application.RegistrationEntity", "Registration")
+                        .WithMany()
+                        .HasForeignKey("RegistrationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Registration");
+                });
+
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.RegistrationEntity", b =>
                 {
                     b.HasOne("ChristmasTreeManager.Data.Application.RegistrationPointEntity", "RegistrationPoint")
@@ -302,6 +441,27 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                     b.Navigation("CollectionTour");
 
                     b.Navigation("DistributionTour");
+                });
+
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.TourCoverEntity", b =>
+                {
+                    b.HasOne("ChristmasTreeManager.Data.Application.CollectionTourEntity", "CollectionTour")
+                        .WithMany()
+                        .HasForeignKey("CollectionTourId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("CollectionTour");
+                });
+
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.TourPassEntity", b =>
+                {
+                    b.HasOne("ChristmasTreeManager.Data.Application.CollectionTourEntity", "CollectionTour")
+                        .WithMany()
+                        .HasForeignKey("CollectionTourId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CollectionTour");
                 });
 
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.CollectionTourEntity", b =>

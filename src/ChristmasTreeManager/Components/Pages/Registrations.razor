@@ -16,19 +16,27 @@
             <h1 id="page-title" tabindex="-1">Abholungen</h1>
         </div>
         <div class="ctm-actions">
+            @if (access?.MayImportPayPal == true)
+            {
+                <button type="button" class="ctm-btn" id="paypal-import" disabled="@busy" @onclick="OpenPayPal">
+                    <CtmIcon Name="download" />PayPal-Import
+                </button>
+            }
             @if (Shows(Rights.PickupsExport))
             {
-            @* Vorläufig bis zum Export-Paket: Die Dateien enthalten immer alle Abholungen. *@
-            <div class="ctm-export" role="group" aria-labelledby="export-label" aria-describedby="export-hint">
-                <span id="export-label">Alle Abholungen exportieren</span>
-                <button type="button" class="ctm-btn small" aria-label="Alle Abholungen exportieren als CSV" @onclick="@(() => Export("csv"))"><CtmIcon Name="download" />CSV</button>
-                <button type="button" class="ctm-btn small" aria-label="Alle Abholungen exportieren als Excel" @onclick="@(() => Export("excel"))"><CtmIcon Name="download" />Excel</button>
-                <span class="ctm-hint" id="export-hint">Suche und Filter werden noch nicht in die Datei übernommen.</span>
-            </div>
+                <details class="ctm-export-menu">
+                    <summary class="ctm-btn"><CtmIcon Name="download" />Exportieren</summary>
+                    <div class="ctm-export" role="group" aria-labelledby="export-label" aria-describedby="export-hint">
+                        <span id="export-label">Alle Abholungen exportieren</span>
+                        <span class="ctm-hint" id="export-hint">Suche und Filter werden noch nicht in die Datei übernommen.</span>
+                        <button type="button" class="ctm-btn small" aria-label="Alle Abholungen exportieren als CSV" @onclick="@(() => Export("csv"))"><CtmIcon Name="download" />CSV</button>
+                        <button type="button" class="ctm-btn small" aria-label="Alle Abholungen exportieren als Excel" @onclick="@(() => Export("excel"))"><CtmIcon Name="download" />Excel</button>
+                    </div>
+                </details>
             }
             @if (Shows(Rights.PickupsCreate))
             {
-            <a class="ctm-btn primary" href="registration/add"><CtmIcon Name="plus" />Abholung erfassen</a>
+                <a class="ctm-btn primary" href="registration/add"><CtmIcon Name="plus" />Abholung erfassen</a>
             }
         </div>
     </div>
@@ -41,34 +49,40 @@
                 <input id="f-q" name="q" type="search" autocomplete="off" aria-describedby="f-q-hint" placeholder="z. B. Erika oder Ahornweg 7" @bind="searchText" @bind:event="oninput" />
                 <p class="ctm-hint" id="f-q-hint">Name, Straße mit Hausnummer, Telefon, E-Mail, Betrag oder Kommentar</p>
             </div>
-            <div class="ctm-field">
-                <label for="f-stelle">Annahmestelle</label>
-                <select id="f-stelle" name="stelle" @bind="pointFilter" @bind:after="ApplySearch">
-                    <option value="">Alle</option>
-                    @foreach (var point in points)
-                    {
-                        <option value="@point.Id">@point.Name</option>
-                    }
-                </select>
-            </div>
-            <div class="ctm-field">
-                <label for="f-tour">Tour</label>
-                <select id="f-tour" name="tour" @bind="tourFilter" @bind:after="ApplySearch">
-                    <option value="">Alle</option>
-                    @foreach (var tour in tours)
-                    {
-                        <option value="@(TourPrefix + tour.Id)">@tour.Name</option>
-                    }
-                    <option value="@WithoutTourValue">Ohne Tour</option>
-                </select>
-            </div>
-            <div class="ctm-field">
-                <label for="f-sort">Sortieren</label>
-                <select id="f-sort" name="sort" @bind="sort" @bind:after="ApplySearch">
-                    <option value="@PickupSort.NewestFirst">Neueste zuerst</option>
-                    <option value="@PickupSort.NameAscending">Name A–Z</option>
-                    <option value="@PickupSort.StreetAndHousenumber">Straße und Hausnummer</option>
-                </select>
+            <button type="button" class="ctm-btn ctm-filter-toggle" aria-controls="pickup-filters"
+                    aria-expanded="@(filtersOpen ? "true" : "false")" @onclick="() => filtersOpen = !filtersOpen">
+                <CtmIcon Name="filters" />Filter @(ActiveFilters > 0 ? $"({ActiveFilters})" : "")
+            </button>
+            <div class="ctm-filters @(filtersOpen ? "open" : null)" id="pickup-filters">
+                <div class="ctm-field">
+                    <label for="f-stelle">Annahmestelle</label>
+                    <select id="f-stelle" name="stelle" @bind="pointFilter" @bind:after="ApplySearch">
+                        <option value="">Alle</option>
+                        @foreach (var point in points)
+                        {
+                            <option value="@point.Id">@point.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="ctm-field">
+                    <label for="f-tour">Tour</label>
+                    <select id="f-tour" name="tour" @bind="tourFilter" @bind:after="ApplySearch">
+                        <option value="">Alle</option>
+                        @foreach (var tour in tours)
+                        {
+                            <option value="@(TourPrefix + tour.Id)">@tour.Name</option>
+                        }
+                        <option value="@WithoutTourValue">Ohne Tour</option>
+                    </select>
+                </div>
+                <div class="ctm-field">
+                    <label for="f-sort">Sortieren</label>
+                    <select id="f-sort" name="sort" @bind="sort" @bind:after="ApplySearch">
+                        <option value="@PickupSort.NewestFirst">Neueste zuerst</option>
+                        <option value="@PickupSort.NameAscending">Name A–Z</option>
+                        <option value="@PickupSort.StreetAndHousenumber">Straße und Hausnummer</option>
+                    </select>
+                </div>
             </div>
             @* Solange die Seite nur vorgerendert ist, ist die Schaltfläche gesperrt: Ein Absenden ohne Verbindung trüge den Suchtext in die Adresse. *@
             <button type="submit" class="ctm-btn primary" disabled="@(!RendererInfo.IsInteractive)"><CtmIcon Name="search" />Suchen</button>
@@ -87,8 +101,10 @@
     {
         @if (rows.Count > 0)
         {
+            var treeCount = view.Sum(row => (long)row.TreeCount);
             <div class="ctm-result-line">
                 <p id="result-count">@CountText</p>
+                <p id="result-tree-count">@(treeCount == 1 ? "1 Baum" : $"{treeCount} Bäume")</p>
                 @if (applied.IsFiltered && view.Count > 0)
                 {
                     <button type="button" class="ctm-link-btn" @onclick="ResetSearch">Suche zurücksetzen</button>
@@ -190,6 +206,10 @@
 </div>
 
 @code {
+    private bool filtersOpen;
+    private int ActiveFilters => (string.IsNullOrEmpty(pointFilter) ? 0 : 1)
+        + (string.IsNullOrEmpty(tourFilter) ? 0 : 1) + (sort == PickupSort.NewestFirst ? 0 : 1);
+
     private const string TourPrefix = "tour:";
     private const string WithoutTourValue = "none";
 
@@ -294,7 +314,25 @@
         await ApplySearch();
     }
 
-    // Vorläufig bis zum Paket für Korrektur und Löschen: der bestehende Dialog, erreichbar über eine sichtbare Schaltfläche.
+    private async Task OpenPayPal()
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            Session.ClearStatus();
+            object? result = await DialogService.OpenAsync<PayPalImportDialog>("PayPal-Import", options:
+                new DialogOptions { Width = "min(54rem, 96vw)", ShowClose = false, CloseDialogOnEsc = false });
+            if (result is string message)
+            {
+                await ReloadAsync();
+                Session.ShowStatus(new(StatusKind.Ok, message), NavigationManager.Uri);
+            }
+        }
+        finally { busy = false; }
+        await FocusAsync("paypal-import");
+    }
+
     private async Task EditAsync(PickupRow row)
     {
         if (busy) return;

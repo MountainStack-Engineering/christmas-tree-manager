@@ -42,7 +42,7 @@
 <RadzenColumn SizeMD=12>
     @if (errorVisible)
     {
-        <p class="ctm-err" role="alert">Die Abholung konnte nicht gespeichert werden.</p>
+        <p class="ctm-err" role="alert">@(seasonError ?? "Die Abholung konnte nicht gespeichert werden.")</p>
     }
     <RadzenTemplateForm TItem="Registration" Data="@registration" Visible="@(registration != null && canEdit)" Submit="@FormSubmit">
         <RadzenRow style="margin-bottom: 1rem">
@@ -56,7 +56,7 @@
         </RadzenRow>
         <RadzenRow style="margin-bottom: 1rem">
             <RadzenColumn SizeMD="3">
-                <RadzenLabel Text="Anmeldestelle" Component="RegistrationPointId" style="width: 100%" />
+                <RadzenLabel Text="Annahmestelle" Component="RegistrationPointId" style="width: 100%" />
             </RadzenColumn>
             <RadzenColumn SizeMD="9">
                 <RadzenDropDown Name="RegistrationPointId" Data="@registrationPointsForRegistrationPointId" @bind-Value="@registration!.RegistrationPointId" FilterCaseSensitivity="FilterCaseSensitivity.CaseInsensitive" FilterOperator="StringFilterOperator.StartsWith" AllowFiltering="true" TextProperty="Name" ValueProperty="Id" AllowClear="true" Placeholder="Annahmestelle ausw&auml;hlen..." Style="display: block; width: 100%" />
@@ -156,6 +156,7 @@
 
     protected bool hasChanges = false;
     protected bool canEdit = true;
+    private string? seasonError;
     protected bool errorVisible;
     protected Registration registration = null!;
     protected IEnumerable<RegistrationPoint> registrationPointsForRegistrationPointId = null!;
@@ -214,6 +215,7 @@
         }
         catch (Exception ex)
         {
+            seasonError = (ex as SeasonException)?.Message;
             hasChanges = ex is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException;
             canEdit = !hasChanges;
             errorVisible = true;

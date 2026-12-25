@@ -1,0 +1,86 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@if (error)
+{
+    <p class="run-warning" role="alert">Die Karte konnte nicht geladen werden. Die Liste bleibt verfügbar.</p>
+}
+else
+{
+    <div @ref="element" class="run-map" aria-label="Interaktive Tourenkarte"></div>
+}
+
+@code {
+    [Parameter, EditorRequired] public required List<RunStop> Stops { get; set; }
+    [Parameter, EditorRequired] public required Func<RunStop, string> Color { get; set; }
+    [Parameter] public bool Picking { get; set; }
+    [Parameter] public bool Editing { get; set; }
+    [Parameter] public MapPoint? Pin { get; set; }
+    [Parameter] public EventCallback<MapPoint> OnPin { get; set; }
+    [Parameter] public string? Selected { get; set; }
+    [Parameter] public string? Filter { get; set; }
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+
+    private ElementReference element;
+    private DotNetObjectReference<RunMap>? reference;
+    private IJSObjectReference? module, map;
+    private bool error, disposed, loading;
+    private List<RunStop>? rendered;
+    private string? lastId;
+    private (bool Picking, bool Editing, MapPoint? Pin) options;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (error || disposed || loading || (rendered == Stops && Selected == lastId && options == (Picking, Editing, Pin))) return;
+        loading = true;
+        try
+        {
+            if (firstRender)
+            {
+                reference = DotNetObjectReference.Create(this);
+                module = await JS.InvokeAsync<IJSObjectReference>("import", "./map/collection-map.js");
+                if (disposed) { await module.DisposeAsync(); return; }
+                map = await module.InvokeAsync<IJSObjectReference>("create", element, reference);
+                if (disposed && map != null) { await map.DisposeAsync(); return; }
+            }
+            if (map == null) return;
+            do
+            {
+                rendered = Stops;
+                lastId = Selected;
+                options = (Picking, Editing, Pin);
+                var pins = Stops.Where(s => s.Point != null).Select(s => new
+                {
+                    s.Id, s.Point!.Lat, s.Point.Lng, color = Color(s), label = s.Address
+                }).ToArray();
+                await map.InvokeVoidAsync("update", pins, Selected, Filter, Picking, Editing, Pin);
+            } while (!disposed && (rendered != Stops || lastId != Selected || options != (Picking, Editing, Pin)));
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) when (!disposed)
+        {
+            error = true;
+            StateHasChanged();
+        }
+        finally { loading = false; }
+    }
+
+    [JSInvokable]
+    public Task Place(double latitude, double longitude) =>
+        !disposed && Picking ? OnPin.InvokeAsync(new MapPoint(latitude, longitude)) : Task.CompletedTask;
+
+    [JSInvokable]
+    public Task SelectStop(string id) => disposed ? Task.CompletedTask : OnSelect.InvokeAsync(id);
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        reference?.Dispose();
+        try
+        {
+            if (map != null) await map.DisposeAsync();
+            if (module != null) await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

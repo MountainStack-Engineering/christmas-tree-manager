@@ -1,0 +1,147 @@
+@inject ApplicationDbService Data
+
+<section class="cover-tools" aria-label="Deckblatt">
+    @if (draft == null)
+    {
+        <div class="cover-summary">
+            <img src="images/wappen.webp" alt="" />
+            <div>
+                <strong>Deckblatt enthalten</strong>
+                <small>@(MayIssue ? "Mit Tourcode und PIN · Nur für die Mannschaft" : "Team, Tourdaten und Hinweise")</small>
+            </div>
+            <button type="button" class="ctm-btn" id="cover-open" disabled="@busy" @onclick="() => Open(TourId)">
+                @(CanEdit ? "Deckblatt bearbeiten" : "Ansehen")
+            </button>
+        </div>
+        @if (message != null) { <p role="status">@message</p> }
+    }
+    else
+    {
+        <div class="cover-editor">
+            <div class="export-paper">
+                <TourExportHeader Caption="@(target == null ? "Vorlage für Sammeltouren" : "Deckblatt · " + Name)" />
+                <p class="cover-help">@(target == null
+                    ? "Änderungen gelten für alle Sammeltouren ohne eigenes Deckblatt."
+                    : custom ? "Diese Angaben gelten nur für diese Tour." : CanEdit ? "Speichern erstellt ein eigenes Deckblatt für diese Tour." : "Diese Tour nutzt die gemeinsame Vorlage.")</p>
+                <fieldset disabled="@(!CanEdit || busy)">
+                    @if (target != null)
+                    {
+                        <div class="ctm-field">
+                            <label for="cover-number">Tournummer</label>
+                            <input id="cover-number" name="CoverNumber" maxlength="12" placeholder="z. B. 04" @bind="draft.Number" @bind:event="oninput" />
+                        </div>
+                    }
+                    <div class="ctm-field">
+                        <label for="cover-phone">Kummernummer</label>
+                        <input id="cover-phone" name="CoverPhone" maxlength="38" type="tel" autocomplete="off" @bind="draft.Phone" @bind:event="oninput" />
+                    </div>
+                    <div class="ctm-field cover-wide">
+                        <label for="cover-contact">Ansprechperson und Erreichbarkeit</label>
+                        <input id="cover-contact" name="CoverContact" maxlength="140" autocomplete="off" @bind="draft.Contact" @bind:event="oninput" />
+                    </div>
+                    <div class="ctm-field">
+                        <label for="cover-start">Start und Treffpunkt</label>
+                        <input id="cover-start" name="CoverStart" maxlength="65" @bind="draft.Start" @bind:event="oninput" />
+                    </div>
+                    <div class="ctm-field">
+                        <label for="cover-lunch">Mittagessen</label>
+                        <input id="cover-lunch" name="CoverLunch" maxlength="65" @bind="draft.Lunch" @bind:event="oninput" />
+                    </div>
+                    <div class="ctm-field cover-wide">
+                        <label for="cover-notes">Hinweise für das Team</label>
+                        <textarea id="cover-notes" name="CoverNotes" maxlength="420" rows="4" @bind="draft.Notes" @bind:event="oninput"></textarea>
+                    </div>
+                    <div class="ctm-field cover-wide">
+                        <label for="cover-safety">Sicherheit</label>
+                        <textarea id="cover-safety" name="CoverSafety" maxlength="360" rows="5" @bind="draft.Safety" @bind:event="oninput"></textarea>
+                    </div>
+                </fieldset>
+                <p class="cover-help">Leere Felder entfallen im PDF. Die App ergänzt Team, Tourname und Mengen automatisch.</p>
+                @if (CanEdit && custom)
+                {
+                    <button class="ctm-link-btn" type="button" disabled="@busy" id="cover-reset" @onclick="Reset">
+                        @(confirmReset ? "Zurücksetzen bestätigen" : target == null ? "Grundwerte wiederherstellen" : "Wieder gemeinsame Vorlage verwenden")
+                    </button>
+                }
+            </div>
+            <div class="export-download">
+                @if (error != null) { <p role="alert">@error</p> }
+                <div class="ctm-actions">
+                    @if (CanEdit)
+                    {
+                        <button class="ctm-btn primary" id="cover-save" type="button" disabled="@busy" @onclick="() => Save(false)">
+                            @(target == null ? "Vorlage speichern" : "Deckblatt speichern")
+                        </button>
+                    }
+                    <button type="button" class="ctm-btn" id="cover-cancel" disabled="@busy" @onclick="Close">Zurück</button>
+                </div>
+            </div>
+        </div>
+    }
+    @if (draft == null && CanEdit && TourId != null)
+    {
+        <button type="button" class="ctm-link-btn" id="cover-template" disabled="@busy" @onclick="() => Open(null)">
+            Gemeinsame Vorlage für Sammeltouren bearbeiten
+        </button>
+    }
+</section>
+
+@code {
+    [Parameter] public string? TourId { get; set; }
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public EventCallback<bool> EditingChanged { get; set; }
+    private TourCover? draft;
+    private string? target, error, message;
+    [Parameter] public bool CanEdit { get; set; }
+    [Parameter] public bool MayIssue { get; set; }
+    private bool custom, busy, confirmReset;
+    private Guid revision;
+
+    private async Task Open(string? id)
+    {
+        if (busy) return;
+        busy = true;
+        message = error = null;
+        confirmReset = false;
+        try
+        {
+            var saved = await Data.LoadCover(id);
+            (target, draft, revision, custom) = (id, saved.Text, saved.Revision, saved.Custom);
+            await EditingChanged.InvokeAsync(true);
+        }
+        catch (AccessDeniedException ex) { message = ex.Message; }
+        catch (System.Data.Common.DbException) { message = "Das Deckblatt konnte nicht geladen werden."; }
+        finally { busy = false; }
+    }
+
+    private async Task Reset()
+    {
+        if (confirmReset) await Save(true);
+        else confirmReset = true;
+    }
+
+    private async Task Save(bool reset)
+    {
+        if (busy || draft == null || !CanEdit) return;
+        busy = true;
+        try
+        {
+            await Data.SaveCover(target, revision, reset ? null : draft);
+            message = reset ? "Zurückgesetzt." : target == null ? "Vorlage gespeichert." : "Deckblatt gespeichert.";
+            await Close();
+        }
+        catch (AccessDeniedException ex) { error = ex.Message; }
+        catch (ArgumentException ex) { error = ex.Message; }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException)
+        {
+            error = "Speichern fehlgeschlagen. Die Vorlage oder Tour wurde möglicherweise geändert. Bitte öffne das Deckblatt erneut.";
+        }
+        finally { busy = false; }
+    }
+
+    private async Task Close()
+    {
+        draft = null;
+        await EditingChanged.InvokeAsync(false);
+    }
+}

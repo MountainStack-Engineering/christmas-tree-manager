@@ -1,0 +1,261 @@
+@implements IDisposable
+@inject PayPalImporter Importer
+@inject DialogService Dialog
+@using System.Globalization
+
+<div class="pp" aria-busy="@busy">
+    <div class="pp-scroll">
+    <fieldset disabled="@busy" class="pp-body">
+        <div class="pp-header">
+            <div>
+                <span class="pp-caption">Artikel oder Verwendungszweck</span>
+                <strong>@Importer.Marker</strong>
+            </div>
+            <span class="pp-badge">@(Importer.Live ? "Live" : "Sandbox")</span>
+        </div>
+        @if (!Importer.Ready)
+        {
+            <div class="pp-info">
+                <strong>PayPal-Verbindung einrichten</strong>
+                <p>Für den direkten Abruf braucht die PayPal-App die Berechtigung „Transaction Search“.
+                    Die Administration hinterlegt Client-ID und Secret auf dem Server.</p>
+            </div>
+        }
+        else if (preview is null)
+        {
+            @if (!Importer.Live)
+            {
+                <p class="pp-info">Testkonto · Bestätigte Anmeldungen werden in dieser Datenbank gespeichert.</p>
+            }
+            <div class="pp-query">
+                <label class="ctm-field">Von<input type="date" @bind="from" max="@MaxDate" /></label>
+                <label class="ctm-field">Bis<input type="date" @bind="to" max="@MaxDate" /></label>
+            </div>
+            <p>Bis zu 31 Tage pro Abruf. Neue Zahlungen können mit bis zu drei Stunden Verzögerung erscheinen.</p>
+            <p>Die Vorschau trennt passende Anmeldungen und mögliche Zusatzspenden. Erst die bestätigte Auswahl wird gespeichert.</p>
+        }
+        else
+        {
+            <div class="pp-summary">
+                <div>
+                    <strong>@(preview.Rows.Count + preview.Donations.Count) Treffer</strong> · @(preview.Rows.Count(r => r.Imported) + preview.Donations.Count(d => d.Imported)) bereits übernommen
+                    <small>@from.ToString("dd.MM.yyyy") – @to.ToString("dd.MM.yyyy") · @preview.Scanned Kontobewegungen geprüft</small>
+                </div>
+                <button class="ctm-btn small" type="button" @onclick="Reset">Zeitraum ändern</button>
+            </div>
+            @if (preview.Donations.Count > 0)
+            {
+                <div class="pp-tabs">
+                    <button type="button" aria-pressed="@(!showGifts ? "true" : "false")" @onclick="() => Switch(false)">Anmeldungen · @preview.Rows.Count</button>
+                    <button type="button" id="pp-gifts" aria-pressed="@(showGifts ? "true" : "false")" @onclick="() => Switch(true)">Spenden · @preview.Donations.Count</button>
+                </div>
+            }
+            @if (showGifts)
+            {
+                <p>Nur Spenden für die Aktion auswählen. Die Annahmestelle ergibt sich aus der zugeordneten Anmeldung.</p>
+                @foreach (var gift in preview.Donations.Skip(page * PageSize).Take(PageSize))
+                {
+                    <PayPalDonationCard @key="gift" Gift="gift" Targets="preview.Targets" Changed="StateHasChanged" />
+                }
+            }
+            else
+            {
+            @if (preview.Rows.Count == 0)
+            {
+                <p>Keine passenden Zahlungen im gewählten Zeitraum gefunden.</p>
+            }
+            @if (preview.Rows.Any(r => !r.Imported))
+            {
+                <label class="ctm-field">Annahmestelle für die Auswahl
+                    <select id="pp-point" @bind="point">
+                        <option value="">Bitte auswählen</option>
+                        @foreach (var entry in preview.Points)
+                        {
+                            <option value="@entry.Id">@entry.Name</option>
+                        }
+                    </select>
+                </label>
+                @if (preview.Points.Count == 0)
+                {
+                    <p>Für den Import zuerst eine Annahmestelle anlegen.</p>
+                }
+            }
+            @foreach (var row in preview.Rows.Skip(page * PageSize).Take(PageSize))
+            {
+                var form = row.Form;
+                var source = row.Source;
+                var problem = row.Problem(preview.Streets);
+                var expanded = editing == row;
+                <article @key="row" class="pp-card @(row.Selected ? "chosen" : "")">
+                    <label class="pp-payment">
+                        @if (!row.Imported)
+                        {
+                            <input type="checkbox" @bind="row.Selected" aria-label="@($"{source.Customer} auswählen")" />
+                        }
+                        <span>
+                            <strong>@(string.IsNullOrWhiteSpace(form.Customer) ? "Name fehlt" : form.Customer)</strong>
+                            <span>@(row.Address == "" ? "Keine Adresse übermittelt" : row.Address)</span>
+                        </span>
+                        <strong>@Euro(source.Amount)</strong>
+                    </label>
+                    <small>@source.Day.ToString("dd.MM.yyyy") · @source.Match · @source.TransactionId</small>
+                    @if (row.Imported)
+                    {
+                        <div class="pp-done"><CtmIcon Name="check" /> Bereits übernommen</div>
+                    }
+                    else
+                    {
+                        @if (source.PayerAddress)
+                        {
+                            <span class="pp-warn">Zahleradresse · Abholort prüfen</span>
+                        }
+                        <div class="pp-tools">
+                            <label>Bäume <input class="pp-count" inputmode="numeric" @bind="form.TreeCount" @bind:event="oninput" /></label>
+                            @if (problem != null)
+                            {
+                                <span class="pp-warn">@problem</span>
+                            }
+                            else if (source.Quantity is null)
+                            {
+                                <span class="pp-warn">Keine Menge bei PayPal</span>
+                            }
+                            else
+                            {
+                                <small>PayPal-Menge @source.Quantity</small>
+                            }
+                            <button type="button" class="ctm-btn small" aria-expanded="@expanded" @onclick="() => editing = expanded ? null : row">
+                                <CtmIcon Name="edit" />@(expanded ? "Fertig" : "Bearbeiten")
+                            </button>
+                        </div>
+                        @if (expanded)
+                        {
+                            <div class="pp-fields">
+                                <label class="ctm-field pp-full">Name<input @bind="form.Customer" @bind:event="oninput" /></label>
+                                <label class="ctm-field pp-full">Straße im Sammelgebiet
+                                    <select @bind="form.StreetId">
+                                        <option value="">Bitte zuordnen</option>
+                                        @foreach (var street in preview.Streets)
+                                        {
+                                            <option value="@street.Id">@street.Label</option>
+                                        }
+                                    </select>
+                                </label>
+                                <label class="ctm-field">Hausnummer<input inputmode="numeric" @bind="form.Housenumber" @bind:event="oninput" /></label>
+                                <label class="ctm-field">Zusatz<input @bind="form.HousenumberPostfix" @bind:event="oninput" /></label>
+                                <label class="ctm-field pp-full">E-Mail<input type="email" @bind="form.Mail" /></label>
+                                <label class="ctm-field pp-full">Hinweis für das Sammelteam<input @bind="form.Comment" /></label>
+                            </div>
+                        }
+                        else if (preview.Streets.FirstOrDefault(s => s.Id == form.StreetId) is { } mapped)
+                        {
+                            <small>Abholung · @mapped.Name @form.Housenumber@form.HousenumberPostfix · @mapped.City @mapped.District</small>
+                        }
+                    }
+                </article>
+            }
+            }
+            @if (Total > PageSize)
+            {
+                <div class="pp-summary">
+                    <button class="ctm-btn small" type="button" disabled="@(page == 0)" @onclick="() => page--">Zurück</button>
+                    <span>Seite @(page + 1) von @((Total + PageSize - 1) / PageSize)</span>
+                    <button class="ctm-btn small" type="button" disabled="@((page + 1) * PageSize >= Total)" @onclick="() => page++">Weiter</button>
+                </div>
+            }
+        }
+    </fieldset>
+    </div>
+    @if (error != null)
+    {
+        <div class="pp-error" role="alert">@error</div>
+    }
+    <div class="pp-footer">
+        <button type="button" class="ctm-btn" disabled="@busy" @onclick="() => Dialog.Close()">Schließen</button>
+        @if (preview != null && (preview.Rows.Any(r => !r.Imported) || preview.Donations.Any(d => !d.Imported)))
+        {
+            var selected = preview.Rows.Where(r => r.Selected).ToList();
+            var gifts = preview.Donations.Where(d => d.Selected).ToList();
+            var invalid = selected.Any(r => r.Problem(preview.Streets) != null) ? "Anmeldungen prüfen" :
+                selected.Count > 0 && point == "" ? "Annahmestelle wählen" :
+                gifts.Any(d => d.Problem(preview.Targets) != null) ? "Spenden zuordnen" : null;
+            var total = selected.Sum(r => r.Source.Amount) + gifts.Sum(d => d.Source.Amount);
+            <small role="status">@(invalid ?? $"{selected.Count} Anm. · {gifts.Count} Spenden · {Euro(total)}")</small>
+            <button type="button" class="ctm-btn primary" id="pp-confirm" disabled="@(busy || invalid != null || selected.Count + gifts.Count == 0)" @onclick="Import">
+                @(busy ? "Wird geprüft …" : "Auswahl übernehmen")
+            </button>
+        }
+        else if (Importer.Ready && preview == null)
+        {
+            <button type="button" class="ctm-btn primary" id="pp-fetch" disabled="@busy" @onclick="Fetch">
+                @(busy ? "Abruf läuft …" : "Zahlungen abrufen")
+            </button>
+        }
+    </div>
+</div>
+
+@code {
+    private const int PageSize = 10;
+    private readonly CancellationTokenSource cancellation = new();
+    private DateOnly from = PayPalImporter.Today.AddDays(-6), to = PayPalImporter.Today;
+    private string MaxDate => PayPalImporter.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string? error;
+    private string point = "";
+    private bool busy;
+    private int page;
+    private bool showGifts;
+    private int Total => showGifts ? preview!.Donations.Count : preview!.Rows.Count;
+    private void Switch(bool gifts)
+    {
+        showGifts = gifts;
+        page = 0;
+    }
+    private PayPalPreview? preview;
+    private PayPalDraft? editing;
+
+    private static string Euro(decimal amount) => amount.ToString("C", CultureInfo.GetCultureInfo("de-DE"));
+
+    private void Reset()
+    {
+        preview = null;
+        editing = null;
+        error = null;
+        page = 0;
+    }
+
+    private Task Fetch() => Run(async () =>
+    {
+        preview = await Importer.PreviewAsync(from, to, cancellation.Token);
+        Switch(preview.Rows.All(r => r.Imported) && preview.Donations.Count > 0);
+        var matches = preview.Points.Where(p => p.Name.Trim().Equals("PayPal", StringComparison.OrdinalIgnoreCase)).ToList();
+        point = matches.Count == 1 ? matches[0].Id : "";
+    });
+
+    private Task Import() => Run(async () =>
+    {
+        var count = await Importer.ImportAsync(preview!, point, cancellation.Token);
+        var gifts = preview!.Donations.Count(d => d.Selected);
+        var text = count == 1 ? "Eine Abholung aus PayPal übernommen." : $"{count} Abholungen aus PayPal übernommen.";
+        var donations = gifts == 1 ? "Eine Spende zugeordnet." : $"{gifts} Spenden zugeordnet.";
+        Dialog.Close(count == 0 ? donations : gifts == 0 ? text : $"{text} {donations}");
+    });
+
+    private async Task Run(Func<Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        try { await action(); }
+        catch (AccessDeniedException ex) { Reset(); error = ex.Message; }
+        catch (SeasonException ex) { Reset(); error = ex.Message; }
+        catch (PayPalImportException ex) { error = ex.Message; }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception) { error = "Der Vorgang ist fehlgeschlagen. Bitte die Abholungen prüfen und erneut abrufen."; }
+        finally { busy = false; }
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+}

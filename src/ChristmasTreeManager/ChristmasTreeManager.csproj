@@ -2,6 +2,7 @@
   <PropertyGroup>
     <NoWarn>CS0168,CS1998,BL9993,CS0649,CS0436,0436</NoWarn>
     <TargetFramework>net10.0</TargetFramework>
+    <UserSecretsId>ChristmasTreeManager-Tourmappe-v2</UserSecretsId>
     <ImplicitUsings>enable</ImplicitUsings>
 	<Nullable>enable</Nullable>
 	<ContainerRepository>christmas-tree-manager</ContainerRepository>
@@ -9,17 +10,18 @@
 	
   <ItemGroup>
     <PackageReference Include="DocX" Version="5.0.0" />
+    <PackageReference Include="QRCoder" Version="1.7.0" />
     <PackageReference Include="QuestPDF" Version="2025.7.4" />
     <PackageReference Include="Radzen.Blazor" Version="*" />
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.3.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0">
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.0" />
-    <PackageReference Include="Microsoft.AspNetCore.HeaderPropagation" Version="10.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.HeaderPropagation" Version="10.0.16" />
     <PackageReference Include="Microsoft.AspNetCore.OData" Version="9.4.1" />
     <PackageReference Include="Toolbelt.Blazor.HotKeys2" Version="6.0.1" />
   </ItemGroup>
@@ -29,7 +31,9 @@
     <ProjectReference Include="..\ChristmasTreeManager.Infrastructure.Sqlite\ChristmasTreeManager.Infrastructure.Sqlite.csproj" />
   </ItemGroup>	
   <ItemGroup>
-    <EmbeddedResource Include="wwwroot/images/pdf-background.png" LogicalName="CollectionTourPdfBackground" />
+    <EmbeddedResource Include="wwwroot/map/addresses.txt" LogicalName="CollectionAddresses" />
+    <EmbeddedResource Include="wwwroot/images/wappen.webp" LogicalName="TourCrest" />
+    <EmbeddedResource Include="wwwroot/images/feuerwehr.webp" LogicalName="TourTruck" />
   </ItemGroup>
 
 </Project>

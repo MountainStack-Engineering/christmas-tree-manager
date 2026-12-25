@@ -1,0 +1,9 @@
+@using System.Globalization
+@inject IConfiguration Configuration
+
+@if (DateOnly.TryParseExact(Configuration["Aktion:Abholtag"], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+{
+    <time class="ctm-collection-date" datetime="@date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">
+        <CtmIcon Name="calendar" />@date.ToString("dddd, d. MMMM yyyy", CultureInfo.GetCultureInfo("de-DE"))
+    </time>
+}

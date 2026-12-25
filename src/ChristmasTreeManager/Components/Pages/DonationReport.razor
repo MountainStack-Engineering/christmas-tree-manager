@@ -1,0 +1,61 @@
+@using System.Globalization
+<section class="ctm-card donation-report" aria-labelledby="gift-head">
+    <div class="ctm-panel-head">
+        <h2 id="gift-head">Spenden je Annahmestelle</h2>
+        <select aria-label="Spenden sortieren nach" @bind="sort">
+            <option value="sum">Höchste Summe</option>
+            <option value="average">Ø pro Anmeldung</option>
+            <option value="point">Name A–Z</option>
+        </select>
+    </div>
+    <div class="donation-legend">
+        <span>Bei Anmeldung <strong>@Euro(Data.Points.Sum(p => p.AtSignup))</strong></span>
+        <span>Später per PayPal <strong>@Euro(Data.Points.Sum(p => p.Extra))</strong></span>
+    </div>
+    @foreach (var point in Points.Take(all ? int.MaxValue : 5))
+    {
+        <details class="donation-line">
+            <summary>
+                <span>@point.Name</span>
+                <span class="donation-band" aria-hidden="true">
+                    <i style="width:@Width(point.AtSignup)"></i><i style="width:@Width(point.Extra)"></i>
+                </span>
+                <strong>@Euro(point.Donations)</strong>
+                <small>Ø @Euro(point.Average)</small>
+                <CtmIcon Name="next" />
+            </summary>
+            <dl>
+                <div><dt>Anmeldungen</dt><dd>@point.Pickups</dd></div>
+                <div><dt>Einnahmen</dt><dd>@Euro(point.Revenue)</dd></div>
+                <div><dt>Bei Anmeldung</dt><dd>@Euro(point.AtSignup)</dd></div>
+                <div><dt>Später per PayPal</dt><dd>@Euro(point.Extra)</dd></div>
+                <div><dt>Anteil aller Spenden</dt><dd>@((Data.Donations > 0 ? point.Donations / Data.Donations : 0)?.ToString("P1", German))</dd></div>
+            </dl>
+        </details>
+    }
+    @if (Data.Points.Count > 5)
+    {
+        <button type="button" class="ctm-btn small" @onclick="() => all = !all">@(all ? "Weniger anzeigen" : $"Alle {Data.Points.Count} Annahmestellen")</button>
+    }
+    @if (Data.Unassigned > 0)
+    {
+        <p>Weitere @Euro(Data.Unassigned) stammen aus PayPal-Spenden zu inzwischen gelöschten Anmeldungen.</p>
+    }
+    <p>Bei der Anmeldung zählt der Betrag über @Euro(PickupOverview.PricePerTree) je Baum als Spende. Der Durchschnitt bezieht sich auf alle Anmeldungen der Stelle.</p>
+</section>
+@code {
+    [Parameter, EditorRequired] public required PickupOverview Data { get; set; }
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+    private bool all;
+    private string sort = "sum";
+    private IEnumerable<PointTotal> Points => sort switch
+    {
+        "average" => Data.Points.OrderByDescending(p => p.Average),
+        "point" => Data.Points.OrderBy(p => p.Name, StringComparer.Create(German, true)),
+        _ => Data.Points.OrderByDescending(p => p.Donations)
+    };
+    private static string Euro(double? amount) => (amount ?? 0).ToString("C", German);
+    private double largest;
+    protected override void OnParametersSet() => largest = Data.Points.Max(p => p.Donations) ?? 0;
+    private string Width(double? value) => (largest > 0 ? 100 * (value ?? 0) / largest : 0).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+}

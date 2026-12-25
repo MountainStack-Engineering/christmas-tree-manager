@@ -36,17 +36,30 @@ else
     var count = printPreview?.Tours.Count ?? rows.Count;
     var sum = printPreview?.Tours.Sum(tour => tour.FormCount)
         ?? (detail is null ? 0 : format == Pdf ? detail.FormCount : rows.Cast<Street>().Sum(street => (long)street.DistributionTourFormCount));
-<div class="ctm-tour-export">
-    <div class="ctm-field">
-        <label for="tour-export-format">Format</label>
-        <select id="tour-export-format" name="TourExportFormat" value="@format" disabled="@loadingList" @onchange="ChangeFormat">
-            <option value="@Pdf">PDF zum Ausdrucken</option>
-            @if (detail is null || mayStreets)
-            {
-                <option value="@Csv">CSV</option>
-                <option value="@Excel">Excel</option>
-            }
-        </select>
+<div class="ctm-tour-export collection-export flyer-export">
+    <div class="export-settings">
+        <div class="ctm-field">
+            <label for="tour-export-format">Format</label>
+            <select id="tour-export-format" name="TourExportFormat" value="@format" disabled="@loadingList" @onchange="ChangeFormat">
+                <option value="@Pdf">PDF zum Ausdrucken</option>
+                @if (detail is null || mayStreets)
+                {
+                    <option value="@Csv">CSV</option>
+                    <option value="@Excel">Excel</option>
+                }
+            </select>
+        </div>
+        @if (!loadingList && !previewFailed)
+        {
+            <dl>
+                <div><dt>Umfang</dt><dd id="tour-export-scope">@(printPreview is null ? Scope(count, sum) : "Zetteltouren mit Straßen")</dd></div>
+                <div><dt>@(printPreview is null ? "Zeilen" : "Touren")</dt><dd id="tour-export-count">@count</dd></div>
+                @if (printPreview is not null)
+                {
+                    <div><dt>Zettel insgesamt</dt><dd id="tour-export-sum">@sum</dd></div>
+                }
+            </dl>
+        }
     </div>
 
     @if (loadingList)
@@ -59,69 +72,73 @@ else
     }
     else
     {
-        <dl class="ctm-tour-team">
-            <div><dt>Umfang</dt><dd id="tour-export-scope">@(printPreview is null ? Scope(count, sum) : "Zetteltouren mit Straßen")</dd></div>
-            <div><dt>Reihenfolge</dt><dd>@(detail is null ? "Nach Namen" : "Nach Straßennamen")</dd></div>
-            <div><dt>Dateiname</dt><dd id="tour-export-filename">@filename.@extension</dd></div>
-            <div><dt>@(printPreview is null ? "Zeilen" : "Touren")</dt><dd id="tour-export-count">@count</dd></div>
-            @if (printPreview is not null)
-            {
-                <div><dt>Zettel insgesamt</dt><dd id="tour-export-sum">@sum</dd></div>
-            }
-        </dl>
-
+        <div class="export-caption">
+            <strong>Vorschau</strong>
+            <span>@(detail is null ? "Nach Namen" : "Nach Straßennamen")</span>
+        </div>
         @if (printPreview is not null)
         {
             var empty = printPreview.EmptyTourCount;
             var zero = printPreview.Tours.Count(tour => tour.FormCount == 0);
-            @if (empty > 0)
-            {
-                <p id="tour-export-empty-tours">@(empty == 1 ? "1 Tour ohne Straßen fehlt im PDF." : $"{empty} Touren ohne Straßen fehlen im PDF.")</p>
-            }
-            @if (zero > 0)
-            {
-                <p id="tour-export-zero-forms">@(zero == 1 ? "1 Tour mit 0 Zetteln ist im PDF enthalten." : $"{zero} Touren mit 0 Zetteln sind im PDF enthalten.")</p>
-            }
-            @if (printPreview.UnassignedStreetCount is > 0 and int unassigned)
-            {
-                <p id="tour-export-unassigned-streets">@(unassigned == 1 ? "1 Straße ist keiner Zetteltour zugeordnet." : $"{unassigned} Straßen sind keiner Zetteltour zugeordnet.")</p>
-            }
             @if (count == 0)
             {
                 <p id="tour-export-no-print" role="status">Keine druckbare Zetteltour. Ordnen Sie zuerst einer Tour mindestens eine Straße zu.</p>
             }
             else
             {
-                <section id="tour-export-preview" aria-label="Vorschau">
-                    <h2>Vorschau</h2>
-                    <ul>
+                <section id="tour-export-preview" aria-label="Vorschau" class="export-paper">
+                    <TourExportHeader Caption="Zetteltouren" />
+                    <p class="export-band">Sammeldruck · Zwei Exemplare pro Tour</p>
+                    <ol>
                         @foreach (var tour in printPreview.Tours.Take(PreviewRows))
                         {
-                            <li class="ctm-tour-export-row">@tour.Name · @tour.StreetCount @(tour.StreetCount == 1 ? "Straße" : "Straßen") · @tour.FormCount Zettel</li>
+                            <li class="ctm-tour-export-row">
+                                <strong>@tour.Name</strong>
+                                <span>@tour.StreetCount @(tour.StreetCount == 1 ? "Straße" : "Straßen")</span>
+                                <b>@tour.FormCount Zettel</b>
+                            </li>
                         }
-                    </ul>
+                    </ol>
+                    <p class="export-total">Summe Zettel: @sum</p>
                 </section>
+            }
+            @if (empty > 0 || zero > 0 || printPreview.UnassignedStreetCount > 0)
+            {
+                <aside class="flyer-notices" aria-label="Hinweise zum Sammeldruck">
+                    @if (empty > 0)
+                    {
+                        <p id="tour-export-empty-tours">@(empty == 1 ? "1 Tour ohne Straßen fehlt im PDF." : $"{empty} Touren ohne Straßen fehlen im PDF.")</p>
+                    }
+                    @if (zero > 0)
+                    {
+                        <p id="tour-export-zero-forms">@(zero == 1 ? "1 Tour mit 0 Zetteln ist im PDF enthalten." : $"{zero} Touren mit 0 Zetteln sind im PDF enthalten.")</p>
+                    }
+                    @if (printPreview.UnassignedStreetCount is > 0 and int unassigned)
+                    {
+                        <p id="tour-export-unassigned-streets">@(unassigned == 1 ? "1 Straße ist keiner Zetteltour zugeordnet." : $"{unassigned} Straßen sind keiner Zetteltour zugeordnet.")</p>
+                    }
+                </aside>
             }
         }
         else if (format == Pdf && detail is not null)
         {
             var tour = detail.Tour;
-            <section id="tour-export-preview" aria-label="Vorschau">
-                <h2>Zetteltour: @tour.Name</h2>
-                <p>Team: @tour.Staff</p>
+            <section id="tour-export-preview" aria-label="Vorschau" class="export-paper">
+                <TourExportHeader Caption="@($"Zetteltour: {tour.Name}")" />
+                <p class="flyer-team"><b>Team: </b>@(string.IsNullOrWhiteSpace(tour.Staff) ? "—" : tour.Staff)</p>
                 @if (count == 0)
                 {
-                    <p>Keine Zeilen. Der Ausdruck enthält nur Kopf, Team und die Summe 0.</p>
+                    <p class="export-empty">Keine Zeilen. Der Ausdruck enthält nur Kopf, Team und die Summe 0.</p>
                 }
                 else
                 {
-                    <p>Jede Zeile steht zweimal nebeneinander, zum Auseinanderschneiden.</p>
+                    <p class="export-band">Zwei Exemplare zum Auseinanderschneiden</p>
                 }
                 @foreach (var street in detail.Streets.Take(PreviewRows))
                 {
-                    <p class="ctm-tour-export-row"><span>@street.City, @street.Name, @street.DistributionTourFormCount</span> · <span>@street.City, @street.Name, @street.DistributionTourFormCount</span></p>
+                    <p class="ctm-tour-export-row flyer-pair"><span>@StreetLine(street)</span><i> · </i><span aria-hidden="true">@StreetLine(street)</span></p>
                 }
-                <p><span>Summe Zettel: @sum</span> · <span>Summe Zettel: @sum</span></p>
+                <p class="export-total flyer-pair"><span>Summe Zettel: @sum</span><i> · </i><span aria-hidden="true">Summe Zettel: @sum</span></p>
             </section>
         }
         else
@@ -158,17 +175,26 @@ else
             <p class="ctm-muted" id="tour-export-more">… und @remaining weitere @items.</p>
         }
     }
-    <div class="ctm-actions">
-        @if (!loadingList && !previewFailed && (printPreview is null || count > 0))
+    <div class="export-download">
+        @if (!loadingList && !previewFailed)
         {
-            <a class="ctm-btn primary" href="@Href()" download><CtmIcon Name="download" />Datei herunterladen</a>
+            <div class="export-file">Dateiname<strong id="tour-export-filename">@filename.@extension</strong></div>
         }
-        <button type="button" class="ctm-btn" @onclick="@(() => Dialogs.Close())">Schließen</button>
+        <div class="ctm-actions">
+            @if (!loadingList && !previewFailed && (printPreview is null || count > 0))
+            {
+                <a class="ctm-btn primary" href="@Href()" download><CtmIcon Name="download" />Datei herunterladen</a>
+            }
+            <button type="button" class="ctm-btn" @onclick="@(() => Dialogs.Close())">Schließen</button>
+        </div>
     </div>
 </div>
 }
 
 @code {
+    private static RenderFragment StreetLine(Street street) =>
+        @<text><small>@street.City</small><i>, </i><strong>@street.Name</strong><i>, </i><b>@street.DistributionTourFormCount</b></text>;
+
     private const string Pdf = "pdf";
     private const string Csv = "csv";
     private const string Excel = "excel";
@@ -273,13 +299,10 @@ else
     /// <summary>Dieselbe Auswahl wie die Straßendatei aus <see cref="Href"/>: Straßen der Zetteltour nach Namen und ID.</summary>
     private static Query StreetFileQuery(string id) => new()
     {
-        Filter = $"x => x.DistributionTourId == {Literal(id)}",
+        Filter = DistributionTourFiles.StreetFilter(id),
         OrderBy = "Name,Id",
         Expand = "CollectionTour,DistributionTour"
     };
-
-    /// <summary>Die ID als Zeichenkette im Filterausdruck; Rückstrich und Anführungszeichen sind maskiert.</summary>
-    private static string Literal(string id) => $"\"{id.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"";
 
     private string Scope(int count, long sum) => detail is null
         ? $"{(count == 1 ? "1 Zetteltour" : $"Alle {count} Zetteltouren")}, nach Namen sortiert"
@@ -296,7 +319,7 @@ else
         var id = detail.Tour.Id!;
         if (format == Pdf) return $"export/distributiontours/{Uri.EscapeDataString(id)}/streets/pdf";
 
-        var filter = Uri.EscapeDataString($"x => x.DistributionTourId == {Literal(id)}");
+        var filter = Uri.EscapeDataString(DistributionTourFiles.StreetFilter(id));
         return $"export/streets/{format}(fileName='{DistributionTourFiles.DetailName(detail.Tour.Name)}')?$filter={filter}&$orderby=Name,Id&$expand=CollectionTour,DistributionTour";
     }
 }

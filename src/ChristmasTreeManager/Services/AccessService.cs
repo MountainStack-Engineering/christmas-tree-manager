@@ -68,6 +68,11 @@ public sealed class Access
     /// <summary>Der Rechte-Editor: nur mit eingeschalteten Rechten und dem Verwaltungsrecht.</summary>
     public bool MayEditRights => Authenticated && Active && (Developer || Grants.ContainsKey(Rights.Admin));
 
+    public bool MayViewSeasons => (Active || Developer) && Has(Rights.PickupsRead) && Has(Rights.Money);
+    public bool MayCloseSeason => MayViewSeasons && Has(Rights.Admin) && Has(Rights.PickupsDelete);
+
+    public bool MayImportPayPal => (Active || Developer) && Has(Rights.PayPalImport) && Has(Rights.PickupsCreate) && Has(Rights.PickupsRead);
+
     /// <summary>Die Meldung einer Seite ohne das Recht.</summary>
     public string DeniedText(string right) => Rights.Denied(Rights.Missing(right));
 }
