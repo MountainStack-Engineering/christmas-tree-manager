@@ -102,8 +102,8 @@
     .export-download { padding-bottom: 10px; flex-direction: column; align-items: stretch; gap: 8px; padding-top: 8px; }
     .export-file strong { display: inline; margin-left: 6px; font-size: 13px; }
     .export-download .ctm-actions { gap: 6px; }
-    .export-download .ctm-actions .ctm-btn { flex: 0 0 auto; padding: 8px; }
-    .export-download .ctm-actions .primary { flex: 1; }
+    .export-download .ctm-actions .ctm-btn { padding-inline: 3px; }
+    .export-download .ctm-btn .ctm-ic { display: none; }
 }
 
 /* Zetteltouren: zwei identische Hälften auf dem A4-Blatt. */

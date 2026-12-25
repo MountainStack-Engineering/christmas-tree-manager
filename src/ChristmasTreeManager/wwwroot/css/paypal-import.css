@@ -38,16 +38,17 @@
 .pp-footer small { margin-left: auto; font-weight: 700; }
 .pp-error { background: var(--ctm-error-bg); color: var(--ctm-error); margin: 0 12px 8px; }
 .pp .ctm-btn { min-height: 44px; }
+@media (max-width: 820px) {
+    .pp-footer { flex-wrap: wrap; align-items: stretch; }
+    .pp-footer .ctm-btn { flex: 1 1 0; min-width: 0; padding: 6px; font-size: 14px; line-height: 1.2; white-space: normal; }
+}
 @media (max-width: 580px) {
     .pp-body, .pp-footer, .pp-header, .pp-card { padding: 12px; }
     .pp-body, .pp-header, .pp-tools, .pp-payment, .pp-footer { gap: 9px; }
     .pp-header strong { font-size: 16px; }
-    .pp-footer { flex-wrap: wrap; }
     .pp-footer small { order: -1; width: 100%; }
-    .pp-footer .ctm-btn { flex: 1 1 auto; padding: 8px; }
     .pp-warn, .pp-tools small { order: 1; }
     .pp-query { grid-template-columns: 1fr; }
-    .pp-summary .ctm-btn { min-height: 36px; }
     .pp-header { align-items: flex-start; }
     .pp-card .pp-tools { gap: 6px; }
     .pp .pp-payment { font-size: 15px; }

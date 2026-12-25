@@ -553,7 +553,33 @@ a:focus {
     .ctm-page h1 { font-size: 1.55rem; }
     .ctm-page-head { margin-bottom: 14px; }
     .ctm-page-head .ctm-actions { width: 100%; }
-    .ctm-actions > .ctm-btn { flex: 1; white-space: normal; text-align: center; }
+    /* Gleich große Aktionen auch bei gemischten Links, Buttons und Exportmenüs. */
+    .ctm-actions, .ctm-form-actions {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-rows: 1fr;
+        align-items: stretch;
+        gap: 8px;
+    }
+    .ctm-actions .ctm-btn, .ctm-form-actions .ctm-btn, .ctm-searchbar > .ctm-btn {
+        min-width: 0;
+        padding: 6px;
+        gap: 6px;
+        font-size: 14px;
+        line-height: 1.2;
+        text-align: center;
+        white-space: normal;
+        text-wrap: balance;
+        overflow-wrap: normal;
+    }
+    nav.ctm-actions { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
+    .ctm-form-actions :is(.ctm-spacer, .ctm-grow) { display: none; }
+    .ctm-form-actions .rz-button { flex: 1 1 0; min-width: 0; min-height: 44px; padding-inline: 5px; }
+    .ctm-streets .ctm-actions .rz-splitbutton { display: flex; }
+    .ctm-streets .ctm-actions .rz-splitbutton > :first-child { flex: 1; }
+    .ctm-streets .ctm-actions .rz-button { padding-inline: 8px; }
+    .ctm-streets .ctm-actions .rz-splitbutton-menubutton { min-width: 44px; }
     .ctm-searchbar { flex-direction: column; align-items: stretch; padding: 14px; }
     .ctm-searchbar:has(.ctm-filters) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .ctm-searchbar > .ctm-field, .ctm-searchbar .ctm-filters { grid-column: 1 / -1; }
@@ -572,10 +598,7 @@ a:focus {
     .ctm-form-layout .ctm-group legend { left: 6px; }
     .ctm-form-layout .ctm-group { padding-top: 52px; }
     .ctm-tour-hint { font-size: 14px; }
-    .ctm-form-actions.sticky .ctm-btn { padding-inline: 10px; font-size: 14px; }
     .ctm-form-actions.sticky { gap: 6px; }
-    .ctm-form-actions.sticky .ctm-spacer { display: none; }
-    .ctm-form-actions.sticky .ctm-btn.ghost { flex-basis: 100%; }
     .ctm-main :focus { scroll-margin-block: 74px 198px; }
     .ctm-main .ctm-tour-form, .ctm-main .ctm-tour-correction { padding: 14px; }
     .ctm-street-tabs { gap: 6px; margin: 0; }
@@ -610,9 +633,12 @@ a:focus {
     .ctm-grid-choice:not(:has(:checked)) + div .rz-data-row td.ctm-street-collection,
     .ctm-grid-choice:not(:has(:checked)) + div .rz-data-row td.ctm-street-distribution { display: grid; grid-template-columns: 41% minmax(0, 1fr); }
     .ctm-grid-choice:not(:has(:checked)) + div .rz-data-row .ctm-badge { white-space: normal; }
-    .ctm-page-head .ctm-actions:has(.ctm-export-menu) { justify-content: space-between; }
-    .ctm-export-menu .ctm-export { left: 0; right: auto; padding: 14px; }
-    .ctm-page-head .ctm-actions > .ctm-btn, .ctm-export-menu .ctm-btn { padding-inline: 10px; font-size: 14px; white-space: normal; text-align: center; }
+    .ctm-page-head .ctm-actions:has(> .ctm-export) { grid-auto-flow: row; grid-auto-rows: auto; }
+    .ctm-export .ctm-btn { flex: 1; }
+    .ctm-actions:has(> .ctm-export-menu) { position: relative; }
+    .ctm-export-menu { position: static; }
+    .ctm-export-menu summary { height: 100%; width: 100%; }
+    .ctm-export-menu .ctm-export { inset-inline: 0; margin-inline: auto; width: min(100%, 360px); padding: 14px; }
     .ctm-pickup-form .ctm-fields .span-2:has(input[type="date"]) { grid-column: span 2; }
     .ctm-pickup-form .ctm-group:nth-of-type(2) .span-3 { grid-column: span 1; }
     .ctm-pickup-form .ctm-group:nth-of-type(2) label { min-height: 3em; }
@@ -655,7 +681,6 @@ a:focus {
         position: sticky; bottom: calc(65px + env(safe-area-inset-bottom)); z-index: 4;
         background: var(--ctm-bg); padding: 10px 0; border-top: 1px solid var(--ctm-line);
     }
-    .ctm-form-actions .ctm-btn { flex: 1; white-space: normal; }
     .ctm-kbd { display: none; }
     .ctm-table thead { display: none; }
     .ctm-table, .ctm-table tbody, .ctm-table tr, .ctm-table td { display: block; width: 100%; }
@@ -670,11 +695,27 @@ a:focus {
     .ctm-table td.title-cell::before { content: none; }
     /* In der Karte stehen „Bearbeiten“ und „Löschen“ klar getrennt untereinander. */
     .ctm-table td.action-cell { display: block; margin-top: 8px; }
-    .ctm-row-actions { flex-direction: column; gap: 12px; }
+    .ctm-row-actions { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; gap: 12px; }
     .ctm-row-actions .ctm-btn { width: 100%; }
     .ctm-login { padding: 16px 12px; align-content: center; }
     .ctm-login-card { padding: 20px 16px; }
     .ctm-facts { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 519px) {
+    .ctm-page-head .ctm-actions:has(> :nth-child(3)), .ctm-campaign .ctm-actions:has(> :nth-child(3)) {
+        grid-auto-flow: row;
+    }
+    .ctm-actions:has(> :nth-child(3)) .ctm-export-menu { position: relative; }
+    .ctm-form-actions:has(> :nth-child(3)) .ctm-btn { padding-inline: 2px; font-size: 13px; }
+    .ctm-form-actions:has(> :nth-child(3)) .ctm-ic { display: none; }
+}
+
+@media (max-width: 359px) {
+    .ctm-page-head .ctm-actions { grid-auto-flow: row; }
+    .ctm-export-menu { position: relative; }
+    .ctm-street-tabs .ctm-btn { padding-inline: 2px; }
+    .ctm-tour-grid .ctm-actions .ctm-ic { display: none; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
