@@ -21,6 +21,7 @@ public sealed partial class PayPalDraft
 {
     internal PayPalPayment Source { get; }
     public bool Imported { get; }
+    public string? ReviewReason { get; internal set; }
     public bool Selected { get; set; }
     public PickupForm Form { get; }
     public string Address => string.Join(", ", new[] { Source.Address, Source.Extra,
@@ -64,6 +65,18 @@ public sealed partial class PayPalDraft
         return null;
     }
 
+    internal string? AutomaticProblem(List<PayPalStreet> streets)
+    {
+        if (Problem(streets) is { } problem) return problem;
+        if (Source.PayerAddress) return "Nur Zahleradresse vorhanden · Abholort bestätigen";
+        if (Source.MixedCart) return "Gemischter Warenkorb · Betrag und Baumzahl prüfen";
+        if (Source.Quantity is not { } trees) return "Baumzahl fehlt oder ist unklar";
+        if (Source.Amount < trees * (decimal)PickupOverview.PricePerTree) return "Betrag zu niedrig für die Baumzahl";
+        if (Source.Extra != "" && StreetNumber().IsMatch(Source.Address))
+            return "Adresszusatz prüfen und ggf. als Hinweis übernehmen";
+        return null;
+    }
+
     internal RegistrationEntity Prepare(string pointId, List<PayPalStreet> streets)
     {
         if (Problem(streets) is { } problem) throw new PayPalImportException($"{Form.Customer} · {problem}");
@@ -77,7 +90,18 @@ public sealed partial class PayPalDraft
 }
 
 public sealed record PayPalPreview(DateOnly From, DateOnly To, int Scanned, List<PayPalDraft> Rows,
-    List<PayPalStreet> Streets, List<PayPalPoint> Points, List<PayPalDonation> Donations, List<DonationTarget> Targets);
+    List<PayPalStreet> Streets, List<PayPalPoint> Points, List<PayPalDonation> Donations, List<DonationTarget> Targets)
+{
+    internal bool SeasonRange { get; init; }
+    internal string? PayPalPointId
+    {
+        get
+        {
+            var points = Points.Where(p => p.Name.Trim().Equals("PayPal", StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+            return points.Count == 1 ? points[0].Id : null;
+        }
+    }
+}
 
 public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService access, IHttpClientFactory clients, IConfiguration config)
 {
@@ -95,7 +119,7 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         return current;
     }
 
-    private async Task<PayPalReport> Fetch(DateOnly from, DateOnly to, CancellationToken token)
+    private async Task<PayPalReport> Fetch(DateOnly from, DateOnly to, CancellationToken token, bool season)
     {
         var firstYear = ActionSeason.Year(from.ToDateTime(TimeOnly.MinValue));
         var lastYear = ActionSeason.Year(to.ToDateTime(TimeOnly.MinValue));
@@ -103,7 +127,7 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         if (await db.SeasonReports.AnyAsync(s => s.Year >= firstYear && s.Year <= lastYear, token))
             throw new SeasonException("Im Zeitraum liegt eine abgeschlossene Aktion. Bitte nur offene Tage auswählen.");
-        try { return await api.Read(from, to, Marker, token); }
+        try { return season ? await api.ReadSeason(from, to, token) : await api.Read(from, to, Marker, token); }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         { throw new PayPalImportException("PayPal antwortet zu langsam. Bitte erneut abrufen."); }
         catch (HttpRequestException) { throw new PayPalImportException("PayPal ist gerade nicht erreichbar. Bitte erneut versuchen."); }
@@ -114,16 +138,33 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         db.Streets.AsNoTracking().OrderBy(s => s.Name).ThenBy(s => s.LowestHouseNumber)
             .Select(s => new PayPalStreet(s.Id, s.Name, s.ZipCode, s.City, s.District, s.LowestHouseNumber, s.HighestHouseNumber));
 
-    public async Task<PayPalPreview> PreviewAsync(DateOnly from, DateOnly to, CancellationToken token = default)
+    public Task<PayPalPreview> PreviewAsync(DateOnly from, DateOnly to, CancellationToken token = default) =>
+        PreviewAsync(from, to, false, token);
+
+    internal async Task<PayPalPreview> PreviewAsync(DateOnly from, DateOnly to, bool season, CancellationToken token)
     {
         await Authorize(token);
-        var report = await Fetch(from, to, token);
+        var report = await Fetch(from, to, token, season);
         var current = await Authorize(token);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var keys = report.Payments.Select(p => p.Key).ToList();
+        var preview = await BuildAsync(db, report, from, to, current.Has(Rights.Money), token);
+        if (season)
+        {
+            await PayPalAutoSync.AssessAsync(db, preview, config, token);
+            // The dialog validates editable fields again on every change.
+            foreach (var row in preview.Rows.Where(r => r.Problem(preview.Streets) != null))
+                row.ReviewReason = null;
+        }
+        return preview with { SeasonRange = season };
+    }
+
+    internal static async Task<PayPalPreview> BuildAsync(ApplicationDbContext db, PayPalReport report, DateOnly from,
+        DateOnly to, bool includeDonations, CancellationToken token)
+    {
         var closed = await db.SeasonReports.Select(x => x.Year).ToListAsync(token);
         report.Payments.RemoveAll(p => closed.Contains(ActionSeason.Year(p.Day)));
+        var keys = report.Payments.Select(p => p.Key).ToList();
         var existing = await db.PayPalImports.Where(i => keys.Contains(i.PaymentKey))
             .ToDictionaryAsync(i => i.PaymentKey, i => i.RegistrationId, token);
         var streets = await Streets(db).ToListAsync(token);
@@ -131,7 +172,7 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         var proposals = report.Payments.Where(p => !p.IsDonation).Select(p => new PayPalDraft(p, existing.ContainsKey(p.Key), streets)).OrderBy(r => r.Imported).ToList();
         List<DonationTarget> targets = [];
         List<PayPalDonation> donations = [];
-        if (current.Has(Rights.Money) && report.Payments.Any(p => p.IsDonation))
+        if (includeDonations && report.Payments.Any(p => p.IsDonation))
         {
             targets = await PayPalDonations.Existing(db, from, to, report.Payments, token);
             targets.AddRange(proposals.Where(r => !r.Imported).Select(r => new DonationTarget(r.Source.Key,
@@ -161,7 +202,7 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         var sources = selected.Select(r => r.Source).Concat(gifts.Select(g => g.Source)).ToList();
         if (sources.Count == 0) throw new PayPalImportException("Bitte Zahlungen auswählen.");
         var keys = sources.Select(p => p.Key).ToHashSet();
-        var latest = await Fetch(preview.From, preview.To, token);
+        var latest = await Fetch(preview.From, preview.To, token, preview.SeasonRange);
         var valid = latest.Payments.ToHashSet();
         if (sources.Any(p => !valid.Contains(p)))
             throw new PayPalImportException("Zahlungen haben sich geändert. Bitte erneut abrufen.");
@@ -188,10 +229,19 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         var current = await Authorize(token);
         if (gifts.Count > 0 && !current.Has(Rights.Money)) throw new AccessDeniedException(current.DeniedText(Rights.Money));
         if (current.UserId != actor.UserId) throw new PayPalImportException("Konto gewechselt. Bitte neu abrufen.");
+        await SaveAsync(db, selected, gifts.Select(g => (g.Source, g.RegistrationId)), current.UserName ?? current.UserId ?? "", token);
+        await tx.CommitAsync(token);
+        scope.ServiceProvider.GetService<PayPalAutoSync>()?.Refresh();
+        return selected.Count;
+    }
+
+    internal static async Task SaveAsync(ApplicationDbContext db, IEnumerable<(PayPalPayment Source, RegistrationEntity Entry)> selected,
+        IEnumerable<(PayPalPayment Source, string RegistrationId)> gifts, string author, CancellationToken token)
+    {
         var now = DateTime.UtcNow;
         foreach (var (source, entry) in selected)
         {
-            entry.CreatedBy = current.UserName ?? current.UserId ?? "";
+            entry.CreatedBy = author;
             entry.UpdatedBy = "";
             entry.CreatedAt = entry.UpdatedAt = now;
             db.PayPalImports.Add(new PayPalImportEntity { PaymentKey = source.Key, Registration = entry, ImportedAt = now, PaidAt = source.PaidAt });
@@ -208,7 +258,5 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         try { await db.SaveChangesAsync(token); }
         catch (DbUpdateException)
         { throw new PayPalImportException("Die Auswahl konnte nicht gespeichert werden. Bitte erneut abrufen und auf doppelte Zahlungen prüfen."); }
-        await tx.CommitAsync(token);
-        return selected.Count;
     }
 }

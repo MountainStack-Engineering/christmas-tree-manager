@@ -1,6 +1,7 @@
 @page "/"
 @page "/~"
 @attribute [Authorize]
+@implements IDisposable
 @using Microsoft.EntityFrameworkCore
 @inject ApplicationDbService ApplicationDbService
 @inject AccessService AccessService
@@ -44,6 +45,11 @@
                 }
             </div>
         </header>
+
+        @if (access is { MayImportPayPal: true, Developer: false } && sync?.Status is { } state)
+        {
+            <PayPalStatus State="state" ShowMoney="@access.Has(Rights.Money)" />
+        }
 
         @if (overview is not null)
         {
@@ -180,9 +186,45 @@
     private static string StreetCount(int count) => count == 1 ? "1 Straße" : $"{count} Straßen";
     private static string TeamInfo(string? value) => string.IsNullOrWhiteSpace(value) ? "offen" : value;
 
+    private PayPalAutoSync? sync;
+    private bool disposed;
+
     protected override async Task OnInitializedAsync()
     {
+        sync = Services.GetService<PayPalAutoSync>();
+        if (sync?.Enabled == true) sync.Changed += OnSync;
+        await LoadAsync();
+    }
+
+    private void OnSync()
+    {
+        if (!disposed) _ = InvokeAsync(async () =>
+        {
+            if (disposed || loading || access?.MayImportPayPal != true) return;
+            try
+            {
+                await LoadAsync();
+                if (!disposed) StateHasChanged();
+            }
+            catch (Exception ex) when (disposed || ex is AccessDeniedException)
+            {
+                if (!disposed) Services.GetRequiredService<NavigationManager>().Refresh();
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        if (sync != null) sync.Changed -= OnSync;
+    }
+
+    private async Task LoadAsync()
+    {
         access = await AccessService.CurrentAsync();
+        overview = archive = null;
+        tours = [];
+        withoutCollection = withoutDistribution = 0;
         if (Shows(Rights.ToursRead)) tours = await ApplicationDbService.GetCollectionTourSummaries();
         if (Shows(Rights.PickupsRead) || Shows(Rights.Money))
             overview = await ApplicationDbService.GetPickupOverview();

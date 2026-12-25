@@ -6,7 +6,7 @@ Das Orga-Team erfasst eine Abholung über **Abholung erfassen**, findet sie in d
 
 Seit Issue #20 (Paket P5 der Spezifikation) gehören auch **Anmeldung, Registrierung, „Passwort vergessen“ und das Profil** zur neuen Oberfläche; siehe [Anmeldung und Profil](#anmeldung-und-profil).
 
-Unter **Abholungen → PayPal-Import** lassen sich [Zahlungen direkt aus dem PayPal-Konto übernehmen](paypal-import.md). Die Produktivumstellung, echte Daten und die Bestandsmigration stehen noch aus.
+Unter **Abholungen → PayPal-Import** lassen sich [Zahlungen direkt aus dem PayPal-Konto übernehmen](paypal-import.md). Die Automatik prüft alle 15 Minuten. Unklare Zahlungen und Fehler erscheinen für die berechtigte Orga unter **Start**.
 
 ## Jahresberichte und Abschluss
 

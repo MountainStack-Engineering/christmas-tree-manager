@@ -11,7 +11,7 @@ public sealed class PayPalImportException(string message) : Exception(message);
 internal sealed record PayPalPayment(string Key, string TransactionId, DateTime Day, decimal Amount,
     string Customer, string Email, string Address, string Extra, string PostalCode, string City, string Country,
     uint? Quantity, string Match, bool PayerAddress,
-    DateTime PaidAt, string Account, bool IsDonation);
+    DateTime PaidAt, string Account, bool IsDonation, bool MixedCart);
 
 internal sealed record PayPalReport(List<PayPalPayment> Payments, int Scanned);
 
@@ -34,13 +34,19 @@ internal sealed class PayPalApi(IHttpClientFactory clients, IConfiguration confi
     private readonly string donationMarker = config["PayPal:DonationMarker"] ??
         "Rund um die Uhr ehrenamtlich für die Stadt Traunstein im Einsatz - bei Bränden, Unfällen und Naturkatastrophen.";
 
-    public async Task<PayPalReport> Read(DateOnly from, DateOnly to, string marker, CancellationToken token)
+    public Task<PayPalReport> Read(DateOnly from, DateOnly to, string marker, CancellationToken token) =>
+        ReadRange(from, to, marker, false, token);
+
+    internal Task<PayPalReport> ReadSeason(DateOnly from, DateOnly to, CancellationToken token) =>
+        ReadRange(from, to, Marker, true, token);
+
+    private async Task<PayPalReport> ReadRange(DateOnly from, DateOnly to, string marker, bool season, CancellationToken token)
     {
         if (!Ready) throw new PayPalImportException("Die PayPal-Verbindung ist noch nicht eingerichtet.");
         if (string.IsNullOrWhiteSpace(marker) || marker.Length > 160)
             throw new PayPalImportException("Bitte den vollständigen Artikelnamen oder Verwendungszweck angeben.");
         var now = DateTime.UtcNow;
-        if (from.Year < 2000 || to < from || to.DayNumber - from.DayNumber >= 31 ||
+        if (from.Year < 2000 || to < from || to.DayNumber - from.DayNumber >= (season ? 366 : 31) ||
             to > DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, Berlin)))
             throw new PayPalImportException("Bitte einen Zeitraum von höchstens 31 Tagen bis einschließlich heute wählen.");
 
@@ -158,7 +164,7 @@ internal sealed class PayPalApi(IHttpClientFactory clients, IConfiguration confi
             var payment = new PayPalPayment($"{mode}:{id}", id, day, amount, Normal(name), Normal(payer?.EmailAddress),
                 Normal(address?.Line1), Normal(address?.Line2), Normal(address?.PostalCode), Normal(address?.City),
                 Normal(address?.CountryCode), total is > 0 and <= uint.MaxValue ? (uint)total : null, reason!, usePayer && address != null,
-                date.UtcDateTime, Normal(payer?.AccountId), donation);
+                date.UtcDateTime, Normal(payer?.AccountId), donation, items.Length > 1 && matched.Count != items.Length);
             if (!payments.TryAdd(id, payment) && payments[id] != payment) excluded.Add(id);
         }
         return new(payments.Values.Where(p => !excluded.Contains(p.TransactionId)).OrderByDescending(p => p.Day).ToList(), rows.Count);
