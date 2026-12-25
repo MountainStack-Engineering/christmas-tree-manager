@@ -1,4 +1,3 @@
-using System.Net.Sockets;
 using System.Security.Claims;
 using ChristmasTreeManager.Infrastructure;
 using ChristmasTreeManager.Infrastructure.Identity;
@@ -32,7 +31,7 @@ public static class MicrosoftLogin
 
         var gateway = config.GetValue<bool>("Entra:Gateway");
         services.AddHttpClient(Scheme, client => client.Timeout = TimeSpan.FromSeconds(20))
-            .ConfigurePrimaryHttpMessageHandler(() => Handler("graph.microsoft.com", 8444, gateway));
+            .ConfigurePrimaryHttpMessageHandler(() => ApiGateway.Handler("graph.microsoft.com", 8444, gateway));
         services.AddAuthentication().AddOpenIdConnect(Scheme, o =>
         {
             o.SignInScheme = IdentityConstants.ApplicationScheme;
@@ -50,7 +49,7 @@ public static class MicrosoftLogin
             o.Scope.Clear();
             o.Scope.Add("openid");
             o.Scope.Add("profile");
-            o.BackchannelHttpHandler = Handler("login.microsoftonline.com", 8443, gateway);
+            o.BackchannelHttpHandler = ApiGateway.Handler("login.microsoftonline.com", 8443, gateway);
             o.BackchannelTimeout = TimeSpan.FromSeconds(20);
             o.Events.OnRedirectToIdentityProvider = context =>
             {
@@ -105,24 +104,6 @@ public static class MicrosoftLogin
                     context.RejectPrincipal();
             };
         });
-    }
-
-    private static SocketsHttpHandler Handler(string host, int port, bool gateway)
-    {
-        var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false };
-        if (gateway) handler.ConnectCallback = async (context, token) =>
-        {
-            if (context.DnsEndPoint.Port != 443 || !string.Equals(context.DnsEndPoint.Host, host, StringComparison.OrdinalIgnoreCase))
-                throw new HttpRequestException("Ziel für Microsoft-Anmeldung nicht freigegeben.");
-            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-            try
-            {
-                await socket.ConnectAsync("microsoft", port, token);
-                return new NetworkStream(socket, ownsSocket: true);
-            }
-            catch { socket.Dispose(); throw; }
-        };
-        return handler;
     }
 
     internal static async Task<bool> IsCurrentAsync(IdentityDbContext db, ClaimsPrincipal principal,

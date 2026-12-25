@@ -104,7 +104,8 @@ builder.Services.AddHttpClient(PayPalApi.ClientName, client =>
 {
     client.Timeout = TimeSpan.FromSeconds(30);
     client.MaxResponseContentBufferSize = 8 * 1024 * 1024;
-}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+}).ConfigurePrimaryHttpMessageHandler(() =>
+    ApiGateway.Handler(PayPalApi.LiveHost, 8445, builder.Configuration.GetValue<bool>("PayPal:Gateway")));
 
 var isDevelopment = builder.Environment.IsDevelopment();
 
