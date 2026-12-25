@@ -17,6 +17,7 @@ internal sealed record PayPalReport(List<PayPalPayment> Payments, int Scanned);
 
 internal sealed class PayPalApi(IHttpClientFactory clients, IConfiguration config)
 {
+    internal const string LiveHost = "api-m.paypal.com";
     internal const string ClientName = "PayPalReports";
     internal static readonly TimeZoneInfo Berlin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
@@ -44,7 +45,7 @@ internal sealed class PayPalApi(IHttpClientFactory clients, IConfiguration confi
             throw new PayPalImportException("Bitte einen Zeitraum von höchstens 31 Tagen bis einschließlich heute wählen.");
 
         using var client = clients.CreateClient(ClientName);
-        client.BaseAddress = new Uri(Live ? "https://api-m.paypal.com/" : "https://api-m.sandbox.paypal.com/");
+        client.BaseAddress = new Uri(Live ? $"https://{LiveHost}/" : "https://api-m.sandbox.paypal.com/");
         using var auth = new HttpRequestMessage(HttpMethod.Post, "v1/oauth2/token");
         auth.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{clientId}:{secret}")));
         auth.Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = "client_credentials" });
