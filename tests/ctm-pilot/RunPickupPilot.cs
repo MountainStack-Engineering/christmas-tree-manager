@@ -11998,9 +11998,10 @@ static class AccountExamples
 
         var actions = typeof(AccountController).GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
             .Select(m => (m.Name, Protected: m.GetCustomAttributes<AuthorizeAttribute>().Any(), Post: m.GetCustomAttributes<Microsoft.AspNetCore.Mvc.HttpPostAttribute>().Any())).ToList();
-        checks.That("P5-K4", "Der AccountController behält seine Aktionen und deren Schutz: nur die Passwortänderung verlangt die Anmeldung",
-            actions.Where(a => a.Protected).Select(a => a.Name).SequenceEqual(["ChangePassword"])
-            && actions.Select(a => a.Name).Distinct().Order(StringComparer.Ordinal).SequenceEqual(["ChangePassword", "ConfirmEmail", "ConfirmPasswordReset", "CurrentUser", "Login", "Logout", "Register", "ResetPassword"])
+        checks.That("P5-K4", "Nur die Passwortänderung und die Microsoft-Einladung verlangen angemeldete POST-Anfragen",
+            actions.Where(a => a.Protected).Select(a => a.Name).Order(StringComparer.Ordinal).SequenceEqual(["ChangePassword", "Invite"])
+            && actions.Where(a => a.Protected).All(a => a.Post)
+            && actions.Select(a => a.Name).Distinct().Order(StringComparer.Ordinal).SequenceEqual(["ChangePassword", "ConfirmEmail", "ConfirmPasswordReset", "CurrentUser", "Invite", "Login", "Logout", "Microsoft", "Register", "ResetPassword"])
             && typeof(AccountController).GetCustomAttribute<Microsoft.AspNetCore.Mvc.RouteAttribute>()?.Template == "Account/[action]",
             Show(actions.Select(a => $"{a.Name}{(a.Protected ? " [Authorize]" : string.Empty)}")));
     }
