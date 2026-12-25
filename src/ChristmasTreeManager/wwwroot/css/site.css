@@ -573,7 +573,7 @@ a:focus {
         text-wrap: balance;
         overflow-wrap: normal;
     }
-    nav.ctm-actions { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
+    .ctm-page > nav.ctm-actions { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
     .ctm-form-actions :is(.ctm-spacer, .ctm-grow) { display: none; }
     .ctm-form-actions .rz-button { flex: 1 1 0; min-width: 0; min-height: 44px; padding-inline: 5px; }
     .ctm-streets .ctm-actions .rz-splitbutton { display: flex; }
@@ -695,7 +695,7 @@ a:focus {
     .ctm-table td.title-cell::before { content: none; }
     /* In der Karte stehen „Bearbeiten“ und „Löschen“ klar getrennt untereinander. */
     .ctm-table td.action-cell { display: block; margin-top: 8px; }
-    .ctm-row-actions { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; gap: 12px; }
+    .ctm-row-actions { flex-direction: column; gap: 12px; }
     .ctm-row-actions .ctm-btn { width: 100%; }
     .ctm-login { padding: 16px 12px; align-content: center; }
     .ctm-login-card { padding: 20px 16px; }
