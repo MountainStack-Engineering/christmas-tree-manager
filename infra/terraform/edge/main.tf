@@ -17,7 +17,18 @@ locals {
   hostname = "ctm.mountainstack.dev"
 }
 
+moved {
+  from = cloudflare_zero_trust_access_application.ctm
+  to   = cloudflare_zero_trust_access_application.ctm[0]
+}
+
+moved {
+  from = cloudflare_zero_trust_access_policy.allow
+  to   = cloudflare_zero_trust_access_policy.allow[0]
+}
+
 resource "cloudflare_zero_trust_access_application" "ctm" {
+  count                     = var.microsoft_login_verified ? 0 : 1
   account_id                = var.account_id
   name                      = "CTM season"
   domain                    = local.hostname
@@ -25,10 +36,11 @@ resource "cloudflare_zero_trust_access_application" "ctm" {
   session_duration          = "24h"
   allowed_idps              = [var.onetimepin_id]
   auto_redirect_to_identity = true
-  policies                  = [{ id = cloudflare_zero_trust_access_policy.allow.id, precedence = 1 }]
+  policies                  = [{ id = cloudflare_zero_trust_access_policy.allow[0].id, precedence = 1 }]
 }
 
 resource "cloudflare_zero_trust_access_policy" "allow" {
+  count      = var.microsoft_login_verified ? 0 : 1
   account_id = var.account_id
   name       = "Approved CTM operators"
   decision   = "allow"
@@ -53,10 +65,10 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "ctm" {
           http_host_header = local.hostname
           # cloudflared checks the Access token itself, so a mistake in Access
           # alone does not open the app.
-          access = {
+          access = var.microsoft_login_verified ? null : {
             required  = true
             team_name = var.team_name
-            aud_tag   = [cloudflare_zero_trust_access_application.ctm.aud]
+            aud_tag   = [cloudflare_zero_trust_access_application.ctm[0].aud]
           }
         }
       },

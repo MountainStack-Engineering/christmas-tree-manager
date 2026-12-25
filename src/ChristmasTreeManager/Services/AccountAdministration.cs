@@ -96,7 +96,7 @@ public sealed class AccountAdministration(IServiceScopeFactory scopes, AccessSer
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            var before = await RightsWorld.LoadAsync(db, scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(), cancellationToken);
+            var before = await RightsWorld.LoadAsync(db, scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(), cancellationToken, configuration);
             if (!before.IsAdmin(actor)) return AdminOutcome.Refused(Rights.Missing(Rights.Admin));
             if (!before.RoleNames.TryGetValue(roleId, out var roleName)) return AdminOutcome.Refused(AccountTexts.RoleGone, StatusCodes.Status404NotFound);
 
@@ -119,5 +119,5 @@ public sealed class AccountAdministration(IServiceScopeFactory scopes, AccessSer
     }
 
     public static Task<RightsWorld> LoadAsync(IServiceProvider services, CancellationToken cancellationToken = default) =>
-        RightsWorld.LoadAsync(services.GetRequiredService<IdentityDbContext>(), services.GetRequiredService<ApplicationDbContext>(), cancellationToken);
+        RightsWorld.LoadAsync(services.GetRequiredService<IdentityDbContext>(), services.GetRequiredService<ApplicationDbContext>(), cancellationToken, services.GetService<IConfiguration>());
 }

@@ -60,6 +60,7 @@ public static class AccountFeedback
     public static string? LoginError(string? value) => value switch
     {
         null or "" => null,
+        "microsoft" => "Microsoft-Anmeldung fehlgeschlagen. Bitte die Einladung annehmen und das freigegebene Konto wählen.",
         "Invalid user or password" => WrongCredentials,
         "User email not confirmed" => NotConfirmed,
         "Invalid user or confirmation code" or "Invalid user" => ConfirmationLinkInvalid,

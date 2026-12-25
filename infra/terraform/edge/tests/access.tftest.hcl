@@ -17,7 +17,7 @@ run "dns_access_and_route" {
   assert {
     condition = (
       cloudflare_dns_record.ctm.name == "ctm.mountainstack.dev" &&
-      cloudflare_zero_trust_access_application.ctm.session_duration == "24h" &&
+      cloudflare_zero_trust_access_application.ctm[0].session_duration == "24h" &&
       cloudflare_zero_trust_tunnel_cloudflared_config.ctm.config.ingress[0].service == "http://proxy:8081" &&
       cloudflare_zero_trust_tunnel_cloudflared_config.ctm.config.ingress[1].service == "http_status:404"
     )
@@ -48,11 +48,11 @@ run "exact_address_only" {
   }
   assert {
     condition = (
-      cloudflare_zero_trust_access_policy.allow.decision == "allow" &&
-      length(cloudflare_zero_trust_access_policy.allow.include) == 1 &&
-      one(cloudflare_zero_trust_access_policy.allow.include).email.email == join("@", ["fixture", "example.invalid"]) &&
-      length(cloudflare_zero_trust_access_application.ctm.policies) == 1 &&
-      length(cloudflare_zero_trust_access_application.ctm.allowed_idps) == 1
+      cloudflare_zero_trust_access_policy.allow[0].decision == "allow" &&
+      length(cloudflare_zero_trust_access_policy.allow[0].include) == 1 &&
+      one(cloudflare_zero_trust_access_policy.allow[0].include).email.email == join("@", ["fixture", "example.invalid"]) &&
+      length(cloudflare_zero_trust_access_application.ctm[0].policies) == 1 &&
+      length(cloudflare_zero_trust_access_application.ctm[0].allowed_idps) == 1
     )
     error_message = "A single approved address requires one exact allow rule and one login method."
   }
@@ -65,8 +65,25 @@ run "tunnel_checks_the_access_token" {
       cloudflare_zero_trust_tunnel_cloudflared_config.ctm.config.ingress[0].origin_request.access.required &&
       cloudflare_zero_trust_tunnel_cloudflared_config.ctm.config.ingress[0].origin_request.access.team_name == "invented-team" &&
       cloudflare_zero_trust_tunnel_cloudflared_config.ctm.config.ingress[0].origin_request.access.aud_tag == tolist(["invented-audience"]) &&
-      cloudflare_zero_trust_access_application.ctm.domain == "ctm.mountainstack.dev"
+      cloudflare_zero_trust_access_application.ctm[0].domain == "ctm.mountainstack.dev"
     )
     error_message = "cloudflared must require the token of the CTM application."
+  }
+}
+
+run "microsoft_only_keeps_the_tunnel" {
+  command = plan
+  variables {
+    microsoft_login_verified = true
+  }
+  assert {
+    condition = (
+      length(cloudflare_zero_trust_access_application.ctm) == 0 &&
+      length(cloudflare_zero_trust_access_policy.allow) == 0 &&
+      cloudflare_zero_trust_tunnel_cloudflared_config.ctm.config.ingress[0].origin_request.access == null &&
+      cloudflare_zero_trust_tunnel_cloudflared_config.ctm.config.ingress[0].service == "http://proxy:8081" &&
+      cloudflare_dns_record.ctm.proxied && cloudflare_dns_record.ctm.name == "ctm.mountainstack.dev"
+    )
+    error_message = "Microsoft login replaces only the CTM Access application and token check."
   }
 }

@@ -20,12 +20,16 @@ public sealed class RightsWorld
     /// <summary>Die vorhandenen Sammeltouren mit Namen; Zuordnungen zu gelöschten Touren wirken nicht.</summary>
     public Dictionary<string, string> TourNames { get; private init; } = [];
 
-    public static async Task<RightsWorld> LoadAsync(IdentityDbContext identity, ApplicationDbContext application, CancellationToken cancellationToken = default)
+    public static async Task<RightsWorld> LoadAsync(IdentityDbContext identity, ApplicationDbContext application, CancellationToken cancellationToken = default, IConfiguration? config = null)
     {
         var now = DateTimeOffset.UtcNow;
         var users = await identity.Users.AsNoTracking()
             .Select(u => new { u.Id, u.UserName, u.EmailConfirmed, HasPassword = u.PasswordHash != null, u.LockoutEnabled, u.LockoutEnd })
             .ToListAsync(cancellationToken);
+        var only = config != null && MicrosoftLogin.Only(config);
+        var prefix = Guid.TryParse(config?["Entra:TenantId"], out var tenant) ? $"{tenant:D}:" : "";
+        var linked = await identity.UserLogins.AsNoTracking().Where(l => l.LoginProvider == MicrosoftLogin.Scheme && l.ProviderKey.StartsWith(prefix))
+            .Select(l => l.UserId).ToListAsync(cancellationToken);
         var roles = await identity.Roles.AsNoTracking().Select(r => new { r.Id, r.Name }).ToListAsync(cancellationToken);
         var userRoles = await identity.UserRoles.AsNoTracking().Select(ur => new { ur.UserId, ur.RoleId }).ToListAsync(cancellationToken);
         var claims = await identity.RoleClaims.AsNoTracking().Where(c => c.ClaimType == Rights.ClaimType)
@@ -37,7 +41,7 @@ public sealed class RightsWorld
         var world = new RightsWorld
         {
             Accounts = users.ToDictionary(u => u.Id, u => new AccountInfo(u.Id, u.UserName ?? string.Empty,
-                u.EmailConfirmed && u.HasPassword && !(u.LockoutEnabled && u.LockoutEnd > now) && u.UserName != Rights.SuperUser)),
+                u.EmailConfirmed && (linked.Contains(u.Id) || !only && u.HasPassword) && !(u.LockoutEnabled && u.LockoutEnd > now) && u.UserName != Rights.SuperUser)),
             RoleNames = roles.ToDictionary(r => r.Id, r => r.Name ?? string.Empty),
             TourNames = tourNames.ToDictionary(t => t.Id, t => t.Name)
         };

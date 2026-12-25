@@ -85,6 +85,7 @@ builder.Services
     .AddScoped<AccessService>()
     .AddScoped<PayPalImporter>()
     .AddScoped<SeasonReportService>()
+    .AddScoped<MicrosoftInvitations>()
     .AddScoped<AccountAdministration>();
 
 builder.Services.AddAuthentication();
@@ -96,6 +97,7 @@ builder.Services.AddIdentity<ApplicationUser, ApplicationRole>()
 // Seiten führen ohne Anmeldung wie heute zur Anmeldung. Die HTTP-Adressen für Dateien, Konten, Berichte und Uploads
 // antworten dagegen mit 401 ohne Anmeldung und 403 ohne Recht, ohne Weiterleitung.
 builder.Services.ConfigureApplicationCookie(ProtectedAddresses.UseStatusCodes);
+builder.Services.AddMicrosoftLogin(builder.Configuration);
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient(PayPalApi.ClientName, client =>

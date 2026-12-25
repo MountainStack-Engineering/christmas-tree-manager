@@ -45,3 +45,10 @@ variable "allow_emails" {
     error_message = "Supply only exact email addresses."
   }
 }
+
+variable "microsoft_login_verified" {
+  description = "Remove the CTM Access prompt only after a real Entra login and the rejection of password logins have been verified."
+  type        = bool
+  nullable    = false
+  default     = false
+}

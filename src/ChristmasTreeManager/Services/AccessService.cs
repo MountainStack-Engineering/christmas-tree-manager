@@ -114,6 +114,10 @@ public sealed class AccessService(IServiceScopeFactory scopes, IServiceProvider 
         var active = await IsActiveAsync(db, cancellationToken);
         if (principal?.Identity?.IsAuthenticated != true) return Access.Guest(active);
 
+        if (!active && principal.HasClaim(c => c.Type == MicrosoftLogin.Binding)) return Access.Guest(false);
+        if (services.GetService<IConfiguration>() is { } config &&
+            !await MicrosoftLogin.IsCurrentAsync(db, principal, config, cancellationToken)) return Access.Guest(active);
+
         var empty = new Dictionary<string, string>();
         if (principal.HasClaim(claim => claim.Type == Rights.DeveloperClaimType))
         {

@@ -3,10 +3,26 @@
 @inject IJSRuntime JSRuntime
 @inject NavigationManager NavigationManager
 @inject WorkspaceSession Session
+@inject IConfiguration Configuration
 
 <PageTitle>Anmelden – Christbaum Manager</PageTitle>
 <div class="ctm-page ctm-stack">
     <h1>Anmelden</h1>
+    @if (MicrosoftLogin.Enabled(Configuration))
+    {
+        @if (formError != null && MicrosoftLogin.Only(Configuration))
+        {
+            <p role="alert" class="ctm-err-summary">@formError</p>
+        }
+        <p>Verwende dein freigegebenes Microsoft-Konto. Als Gast musst du zuerst die Einladung von MountainStack annehmen.</p>
+        <a class="ctm-btn primary block" href="@("Account/Microsoft?redirectUrl=" + Uri.EscapeDataString(target ?? ""))" data-enhance-nav="false">
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M0 0h9v9H0zM11 0h9v9h-9zM0 11h9v9H0zM11 11h9v9h-9z"/></svg>
+            Mit Microsoft 365 anmelden
+        </a>
+        @if (!MicrosoftLogin.Only(Configuration)) { <h2>Lokales CTM-Konto</h2> }
+    }
+    @if (!MicrosoftLogin.Only(Configuration))
+    {
     @* Ohne Verbindung zur Seite sendet der Browser das Formular wie bisher an Account/Login. Mit Verbindung übernimmt SignInAsync. *@
     <form class="ctm-form" method="post" action="Account/Login" novalidate @onsubmit="SignInAsync">
         <CtmFormErrors FormError="@formError" Errors="@errors" OnFocus="FocusAsync" />
@@ -23,10 +39,14 @@
         </div>
         <button type="submit" class="ctm-btn primary block" disabled="@busy">Anmelden</button>
     </form>
+    }
+    @if (!MicrosoftLogin.Enabled(Configuration))
+    {
     <div class="ctm-login-links">
         <a href="@AccountFeedback.PageAddress(AccountFeedback.ForgotPasswordPage, target)">Passwort vergessen?</a>
         <a href="@AccountFeedback.PageAddress(AccountFeedback.RegisterPage, target)">Konto registrieren</a>
     </div>
+    }
 </div>
 
 @code {
@@ -53,7 +73,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender) focusAfterRender ??= CtmFormErrors.FieldId("userName");
+        if (firstRender && !MicrosoftLogin.Enabled(Configuration)) focusAfterRender ??= CtmFormErrors.FieldId("userName");
 
         if (focusAfterRender is { } field)
         {

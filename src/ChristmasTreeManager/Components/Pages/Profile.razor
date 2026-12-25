@@ -2,6 +2,7 @@
 @inject IJSRuntime JSRuntime
 @inject NavigationManager NavigationManager
 @inject WorkspaceSession Session
+@inject IConfiguration Configuration
 @attribute [Authorize]
 
 <PageTitle>Profil – Christbaum Manager</PageTitle>
@@ -18,6 +19,12 @@
                 <div><dt>Rollen</dt><dd id="profile-roles">@Roles</dd></div>
             </dl>
         </div>
+        @if (MicrosoftLogin.Only(Configuration) || Security.Principal?.HasClaim(c => c.Type == MicrosoftLogin.Binding) == true)
+        {
+            <button type="button" class="ctm-btn" @onclick="Logout"><CtmIcon Name="logout" />Abmelden</button>
+        }
+        else
+        {
         <form class="ctm-form" method="post" novalidate @onsubmit="ChangePasswordAsync">
             <CtmFormErrors FormError="@formError" Errors="@errors" OnFocus="FocusAsync" />
             <fieldset class="ctm-group">
@@ -48,6 +55,7 @@
                 <button type="button" class="ctm-btn" @onclick="Logout"><CtmIcon Name="logout" />Abmelden</button>
             </div>
         </form>
+        }
     </div>
 </div>
 
