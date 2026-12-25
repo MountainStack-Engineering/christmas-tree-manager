@@ -233,7 +233,7 @@ for path, expected in [("/login", 200)] + [(p, 404) for p in {BLOCKED!r}]:
         assert routes and all(line.split()[1] != "00000000" for line in routes), "App has a default route"
         assert refused("exec", app, "timeout", "5", "bash", "-c", "exec 3<>/dev/tcp/192.0.2.1/443")
         assert refused("exec", app, "touch", "/probe")
-        for service in ("app", "proxy", "tunnel"):
+        for service in ("app", "proxy", "tunnel", "microsoft"):
             info, = json.loads(docker("inspect", self.container(service)))
             host = info["HostConfig"]
             assert info["Config"]["User"] == "1654:1654", service

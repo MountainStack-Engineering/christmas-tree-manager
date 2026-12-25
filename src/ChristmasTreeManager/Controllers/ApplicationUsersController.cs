@@ -58,7 +58,7 @@ public partial class ApplicationUsersController : ODataController
         if (page is null) return Refuse(Rights.FieldNotAllowed, StatusCodes.Status400BadRequest);
         if (ReadQuery(AdminFields, list: true) is not { } query) return Refuse(Rights.FieldNotAllowed, StatusCodes.Status400BadRequest);
 
-        var world = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted);
+        var world = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted, HttpContext.RequestServices.GetService<IConfiguration>());
         var users = await _context.Users.AsNoTracking().ToListAsync(HttpContext.RequestAborted);
         return new JsonResult(new { value = page.Apply(users).Select(user => Project(user, world, admin: true, query)).ToList() }, Output);
     }
@@ -74,7 +74,7 @@ public partial class ApplicationUsersController : ODataController
 
         var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == key, HttpContext.RequestAborted);
         if (user is null) return NotFound();
-        var world = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted);
+        var world = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted, HttpContext.RequestServices.GetService<IConfiguration>());
         return new JsonResult(Project(user, world, admin: !own, query), Output);
     }
 
@@ -94,7 +94,7 @@ public partial class ApplicationUsersController : ODataController
 
             if (actor.Active)
             {
-                var before = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted);
+                var before = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted, HttpContext.RequestServices.GetService<IConfiguration>());
                 if (!before.IsAdmin(actor)) return Refuse(Rights.Missing(Rights.Admin));
                 if (user.Id == actor.UserId) return Refuse(Rights.OwnAccount);
                 if (!before.ActorCovers(actor, user.Id)) return Refuse(Rights.ForeignAccountCover);
@@ -148,12 +148,14 @@ public partial class ApplicationUsersController : ODataController
             var emailChanges = !string.IsNullOrEmpty(email) && !string.Equals(email, user.Email, StringComparison.Ordinal);
             var userName = emailChanges && user.UserName != Rights.SuperUser ? email! : user.UserName ?? string.Empty;
             var passwordChanges = !string.IsNullOrEmpty(data.Password);
+            if ((passwordChanges || emailChanges) && await _context.UserLogins.AnyAsync(l => l.UserId == key && l.LoginProvider == MicrosoftLogin.Scheme))
+                return Refuse("Bei Microsoft-Konten werden Anmeldedaten im Verzeichnis verwaltet.");
             var roleIds = data.Roles is null ? null : await RoleIdsAsync(data.Roles);
             var tours = data.CollectionTours?.Where(t => !string.IsNullOrEmpty(t)).Distinct(StringComparer.Ordinal).ToList();
 
             if (actor.Active)
             {
-                var before = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted);
+                var before = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted, HttpContext.RequestServices.GetService<IConfiguration>());
                 if (!before.IsAdmin(actor)) return Refuse(Rights.Missing(Rights.Admin));
                 if (user.Id == actor.UserId) return Refuse(Rights.OwnAccount);
                 if (emailChanges || passwordChanges)
@@ -231,6 +233,8 @@ public partial class ApplicationUsersController : ODataController
         var actor = await _access.ForAsync(User, HttpContext.RequestAborted);
         if (!actor.Has(Rights.Admin)) return Refuse(Rights.Missing(Rights.Admin));
 
+        if (HttpContext.RequestServices.GetService<IConfiguration>() is { } config && MicrosoftLogin.Only(config))
+            return Refuse("Neue Gäste bitte über die Microsoft-Einladung anlegen.");
         var password = user.Password;
 
         if (string.IsNullOrEmpty(password))
@@ -254,7 +258,7 @@ public partial class ApplicationUsersController : ODataController
 
             if (actor.Active)
             {
-                var before = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted);
+                var before = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted, HttpContext.RequestServices.GetService<IConfiguration>());
                 if (!before.IsAdmin(actor)) return Refuse(Rights.Missing(Rights.Admin));
                 var after = before.Clone();
                 const string newAccount = "(neues Konto)";

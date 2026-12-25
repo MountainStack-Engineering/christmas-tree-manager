@@ -33,6 +33,8 @@ services:
       ConnectionStrings__Application: Data Source=/app/mnt/ChristmasTreeManager.db;Mode=ReadWrite
       HOME: /app/mnt/home
       SSL_CERT_FILE: /trust/ca.crt
+      SSL_CERT_DIR: /etc/ssl/certs
+      Entra__Gateway: "true"
       Logging__LogLevel__Default: Warning
       Logging__LogLevel__Microsoft: Warning
       Logging__LogLevel__Microsoft.EntityFrameworkCore: Error
@@ -42,7 +44,18 @@ services:
       - ${CTM_ETC:-/etc/ctm}/tls/ca.crt:/trust/ca.crt:ro
     tmpfs: ["/tmp:size=128m,mode=1777"]
     mem_limit: 768m
-    networks: [internal]
+    networks: [internal, identity]
+
+  microsoft:
+    <<: *hardening
+    image: docker.io/library/nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    entrypoint: [nginx]
+    command: [-c, /config/microsoft.conf, -g, "daemon off;"]
+    volumes:
+      - ./proxy/microsoft.conf:/config/microsoft.conf:ro
+    tmpfs: ["/tmp:size=8m,mode=1777"]
+    mem_limit: 64m
+    networks: [identity, outside]
 
   proxy:
     <<: *hardening
@@ -75,5 +88,7 @@ services:
 
 networks:
   internal:
+    internal: true
+  identity:
     internal: true
   outside: {}

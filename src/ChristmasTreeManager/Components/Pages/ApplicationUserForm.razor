@@ -5,6 +5,8 @@
 @inject WorkspaceSession Session
 @inject ILogger<ApplicationUserForm> Logger
 @inject AccountAdministration Administration
+@inject IConfiguration Configuration
+@inject IServiceProvider Services
 
 @if (notFound)
 {
@@ -74,7 +76,7 @@ else
                         <div class="ctm-fields">
                             <div class="ctm-field span-6">
                                 <label for="f-Email">E-Mail <span class="ctm-req" aria-hidden="true">*</span></label>
-                                <input id="f-Email" name="Email" type="email" autocomplete="off" aria-required="true" aria-invalid="@Invalid(EmailField)" aria-describedby="f-Email-err" @bind="email" @bind:event="oninput" />
+                                <input id="f-Email" name="Email" type="email" readonly="@linked" autocomplete="off" aria-required="true" aria-invalid="@Invalid(EmailField)" aria-describedby="f-Email-err" @bind="email" @bind:event="oninput" />
                                 <p class="ctm-err" id="f-Email-err" hidden="@(ErrorFor(EmailField) is null)">@ErrorFor(EmailField)</p>
                             </div>
                         </div>
@@ -116,6 +118,8 @@ else
                             </div>
                         }
                     </fieldset>
+                    @if (!linked)
+                    {
                     <fieldset class="ctm-group">
                         <legend>@(IsNew ? "Passwort" : "Neues Passwort setzen (freiwillig)")</legend>
                         <div class="ctm-fields">
@@ -132,6 +136,7 @@ else
                             </div>
                         </div>
                     </fieldset>
+                    }
                     <div class="ctm-form-actions sticky">
                         @* Solange die Seite nur vorgerendert ist, sind die Schaltflächen gesperrt. *@
                         <button type="submit" class="ctm-btn primary" disabled="@(!RendererInfo.IsInteractive)"><CtmIcon Name="check" />Speichern</button>
@@ -173,6 +178,7 @@ else
     // Die gespeicherte Kennung des Kontos: Überschrift, Name der Löschaktion und Vergleich für die E-Mail-Prüfung.
     private string storedName = string.Empty;
     private string? saveError;
+    private bool linked;
     private bool loaded;
     private bool loadFailed;
     private bool notFound;
@@ -201,6 +207,8 @@ else
                     return;
                 }
 
+                if (MicrosoftLogin.Enabled(Configuration))
+                    linked = (await Services.GetRequiredService<MicrosoftInvitations>().LinkedAsync()).Contains(Id);
                 storedName = AccountTexts.NameOf(user);
                 email = storedName;
                 foreach (var role in user.Roles ?? []) chosen.Add(role.Id);

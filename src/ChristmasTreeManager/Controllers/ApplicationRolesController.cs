@@ -89,7 +89,7 @@ public partial class ApplicationRolesController : ODataController
                 return BadRequest(new { error = new { message = "Diese Rollen-ID ist bereits vergeben." } });
             if (actor.Active)
             {
-                var before = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted);
+                var before = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted, HttpContext.RequestServices.GetService<IConfiguration>());
                 if (!before.IsAdmin(actor)) return Refuse(Rights.Missing(Rights.Admin));
                 var after = before.Clone();
                 var newRole = created.Id;
@@ -138,7 +138,7 @@ public partial class ApplicationRolesController : ODataController
 
             if (actor.Active)
             {
-                var before = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted);
+                var before = await RightsWorld.LoadAsync(_context, _application, HttpContext.RequestAborted, HttpContext.RequestServices.GetService<IConfiguration>());
                 if (!before.IsAdmin(actor)) return Refuse(Rights.Missing(Rights.Admin));
                 var after = before.Clone();
                 after.RoleNames.Remove(role.Id);
