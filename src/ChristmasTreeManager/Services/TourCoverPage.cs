@@ -9,10 +9,8 @@ internal static class TourCoverPage
 {
     internal static IDocument Collection(CollectionTourExport tour, TourPrintLink? link, Image crest, Image truck)
     {
-        var count = tour.Registrations.Count;
         var trees = tour.Registrations.Sum(x => (long)x.TreeCount);
         var cover = tour.Cover;
-        var amount = $"{count} {(count == 1 ? "Stopp" : "Stopps")}  ·  {trees} {(trees == 1 ? "Baum" : "Bäume")}";
         return Document.Create(document => document.Page(page =>
         {
             Paper(page);
@@ -37,7 +35,7 @@ internal static class TourCoverPage
                     {
                         title.Item().Text("SAMMELTOUR").Bold().LetterSpacing(.1f).FontSize(11);
                         title.Item().Text(tour.Name).ExtraBold().FontSize(26);
-                        title.Item().PaddingTop(4).Text(amount).Bold().FontSize(13);
+                        title.Item().PaddingTop(4).Text(TreeLabel.For(trees)).Bold().FontSize(13);
                     });
                     if (!string.IsNullOrWhiteSpace(cover.Number))
                         row.ConstantItem(100).PaddingLeft(10).AlignMiddle().Background("#FFFFFF").Padding(7)

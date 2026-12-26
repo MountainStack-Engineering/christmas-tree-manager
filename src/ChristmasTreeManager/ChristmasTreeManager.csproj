@@ -2,7 +2,7 @@
   <PropertyGroup>
     <NoWarn>CS0168,CS1998,BL9993,CS0649,CS0436,0436</NoWarn>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>0.6.0</Version>
+    <Version>0.6.1</Version>
     <UserSecretsId>ChristmasTreeManager-Tourmappe-v2</UserSecretsId>
     <ImplicitUsings>enable</ImplicitUsings>
 	<Nullable>enable</Nullable>

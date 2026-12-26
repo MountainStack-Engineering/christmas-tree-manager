@@ -23,10 +23,7 @@ else if (run.Tours.Count == 0)
 }
 else
 {
-    var total = run.Stops.Count;
-    var collected = run.Stops.Count(s => s.Status == CollectionStatus.Collected);
-    var missing = run.Stops.Count(s => s.Status == CollectionStatus.Missing);
-    var open = total - collected - missing;
+    var progress = TreeProgress.From(run.Stops);
     var unmapped = shown.Count(s => s.Point == null);
     var tour = run.Tours[0];
     <section class="ctm-page run-page">
@@ -53,19 +50,19 @@ else
             <OfflineTour @key="tour.Id" Tour="tour" Stops="run.Stops" Crew="Crew" Reload="Refresh" />
         }
         <div class="run-summary">
-            <div><strong>@(collected + missing) von @total</strong> Stopps geprüft</div>
+            <div><strong>@progress.Label</strong></div>
             <div class="run-meter" aria-hidden="true">
-                <i style="width:@Percent(collected,total)%"></i><i style="width:@Percent(missing,total)%"></i>
+                <i style="width:@Percent(progress.Collected, progress.Total)%"></i><i style="width:@Percent(progress.Missing, progress.Total)%"></i>
             </div>
             <div class="run-counts">
-                <span><b>@open</b> offen</span>
-                <span><b>@collected</b> abgeholt</span>
-                <span><b>@missing</b> fehlend</span>
+                <span><b>@progress.Open</b> offen</span>
+                <span><b>@progress.Collected</b> abgeholt</span>
+                <span><b>@progress.Missing</b> fehlend</span>
             </div>
         </div>
         @if (warning != null) { <p class="run-warning" role="alert">@warning</p> }
         @if (info != null) { <div class="run-saved" role="status">@info</div> }
-        @if (total == 0)
+        @if (run.Stops.Count == 0)
         {
             <p class="ctm-empty">Keine Abholungen auf den ausgewählten Touren.</p>
         }
@@ -100,7 +97,7 @@ else
                     }
                     <RunMap Stops="shown" Picking="picking" Pin="pin" Editing="@(editing != null)" OnPin="SetPoint" Color="Color" Selected="@active?.Id" OnSelect="Select" Filter="@($"{filterTour}/{filterStatus}/{search}")" />
                     <div class="run-foot">
-                        <span>@(shown.Count - unmapped) von @shown.Count Stopps auf der Karte</span>
+                        <span>@TreeLabel.For(shown.Where(s => s.Point != null).Sum(s => (long)s.Trees)) auf der Karte</span>
                         @if (unmapped > 0)
                         {
                             <button @onclick="ShowUnmapped" disabled="@(busy || editing != null)">@unmapped ohne Kartenpunkt</button>
@@ -115,11 +112,11 @@ else
                             <button @onclick="Undo" disabled="@busy">Rückgängig</button>
                         </div>
                     }
-                    @if (!Overview && open == 0)
+                    @if (!Overview && !run.Stops.Any(s => s.Status == CollectionStatus.Open))
                     {
                         <div class="run-finished" role="status">
                             <strong>Alle Stopps geprüft</strong>
-                            @if (missing > 0) { <button disabled="@(busy || editing != null)" @onclick="ShowMissing">@missing ohne Baum prüfen</button> }
+                            @if (run.Stops.Any(s => s.Status == CollectionStatus.Missing)) { <button disabled="@(busy || editing != null)" @onclick="ShowMissing">Fehlende Bäume prüfen</button> }
                         </div>
                     }
                     @if (active is { } stop)
@@ -127,7 +124,7 @@ else
                         var ownTour = byTour[stop.TourId];
                         <article class="run-stop" @key="stop.Id" @ref="stopCard" tabindex="-1">
                             <div class="run-stop-top">
-                                <span>@(Overview ? ownTour.Name : $"Stopp {positions[stop.Id]} von {total}")</span>
+                                <span>@(Overview ? ownTour.Name : $"Stopp {positions[stop.Id]}")</span>
                                 <span class="run-badge @stop.Status">@Label(stop.Status)</span>
                             </div>
                             <h2>@stop.Address</h2>
@@ -206,7 +203,7 @@ else
                                 <div class="run-tour">
                                     <button @onclick="() => FocusTour(item.Id)" disabled="@busy">
                                         <i style="background:@colors[item.Id]"></i>
-                                        <span><strong>@item.Name</strong><small>@item.Vehicle · @stops.Count(x => x.Status != CollectionStatus.Open)/@stops.Count() geprüft</small></span>
+                                        <span><strong>@item.Name</strong><small>@item.Vehicle · @TreeProgress.From(stops).Label</small></span>
                                     </button>
                                     <a href="@RunUrl(item.Id)" class="ctm-btn small">Einsatz <CtmIcon Name="arrow" /></a>
                                 </div>
@@ -216,7 +213,7 @@ else
                     else
                     {
                         <div class="run-queue">
-                            <h2>Fahrreihenfolge · @shown.Count</h2>
+                            <h2>Fahrreihenfolge</h2>
                             <div class="run-scroll">
                                 @foreach (var row in shown)
                                 {

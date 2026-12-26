@@ -42,7 +42,7 @@ internal static class TourRoutePage
                         body.Spacing(7);
                         body.Item().Row(row =>
                         {
-                            row.RelativeItem().Text(start == last ? $"Stopp {start}" : $"Stopps {start}–{last} von {stops.Count}")
+                            row.RelativeItem().Text(start == last ? $"Stopp {start}" : $"Stopps {start}–{last}")
                                 .ExtraBold().FontSize(14).FontColor(Red);
                             row.AutoItem().AlignMiddle().Text("Nummern wie auf der Sammelliste").Bold().FontColor(Grey);
                         });
