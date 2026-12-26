@@ -108,7 +108,17 @@ public sealed class AccessService(IServiceScopeFactory scopes, IServiceProvider 
         }
     }
 
-    public Task<Access> CurrentAsync(CancellationToken cancellationToken = default) => ForAsync(CurrentPrincipal, cancellationToken);
+    internal event Action? SessionEnded;
+
+    public async Task<Access> CurrentAsync(CancellationToken cancellationToken = default)
+    {
+        var principal = CurrentPrincipal;
+        var current = await ForAsync(principal, cancellationToken);
+        // An open circuit may still hold the principal from before the session expired.
+        if (!current.Authenticated && principal?.Identity?.IsAuthenticated == true)
+            SessionEnded?.Invoke();
+        return current;
+    }
 
     public async Task<Access> ForAsync(ClaimsPrincipal? principal, CancellationToken cancellationToken = default)
     {

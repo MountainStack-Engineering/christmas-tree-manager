@@ -7,6 +7,10 @@
 @inject AccessService AccessService
 
 <PageTitle>Christbaum Manager</PageTitle>
+@if (millisecondsLeft is { } remaining)
+{
+    <ctm-session hidden data-remaining="@remaining" data-login="@LoginAddress"></ctm-session>
+}
 <div class="ctm-app">
     @* Dialoge und Meldungen der Radzen-Komponenten bleiben im Rahmen und liegen über Navigation und Speicherleiste. *@
     <RadzenComponents />
@@ -166,9 +170,32 @@
     private Access? access;
     private bool checking = true;
     private string? denied;
+    private long? millisecondsLeft;
+    private bool leaving;
+
+    private string LoginAddress => AccountFeedback.PageAddress("login",
+        AccountFeedback.LocalTarget(NavigationManager.ToBaseRelativePath(NavigationManager.Uri)), "expired");
+
+    private void SessionEnded() => _ = InvokeAsync(ReturnToLogin);
+
+    private void ReturnToLogin()
+    {
+        if (leaving) return;
+        leaving = true;
+        checking = true;
+        denied = null;
+        NavigationManager.NavigateTo(LoginAddress, forceLoad: true, replace: true);
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) AccessService.SessionEnded += SessionEnded;
+    }
 
     protected override void OnInitialized()
     {
+        if (long.TryParse(Security.Principal?.FindFirst(MicrosoftLogin.Deadline)?.Value, out var end))
+            millisecondsLeft = Math.Max(0, end * 1000 - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         NavigationManager.LocationChanged += OnLocationChanged;
         Session.Changed += OnSessionChanged;
         ReadLocation();
@@ -180,6 +207,12 @@
         checking = true;
         denied = null;
         access = await AccessService.CurrentAsync();
+        if (leaving) return;
+        if (!access.Authenticated && Security.IsAuthenticated())
+        {
+            ReturnToLogin();
+            return;
+        }
         denied = PageRights.DeniedText(access, NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
         checking = false;
     }
@@ -264,6 +297,8 @@
 
     public void Dispose()
     {
+        leaving = true;
+        AccessService.SessionEnded -= SessionEnded;
         NavigationManager.LocationChanged -= OnLocationChanged;
         Session.Changed -= OnSessionChanged;
     }

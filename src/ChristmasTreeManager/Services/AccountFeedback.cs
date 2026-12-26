@@ -70,6 +70,7 @@ public static class AccountFeedback
     /// <summary>Hinweiswert der Anmeldeadresse. Ein unbekannter Wert ergibt keine Anzeige.</summary>
     public static string? LoginInfo(string? value) => value switch
     {
+        "expired" => "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
         "Your registration has been confirmed" => AccountConfirmed,
         "Password reset successful. You will receive an email with your new password." => PasswordReset,
         RegisteredInfo => Registered,

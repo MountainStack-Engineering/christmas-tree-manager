@@ -67,7 +67,8 @@
         formError = AccountFeedback.LoginError(query.TryGetValue("error", out var error) ? error.ToString() : null);
         if (AccountFeedback.LoginInfo(query.TryGetValue("info", out var info) ? info.ToString() : null) is { } message)
         {
-            Session.ShowStatus(new StatusMessage(StatusKind.Ok, message), NavigationManager.Uri);
+            var kind = info.ToString() == "expired" ? StatusKind.Warning : StatusKind.Ok;
+            Session.ShowStatus(new StatusMessage(kind, message), NavigationManager.Uri);
         }
     }
 
