@@ -5,9 +5,10 @@ using Microsoft.EntityFrameworkCore;
 namespace ChristmasTreeManager.Services;
 
 internal sealed record VehicleRow(string Id, string Tour, string Vehicle, TreeProgress Progress,
-    bool HasStops, bool Finished, DateTime? Estimate, VehicleFix? Fix);
+    bool HasStops, bool Finished, DateTime? Estimate, VehicleFix? Fix,
+    string State, bool Problem, bool Lost, long CollectedLastHour);
 internal sealed record FleetSnapshot(DateTime Now, TreeProgress Progress, List<VehicleRow> Tours,
-    bool Finished, DateTime? Estimate, long Unassigned, bool HasUnassigned);
+    bool Finished, DateTime? Estimate, long Unassigned, bool HasUnassigned, bool MayDispatch);
 
 internal sealed class FleetService(IServiceScopeFactory scopes, AccessService access, CollectionRunService runs,
     VehiclePositions positions, TimeProvider clock, IConfiguration config)
@@ -52,12 +53,16 @@ internal sealed class FleetService(IServiceScopeFactory scopes, AccessService ac
         var tours = await db.CollectionTours.OrderBy(t => t.Name)
             .Select(t => new { t.Id, t.Name, t.Vehicle }).ToListAsync(token);
         var pickups = await db.Active(config).Select(r => new
-            { r.Id, Tour = r.Street.CollectionTourId, r.CollectionStatus, r.TreeCount }).ToListAsync(token);
+            { r.Id, Tour = (r.Assignment != null ? r.Assignment.TourId : r.Street.CollectionTourId), r.CollectionStatus, r.TreeCount }).ToListAsync(token);
         var reports = await db.PickupChanges.Where(c => c.Year == year && c.AtUtc >= cutoff &&
                 (c.Action == "Abgeholt" || c.Action == "Baum fehlt"))
             .GroupBy(c => c.PickupId).Select(g => new { Id = g.Key, At = g.Max(c => c.AtUtc) })
             .ToDictionaryAsync(c => c.Id, c => c.At, token);
 
+        var entries = db.DispatchEntries.AsNoTracking().Where(e => e.Year == year);
+        var states = await DispatchService.LastStates(entries);
+        var problems = await DispatchService.Unanswered(entries).Where(e => e.Kind == DispatchKind.Problem)
+            .Select(e => e.TourId).Distinct().ToListAsync(token);
         var groups = pickups.ToLookup(r => r.Tour);
         var rows = new List<VehicleRow>();
         foreach (var t in tours)
@@ -67,8 +72,15 @@ internal sealed class FleetService(IServiceScopeFactory scopes, AccessService ac
             var done = group.Any() && group.All(r => r.CollectionStatus != CollectionStatus.Open);
             var events = group.Where(r => r.CollectionStatus != CollectionStatus.Open && reports.ContainsKey(r.Id))
                 .Select(r => new CompletedPickup(reports[r.Id], r.TreeCount));
+            var state = states.GetValueOrDefault(t.Id, "");
+            if (state == "Fertig" && progress.Open > 0) state = "Neu offen";
+            var problem = problems.Contains(t.Id);
+            var held = problem || state is "Pause" or "Abladen";
+            var speed = group.Where(r => r.CollectionStatus == CollectionStatus.Collected &&
+                reports.TryGetValue(r.Id, out var at) && at <= now).Sum(r => (long)r.TreeCount);
             rows.Add(new(t.Id, t.Name, t.Vehicle, progress, group.Any(), done,
-                CollectionForecast.Estimate(events, progress.Open, now), positions.Latest(t.Id, year, t.Vehicle)));
+                held ? null : CollectionForecast.Estimate(events, progress.Open, now), positions.Latest(t.Id, year, t.Vehicle),
+                state, problem, positions.Lost(t.Id, year, t.Vehicle), speed));
         }
         var pending = rows.Where(r => r.HasStops && !r.Finished).ToList();
         var unassigned = pickups.Where(r => string.IsNullOrEmpty(r.Tour) && r.CollectionStatus == CollectionStatus.Open).ToList();
@@ -76,6 +88,6 @@ internal sealed class FleetService(IServiceScopeFactory scopes, AccessService ac
             ? pending.Max(r => r.Estimate) : null;
         return new(now, TreeProgress.From(pickups.Select(r => (r.CollectionStatus, r.TreeCount))), rows,
             pickups.Count > 0 && pending.Count == 0 && unassigned.Count == 0, end,
-            unassigned.Sum(r => (long)r.TreeCount), unassigned.Count != 0);
+            unassigned.Sum(r => (long)r.TreeCount), unassigned.Count != 0, current.MayDispatch);
     }
 }

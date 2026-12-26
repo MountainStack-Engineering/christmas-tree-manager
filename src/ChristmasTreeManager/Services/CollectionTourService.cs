@@ -65,7 +65,7 @@ internal sealed class CollectionTourService(ApplicationDbContext context, Access
             .Select(tour => new
             {
                 Tour = tour,
-                TreeCount = active.Where(r => r.Street.CollectionTourId == tour.Id).Sum(item => (long)item.TreeCount)
+                TreeCount = active.Where(r => (r.Assignment != null ? r.Assignment.TourId : r.Street.CollectionTourId) == tour.Id).Sum(item => (long)item.TreeCount)
             })
             .ToListAsync();
 
@@ -197,6 +197,8 @@ internal sealed class CollectionTourService(ApplicationDbContext context, Access
         var tour = CollectionTour.FromEntity(stored);
         var streets = await StreetNamesOf(id);
         if (streets.Count > 0) throw new CollectionTourHasStreetsException(streets);
+        if (await _context.RunAssignments.AnyAsync(a => a.TourId == id))
+            throw new DbUpdateConcurrencyException("Diese Tour hat noch zugeteilte Abholungen.");
 
         try
         {
@@ -229,7 +231,7 @@ internal sealed class CollectionTourService(ApplicationDbContext context, Access
     private async Task<List<CollectionStreetGroup>> GetCollectionStreetGroups(string collectionTourId, bool withoutMail, bool printMap = false)
     {
         var registrations = await _context.Active(configuration).AsNoTracking()
-            .Where(item => item.Street.CollectionTourId == collectionTourId)
+            .Where(item => (item.Assignment != null ? item.Assignment.TourId : item.Street.CollectionTourId) == collectionTourId)
             .Include(item => item.Street)
             .OrderBy(item => item.Street.CollectionTourOrderNumber)
             .ThenBy(item => item.Street.Name)

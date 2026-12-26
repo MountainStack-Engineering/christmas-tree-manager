@@ -9,6 +9,7 @@ public sealed record RunStop(string Id, string TourId, string StreetId, string S
     uint Number, string Suffix, uint Trees, string Customer, string Comment, string Phone,
     CollectionStatus Status, long Revision)
 {
+    public string? AssignmentLabel { get; init; }
     public Guid EditVersion { get; init; }
     public string Address => $"{Street} {Number}{Suffix}";
     public MapPoint? Point { get; init; }
@@ -98,14 +99,15 @@ public sealed class CollectionRunService(IServiceScopeFactory scopes, AccessServ
         var detail = tourId != null;
         var showPhone = detail && crew == null;
         var stops = await db.Active(config).AsNoTracking()
-            .Where(r => r.Street.CollectionTourId != null && ids.Contains(r.Street.CollectionTourId))
+            .Where(r => (r.Assignment != null ? r.Assignment.TourId : r.Street.CollectionTourId) != null && ids.Contains((r.Assignment != null ? r.Assignment.TourId : r.Street.CollectionTourId)))
             .OrderBy(r => r.Street.CollectionTourOrderNumber).ThenBy(r => r.Street.Name).ThenBy(r => r.StreetId)
             .ThenBy(r => r.Housenumber).ThenBy(r => r.HousenumberPostfix).ThenBy(r => r.Id)
-            .Select(r => new RunStop(r.Id, r.Street.CollectionTourId!, r.StreetId, r.Street.Name,
+            .Select(r => new RunStop(r.Id, (r.Assignment != null ? r.Assignment.TourId : r.Street.CollectionTourId)!, r.StreetId, r.Street.Name,
                 r.Street.ZipCode, r.Street.City, r.Housenumber, r.HousenumberPostfix, r.TreeCount,
                 detail ? r.Customer : "", detail ? r.Comment : "", showPhone ? r.Phone : "",
                 r.CollectionStatus, r.CollectionRevision)
             {
+                AssignmentLabel = r.Assignment == null ? null : r.Assignment.Retry ? "Nachsammlung" : "Unterstützung",
                 EditVersion = r.EditVersion,
                 PickupPoint = r.PickupLatitude != null && r.PickupLongitude != null
                     ? new MapPoint(r.PickupLatitude.Value, r.PickupLongitude.Value) : null,
@@ -143,10 +145,10 @@ public sealed class CollectionRunService(IServiceScopeFactory scopes, AccessServ
         var rows = db.Active(config);
         if (crew != null)
             rows = rows.Where(r => db.TourPasses.Any(p => p.Digest == crew.Digest
-                && p.CollectionTourId == r.Street.CollectionTourId && p.ExpiresUtc > now));
+                && p.CollectionTourId == (r.Assignment != null ? r.Assignment.TourId : r.Street.CollectionTourId) && p.ExpiresUtc > now));
         double? latitude = point?.Lat, longitude = point?.Lng;
         var saved = await rows
-            .Where(r => r.Id == stop.Id && r.Street.CollectionTourId == stop.TourId
+            .Where(r => r.Id == stop.Id && (r.Assignment != null ? r.Assignment.TourId : r.Street.CollectionTourId) == stop.TourId
                 && r.EditVersion == stop.EditVersion && r.CollectionRevision == stop.Revision && r.StreetId == stop.StreetId
                 && r.Street.Name == stop.Street && r.Street.ZipCode == stop.Zip && r.Street.City == stop.City
                 && r.Housenumber == stop.Number && r.HousenumberPostfix == stop.Suffix && r.TreeCount == stop.Trees)
@@ -159,14 +161,18 @@ public sealed class CollectionRunService(IServiceScopeFactory scopes, AccessServ
                 .SetProperty(r => r.CollectionChangedAt, now)
                 .SetProperty(r => r.CollectionChangedBy, actor)) == 1;
         if (!saved) return false;
+        var action = status == stop.Status ? "Einsatzinfo geändert" : status switch
+        {
+            CollectionStatus.Collected => "Abgeholt", CollectionStatus.Missing => "Baum fehlt", _ => "Wieder offen"
+        };
+        var year = ExportNames.Year(config);
         db.PickupChanges.Add(new PickupChange
         {
-            Year = ExportNames.Year(config), PickupId = stop.Id, Actor = current.UserName ?? actor ?? "Tourteam",
-            AtUtc = now, Action = status == stop.Status ? "Einsatzinfo geändert" : status switch
-            {
-                CollectionStatus.Collected => "Abgeholt", CollectionStatus.Missing => "Baum fehlt", _ => "Wieder offen"
-            }
+            Year = year, PickupId = stop.Id, Actor = current.UserName ?? actor ?? "Tourteam",
+            AtUtc = now, Action = action
         });
+        db.DispatchEntries.Add(new() { Year = year, TourId = stop.TourId, AtUtc = now, Kind = DispatchKind.Pickup,
+            Text = action + (status == stop.Status ? "" : $" · {stop.Trees} " + (stop.Trees == 1 ? "Baum" : "Bäume")) });
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         updates?.Publish();

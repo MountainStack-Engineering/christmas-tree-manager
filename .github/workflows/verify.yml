@@ -17,6 +17,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - run: node --test tests/ctm-fleet/*.test.mjs
       - run: dotnet run --file tests/ctm-microsoft/RunMicrosoft.cs
       - run: dotnet build src/ChristmasTreeManager.sln --configuration Release
 

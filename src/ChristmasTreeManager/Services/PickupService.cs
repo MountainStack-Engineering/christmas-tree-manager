@@ -82,6 +82,7 @@ internal sealed class PickupService(ApplicationDbContext context, AccessService 
     {
         return _context.Active(configuration)
             .AsNoTracking()
+            .Include(i => i.Assignment).ThenInclude(a => a!.Tour)
             .Include(i => i.Street).ThenInclude(s => s.CollectionTour)
             .Include(i => i.RegistrationPoint);
     }
@@ -141,6 +142,7 @@ internal sealed class PickupService(ApplicationDbContext context, AccessService 
         if (itemToUpdate.StreetId != registration.StreetId || itemToUpdate.Housenumber != registration.Housenumber ||
             itemToUpdate.HousenumberPostfix != registration.HousenumberPostfix)
         {
+            await _context.RunAssignments.Where(a => a.RegistrationId == id).ExecuteDeleteAsync();
             entryToUpdate.Entity.PickupLatitude = null;
             entryToUpdate.Entity.PickupLongitude = null;
             entryToUpdate.Property(r => r.PickupLatitude).IsModified = true;

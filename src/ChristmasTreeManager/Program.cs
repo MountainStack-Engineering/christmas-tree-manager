@@ -58,6 +58,7 @@ builder.Services
     .AddScoped<ApplicationDbService>()
     .AddScoped<CollectionRunService>()
     .AddScoped<FleetService>()
+    .AddScoped<DispatchService>()
     .AddScoped<TourPassService>()
     .AddScoped<ExportService>();
 

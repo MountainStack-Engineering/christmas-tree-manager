@@ -38,7 +38,7 @@ internal sealed class OperationsReview(IServiceScopeFactory scopes, AccessServic
         var issues = from row in rows
             let duplicate = duplicateKeys.Any(k => k.StreetId == row.StreetId && k.Housenumber == row.Housenumber
                 && k.Suffix == row.HousenumberPostfix.Trim().ToUpper())
-            let missing = row.Street.CollectionTourId == null
+            let missing = (row.Assignment != null ? row.Assignment.TourId : row.Street.CollectionTourId) == null
             let low = row.DonationCents < price * (long)row.TreeCount
             let high = row.DonationCents - price * (long)row.TreeCount >= 10000
             where duplicate || missing || low || high || row.TreeCount == 0

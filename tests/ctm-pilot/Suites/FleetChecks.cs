@@ -10,6 +10,16 @@ static class FleetChecks
             PageRights.DeniedText(ChristmasTreeManager.Services.Access.Guest(false), "sammeltag") != null &&
             PageRights.DeniedText(Reader(Rights.AssignedTours), "collection-tours/nord/run") == null, "");
 
+        checks.That("AC6", "Reines Leserecht erlaubt keine Einsatzleitung",
+            PageRights.DeniedText(Reader(Rights.AllTours), "einsatzleitung") != null, "");
+        var sender = Guid.NewGuid();
+        using var positions = new VehiclePositions(TimeProvider.System);
+        positions.Update("a", 2027, "F1", sender, new(new(47.86, 12.62), 12, DateTime.UtcNow.AddMinutes(-2)));
+        checks.That("AC6", "Ein GPS-Ausfall zeigt nur den Signalverlust des betreffenden Fahrzeugs",
+            positions.Lost("a", 2027, "F1") && !positions.Lost("a", 2027, "F2") &&
+            positions.Latest("a", 2027, "F1") == null, "");
+        positions.Stop("a", sender);
+        checks.That("AC6", "Beendete Freigaben hinterlassen keinen GPS-Alarm", !positions.Lost("a", 2027, "F1"), "");
         var now = new DateTime(2027, 1, 9, 10, 0, 0, DateTimeKind.Utc);
         CompletedPickup Ago(int minutes, uint trees = 1) => new(now.AddMinutes(-minutes), trees);
         DateTime? Eta(params CompletedPickup[] done) => CollectionForecast.Estimate(done, 8, now);

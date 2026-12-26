@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="css/paypal-import.css?v=@Version" />
     <link rel="stylesheet" href="css/jahresberichte.css?v=@Version" />
     <link rel="stylesheet" href="css/operations.css?v=@Version" />
+    <link rel="stylesheet" href="css/dispatch.css?v=@Version" />
     <link rel="stylesheet" href="css/fleet.css?v=@Version" />
     <link rel="icon" href="images/wappen.webp" />
     <HeadOutlet @rendermode="@InteractiveServer" />
@@ -24,6 +25,7 @@
 <body>
     <Routes @rendermode="@InteractiveServer" />
     <script src="js/crew.js?v=@Version"></script>
+    <script type="module" src="js/vehicle-awake.js?v=@Version"></script>
     <script type="module" src="js/sammeltag.js?v=@Version"></script>
     <script src="_framework/blazor.web.js"></script>
     <script src="_content/Radzen.Blazor/Radzen.Blazor.js?v=@(typeof(Radzen.Colors).Assembly.GetName().Version)"></script>
