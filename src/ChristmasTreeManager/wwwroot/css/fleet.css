@@ -104,12 +104,15 @@ body:has(.fleet-panel[data-wall]) { overflow:hidden; }
 .fleet-pin svg { width:21px; height:21px; }
 .fleet-panel .fleet-map .leaflet-tooltip { padding:4px 9px; color:#191e23; box-shadow:0 1px 5px #090e1666; font-size:clamp(13px,.9vw,34px); }
 @media (min-width:1700px) {
-    .fleet-panel .fleet-map .fleet-pin { scale:1.28; }
+    /* Leaflet positioniert per translate(). Nur den Marker vergrößern, nie seine Koordinaten. */
+    .fleet-panel .fleet-map .fleet-pin { width:46px !important; height:46px !important; margin:-23px !important; }
+    .fleet-pin svg { width:27px; height:27px; }
     .fleet-panel .fleet-map .leaflet-tooltip { margin-top:-12px; }
     .fleet-panel .fleet-map .run-fit { font-size:clamp(16px,.88vw,32px); padding:.58em .9em; }
 }
 @media (min-width:2700px) {
-    .fleet-panel .fleet-map .fleet-pin { scale:2.1; }
+    .fleet-panel .fleet-map .fleet-pin { width:76px !important; height:76px !important; margin:-38px !important; border-width:5px; }
+    .fleet-pin svg { width:44px; height:44px; }
     .fleet-panel .fleet-map .leaflet-tooltip { margin-top:-29px; max-width:24vw; padding:.3em .55em; }
 }
 .fleet-panel .fleet-map .leaflet-popup-content { max-width:calc(100vw - 130px); line-height:1.55; color:#191e23; }
