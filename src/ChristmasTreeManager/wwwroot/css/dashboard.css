@@ -230,6 +230,36 @@
     border-left: 5px solid var(--ctm-primary);
     padding: 2px 0 2px 16px;
 }
+/* Aktionsstand als Bild */
+.stand-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.stand-heading #share-stand { color: var(--ctm-primary); font-weight: 800; border-color: #edc2bc; }
+ctm-share-stand { display: contents; }
+.stand-dialog {
+    box-sizing: border-box;
+    background: white; color: var(--ctm-ink); margin: auto; padding: 18px; border-radius: 20px;
+    border: 0; width: min(458px, 94vw); max-width: 94vw; max-height: 94dvh;
+    box-shadow: 0 16px 70px #240e0b42; overscroll-behavior: contain;
+}
+.stand-dialog::backdrop { background: #1b1010a8; }
+.stand-dialog [hidden] { display: none; }
+.stand-dialog img:not([hidden]) {
+    display: block; width: 100%; max-height: 60dvh; object-fit: contain; margin: 14px auto 10px;
+}
+.stand-dialog p { font-size: .9rem; line-height: 1.4; color: var(--ctm-muted); margin: 12px 0; }
+.stand-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.stand-actions .ctm-btn { flex: 1 1 112px; white-space: normal; text-align: center; padding-inline: 8px; }
+@container (max-width: 380px) {
+    .stand-heading h2 { font-size: 1rem; }
+    .stand-heading #share-stand { font-size: .875rem; padding-inline: 10px; gap: 6px; }
+    .stand-dialog { padding: 12px; }
+    .stand-actions .ctm-btn { font-size: .875rem; gap: 5px; padding-inline: 5px; }
+    .stand-actions .ctm-ic { width: 17px; }
+}
+@media (max-height: 660px) {
+    .stand-dialog img:not([hidden]) { max-height: max(160px, 94dvh - 206px); }
+    .stand-dialog p { margin-block: 8px; }
+}
+
 .archive-heading h2 { font-size: 1.35rem; font-weight: 900; }
 .archive-heading p { color: var(--ctm-muted); margin: 3px 0 0; font-size: .94rem; }
 @container (max-width: 560px) {
