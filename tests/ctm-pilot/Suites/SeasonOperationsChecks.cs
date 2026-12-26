@@ -8,6 +8,7 @@ static class SeasonOperationsChecks
         await Enforcement.SeedStock(services);
         await Grants.SwitchOn(app);
         await VoiceAssistantChecks.Run(services, checks);
+        await ExpiredSession(services, app, checks);
         var email = Accounts.Orga;
         var id = await Store.Query(services, db => db.Registrations.Where(r => r.Customer == "Anna Ahorn").Select(r => r.Id).SingleAsync());
         var a = (await Enforcement.AsAccount(services, email, svc => svc.GetRegistrationById(id)))!;
@@ -48,6 +49,26 @@ static class SeasonOperationsChecks
         var stops = await Enforcement.AsAccount(services, email, async svc => (await svc.GetRegistrationsForCollectionTour(Stock.NordId)).Count());
         checks.That("AC6", "Fremdes Aktionsjahr fehlt in Übersicht, Export und Abholungsliste", board.Pickups == 3 && stops == before - 1 &&
             (await Enforcement.AsAccount(services, email, svc => svc.GetPickupRows())).All(r => r.Id != id), "");
+    }
+
+    private static async Task ExpiredSession(IServiceProvider services, AppBackend app, Checks checks)
+    {
+        await app.SignInUi(Accounts.Orga, Accounts.EntryOf(Accounts.Orga));
+        await using var page = await UiSession.Start<More>(services, "more", signedIn: true);
+        var config = services.GetRequiredService<IConfiguration>();
+        var previous = config["Entra:Mode"];
+        try
+        {
+            // Der zuvor angemeldete Principal ist im bestehenden Circuit nicht mehr gültig.
+            config["Entra:Mode"] = "Only";
+            page.Nav.Place("registrations?seite=2");
+            await page.Show<Registrations>();
+            var redirect = page.Nav.Navigations.Single();
+            checks.That("AC6", "Ungültige Sitzung öffnet die Anmeldung mit lokalem Rücksprung und ohne Rechtefehler",
+                redirect.ForceLoad && redirect.Uri.EndsWith("/login?info=expired&redirectUrl=registrations%3Fseite%3D2")
+                && !page.PageShown<Registrations>() && page.Errors.Count == 0, page.ErrorText);
+        }
+        finally { config["Entra:Mode"] = previous; }
     }
 
     private static async Task DispatchChecks(IServiceProvider services, Checks checks)
