@@ -15,7 +15,7 @@ async function renderStand(data) {
         artwork("images/feuerwehr.webp"), artwork("images/wappen.webp"),
         document.fonts.load('900 80px "Nunito Sans"')
     ]);
-    const red = "#b91e12", ink = "#211f1d", cream = "#fff9ec", gold = "#ffda77";
+    const red = "#b91e12", ink = "#211f1d", cream = "#fff9ec", clubYellow = "#fad512";
 
     function text(value, x, y, width, size, weight, color, align = "left") {
         ctx.fillStyle = color;
@@ -47,7 +47,7 @@ async function renderStand(data) {
     rect(0, 0, 1080, 1350, "#ffffff");
     rect(0, 0, 1080, 198, red);
     text("AKTION Christbaum", 54, 100, 754, 80, 1000, "#fff");
-    text(data.year, 1026, 100, 195, 80, 1000, gold, "right");
+    text(data.year, 1026, 100, 195, 80, 1000, clubYellow, "right");
     text("Stand " + data.stamp, 58, 158, 950, 37, 720, cream);
 
     rect(0, 198, 1080, 397, cream);
@@ -75,10 +75,10 @@ async function renderStand(data) {
     ctx.roundRect(44, 906, 992, 267, 32);
     ctx.fill();
     text("Einnahmen gesamt", 91, 990, 394, 42, 820, "#fff");
-    text(data.revenue, 988, 998, 469, 67, 960, "#fff", "right");
+    text(data.revenue, 988, 998, 469, 67, 960, clubYellow, "right");
     rect(92, 1037, 896, 2, "#ffffff52");
     text("davon Spenden", 91, 1114, 394, 42, 820, "#fff");
-    text(data.donations, 988, 1122, 469, 67, 960, gold, "right");
+    text(data.donations, 988, 1122, 469, 67, 960, clubYellow, "right");
 
     ctx.drawImage(crest, 64, 1207, 96, 96 * crest.height / crest.width);
     text("Freiwillige Feuerwehren", 191, 1253, 842, 40, 900, ink);

@@ -9,8 +9,9 @@ await import("../../src/ChristmasTreeManager/wwwroot/js/share-stand.js");
 
 function preview(navigator) {
     const texts = [];
+    const colors = new Map();
     const ctx = {
-        fillText(value) { texts.push(value); },
+        fillText(value) { texts.push(value); colors.set(value, this.fillStyle); },
         measureText() { return { width: 100 }; },
         fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {}, roundRect() {}, fill() {}, drawImage() {}
     };
@@ -35,7 +36,7 @@ function preview(navigator) {
     stand.querySelector = () => dialog;
     stand.dataset = { stamp: "26.12.2026 · 14:30 Uhr", year: "2027", pickups: "1", trees: "2",
         revenue: "12,50 €", donations: "6,50 €", customer: "Vertraulich" };
-    return { stand, dialog, canvas, texts, link, share: nodes["[data-share]"], status: nodes['[role="status"]'] };
+    return { stand, dialog, canvas, texts, colors, link, share: nodes["[data-share]"], status: nodes['[role="status"]'] };
 }
 
 test("Vorschau enthält nur Summen und Kampagnendaten. Teilen übergibt nach Klick genau ein PNG", async () => {
@@ -45,6 +46,7 @@ test("Vorschau enthält nur Summen und Kampagnendaten. Teilen übergibt nach Kli
     assert.equal(view.canvas.width, 1080);
     assert.equal(view.canvas.height, 1350);
     for (const value of ["2027", "1", "Anmeldung", "2", "Bäume", "12,50 €", "6,50 €"]) assert.ok(view.texts.includes(value));
+    for (const value of ["2027", "12,50 €", "6,50 €"]) assert.equal(view.colors.get(value), "#fad512");
     assert.ok(!view.texts.join(" ").includes("Vertraulich"));
     assert.equal(sent.length, 0);
     assert.equal(view.share.hidden, false);
