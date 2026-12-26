@@ -30,6 +30,7 @@ else
     var extension = format == "excel" ? "xlsx" : format;
     var filename = ExportNames.Download(Configuration, null, defaultName);
     var count = rows.Count;
+    var treeCount = export?.Registrations.Sum(p => (long)p.TreeCount) ?? 0;
     var path = Detail is null
         ? $"export/collectiontours/{format}"
         : $"export/collectiontours/{Uri.EscapeDataString(Detail.Tour.Id!)}/registrations/{format}";
@@ -52,7 +53,7 @@ else
         <dl>
             <div><dt>Umfang</dt><dd>@(Detail is null ? "Alle Sammeltouren" : export?.Name)</dd></div>
             <div><dt>Reihenfolge</dt><dd>@(Detail is null ? "Nach Namen" : "In Tourreihenfolge")</dd></div>
-            <div><dt>Zeilen</dt><dd id="tour-export-count">@count</dd></div>
+            <div><dt>@(isPdf ? "Bäume" : "Zeilen")</dt><dd id="tour-export-count">@(isPdf ? treeCount : count)</dd></div>
         </dl>
     </div>
 
@@ -67,18 +68,17 @@ else
     {
         <div class="export-caption">
             <strong>Vorschau</strong>
-            @if (count > 3) { <span>Erste 3 von @count @(isPdf ? "Stopps" : "Zeilen")</span> }
+            @if (count > 3) { <span>@(isPdf ? "Erste 3 Einträge" : $"Erste 3 von {count} Zeilen")</span> }
         </div>
         @if (isPdf && export is not null)
         {
             var pickups = export.Registrations;
-            var treeCount = pickups.Sum(pickup => (long)pickup.TreeCount);
             <section id="tour-export-preview" aria-label="Vorschau" class="export-paper">
                 <TourExportHeader Caption="@($"Sammeltour: {export.Name}")" />
                 @if (count > 0)
                 {
                     var mapped = pickups.Count(r => r.Location != null);
-                    <p class="export-band">@(mapped == 0 ? "Straßenfolge ohne Karte" : $"Routenkarte nach dem Deckblatt · {mapped} von {count} Stopps mit Kartenpunkt")</p>
+                    <p class="export-band">@(mapped == 0 ? "Straßenfolge ohne Karte" : mapped == count ? "Routenkarte nach dem Deckblatt" : $"Routenkarte nach dem Deckblatt · {count - mapped} ohne Kartenpunkt")</p>
                 }
                 <div class="export-roster">
                     <p><b>Fahrzeug: </b>@Value(export.Vehicle)</p>
@@ -86,7 +86,7 @@ else
                     <p><b>Teamleiter: </b>@Value(export.TeamLeader)</p>
                     <p><b>Team: </b>@Value(export.Staff)</p>
                 </div>
-                <p class="export-band">Anzahl: @treeCount @(treeCount == 1 ? "Baum" : "Bäume") · @count @(count == 1 ? "Stopp" : "Stopps")</p>
+                <p class="export-band">Anzahl: @TreeLabel.For(treeCount)</p>
                 <ol>
                     @foreach (var pickup in pickups.Take(3))
                     {

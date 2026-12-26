@@ -166,7 +166,7 @@
                             <h3><CtmIcon Name="truck" />@summary.Tour.Name</h3>
                             <p>Teamleitung: @TeamInfo(summary.Tour.TeamLeader)</p>
                             <p>Fahrzeug: @TeamInfo(summary.Tour.Vehicle)</p>
-                            <CollectionTourCounts StreetCount="summary.StreetCount" PickupCount="summary.PickupCount" TreeCount="summary.TreeCount" />
+                            <CollectionTourCounts TreeCount="summary.TreeCount" />
                             <a class="ctm-btn" href="collection-tours/@Uri.EscapeDataString(summary.Tour.Id!)/registrations">Tour öffnen<CtmIcon Name="arrow" /></a>
                         </article>
                     }

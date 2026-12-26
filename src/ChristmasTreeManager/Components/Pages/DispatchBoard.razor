@@ -5,16 +5,14 @@
         @foreach (var tour in Run.Tours.OrderByDescending(t => groups.Contains(t.Id)))
         {
             var stops = groups[tour.Id];
-            var total = stops.Count();
-            var missing = stops.Count(x => x.Status == CollectionStatus.Missing);
-            var pending = stops.Count(x => x.Status == CollectionStatus.Open);
+            var progress = TreeProgress.From(stops);
             var at = stops.Max(x => x.ReportedAt);
             <button type="button" class="ops-vehicle" @onclick="() => Select.InvokeAsync(tour.Id)">
                 <strong>@tour.Name</strong>
                 <span>@(string.IsNullOrWhiteSpace(tour.Vehicle) ? "Fahrzeug fehlt" : tour.Vehicle)</span>
-                <progress value="@(total - pending)" max="@Math.Max(1,total)" aria-label="Geprüfte Stopps"></progress>
-                <span>@pending offen · @(total - pending) / @total geprüft</span>
-                @if (missing > 0) { <b>@missing fehlend</b> }
+                <progress value="@progress.Checked" max="@Math.Max(1,progress.Total)" aria-label="Geprüfte Bäume"></progress>
+                <span>@progress.Open offen · @progress.Label</span>
+                @if (progress.Missing > 0) { <b>@progress.Missing fehlend</b> }
                 <small>@(at == null ? "Noch keine Rückmeldung" : $"Letzte Meldung {Local(at.Value)} Uhr")</small>
             </button>
         }

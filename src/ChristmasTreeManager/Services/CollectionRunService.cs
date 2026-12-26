@@ -18,6 +18,28 @@ public sealed record RunStop(string Id, string TourId, string StreetId, string S
     public DateTime? ReportedAt { get; init; }
 }
 
+internal readonly record struct TreeProgress(long Open, long Collected, long Missing)
+{
+    internal long Checked => Collected + Missing;
+    internal long Total => Open + Checked;
+    internal string Label => $"{Checked} von {Total} {(Total == 1 ? "Baum" : "Bäumen")} geprüft";
+
+    internal static TreeProgress From(IEnumerable<RunStop> stops)
+    {
+        long open = 0, collected = 0, missing = 0;
+        foreach (var stop in stops)
+        {
+            switch (stop.Status)
+            {
+                case CollectionStatus.Collected: collected += stop.Trees; break;
+                case CollectionStatus.Missing: missing += stop.Trees; break;
+                default: open += stop.Trees; break;
+            }
+        }
+        return new(open, collected, missing);
+    }
+}
+
 public sealed record CollectionRun(List<RunTour> Tours, List<RunStop> Stops);
 
 public sealed class CollectionRunService(IServiceScopeFactory scopes, AccessService access, IConfiguration? config = null, RunUpdates? updates = null)

@@ -65,14 +65,12 @@ internal sealed class CollectionTourService(ApplicationDbContext context, Access
             .Select(tour => new
             {
                 Tour = tour,
-                StreetCount = tour.Streets.Count,
-                PickupCount = active.Where(r => r.Street.CollectionTourId == tour.Id).Count(),
                 TreeCount = active.Where(r => r.Street.CollectionTourId == tour.Id).Sum(item => (long)item.TreeCount)
             })
             .ToListAsync();
 
         return tours.Select(item => new CollectionTourSummary(CollectionTour.FromEntity(item.Tour),
-            item.StreetCount, item.PickupCount, item.TreeCount)).ToList();
+            item.TreeCount)).ToList();
     }
 
     /// <summary>Das Tourdetail mit Kopf, Zählern und Abholungen; beim Umfang „Zugeordnete Touren“ ohne E-Mail.</summary>

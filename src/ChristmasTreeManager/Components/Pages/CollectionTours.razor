@@ -85,7 +85,7 @@ else
                             <tr data-tour-id="@tour.Id">
                                 <td class="title-cell"><strong>@tour.Name</strong></td>
                                 <td data-label="Team"><CollectionTourTeam Tour="tour" /></td>
-                                <td data-label="Umfang"><CollectionTourCounts StreetCount="summary.StreetCount" PickupCount="summary.PickupCount" TreeCount="summary.TreeCount" /></td>
+                                <td data-label="Umfang"><CollectionTourCounts TreeCount="summary.TreeCount" /></td>
                                 <td data-label="Erstellt"><span>@tour.CreatedBy<br />@tour.CreatedAt</span></td>
                                 <td data-label="Geändert"><span>@tour.UpdatedBy<br />@tour.UpdatedAt</span></td>
                                 <td class="action-cell">

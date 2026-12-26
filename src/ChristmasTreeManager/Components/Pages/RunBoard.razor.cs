@@ -50,7 +50,7 @@ public partial class RunBoard : IDisposable
         TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(time, DateTimeKind.Utc),
             TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin")).ToString("dd.MM. HH:mm");
     private static string Phone(string text) => new(text.Where(c => char.IsAsciiDigit(c) || c == '+').ToArray());
-    private static int Percent(int part, int total) => total == 0 ? 0 : (int)(100L * part / total);
+    private static int Percent(long part, long total) => total == 0 ? 0 : (int)(100m * part / total);
     private static string Label(CollectionStatus value) => value switch
     {
         CollectionStatus.Collected => "Abgeholt",
