@@ -6,8 +6,8 @@ public sealed record PointTotal(string Name, long Trees, int Pickups, decimal? R
     public decimal? Donations => AtSignup + Extra;
     public decimal? Average => Pickups > 0 ? Donations / Pickups : null;
 }
-public sealed record OverviewPickup(string Customer, string Street, uint Number, string Postfix,
-    uint Trees, string? TourId, string? TourName)
+public sealed record OverviewPickup(string Id, string Customer, string RegistrationPointName,
+    string Street, uint Number, string Postfix, uint Trees, string? TourId, string? TourName)
 {
     public string Address => $"{Street} {Number}{Postfix}";
 }

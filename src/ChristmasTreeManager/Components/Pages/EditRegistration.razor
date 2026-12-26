@@ -15,7 +15,11 @@
 @if (IsPage)
 {
     <h1>Abholung bearbeiten</h1>
-    @if (originalPickup?.CollectionTourId is { } tourId)
+    @if (FromDashboard)
+    {
+        <a class="ctm-btn" href="">Zurück zur Startseite</a>
+    }
+    else if (originalPickup?.CollectionTourId is { } tourId)
     {
         <a class="ctm-btn" href="collection-tours/@Uri.EscapeDataString(tourId)/registrations">@originalPickup.CollectionTourName öffnen</a>
     }
@@ -150,6 +154,13 @@
     [Parameter]
     public string? Id { get; set; }
 
+    [SupplyParameterFromQuery(Name = "von")]
+    private string? Source { get; set; }
+    private bool FromDashboard => Source == "start";
+    private string ReturnTarget(PickupRow? pickup) => FromDashboard ? NavigationManager.BaseUri
+        : pickup?.CollectionTourId is { } tourId ? $"collection-tours/{Uri.EscapeDataString(tourId)}/registrations"
+        : "registrations";
+
     private bool IsPage => NavigationManager.ToBaseRelativePath(NavigationManager.Uri).StartsWith("registration/edit", StringComparison.OrdinalIgnoreCase);
     private PickupRow? originalPickup;
     private bool saving;
@@ -201,9 +212,7 @@
                 return;
             }
 
-            var target = saved?.CollectionTourId is { } tourId
-                ? $"collection-tours/{Uri.EscapeDataString(tourId)}/registrations"
-                : "registrations";
+            var target = ReturnTarget(saved);
             if (saved is not null)
             {
                 var note = originalPickup?.CollectionTourId != saved.CollectionTourId
@@ -234,9 +243,7 @@
             return;
         }
 
-        NavigationManager.NavigateTo(originalPickup?.CollectionTourId is { } tourId
-            ? $"collection-tours/{Uri.EscapeDataString(tourId)}/registrations"
-            : "registrations");
+        NavigationManager.NavigateTo(ReturnTarget(originalPickup));
     }
 
     protected async Task ReloadButtonClick()
