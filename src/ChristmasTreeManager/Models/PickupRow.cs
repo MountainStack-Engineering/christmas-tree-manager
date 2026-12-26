@@ -8,6 +8,9 @@ namespace ChristmasTreeManager.Models;
 /// </summary>
 public sealed record PickupRow
 {
+    internal Guid EditVersion { get; init; }
+    internal long CollectionRevision { get; init; }
+
     public required string Id { get; init; }
 
     public required string Customer { get; init; }
@@ -30,7 +33,7 @@ public sealed record PickupRow
 
     public uint TreeCount { get; init; }
 
-    public double Donation { get; init; }
+    public decimal Donation { get; init; }
 
     /// <summary>Kalendertag der Anmeldung; wird nicht in eine Zeitzone umgerechnet.</summary>
     public DateTime RegistrationDate { get; init; }
@@ -53,6 +56,8 @@ public sealed record PickupRow
     public static PickupRow FromEntity(RegistrationEntity entity) => new()
     {
         Id = entity.Id,
+        EditVersion = entity.EditVersion,
+        CollectionRevision = entity.CollectionRevision,
         Customer = entity.Customer,
         StreetName = entity.Street.Name,
         City = entity.Street.City,

@@ -55,8 +55,8 @@
         "point" => Data.Points.OrderBy(p => p.Name, StringComparer.Create(German, true)),
         _ => Data.Points.OrderByDescending(p => p.Donations)
     };
-    private static string Euro(double? amount) => (amount ?? 0).ToString("C", German);
-    private double largest;
+    private static string Euro(decimal? amount) => (amount ?? 0).ToString("C", German);
+    private decimal largest;
     protected override void OnParametersSet() => largest = Data.Points.Max(p => p.Donations) ?? 0;
-    private string Width(double? value) => (largest > 0 ? 100 * (value ?? 0) / largest : 0).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+    private string Width(decimal? value) => (largest > 0 ? 100 * (value ?? 0) / largest : 0).ToString("0.##", CultureInfo.InvariantCulture) + "%";
 }

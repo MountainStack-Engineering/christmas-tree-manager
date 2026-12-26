@@ -33,8 +33,8 @@
                 <p class="pp-info">Testkonto · Bestätigte Anmeldungen werden in dieser Datenbank gespeichert.</p>
             }
             <div class="pp-query">
-                <label class="ctm-field">Von<input type="date" @bind="from" max="@MaxDate" /></label>
-                <label class="ctm-field">Bis<input type="date" @bind="to" max="@MaxDate" /></label>
+                <label class="ctm-field">Von<input type="date" @bind="from" min="@MinDate" max="@MaxDate" /></label>
+                <label class="ctm-field">Bis<input type="date" @bind="to" min="@MinDate" max="@MaxDate" /></label>
             </div>
             <p>Bis zu 31 Tage pro Abruf. Neue Zahlungen können mit bis zu drei Stunden Verzögerung erscheinen.</p>
             <p>@if (automatic)
@@ -234,6 +234,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        SetDefaultDates();
         var sync = Services.GetService<PayPalAutoSync>();
         automatic = sync?.Enabled == true;
         if (automatic && sync?.Status is { CheckedAt: not null } state)
@@ -245,8 +246,17 @@
         }
     }
     private readonly CancellationTokenSource cancellation = new();
-    private DateOnly from = PayPalImporter.Today.AddDays(-6), to = PayPalImporter.Today;
-    private string MaxDate => PayPalImporter.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private DateOnly from, to;
+    private DateOnly LatestDay => PayPalImporter.Today < Importer.SeasonStart.AddYears(1)
+        ? PayPalImporter.Today : Importer.SeasonStart.AddYears(1).AddDays(-1);
+    private string MinDate => Importer.SeasonStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string MaxDate => LatestDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private void SetDefaultDates()
+    {
+        to = LatestDay;
+        from = to.AddDays(-6) < Importer.SeasonStart ? Importer.SeasonStart : to.AddDays(-6);
+    }
     private string? error;
     private string? notice;
     private string point = "";
@@ -268,8 +278,7 @@
     {
         if (season)
         {
-            from = PayPalImporter.Today.AddDays(-6);
-            to = PayPalImporter.Today;
+            SetDefaultDates();
             season = false;
         }
         preview = null;

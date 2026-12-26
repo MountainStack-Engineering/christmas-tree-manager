@@ -2,14 +2,11 @@ using ChristmasTreeManager.Data.Application;
 using ChristmasTreeManager.Infrastructure;
 using ChristmasTreeManager.Models;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Radzen;
-using System.Data;
-using System.Linq.Dynamic.Core;
 
 namespace ChristmasTreeManager.Services;
 
-public partial class ApplicationDbService
+internal sealed class DashboardService(ApplicationDbContext context, AccessService access, IConfiguration? configuration) : DataService(context, access)
 {
     /// <summary>Start liest Tageswerte und nur die fünf angezeigten Adressen. Mit dem Geldrecht
     /// allein verlassen ausschließlich Tageswerte für Bäume und Beträge die Datenbank.</summary>
@@ -32,7 +29,7 @@ public partial class ApplicationDbService
             .Select(g => new { Day = g.Key, Amount = g.Sum(p => p.ExtraDonationCents!.Value) })
             .ToDictionaryAsync(g => g.Day, g => g.Amount, cancellationToken) : new Dictionary<DateTime, long>();
         var unassigned = money ? await extras.Where(p => p.RegistrationId == null)
-            .SumAsync(p => p.ExtraDonationCents!.Value, cancellationToken) / 100d : 0;
+            .SumAsync(p => p.ExtraDonationCents!.Value, cancellationToken) / 100m : 0;
         const long price = (long)(PickupOverview.PricePerTree * 100);
         var amounts = rows.Select(r => new
         {
@@ -46,8 +43,8 @@ public partial class ApplicationDbService
                 Revenue = money ? g.Sum(i => i.Donation) : (long?)null, Tips = money ? g.Sum(i => i.Extra) : (long?)null })
             .ToListAsync(cancellationToken);
         var days = summaries.Select(d => new PickupDay(d.Day, d.Trees, d.Count,
-            (d.Revenue + extraDays.GetValueOrDefault(d.Day)) / 100d,
-            (d.Tips + extraDays.GetValueOrDefault(d.Day)) / 100d)).ToList();
+            (d.Revenue + extraDays.GetValueOrDefault(d.Day)) / 100m,
+            (d.Tips + extraDays.GetValueOrDefault(d.Day)) / 100m)).ToList();
         if (!read) return new(days, [], [], read, money, unassigned);
 
         var extraPoints = money ? await extras.Where(p => p.RegistrationId != null)
@@ -63,7 +60,7 @@ public partial class ApplicationDbService
         var points = groups.Select(g =>
         {
             long? extra = money ? extraPoints.GetValueOrDefault(g.Key.RegistrationPointId) : null;
-            return new PointTotal(g.Key.Point, g.Trees, g.Count, (g.Revenue + extra) / 100d, g.Tips / 100d, extra / 100d);
+            return new PointTotal(g.Key.Point, g.Trees, g.Count, (g.Revenue + extra) / 100m, g.Tips / 100m, extra / 100m);
         }).ToList();
         var recent = await rows.OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
             .Take(5)

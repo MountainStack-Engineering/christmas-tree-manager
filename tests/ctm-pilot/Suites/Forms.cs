@@ -167,9 +167,9 @@ static class Rules
 
         var created = Valid().TryCreateRegistration(out var pickup, out var none);
         checks.That("P1-K2", "Formularmodell: Gültige Eingaben ergeben die Abholung mit Betrag 12,5 und ohne Leerraum",
-            created && none.Count == 0 && pickup!.Customer == "Erika Beispiel" && pickup.Housenumber == 7 && pickup.HousenumberPostfix == "b" && pickup.TreeCount == 2 && pickup.Donation == 12.5 && pickup.Id is null,
+            created && none.Count == 0 && pickup!.Customer == "Erika Beispiel" && pickup.Housenumber == 7 && pickup.HousenumberPostfix == "b" && pickup.TreeCount == 2 && pickup.Donation == 12.5m && pickup.Id is null,
             pickup is null ? "keine Abholung" : $"{pickup.Customer} {pickup.Housenumber}{pickup.HousenumberPostfix} {pickup.TreeCount} {pickup.Donation}");
-        var amounts = new[] { ("20", 20.0), ("12.5", 12.5), ("0,5", 0.5), ("7,50 €", 7.5), ("0", 0.0) }.Where(a => !(PickupForm.TryParseAmount(a.Item1, out var value) && value == a.Item2)).Select(a => a.Item1).ToList();
+        var amounts = new[] { ("20", 20.0m), ("12.5", 12.5m), ("0,5", 0.5m), ("7,50 €", 7.5m), ("0", 0.0m) }.Where(a => !(PickupForm.TryParseAmount(a.Item1, out var value) && value == a.Item2)).Select(a => a.Item1).ToList();
         checks.That("P1-K2", "Formularmodell: Beträge mit Komma, Punkt oder Eurozeichen werden unabhängig von der Kultur des Rechners gelesen", amounts.Count == 0 && CultureInfo.CurrentCulture.Equals(CultureInfo.InvariantCulture), string.Join(", ", amounts));
 
         var day = new DateTime(2026, 12, 12, 0, 0, 0, DateTimeKind.Utc);

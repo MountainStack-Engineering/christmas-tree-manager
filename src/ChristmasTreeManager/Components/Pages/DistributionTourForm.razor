@@ -32,12 +32,7 @@ else
     {
         <div class="ctm-form-layout single">
             <form class="ctm-form" novalidate @onsubmit="SaveAsync">
-                @if (failure is not null)
-                {
-                    <div class="ctm-err-summary" id="form-error" role="alert" tabindex="-1">
-                        <p>@failure</p>
-                    </div>
-                }
+                <FormFailure Message="@failure" />
                 @if (nameMissing)
                 {
                     <div class="ctm-err-summary" id="err-summary" role="alert" tabindex="-1">
@@ -63,16 +58,8 @@ else
                     </div>
                 </fieldset>
                 <p class="ctm-hint">Straßen ordnen Sie bei den Straßen zu. Dort heben Sie die Zuordnung auch wieder auf. Jede Straße gehört zu höchstens einer Zetteltour.</p>
-                <div class="ctm-form-actions sticky">
-                    @* Solange die Seite nur vorgerendert ist, sind die Schaltflächen gesperrt: Ein Absenden ohne Verbindung trüge die Eingaben in die Adresse. *@
-                    <button type="submit" class="ctm-btn primary" disabled="@(!RendererInfo.IsInteractive || busy)"><CtmIcon Name="check" />Speichern</button>
-                    <a class="ctm-btn ghost" href="@(Id is null ? ListHref : DetailHref(Id))">Abbrechen</a>
-                    @if (Id is not null)
-                    {
-                        <span class="ctm-spacer"></span>
-                        <button type="button" id="delete-tour" class="ctm-btn danger" disabled="@(!RendererInfo.IsInteractive || busy)" @onclick="DeleteAsync">Löschen</button>
-                    }
-                </div>
+                <EditorActions Busy="@busy" CancelHref="@(Id is null ? ListHref : DetailHref(Id))"
+                               DeleteId="@(Id is null ? null : "delete-tour")" OnDelete="DeleteAsync" />
             </form>
         </div>
     }

@@ -2,15 +2,15 @@ using ChristmasTreeManager.Data.Application;
 using ChristmasTreeManager.Infrastructure;
 using ChristmasTreeManager.Models;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Radzen;
-using System.Data;
-using System.Linq.Dynamic.Core;
 
 namespace ChristmasTreeManager.Services;
 
-public partial class ApplicationDbService
+internal sealed class PickupService(ApplicationDbContext context, AccessService access, IConfiguration? configuration, RunUpdates? updates) : DataService(context, access)
 {
+    // Abholungen, die dieses Konto in dieser Sitzung erfasst hat: Mit „Abholungen erfassen“ allein liest es nur diese.
+    private readonly HashSet<string> _createdInSession = new(StringComparer.Ordinal);
+
     public async Task<IQueryable<Registration>> GetRegistrations(Query? query = null)
     {
         await Require(Rights.PickupsRead, Rights.PickupsExport);
@@ -32,39 +32,6 @@ public partial class ApplicationDbService
         }
 
         return await Task.FromResult(items.Select(Registration.FromEntity).AsQueryable());
-    }
-
-    public async Task<IQueryable<RegistrationExport>> GetRegistrationsForCollectionTour(string collectionTourId)
-    {
-        var current = await RequireTour(Rights.ToursRead, collectionTourId);
-        return (await GetCollectionStreetGroups(collectionTourId, WithoutMail(current, Rights.ToursRead)))
-            .SelectMany(street => street.Pickups).AsQueryable();
-    }
-
-    /// <summary>Beim Umfang „Zugeordnete Touren“ zeigt keine Tourausgabe die E-Mail.</summary>
-    private static bool WithoutMail(Access current, string right) => current.ScopeOf(right) != Rights.AllTours;
-
-    private async Task<List<CollectionStreetGroup>> GetCollectionStreetGroups(string collectionTourId, bool withoutMail, bool printMap = false)
-    {
-        var registrations = await _context.Active(configuration).AsNoTracking()
-            .Where(item => item.Street.CollectionTourId == collectionTourId)
-            .Include(item => item.Street)
-            .OrderBy(item => item.Street.CollectionTourOrderNumber)
-            .ThenBy(item => item.Street.Name)
-            .ThenBy(item => item.StreetId)
-            .ThenBy(item => item.Housenumber)
-            .ThenBy(item => item.HousenumberPostfix)
-            .ThenBy(item => item.Id)
-            .ToListAsync();
-
-        return registrations.GroupBy(item => new { item.StreetId, item.Street.CollectionTourOrderNumber, item.Street.Name })
-            .Select(group => new CollectionStreetGroup(group.Key.StreetId, group.Key.CollectionTourOrderNumber, group.Key.Name,
-                group.Select(r => RegistrationExport.FromEntity(r, printMap)).Select(pickup =>
-                {
-                    if (withoutMail) pickup.Mail = string.Empty;
-                    return pickup;
-                }).ToList()))
-            .ToList();
     }
 
     public async Task<Registration?> GetRegistrationById(string id)
@@ -146,7 +113,6 @@ public partial class ApplicationDbService
             throw;
         }
 
-        // FromEntity reads the street and registration point; load them in case they were not tracked by this context.
         _context.Entry(entity).Reference(e => e.Street).Load();
         _context.Entry(entity).Reference(e => e.RegistrationPoint).Load();
         updates?.Publish();
@@ -223,33 +189,32 @@ public partial class ApplicationDbService
         return Registration.FromEntity(saved);
     }
 
-    public async Task<Registration> DeleteRegistration(string id)
+    public async Task<Registration> DeleteRegistration(string id, PickupRow? expected = null)
     {
         var actor = await Require(Rights.PickupsDelete);
-        // FromEntity reads the street and registration point; load them with the registration, because this context may not track them.
-        var itemToDelete = _context.Active(configuration)
-            .Include(i => i.Street)
-            .Include(i => i.RegistrationPoint)
-            .FirstOrDefault(i => i.Id == id);
+        var active = _context.Active(configuration);
+        var itemToDelete = await active.AsNoTracking().Include(r => r.Street).Include(r => r.RegistrationPoint)
+            .SingleOrDefaultAsync(r => r.Id == id);
+        if (itemToDelete is null || (expected is not null && expected.Id != id))
+            throw new DbUpdateConcurrencyException();
 
-        if (itemToDelete is null)
-        {
-            throw new Exception("Item no longer available");
-        }
-
+        var version = expected?.EditVersion ?? itemToDelete.EditVersion;
+        var revision = expected?.CollectionRevision ?? itemToDelete.CollectionRevision;
+        await using var tx = await _context.Database.BeginTransactionAsync();
+        await ActionSeason.RequireOpen(_context, [ActionSeason.Year(itemToDelete.RegistrationDate)]);
+        var deleted = await active.Where(r => r.Id == id && r.EditVersion == version && r.CollectionRevision == revision)
+            .ExecuteDeleteAsync();
+        if (deleted != 1) throw new DbUpdateConcurrencyException();
         var change = _context.Record(itemToDelete, actor.UserName ?? actor.UserId ?? "Orga", "Anmeldung gelöscht");
-        _context.Registrations.Remove(itemToDelete);
         try
         {
-            _context.SaveChanges();
+            await _context.SaveChangesAsync();
+            await tx.CommitAsync();
         }
-        catch
-        {
-            _context.Entry(change).State = EntityState.Detached;
-            _context.Entry(itemToDelete).State = EntityState.Unchanged;
-            throw;
-        }
+        finally { _context.Entry(change).State = EntityState.Detached; }
 
+        var tracked = _context.Registrations.Local.FirstOrDefault(r => r.Id == id);
+        if (tracked is not null) _context.Entry(tracked).State = EntityState.Detached;
         updates?.Publish();
         return Registration.FromEntity(itemToDelete);
     }

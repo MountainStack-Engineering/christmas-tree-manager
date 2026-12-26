@@ -25,12 +25,7 @@
     {
         <div class="ctm-form-layout single">
             <form class="ctm-form" novalidate @onsubmit="SaveAsync">
-                @if (failure is not null)
-                {
-                    <div class="ctm-err-summary" id="form-error" role="alert" tabindex="-1">
-                        <p>@failure</p>
-                    </div>
-                }
+                <FormFailure Message="@failure" />
                 @if (errors.Count > 0)
                 {
                     <div class="ctm-err-summary" id="err-summary" role="alert" tabindex="-1">
@@ -58,17 +53,8 @@
                         </div>
                     </div>
                 </fieldset>
-                <div class="ctm-form-actions sticky">
-                    @* Solange die Seite nur vorgerendert ist, sind die Schaltflächen gesperrt: Ein Absenden ohne Verbindung trüge die Eingaben in die Adresse. *@
-                    <button type="submit" class="ctm-btn primary" disabled="@(!RendererInfo.IsInteractive || busy)"><CtmIcon Name="check" />Speichern</button>
-                    <a class="ctm-btn ghost" href="@ListHref">Abbrechen</a>
-                    @if (Id is not null)
-                    {
-                        @* Vorläufig bis zum Paket für das Löschen: die bisherige einfache Rückfrage. *@
-                        <span class="ctm-spacer"></span>
-                        <button type="button" id="delete-point" class="ctm-btn danger" disabled="@(!RendererInfo.IsInteractive || busy)" @onclick="DeleteAsync">Löschen</button>
-                    }
-                </div>
+                <EditorActions Busy="@busy" CancelHref="@ListHref"
+                               DeleteId="@(Id is null ? null : "delete-point")" OnDelete="DeleteAsync" />
             </form>
         </div>
     }
@@ -198,8 +184,8 @@
                 return;
             }
 
-            var confirmed = await Dialogs.Confirm("Sind Sie sicher, dass Sie diese Annahmestelle löschen wollen?", "Annahmestelle löschen",
-                new ConfirmOptions { OkButtonText = "Löschen", CancelButtonText = "Abbrechen", ShowClose = false, CloseDialogOnEsc = true });
+            var confirmed = await ConfirmDelete.AskAsync(Dialogs, "Annahmestelle löschen",
+                "Sind Sie sicher, dass Sie diese Annahmestelle löschen wollen?", "Löschen");
             if (confirmed == true)
             {
                 await ApplicationDbService.DeleteRegistrationPoint(Id);

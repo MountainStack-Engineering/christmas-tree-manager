@@ -2,14 +2,11 @@ using ChristmasTreeManager.Data.Application;
 using ChristmasTreeManager.Infrastructure;
 using ChristmasTreeManager.Models;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Radzen;
-using System.Data;
-using System.Linq.Dynamic.Core;
 
 namespace ChristmasTreeManager.Services;
 
-public partial class ApplicationDbService
+internal sealed class StreetService(ApplicationDbContext context, AccessService access, RunUpdates? updates) : DataService(context, access)
 {
     public async Task<IQueryable<StreetEntity>> GetStreetEntities()
     {
@@ -62,7 +59,7 @@ public partial class ApplicationDbService
             // für die Zettelverteilung, ohne verknüpfte Sammeltour; geladene Beziehungen entfallen.
             var flyerItems = _context.Streets.AsNoTracking().Where(street => street.DistributionTourId != null);
             if (query is not null) ApplyQuery(ref flyerItems, query);
-            return FlyerStreets(flyerItems);
+            return DistributionTourService.FlyerStreets(flyerItems);
         }
 
         var items = _context.Streets.AsQueryable();
@@ -90,7 +87,6 @@ public partial class ApplicationDbService
         var items = _context.Streets
             .Include(i => i.DistributionTour)
             .Include(i => i.CollectionTour)
-            .Include(i => i.Registrations)
             .Where(i => i.Id == id)
             .AsNoTracking();
 
@@ -120,6 +116,7 @@ public partial class ApplicationDbService
             throw;
         }
 
+        updates?.Publish();
         return Street.FromEntity(entity);
     }
 
@@ -148,6 +145,7 @@ public partial class ApplicationDbService
         entryToUpdate.State = EntityState.Modified;
         _context.SaveChanges();
 
+        updates?.Publish();
         return Street.FromEntity(entryToUpdate.Entity);
     }
 
@@ -173,6 +171,7 @@ public partial class ApplicationDbService
         var deleted = await _context.Streets.Where(item => item.Id == id).ExecuteDeleteAsync();
         if (deleted != 1) throw new DbUpdateConcurrencyException("Diese Straße ist nicht mehr verfügbar.");
         await transaction!.CommitAsync();
+        updates?.Publish();
 
         return Street.FromEntity(itemToDelete);
     }

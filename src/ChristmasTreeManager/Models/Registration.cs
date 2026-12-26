@@ -29,7 +29,7 @@ public class Registration
 
     public uint TreeCount { get; set; } = 1;
 
-    public double Donation { get; set; } = 3.0;
+    public decimal Donation { get; set; } = 3m;
 
     public string Comment { get; set; } = string.Empty;
 
