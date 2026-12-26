@@ -2,6 +2,14 @@ static class FleetChecks
 {
     internal static void Check(Checks checks)
     {
+        ChristmasTreeManager.Services.Access Reader(string scope) => ChristmasTreeManager.Services.Access.Of(true, false, "test", "Test",
+            new Dictionary<string, string> { [Rights.ToursRead] = scope }, new HashSet<string> { "nord" });
+        checks.That("AC6", "Die Einsatzübersicht erfordert das Leserecht für sämtliche Touren, auch per Direktlink",
+            PageRights.DeniedText(Reader(Rights.AllTours), "sammeltag") == null &&
+            PageRights.DeniedText(Reader(Rights.AssignedTours), "/Sammeltag/?x=1") != null &&
+            PageRights.DeniedText(ChristmasTreeManager.Services.Access.Guest(false), "sammeltag") != null &&
+            PageRights.DeniedText(Reader(Rights.AssignedTours), "collection-tours/nord/run") == null, "");
+
         var now = new DateTime(2027, 1, 9, 10, 0, 0, DateTimeKind.Utc);
         CompletedPickup Ago(int minutes, uint trees = 1) => new(now.AddMinutes(-minutes), trees);
         DateTime? Eta(params CompletedPickup[] done) => CollectionForecast.Estimate(done, 8, now);

@@ -1,4 +1,4 @@
-# CTM 0.7.0 · Fahrzeugkarte und Prognose
+# CTM 0.7.1 · Sammeltag, Fahrzeugkarte und Prognose
 
 ## Im Fahrzeug
 
@@ -12,10 +12,15 @@ CTM fragt bei laufender Freigabe etwa alle zwölf Sekunden einen aktuellen Stand
 
 Im reinen Microsoft-Modus prüft CTM die Mandantenbindung, die Kontosperre und die aktuellen Rechte des Ausstellers. Das Tourblatt funktioniert auch nach dessen Abmeldung. Die Besatzung erhält damit nur Zugriff auf die gedruckte Tour.
 
-## Auf der Startseite
+## In der Einsatzzentrale
 
-Die Kachel **Sammeltag** ist für angemeldete Benutzer mit Leserecht für alle Sammeltouren sichtbar. Ein Tourblatt oder das Leserecht für einzelne Touren reicht dafür nicht aus. Am konfigurierten Abholtag oder bei einer aktiven Standortmeldung öffnet sich die Karte automatisch. **Fahrzeuge anzeigen** öffnet sie auch sonst. Über die GPS-Schaltfläche in der Liste springt die Karte zum Fahrzeug, **Alle Fahrzeuge** stellt die Übersicht wieder her.
+**Sammeltag** im Hauptmenü oder auf der Startseite öffnen. Mobil ist der Eintrag auch unter **Mehr** zu finden. Der Direktlink lautet [ctm.mountainstack.dev/sammeltag](https://ctm.mountainstack.dev/sammeltag). Angemeldete Benutzer benötigen Leserecht für alle Sammeltouren. Ein Tourblatt oder das Leserecht für einzelne Touren reicht dafür nicht aus.
 
+**Vollbild** blendet die Navigation aus. Wenn der Browser den Vollbildmodus nicht unterstützt, füllt die Übersicht das Browserfenster. **Beenden** oder **Esc** führt zurück. Die Anzeige enthält Touren, Fahrzeuge, Baumzahlen und Zeiten. Es werden keine Kundendaten, Rufnummern oder Fahrzeugbesatzungen angezeigt.
+
+- Auf breiten Bildschirmen wechselt die Tourenliste im Vollbild alle zwölf Sekunden, sofern weitere Touren vorliegen. Die Pfeile blättern manuell und pausieren den Wechsel. Die Wiedergabetaste startet ihn wieder. Auf schmalen Geräten stehen alle Touren unter der Karte.
+- Das Standort-Symbol neben dem Tourennamen zentriert die Karte auf dieses Fahrzeug. **Alle Fahrzeuge** stellt die Übersicht wieder her. Ein grünes Symbol kennzeichnet ein aktuelles Signal, Gelb ein veraltetes. Ein grauer Lkw steht für eine Tour ohne Standortmeldung.
+- Das letzte erfolgreiche Update steht unten rechts. Bleiben Aktualisierungen länger als 30 Sekunden aus, blendet der Bildschirm die veralteten Daten aus und warnt vor der Unterbrechung.
 - Die aktuelle Meldung zeigt die Uhrzeit und Genauigkeit. Nach 45 Sekunden erscheint „Veraltet“. Nach 90 Sekunden fällt die Position aus der Anzeige. Die Karte und die Liste gleichen sich ungefähr alle zehn Sekunden ab.
 - Die Anwendung hält nur die letzte Meldung je Tour im Arbeitsspeicher der einzelnen CTM-Instanz. Beim Beenden entfernt sie die Meldung. Bei einem Verbindungsabbruch greift die Zeitgrenze. Ein Neustart leert den Speicher. Es wird keine Fahrstrecke in der Datenbank oder im Änderungsverlauf abgelegt.
 - Fortschritt und Status beziehen sich auf die Bäume der aktiven Saison. Geprüft sind abgeholte und als fehlend gemeldete Bäume. Erneut geöffnete Abholungen zählen wieder als offen. Eine offene Anmeldung ohne Tour erscheint als Hinweis.

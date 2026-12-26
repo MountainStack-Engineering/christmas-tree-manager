@@ -25,7 +25,7 @@ else
         {
             if (firstRender)
             {
-                module = await JS.InvokeAsync<IJSObjectReference?>("import", "./map/collection-map.js?v=070");
+                module = await JS.InvokeAsync<IJSObjectReference?>("import", "./map/collection-map.js?v=071");
                 if (module == null) return;
                 if (disposed) { await module.DisposeAsync(); return; }
                 map = await module.InvokeAsync<IJSObjectReference?>("createFleet", element);
