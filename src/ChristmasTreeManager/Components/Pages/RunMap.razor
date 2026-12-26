@@ -38,7 +38,7 @@ else
             if (firstRender)
             {
                 reference = DotNetObjectReference.Create(this);
-                module = await JS.InvokeAsync<IJSObjectReference>("import", "./map/collection-map.js");
+                module = await JS.InvokeAsync<IJSObjectReference>("import", "./map/collection-map.js?v=070");
                 if (disposed) { await module.DisposeAsync(); return; }
                 map = await module.InvokeAsync<IJSObjectReference>("create", element, reference);
                 if (disposed && map != null) { await map.DisposeAsync(); return; }

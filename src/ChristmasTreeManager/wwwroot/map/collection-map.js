@@ -148,15 +148,112 @@ async function prepare(element, receiver) {
     return { update(...args) { if (live) live.update(...args); else pending = args; } };
 }
 
-async function mount(element, receiver) {
+async function baseMap(element, fleet = false) {
     const layers = await (data ??= localData().catch(error => { data = null; throw error; }));
     if (!element.isConnected) return;
     const map = L.map(element, {minZoom:12, maxZoom:19, maxBounds:bounds, preferCanvas:true,
         zoomControl:false, attributionControl:false}).setView([47.87,12.67],13);
-    L.control.zoom({zoomInTitle:"Vergrößern",zoomOutTitle:"Verkleinern"}).addTo(map);
+    L.control.zoom({position:fleet ? "bottomleft" : "topleft", zoomInTitle:"Vergrößern",zoomOutTitle:"Verkleinern"}).addTo(map);
     L.control.attribution({prefix:false}).addAttribution(
         '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap-Mitwirkende</a> · <a href="map/credits.txt" target="_blank">Daten</a>').addTo(map);
     basemap(layers).addTo(map);
+    return map;
+}
+
+export async function createFleet(element) {
+    const map = await baseMap(element, true);
+    if (!map) return;
+    const pins = new Map();
+    const fit = () => {
+        if (pins.size) map.fitBounds([...pins.values()].map(item => item.pin.getLatLng()),
+            {padding:[65,65], maxZoom:16, animate:false});
+        else map.setView([47.87,12.67],13);
+    };
+    const reset = L.control({position:"topright"});
+    reset.onAdd = () => {
+        const button = L.DomUtil.create("button","run-fit");
+        button.type = "button";
+        button.textContent = "Alle Fahrzeuge";
+        L.DomEvent.disableClickPropagation(button);
+        button.onclick = fit;
+        return button;
+    };
+    reset.addTo(map);
+    const resize = new ResizeObserver(() => map.invalidateSize({animate:false}));
+    resize.observe(element);
+    function remove(id) {
+        const item = pins.get(id);
+        if (!item) return;
+        clearTimeout(item.expiry);
+        clearTimeout(item.stale);
+        item.pin.remove();
+        item.area.remove();
+        pins.delete(id);
+    }
+    let disposed = false;
+    const observer = new MutationObserver(() => { if (!element.isConnected) dispose(); });
+    observer.observe(document.body,{childList:true,subtree:true});
+    function dispose() {
+        if (disposed) return;
+        disposed = true;
+        observer.disconnect();
+        resize.disconnect();
+        for (const id of pins.keys()) remove(id);
+        map.remove();
+    }
+    return {
+        update(rows) {
+            if (disposed) return;
+            let fitNew = false;
+            const ids = new Set(rows.map(r => r.id));
+            for (const id of pins.keys()) if (!ids.has(id)) remove(id);
+            for (const row of rows) {
+                const xy = [row.point.lat, row.point.lng];
+                let item = pins.get(row.id);
+                if (!item) {
+                    const icon = L.divIcon({className:"fleet-pin",iconSize:[36,36],iconAnchor:[18,18],
+                        html:'<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" aria-hidden="true"><path d="M3 17V6h12v11H9M15 10h4l3 4v3h-2M3 17h1M14 17h2"/><circle cx="6.5" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/></svg>'});
+                    const area = L.circle(xy,{radius:row.accuracy,interactive:false,weight:1,color:"#b91e12",fillOpacity:.08}).addTo(map);
+                    const pin = L.marker(xy, {icon, riseOnHover:true}).addTo(map);
+                    const label = document.createElement("span");
+                    pin.bindTooltip(label,{permanent:true, direction:"top", offset:[0,-23]});
+                    const info = document.createElement("div");
+                    pin.bindPopup(info,{offset:[0,-13], maxWidth:195, autoPanPaddingTopLeft:[6,64]});
+                    item = {pin,area,label,info};
+                    pins.set(row.id, item);
+                    fitNew = true;
+                }
+                item.pin.setLatLng(xy);
+                item.area.setLatLng(xy).setRadius(row.accuracy);
+                item.info.textContent = row.vehicle + " · " + row.tour + " · " + row.progress + " · " + row.time + " Uhr · ±" + row.accuracy + " m";
+                const freshness = stale => {
+                    item.label.textContent = row.vehicle + (stale ? " · veraltet" : "");
+                    item.pin.getElement().classList.toggle("fleet-pin-old", stale);
+                    item.pin.getElement().setAttribute("aria-label", item.label.textContent);
+                };
+                clearTimeout(item.expiry);
+                clearTimeout(item.stale);
+                freshness(row.expiresIn <= 45000);
+                if (row.expiresIn > 45000) item.stale = setTimeout(() => freshness(true), row.expiresIn - 45000);
+                item.expiry = setTimeout(() => remove(row.id), row.expiresIn);
+            }
+            if (fitNew || !pins.size) fit();
+        },
+        focus(id) {
+            const item = pins.get(id);
+            if (!disposed && item) {
+                element.scrollIntoView({block:"center"});
+                map.setView(item.pin.getLatLng(),17,{animate:false});
+                item.pin.openPopup();
+            }
+        },
+        dispose
+    };
+}
+
+async function mount(element, receiver) {
+    const map = await baseMap(element);
+    if (!map) return;
     const markers = L.layerGroup().addTo(map);
     const gps = vehicleLocation(map);
     let placing = false;
@@ -244,7 +341,7 @@ async function mount(element, receiver) {
     };
 }
 
-// GPS stays in this map. Only an explicitly placed and saved pickup pin goes to CTM.
+// Die lokale Standortanzeige bleibt unabhängig von der getrennten Fahrzeugfreigabe.
 function vehicleLocation(map) {
     const control = L.control({position:"topright"});
     const button = L.DomUtil.create("button","run-fit crew-locate");
