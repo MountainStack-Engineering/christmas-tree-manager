@@ -120,6 +120,7 @@
                             <tr>
                                 <th scope="col">Name</th>
                                 <th scope="col">Adresse</th>
+                                <th scope="col">Annahmestelle</th>
                                 <th scope="col">Bäume</th>
                                 <th scope="col">Tour</th>
                             </tr>
@@ -127,9 +128,22 @@
                         <tbody>
                             @foreach (var row in overview.Recent)
                             {
-                                <tr class="ctm-recent-pickup">
-                                    <td class="title-cell">@row.Customer</td>
+                                <tr class="ctm-recent-pickup" @key="row.Id">
+                                    <td class="title-cell">
+                                        @if (Shows(Rights.PickupsEdit))
+                                        {
+                                            <a class="ctm-recent-edit" href="@($"registration/edit/{Uri.EscapeDataString(row.Id)}?von=start")"
+                                               aria-label="@($"Anmeldung von {row.Customer} bearbeiten")">
+                                                @row.Customer<CtmIcon Name="edit" />
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            @row.Customer
+                                        }
+                                    </td>
                                     <td data-label="Adresse">@row.Address</td>
+                                    <td data-label="Annahmestelle">@row.RegistrationPointName</td>
                                     <td data-label="Bäume">@row.Trees</td>
                                     <td data-label="Tour">
                                         @if (row.TourName is null)
