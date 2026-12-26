@@ -1,121 +1,196 @@
+@page "/sammeltag"
+@attribute [Authorize]
 @implements IDisposable
 @inject FleetService Fleet
 @inject RunUpdates Updates
-@inject IConfiguration Configuration
 @inject ILogger<FleetDashboard> Log
 
-@if (snapshot is { } day)
-{
-    var total = day.Progress.Total;
-    var percent = Percent(day.Progress);
-    var live = day.Tours.Count(t => t.Fix != null && !Stale(t.Fix, day.Now));
-    var rows = day.Tours.OrderByDescending(t => t.Fix != null).ThenByDescending(t => t.HasStops && !t.Finished).ToList();
-    <section class="fleet-panel" aria-label="Sammeltag">
-        <header class="fleet-top">
-            <h2><CtmIcon Name="truck" /> Sammeltag</h2>
-            <span class="fleet-online">@live @(live == 1 ? "Fahrzeug" : "Fahrzeuge") mit GPS · @Local(day.Now) Uhr</span>
-            <button type="button" class="ctm-btn small" aria-controls="fleet-map-panel" aria-expanded="@(Expanded ? "true" : "false")"
-                    @onclick="() => expanded = !Expanded"><CtmIcon Name="map" />@(Expanded ? "Karte schließen" : "Fahrzeuge anzeigen")</button>
-        </header>
-        <div class="fleet-summary">
+<PageTitle>Sammeltag – Aktion Christbaum</PageTitle>
+<ctm-sammeltag class="fleet-panel" data-stamp="@snapshot?.Now.Ticks">
+    <header class="fleet-top">
+        <span class="ctm-brand-mark" aria-hidden="true"></span>
+        <div>
+            <span class="fleet-eyebrow">Aktion Christbaum</span>
+            <h1 id="page-title" tabindex="-1">Sammeltag</h1>
+        </div>
+        <div class="fleet-place">Einsatzzentrale<span>Traunstein · Surberg</span></div>
+        <div class="fleet-time">
+            @if (snapshot != null)
+            {
+                <span class="fleet-live">Live</span>
+                <span class="fleet-lost">Keine Verbindung</span>
+                <time>@Local(snapshot.Now)</time>
+            }
+        </div>
+        <button type="button" class="fleet-screen" aria-pressed="false">
+            <span><CtmIcon Name="expand" />Vollbild</span>
+            <span><CtmIcon Name="collapse" />Beenden</span>
+        </button>
+    </header>
+    @if (snapshot is { } day)
+    {
+        var percent = Percent(day.Progress);
+        var live = day.Tours.Count(t => t.Fix != null && !Stale(t.Fix, day.Now));
+        var rows = day.Tours.OrderByDescending(t => t.HasStops && !t.Finished)
+            .ThenByDescending(t => t.Fix != null).ThenByDescending(t => t.HasStops).ToList();
+        var working = rows.Count(t => t.HasStops);
+        var done = rows.Count(t => t.Finished);
+        <section class="fleet-summary" aria-label="Gesamtfortschritt">
             <div class="fleet-progress">
-                <strong>@percent %</strong>
+                <div class="fleet-ring" style="@($"--checked:{percent}%")"><strong>@percent<small>%</small></strong></div>
                 <div>
-                    <b>@day.Progress.Label</b>
-                    <progress aria-label="Fortschritt am Sammeltag" max="100" value="@percent"></progress>
+                    <span>Fortschritt</span>
+                    <b>@day.Progress.Checked <small>von @day.Progress.Total</small></b>
+                    <span>Bäume geprüft</span>
                 </div>
             </div>
-            <div class="fleet-counts">
-                <div><b>@day.Progress.Open</b>offen</div>
-                <div><b>@day.Progress.Collected</b>abgeholt</div>
-                <div><b>@day.Progress.Missing</b>fehlend</div>
+            <div class="fleet-counter">
+                <span><CtmIcon Name="tree" />Offen</span>
+                <b>@day.Progress.Open</b>
             </div>
-            <div class="fleet-finish">
-                <span>Voraussichtliches Ende</span>
-                <b>@Finish(day.Finished, day.Estimate, day.Now)</b>
+            <div class="fleet-counter fleet-green">
+                <span><CtmIcon Name="check" />Abgeholt</span>
+                <b>@day.Progress.Collected</b>
             </div>
-        </div>
+            <div class="fleet-counter fleet-amber">
+                <span><CtmIcon Name="alert" />Fehlend</span>
+                <b>@day.Progress.Missing</b>
+            </div>
+            <div class="fleet-finish" title="Schätzung ab drei Meldungen über mindestens drei Minuten je offener Tour. Nach 20 Minuten ohne Meldung pausiert die Prognose.">
+                <span><CtmIcon Name="clock" />Voraussichtliches Ende</span>
+                @if (day.Estimate is { } end)
+                {
+                    <b>@Local(end) <small>Uhr</small></b>
+                    <span>@Remaining(end, day.Now)</span>
+                }
+                else
+                {
+                    <strong>@(day.Finished ? "Abgeschlossen" : "Noch keine Prognose")</strong>
+                }
+            </div>
+        </section>
         @if (day.HasUnassigned)
         {
             <p class="fleet-alert">@(day.Unassigned == 0 ? "Offene Anmeldung" : TreeLabel.For(day.Unassigned)) ohne Tour. Bitte die Straßenzuordnung prüfen.</p>
         }
-        @if (Expanded)
-        {
-            <div id="fleet-map-panel">
-                <div class="fleet-grid">
-                    <div class="fleet-geography">
-                        <FleetMap @ref="map" Markers="Markers(rows, day.Now)" />
-                        @if (!rows.Any(r => r.Fix != null))
-                        {
-                            <p class="fleet-empty">Noch kein GPS-Signal. Im Fahrzeug „Standort teilen“ aktivieren.</p>
-                        }
-                    </div>
-                    <div class="fleet-list" aria-label="Sammelfahrzeuge">
-                        @foreach (var row in rows)
-                        {
-                            var gps = row.Fix;
-                            var old = gps != null && Stale(gps, day.Now);
-                            <article @key="row.Id" class="fleet-row">
-                                <div class="fleet-line">
-                                    <strong>@Vehicle(row)</strong>
-                                    @if (gps != null)
-                                    {
-                                        <button class="fleet-gps @(old ? "fleet-stale" : "")" type="button"
-                                                aria-label="@($"{Vehicle(row)} auf der Karte zeigen")" @onclick="() => Locate(row.Id)">
-                                            @(old ? "Veraltet" : "GPS") · @Local(gps.AtUtc) · ±@gps.Accuracy m
-                                        </button>
-                                    }
-                                    else { <span>Kein GPS</span> }
-                                </div>
-                                <div class="fleet-line">
-                                    <a href="@($"collection-tours/{Uri.EscapeDataString(row.Id)}/run")">@row.Tour</a>
-                                    <span>@(row.HasStops ? Finish(row.Finished, row.Estimate, day.Now) : "Keine Abholungen")</span>
-                                </div>
-                                @if (row.HasStops)
-                                {
-                                    <progress value="@Percent(row.Progress)" max="100" aria-label="@row.Progress.Label"></progress>
-                                    <div class="fleet-line">
-                                        <span>@row.Progress.Label</span>
-                                        <span>@row.Progress.Open offen · @row.Progress.Missing fehlend</span>
-                                    </div>
-                                }
-                            </article>
-                        }
-                    </div>
+        <div class="fleet-grid">
+            <section class="fleet-region">
+                <header class="fleet-bar">
+                    <h2><CtmIcon Name="map" />Einsatzkarte</h2>
+                    <span class="fleet-count">@live @(live == 1 ? "Fahrzeug" : "Fahrzeuge") mit GPS</span>
+                </header>
+                <div class="fleet-geography">
+                    <FleetMap @ref="map" Markers="Markers(rows, day.Now)" />
+                    @if (!rows.Any(r => r.Fix != null))
+                    {
+                        <div class="fleet-empty"><CtmIcon Name="pin" />Noch keine Standortmeldungen</div>
+                    }
                 </div>
-                <p class="fleet-note">Abgeholte und fehlende Bäume zählen als geprüft. Schätzung ab drei Meldungen über mindestens drei Minuten je Tour, aus den letzten 60 Minuten. Nach 20 Minuten ohne Meldung pausiert die Prognose. Das späteste Tourende bestimmt das Gesamtende.</p>
-            </div>
-        }
-    </section>
-}
-else if (failed)
-{
-    <p class="ops-panel" role="status">Sammeltag momentan nicht verfügbar. CTM versucht es erneut.</p>
-}
+            </section>
+            <section class="fleet-region fleet-tours">
+                <header class="fleet-bar">
+                    <h2><CtmIcon Name="truck" />Sammeltouren</h2>
+                    <span class="fleet-count">@done von @working fertig</span>
+                </header>
+                <div class="fleet-list" tabindex="0" aria-label="Fahrzeuge und Tourfortschritt">
+                    @foreach (var row in rows)
+                    {
+                        var gps = row.Fix;
+                        var old = gps != null && Stale(gps, day.Now);
+                        var progress = row.Progress;
+                        var title = string.IsNullOrWhiteSpace(row.Vehicle) ? "Fahrzeug fehlt" : row.Vehicle;
+                        <article @key="row.Id" class="fleet-row @(row.Finished ? "complete" : null)">
+                            <div class="fleet-vehicle">
+                                @if (gps != null)
+                                {
+                                    var detail = $"{title} auf der Karte zeigen · {(old ? "Veraltet" : "GPS")} · {Local(gps.AtUtc)} Uhr · ±{gps.Accuracy} m";
+                                    <button class="fleet-gps @(old ? "fleet-stale" : "")" type="button" title="@detail" aria-label="@detail"
+                                            @onclick="() => Locate(row.Id)"><CtmIcon Name="pin" /></button>
+                                }
+                                else
+                                {
+                                    <span class="fleet-no-gps" title="Kein GPS" aria-label="Kein GPS"><CtmIcon Name="truck" /></span>
+                                }
+                                <div>
+                                    <a title="@row.Tour" href="@($"collection-tours/{Uri.EscapeDataString(row.Id)}/run")">@row.Tour</a>
+                                    <span title="@title">@title</span>
+                                </div>
+                            </div>
+                            @if (row.HasStops)
+                            {
+                                <div class="fleet-meter">
+                                    <strong>@progress.Checked / @progress.Total</strong>
+                                    <progress value="@Percent(progress)" max="100" aria-label="@progress.Label"></progress>
+                                    <span>@progress.Open offen · @progress.Missing fehlend</span>
+                                </div>
+                                <div class="fleet-eta">
+                                    @if (row.Finished)
+                                    {
+                                        <strong><CtmIcon Name="check" />Fertig</strong>
+                                    }
+                                    else if (row.Estimate is { } eta)
+                                    {
+                                        <strong>@Local(eta)</strong>
+                                        <span>@Remaining(eta, day.Now, compact: true)</span>
+                                    }
+                                    else
+                                    {
+                                        <strong>@Percent(progress) %</strong>
+                                        <span>geprüft</span>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <span class="fleet-unused">Keine Abholungen</span>
+                            }
+                        </article>
+                    }
+                    @if (rows.Count == 0)
+                    {
+                        <p class="fleet-alert">Noch keine Sammeltouren angelegt.</p>
+                    }
+                </div>
+                <footer class="fleet-pages" hidden>
+                    <span></span>
+                    <button type="button" data-prev aria-label="Vorherige Touren"><CtmIcon Name="back" /></button>
+                    <button type="button" data-auto aria-label="Automatischen Wechsel pausieren"><CtmIcon Name="pause" /><CtmIcon Name="play" /></button>
+                    <button type="button" data-next aria-label="Nächste Touren"><CtmIcon Name="next" /></button>
+                </footer>
+            </section>
+        </div>
+        <footer class="fleet-foot">
+            <span><i></i>GPS aktiv</span><span><i></i>Veraltet</span><span><i></i>Kein GPS</span>
+            <span>Stand @LocalSeconds(day.Now) Uhr</span>
+        </footer>
+        <div class="fleet-offline" role="alert">Aktualisierung unterbrochen · Letzter Stand um @LocalSeconds(day.Now) Uhr</div>
+    }
+    else
+    {
+        <p class="fleet-alert" role="status">@(failed ? "Sammeltag momentan nicht verfügbar. CTM versucht es erneut." :
+            denied ? "Kein Zugriff. Für die Übersicht ist Leserecht für alle Sammeltouren erforderlich." : "Einsatzübersicht wird geladen …")</p>
+    }
+</ctm-sammeltag>
 
 @code {
     private FleetSnapshot? snapshot;
     private FleetMap? map;
-    private bool? expanded;
-    private bool failed, disposed;
+    private bool failed, disposed, denied;
     private readonly CancellationTokenSource lifetime = new();
     private readonly SemaphoreSlim wake = new(0, 1);
-    private bool Expanded => expanded ?? (snapshot != null &&
-        (snapshot.Tours.Any(t => t.Fix != null) || Configuration["Aktion:Abholtag"] ==
-        TimeZoneInfo.ConvertTimeFromUtc(snapshot.Now, PayPalApi.Berlin).ToString("yyyy-MM-dd")));
 
     private static int Percent(TreeProgress p) => p.Total == 0 ? 0 : p.Open == 0 ? 100 :
         Math.Min(99, (int)Math.Round(100m * p.Checked / p.Total, MidpointRounding.AwayFromZero));
     private static bool Stale(VehicleFix fix, DateTime now) => now - fix.AtUtc >= TimeSpan.FromSeconds(45);
     private static string Local(DateTime at) => TimeZoneInfo.ConvertTimeFromUtc(at, PayPalApi.Berlin).ToString("HH:mm");
-    private static string Vehicle(VehicleRow row) => string.IsNullOrWhiteSpace(row.Vehicle) ? "Fahrzeug fehlt" : row.Vehicle;
-    private static string Finish(bool done, DateTime? end, DateTime now)
+    private static string LocalSeconds(DateTime at) => TimeZoneInfo.ConvertTimeFromUtc(at, PayPalApi.Berlin).ToString("HH:mm:ss");
+    private static string Remaining(DateTime end, DateTime now, bool compact = false)
     {
-        if (done) return "Abgeschlossen";
-        if (!end.HasValue) return "Noch keine Prognose";
-        var minutes = (int)Math.Ceiling((end.Value - now).TotalMinutes);
-        var remaining = minutes >= 60 ? $"{minutes / 60} h {minutes % 60} min" : $"{minutes} min";
-        return $"ca. {Local(end.Value)} Uhr · noch {remaining}";
+        var minutes = (int)Math.Ceiling((end - now).TotalMinutes);
+        if (minutes < 60) return $"noch {minutes} min";
+        var hours = $"{minutes / 60} h";
+        if (minutes % 60 != 0) hours += $" {minutes % 60} min";
+        return compact ? hours : $"noch {hours}";
     }
 
     private static FleetMap.Marker[] Markers(List<VehicleRow> rows, DateTime now) =>
@@ -152,6 +227,7 @@ else if (failed)
                 try
                 {
                     snapshot = await Fleet.LoadAsync(token);
+                    denied = snapshot == null;
                     failed = false;
                 }
                 catch (Exception ex) when (!token.IsCancellationRequested)

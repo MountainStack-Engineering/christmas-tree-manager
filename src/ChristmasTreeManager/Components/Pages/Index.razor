@@ -35,6 +35,10 @@
                 {
                     <a class="ctm-btn" href="registrations"><CtmIcon Name="search" />Abholungen suchen</a>
                 }
+                @if (access?.MayViewFleet == true)
+                {
+                    <a class="ctm-btn" href="sammeltag"><CtmIcon Name="monitor" />Sammeltag</a>
+                }
                 @if (access?.MayViewSeasons == true && archive == null)
                 {
                     <a class="ctm-btn" href="jahresberichte"><CtmIcon Name="calendar" />Jahresberichte</a>
@@ -45,11 +49,6 @@
                 }
             </div>
         </header>
-
-        @if (access?.ScopeOf(Rights.ToursRead) == Rights.AllTours && Services.GetService<FleetService>() != null)
-        {
-            <FleetDashboard />
-        }
 
         @if (access is { MayImportPayPal: true, Developer: false } && sync?.Status is { } state)
         {

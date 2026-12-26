@@ -41,7 +41,7 @@ internal sealed class FleetService(IServiceScopeFactory scopes, AccessService ac
     internal async Task<FleetSnapshot?> LoadAsync(CancellationToken token)
     {
         var current = await access.CurrentAsync(token);
-        if (!current.Active || current.UserId == null || current.ScopeOf(Rights.ToursRead) != Rights.AllTours)
+        if (!current.MayViewFleet)
             return null;
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();

@@ -20,7 +20,7 @@ public static class PageRights
             "registration" when second == "add" => (Rights.PickupsCreate, null),
             "registration" => (Rights.PickupsEdit, null),
             "collection-tours" when segments.Length >= 3 => (Rights.ToursRead, segments[1]),
-            "collection-tours" => (Rights.ToursRead, null),
+            "collection-tours" or "sammeltag" => (Rights.ToursRead, null),
             "collection-tour" => (Rights.ToursMaintain, null),
             "distribution-tours" => (Rights.FlyersRead, null),
             "distribution-tour" => (Rights.FlyersMaintain, null),
@@ -38,6 +38,9 @@ public static class PageRights
     /// <summary>Die Zugriffsmeldung für eine Seite, oder <c>null</c>, wenn das Konto sie öffnen darf.</summary>
     public static string? DeniedText(Access access, string relativePath)
     {
+        if (Uri.UnescapeDataString(relativePath.Split('?', '#')[0].Trim('/')).Equals("sammeltag", StringComparison.OrdinalIgnoreCase)
+            && !access.MayViewFleet)
+            return Rights.Denied(Rights.OnlyAllTours);
         // Vor dem Einschalten gilt die Gleichbehandlung von heute; die Anmeldung prüft der Router.
         if (!access.Active || For(relativePath) is not { } need) return null;
         if (!access.Has(need.Right)) return access.DeniedText(need.Right);

@@ -52,6 +52,8 @@ public sealed class Access
     /// <summary>Umfang eines Sammlungsrechts: „alle“ oder „zugeordnet“; leer ohne das Recht.</summary>
     public string ScopeOf(string right) => !Has(right) ? string.Empty : Developer || !Active ? Rights.AllTours : Grants[right];
 
+    public bool MayViewFleet => Active && UserId != null && ScopeOf(Rights.ToursRead) == Rights.AllTours;
+
     /// <summary>Erreicht das Konto mit diesem Recht diese Sammeltour?</summary>
     public bool CoversTour(string right, string? tourId) =>
         Has(right) && (ScopeOf(right) == Rights.AllTours || (tourId is not null && Tours.Contains(tourId)));

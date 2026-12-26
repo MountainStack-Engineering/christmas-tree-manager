@@ -12,10 +12,14 @@
         </div>
     </div>
     <div class="ctm-stack">
-        @if (Shows(Rights.FlyersRead) || Shows(Rights.StreetsRead) || Shows(Rights.PointsRead))
+        @if (access?.MayViewFleet == true || Shows(Rights.FlyersRead) || Shows(Rights.StreetsRead) || Shows(Rights.PointsRead))
         {
         <section class="ctm-stack" aria-labelledby="more-data">
             <h2 id="more-data" class="ctm-section-title">Touren und Stammdaten</h2>
+            @if (access?.MayViewFleet == true)
+            {
+                <a class="ctm-task" href="sammeltag"><CtmIcon Name="monitor" /><strong>Sammeltag</strong></a>
+            }
             @if (Shows(Rights.FlyersRead))
             {
             <a class="ctm-task" href="distribution-tours"><CtmIcon Name="flyer" /><strong>Zettelverteilung</strong></a>
