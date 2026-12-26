@@ -49,6 +49,7 @@ public class RegistrationEntity : AuditableEntity
 
     public string Comment { get; set; } = string.Empty;
 
+    public RunAssignment? Assignment { get; set; }
     public CollectionStatus CollectionStatus { get; set; }
     public long CollectionRevision { get; set; }
     public DateTime? CollectionChangedAt { get; set; }

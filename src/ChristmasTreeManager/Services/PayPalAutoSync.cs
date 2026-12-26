@@ -6,7 +6,7 @@ namespace ChristmasTreeManager.Services;
 
 // Only aggregates and fixed messages survive a run. Rebuild the review list from PayPal on demand.
 public sealed record PayPalSyncStatus(DateOnly From, DateOnly To, int Pickups, int Donations,
-    string[] PickupIssues, string[] DonationIssues, DateTime? CheckedAt, string? Error = null);
+    string[] PickupIssues, string[] DonationIssues, DateTime? CheckedAt, string? Error = null, DateTime? RefreshedAt = null);
 
 public sealed class PayPalAutoSync(IServiceScopeFactory scopes, IHttpClientFactory clients,
     IConfiguration config, ILogger<PayPalAutoSync> logger) : BackgroundService
@@ -103,7 +103,7 @@ public sealed class PayPalAutoSync(IServiceScopeFactory scopes, IHttpClientFacto
                 .Concat(preview.Reversals.Where(r => !r.Gift).Select(_ => "Rückzahlung oder Storno nach Übernahme")).ToArray(),
             preview.Donations.Select(d => d.ReviewReason).OfType<string>()
                 .Concat(preview.Reversals.Where(r => r.Gift).Select(_ => "Rückzahlung einer zugeordneten Spende")).ToArray(),
-            TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, PayPalApi.Berlin));
+            TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, PayPalApi.Berlin), RefreshedAt: report.RefreshedAt);
     }
 
     internal static async Task AssessAsync(ApplicationDbContext db, PayPalPreview preview, IConfiguration config, CancellationToken token)

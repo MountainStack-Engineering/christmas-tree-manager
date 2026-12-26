@@ -61,6 +61,28 @@
                 </div>
             }
         </div>
+        @if (prior != null)
+        {
+            <section class="ctm-card comparison">
+                <h2>Jahresvergleich</h2>
+                <p>@(report.ClosedAt == null ? "Laufender Stand im Vergleich zum abgeschlossenen Vorjahr." : "Abgeschlossene Aktionen.")</p>
+                <div>
+                    <table>
+                        <thead><tr><th>Kennzahl</th><th>@prior.Year</th><th>@year</th><th>Differenz</th></tr></thead>
+                        <tbody>
+                            @foreach (var metric in Comparison(data, prior))
+                            {
+                                <tr><th>@metric.Title</th>
+                                    <td>@Format(metric.Last, metric.Money)</td>
+                                    <td>@Format(metric.Value, metric.Money)</td>
+                                    <td>@Delta(metric.Value, metric.Last, metric.Money)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
         <div class="season-sections">
             <section class="ctm-card">
                 <h2><CtmIcon Name="truck" />Sammlung</h2>
@@ -144,7 +166,7 @@
                 <h2><CtmIcon Name="shield" />Aktion @year abschließen</h2>
                 <p>Dieser Schritt speichert den Jahresbericht mit Summen und Namen der Annahmestellen. Er löscht unwiderruflich
                     <strong>@data.Registrations Anmeldungen und @report.PaymentCount PayPal-Importeinträge</strong> dieser Aktion aus der App.
-                    Dazu gehören Kontaktdaten, Adressen, Hinweise, Positionen, Änderungsverlauf und Transaktionsnummern.</p>
+                    Dazu gehören Kontaktdaten, Adressen, Hinweise, Positionen, Einsatzprotokoll, Nachrichten, Zuteilungen, Änderungsverlauf und Transaktionsnummern.</p>
                 <p>Stammdaten, externe Dateien und Sicherungen bleiben erhalten. Für dieses Aktionsjahr sind danach keine weiteren Anmeldungen oder Importe möglich.</p>
                 @if (report.LockedReason != null)
                 {
@@ -235,6 +257,20 @@
         (amount > previous ? "+" : "") + Format(amount - previous, money);
     private static string Width(int count, int total) =>
         (total == 0 ? 0 : 100d * count / total).ToString("0.##", CultureInfo.InvariantCulture) + "%";
+    private static IEnumerable<(string Title, decimal Value, decimal Last, bool Money)> Comparison(SeasonSummary data, SeasonSummary prior)
+    {
+        foreach (var m in Metrics(data, prior)) yield return (m.Title, m.Value, m.Last!.Value, m.Money);
+        yield return ("Spenden je Anmeldung", data.Average, prior.Average, true);
+        yield return ("Straßen", data.StreetCount, prior.StreetCount, false);
+        yield return ("Touren", data.TourCount, prior.TourCount, false);
+        if (!prior.Historical && !data.Historical)
+        {
+            yield return ("PayPal-Anmeldungen", data.PayPalRegistrations, prior.PayPalRegistrations, false);
+            yield return ("Zusatzspenden", data.LaterDonations, prior.LaterDonations, true);
+            yield return ("Abgeholte Bäume", data.CollectedTrees, prior.CollectedTrees, false);
+        }
+    }
+
     private static (string Title, decimal Value, decimal? Last, bool Money)[] Metrics(SeasonSummary data, SeasonSummary? prior) =>
     [
         ("Anmeldungen", data.Registrations, prior?.Registrations, false),

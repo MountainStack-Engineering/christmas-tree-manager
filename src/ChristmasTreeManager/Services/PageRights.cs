@@ -15,6 +15,7 @@ public static class PageRights
         var second = segments.Length > 1 ? segments[1].ToLowerInvariant() : string.Empty;
         return first switch
         {
+            "einsatzleitung" => (Rights.ToursOperate, null),
             "jahresberichte" => (Rights.Money, null),
             "registrations" => (Rights.PickupsRead, null),
             "registration" when second == "add" => (Rights.PickupsCreate, null),
@@ -38,6 +39,9 @@ public static class PageRights
     /// <summary>Die Zugriffsmeldung für eine Seite, oder <c>null</c>, wenn das Konto sie öffnen darf.</summary>
     public static string? DeniedText(Access access, string relativePath)
     {
+        if (Uri.UnescapeDataString(relativePath.Split('?', '#')[0].Trim('/')).Equals("einsatzleitung", StringComparison.OrdinalIgnoreCase)
+            && !access.MayDispatch)
+            return Rights.Denied(Rights.OnlyAllTours);
         if (Uri.UnescapeDataString(relativePath.Split('?', '#')[0].Trim('/')).Equals("sammeltag", StringComparison.OrdinalIgnoreCase)
             && !access.MayViewFleet)
             return Rights.Denied(Rights.OnlyAllTours);

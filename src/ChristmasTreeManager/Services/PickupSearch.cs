@@ -21,9 +21,9 @@ internal static class PickupSearch
         var total = await query.CountAsync();
         if (!string.IsNullOrEmpty(criteria.RegistrationPointId))
             query = query.Where(r => r.RegistrationPointId == criteria.RegistrationPointId);
-        if (criteria.WithoutTour) query = query.Where(r => r.Street.CollectionTourId == null);
+        if (criteria.WithoutTour) query = query.Where(r => (r.Assignment != null ? r.Assignment.TourId : r.Street.CollectionTourId) == null);
         else if (!string.IsNullOrEmpty(criteria.CollectionTourId))
-            query = query.Where(r => r.Street.CollectionTourId == criteria.CollectionTourId);
+            query = query.Where(r => (r.Assignment != null ? r.Assignment.TourId : r.Street.CollectionTourId) == criteria.CollectionTourId);
 
         var text = criteria.SearchText.Trim();
         var sqlite = db.Database.GetDbConnection() as SqliteConnection;
@@ -74,6 +74,7 @@ internal static class PickupSearch
             _ => query.OrderByDescending(r => r.RegistrationDate).ThenByDescending(r => r.CreatedAt)
         };
         var rows = await order.ThenBy(r => r.Id).Skip(page * PickupPage.Size).Take(PickupPage.Size)
+            .Include(r => r.Assignment).ThenInclude(a => a!.Tour)
             .Include(r => r.Street).ThenInclude(s => s.CollectionTour).Include(r => r.RegistrationPoint).ToListAsync();
         return new(rows.Select(PickupRow.FromEntity).ToList(), total, count, stats?.Trees ?? 0, page);
     }

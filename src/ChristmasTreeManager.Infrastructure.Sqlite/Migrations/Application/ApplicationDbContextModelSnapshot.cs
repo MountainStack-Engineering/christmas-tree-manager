@@ -64,6 +64,45 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                         });
                 });
 
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.DispatchEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("ReplyTo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TourId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReplyTo")
+                        .IsUnique();
+
+                    b.HasIndex("Year", "TourId", "Id");
+
+                    b.ToTable("DispatchEntries", t =>
+                        {
+                            t.HasTrigger("DispatchEntries_Trigger");
+                        });
+                });
+
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.DistributionTourEntity", b =>
                 {
                     b.Property<string>("Id")
@@ -296,6 +335,28 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                         });
                 });
 
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.RunAssignment", b =>
+                {
+                    b.Property<string>("RegistrationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Retry")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TourId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("RegistrationId");
+
+                    b.HasIndex("TourId");
+
+                    b.ToTable("RunAssignments", t =>
+                        {
+                            t.HasTrigger("RunAssignments_Trigger");
+                        });
+                });
+
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.SeasonPlan", b =>
                 {
                     b.Property<int>("Year")
@@ -494,6 +555,23 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                     b.Navigation("Street");
                 });
 
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.RunAssignment", b =>
+                {
+                    b.HasOne("ChristmasTreeManager.Data.Application.RegistrationEntity", null)
+                        .WithOne("Assignment")
+                        .HasForeignKey("ChristmasTreeManager.Data.Application.RunAssignment", "RegistrationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ChristmasTreeManager.Data.Application.CollectionTourEntity", "Tour")
+                        .WithMany()
+                        .HasForeignKey("TourId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Tour");
+                });
+
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.StreetEntity", b =>
                 {
                     b.HasOne("ChristmasTreeManager.Data.Application.CollectionTourEntity", "CollectionTour")
@@ -538,6 +616,11 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.DistributionTourEntity", b =>
                 {
                     b.Navigation("Streets");
+                });
+
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.RegistrationEntity", b =>
+                {
+                    b.Navigation("Assignment");
                 });
 
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.RegistrationPointEntity", b =>

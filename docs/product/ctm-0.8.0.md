@@ -1,5 +1,7 @@
 # CTM 0.8.0 · Diktieren mit optionaler ChatGPT-Auswertung
 
+Weiter zu [CTM 0.9.0 · Einsatzleitung und Jahresvergleich](ctm-0.9.0.md).
+
 Unter **Abholung erfassen** können angemeldete Personen mit Erfassungsrecht wie bisher das Mikrofon nutzen. Der [Ablauf der Spracherfassung](ctm-0.6.0.md) bleibt erhalten. Wenn das Projekt für die externe Auswertung freigegeben ist, erscheint vor dem Start zusätzlich **ChatGPT · GPT-6.3 Astra**. Wer ausschließlich in CTM auswerten will, entfernt das Häkchen vor dem Start.
 
 Whisper Base erkennt das Audio im Browser. Bei aktiver Option sendet CTM den Text der aktuellen Äußerung ab vier Wörtern an die OpenAI Responses API. Er kann personenbezogene Daten wie Namen, Adressen und Ablagehinweise enthalten. Keine Audiodaten, Formulardatenbank, Straßenliste oder früheren Diktate werden angehängt. Der Aufruf setzt `store: false`. Die [Datenverarbeitung bei OpenAI](https://developers.openai.com/api/docs/guides/your-data) ist zusätzlich zum eigenen Datenschutzkonzept zu berücksichtigen. Keine persönlichen ChatGPT-Zugangsdaten oder CLI-Sitzungen auf den Server kopieren.
