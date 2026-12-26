@@ -21,6 +21,7 @@
             </button>
         }
     </div>
+    <SeasonWizard @key="view?.ClosedAt" />
     @if (error != null)
     {
         <div class="ctm-err-summary" role="alert">
@@ -143,7 +144,7 @@
                 <h2><CtmIcon Name="shield" />Aktion @year abschließen</h2>
                 <p>Dieser Schritt speichert den Jahresbericht mit Summen und Namen der Annahmestellen. Er löscht unwiderruflich
                     <strong>@data.Registrations Anmeldungen und @report.PaymentCount PayPal-Importeinträge</strong> dieser Aktion aus der App.
-                    Dazu gehören Kontaktdaten, Adressen, Hinweise, Positionen und Transaktionsnummern.</p>
+                    Dazu gehören Kontaktdaten, Adressen, Hinweise, Positionen, Änderungsverlauf und Transaktionsnummern.</p>
                 <p>Stammdaten, externe Dateien und Sicherungen bleiben erhalten. Für dieses Aktionsjahr sind danach keine weiteren Anmeldungen oder Importe möglich.</p>
                 @if (report.LockedReason != null)
                 {

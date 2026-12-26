@@ -13,7 +13,7 @@ internal sealed record PayPalPayment(string Key, string TransactionId, DateTime 
     uint? Quantity, string Match, bool PayerAddress,
     DateTime PaidAt, string Account, bool IsDonation, bool MixedCart);
 
-internal sealed record PayPalReport(List<PayPalPayment> Payments, int Scanned);
+internal sealed record PayPalReport(List<PayPalPayment> Payments, int Scanned, string[] Reversed);
 
 internal sealed class PayPalApi(IHttpClientFactory clients, IConfiguration config)
 {
@@ -120,6 +120,7 @@ internal sealed class PayPalApi(IHttpClientFactory clients, IConfiguration confi
                 excluded.Add(info.PaypalReferenceId);
         }
 
+        var reversed = excluded.Select(id => $"{mode}:{id}").ToArray();
         var payments = new Dictionary<string, PayPalPayment>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
@@ -167,7 +168,7 @@ internal sealed class PayPalApi(IHttpClientFactory clients, IConfiguration confi
                 date.UtcDateTime, Normal(payer?.AccountId), donation, items.Length > 1 && matched.Count != items.Length);
             if (!payments.TryAdd(id, payment) && payments[id] != payment) excluded.Add(id);
         }
-        return new(payments.Values.Where(p => !excluded.Contains(p.TransactionId)).OrderByDescending(p => p.Day).ToList(), rows.Count);
+        return new(payments.Values.Where(p => !excluded.Contains(p.TransactionId)).OrderByDescending(p => p.Day).ToList(), rows.Count, reversed);
     }
 
     private sealed record Credentials(string AccessToken);

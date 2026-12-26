@@ -51,6 +51,10 @@
             <PayPalStatus State="state" ShowMoney="@access.Has(Rights.Money)" />
         }
 
+        @if (access?.MayViewSeasons == true && Services.GetService<OperationsReview>() != null)
+        {
+            <ReviewPanel Admin="access.Has(Rights.Admin)" Edit="access.Has(Rights.PickupsEdit)" />
+        }
         @if (overview is not null)
         {
             @if (archive != null)

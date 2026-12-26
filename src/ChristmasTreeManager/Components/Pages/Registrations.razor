@@ -99,9 +99,9 @@
     }
     else if (rows is not null)
     {
-        @if (rows.Count > 0)
+        @if (rows.Total > 0)
         {
-            var treeCount = view.Sum(row => (long)row.TreeCount);
+            var treeCount = rows.Trees;
             <div class="ctm-result-line">
                 <p id="result-count">@CountText</p>
                 <p id="result-tree-count">@(treeCount == 1 ? "1 Baum" : $"{treeCount} Bäume")</p>
@@ -112,7 +112,7 @@
             </div>
         }
 
-        @if (rows.Count == 0)
+        @if (rows.Total == 0)
         {
             <div class="ctm-empty">
                 <h2>Noch keine Abholungen erfasst</h2>
@@ -201,6 +201,7 @@
                     </tbody>
                 </table>
             </div>
+            <OperationsPager Label="Abholungen blättern" Index="page" Pages="rows.Pages" Change="GoTo" />
         }
     }
 </div>
@@ -216,7 +217,9 @@
     // Betrag und Datum folgen ausdrücklich der deutschen Schreibweise, nicht der Kultur des Servers.
     private static readonly System.Globalization.CultureInfo German = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
 
-    private List<PickupRow>? rows;
+    private PickupPage? rows;
+    private int page;
+    private readonly SemaphoreSlim loading = new(1,1);
     private List<PickupRow> view = [];
     private List<RegistrationPoint> points = [];
     private List<CollectionTour> tours = [];
@@ -236,8 +239,8 @@
     private bool Shows(string right) => access is null || access.Has(right);
 
     private string CountText => applied.IsFiltered
-        ? $"{view.Count} von {rows!.Count} Abholungen"
-        : rows!.Count == 1 ? "1 Abholung" : $"{rows.Count} Abholungen";
+        ? $"{rows!.Matches} von {rows.Total} Abholungen"
+        : rows!.Total == 1 ? "1 Abholung" : $"{rows.Total} Abholungen";
 
     protected override async Task OnInitializedAsync()
     {
@@ -257,7 +260,7 @@
         // Auch die ID in der Adresse ist Eingabe: Die Meldung entsteht aus der gelesenen Abholung, nie aus der Adresse.
         // Eine unbekannte ID ergibt keine Meldung.
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(NavigationManager.ToAbsoluteUri(NavigationManager.Uri).Query);
-        if (query.TryGetValue("saved", out var savedId) && rows!.FirstOrDefault(r => r.Id == savedId.ToString()) is { } saved)
+        if (query.TryGetValue("saved", out var savedId) && await ApplicationDbService.GetPickupRowById(savedId.ToString()) is { } saved)
         {
             highlightId = saved.Id;
             Session.ShowStatus(StatusMessage.ForSavedPickup(saved, access: access), NavigationManager.Uri);
@@ -267,16 +270,18 @@
     /// <summary>Liest die Abholungen frisch beim Server; ohne das Recht zeigt die Seite die Zugriffsmeldung und keine Zeile.</summary>
     private async Task ReloadAsync()
     {
+        await loading.WaitAsync();
         try
         {
             access = await AccessService.CurrentAsync();
-            rows = await ApplicationDbService.GetPickupRows();
+            rows = await ApplicationDbService.SearchAsync(applied, page);
+            page = rows.Index;
             denied = null;
         }
         catch (AccessDeniedException ex)
         {
             denied = ex.Message;
-            rows = [];
+            rows = new([],0,0,0,0);
             points.Clear();
             tours.Clear();
             searchText = pointFilter = tourFilter = string.Empty;
@@ -284,7 +289,15 @@
             highlightId = null;
         }
 
-        view = PickupListSelection.Apply(rows, applied);
+        finally { loading.Release(); }
+        view = rows.Items;
+    }
+
+    private async Task GoTo(int target)
+    {
+        page = target;
+        await ReloadAsync();
+        await FocusAsync("page-title");
     }
 
     /// <summary>
@@ -295,6 +308,7 @@
     {
         Session.ClearStatus();
         highlightId = null;
+        page = 0;
         applied = new PickupListCriteria
         {
             SearchText = searchText,

@@ -1,0 +1,57 @@
+@inject AccessService Access
+@inject IConfiguration Config
+@inject SeasonReportService Reports
+@inject IServiceScopeFactory Scopes
+@inject NavigationManager Nav
+@if (permitted)
+{
+    <details class="ops-panel ops-noprint">
+        <summary>Saisonwechsel · @previous → @(previous + 1)</summary>
+        @if (!closed)
+        {
+            <p>1. Unter „Aktionsjahr“ die Aktion @previous auswählen. Offene Stopps, Spenden und Rückzahlungen prüfen. Anschließend den Jahresbericht unten abschließen.</p>
+            <p>2. Nach dem Abschluss hier Abholtag und PayPal-Import der nächsten Aktion einrichten.</p>
+        }
+        else
+        {
+            <p>Bericht @previous gespeichert. Touren, Straßen, Annahmestellen und Benutzer bleiben erhalten. Bitte Besatzungen und Deckblätter vor dem Druck prüfen.</p>
+            <label class="ctm-field">Abholtag<input type="date" @bind="pickup" /></label>
+            <label class="ctm-field">PayPal ab<input type="date" @bind="start" /></label>
+            <label class="ctm-field">Artikel oder Verwendungszweck<input @bind="marker" maxlength="160" /></label>
+            <p>Nach der Aktivierung werden passende Zahlungen ab dem gewählten Datum automatisch übernommen.</p>
+            <label class="ctm-field">Mit „START @(previous + 1)“ bestätigen<input autocomplete="off" @bind="confirmation" @bind:event="oninput" /></label>
+            @if (error != null) { <p role="alert">@error</p> }
+            <button type="button" class="ctm-btn primary" disabled="@(busy || confirmation != $"START {previous+1}")" @onclick="Start">Aktion @(previous + 1) aktivieren</button>
+        }
+    </details>
+}
+@code {
+    private int previous;
+    private DateOnly pickup, start;
+    private string marker = "", confirmation = "";
+    private bool permitted, closed, busy;
+    private string? error;
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await Access.CurrentAsync();
+        if (!user.MayCloseSeason || !user.MayImportPayPal) return;
+        previous = ExportNames.Year(Config);
+        closed = await Reports.ArchiveAsync(previous) != null;
+        start = new(previous,12,1);
+        marker = $"Aktion Christbaum {previous + 1} - Anmeldung";
+        permitted = true;
+    }
+    private async Task Start()
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            await SeasonPlanning.StartAsync(Scopes, Access, Config, previous, pickup, start, marker, confirmation);
+            Nav.NavigateTo("/", forceLoad: true);
+        }
+        catch (Exception ex) when (ex is SeasonException or AccessDeniedException) { error = ex.Message; }
+        catch (Exception) { error = "Saisonwechsel nicht bestätigt. Bitte neu laden und Stand prüfen."; }
+        finally { busy = false; }
+    }
+}

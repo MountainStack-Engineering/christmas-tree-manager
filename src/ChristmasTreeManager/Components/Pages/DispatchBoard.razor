@@ -1,0 +1,30 @@
+@using ChristmasTreeManager.Data.Application
+<section class="ops-dispatch" aria-label="Einsatzleitstelle">
+    <div class="ops-title"><h2>Einsatzleitstelle</h2><span>@Run.Tours.Count Touren</span></div>
+    <div class="ops-vehicles">
+        @foreach (var tour in Run.Tours.OrderByDescending(t => groups.Contains(t.Id)))
+        {
+            var stops = groups[tour.Id];
+            var total = stops.Count();
+            var missing = stops.Count(x => x.Status == CollectionStatus.Missing);
+            var pending = stops.Count(x => x.Status == CollectionStatus.Open);
+            var at = stops.Max(x => x.ReportedAt);
+            <button type="button" class="ops-vehicle" @onclick="() => Select.InvokeAsync(tour.Id)">
+                <strong>@tour.Name</strong>
+                <span>@(string.IsNullOrWhiteSpace(tour.Vehicle) ? "Fahrzeug fehlt" : tour.Vehicle)</span>
+                <progress value="@(total - pending)" max="@Math.Max(1,total)" aria-label="Geprüfte Stopps"></progress>
+                <span>@pending offen · @(total - pending) / @total geprüft</span>
+                @if (missing > 0) { <b>@missing fehlend</b> }
+                <small>@(at == null ? "Noch keine Rückmeldung" : $"Letzte Meldung {Local(at.Value)} Uhr")</small>
+            </button>
+        }
+    </div>
+</section>
+@code {
+    [Parameter, EditorRequired] public CollectionRun Run { get; set; } = null!;
+    [Parameter] public EventCallback<string> Select { get; set; }
+    private ILookup<string, RunStop> groups = null!;
+    protected override void OnParametersSet() => groups = Run.Stops.ToLookup(s => s.TourId);
+    private static string Local(DateTime at) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(at, DateTimeKind.Utc),
+        TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin")).ToString("dd.MM. HH:mm");
+}

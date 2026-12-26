@@ -417,3 +417,7 @@ infra/**/*.pem
 # Offline backup key and encrypted backups
 schluessel.txt
 *.age
+
+# Browser speech assets prepared by tools/voice-assets.py
+src/ChristmasTreeManager/wwwroot/voice/*
+!src/ChristmasTreeManager/wwwroot/voice/LICENSE-*.txt

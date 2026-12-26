@@ -129,6 +129,40 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                         });
                 });
 
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.PickupChange", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PickupId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Year", "AtUtc");
+
+                    b.ToTable("PickupChanges", t =>
+                        {
+                            t.HasTrigger("PickupChanges_Trigger");
+                        });
+                });
+
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.RegistrationEntity", b =>
                 {
                     b.Property<string>("Id")
@@ -164,8 +198,12 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<double>("Donation")
-                        .HasColumnType("REAL");
+                    b.Property<long>("DonationCents")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("EditVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("TEXT");
 
                     b.Property<uint>("Housenumber")
                         .HasColumnType("INTEGER");
@@ -215,6 +253,8 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
 
                     b.HasIndex("StreetId");
 
+                    b.HasIndex("RegistrationDate", "CreatedAt");
+
                     b.ToTable("Registrations", t =>
                         {
                             t.HasTrigger("Registrations_Trigger");
@@ -253,6 +293,29 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                     b.ToTable("RegistrationPoints", t =>
                         {
                             t.HasTrigger("RegistrationPoints_Trigger");
+                        });
+                });
+
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.SeasonPlan", b =>
+                {
+                    b.Property<int>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("ImportFrom")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Marker")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Pickup")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Year");
+
+                    b.ToTable("SeasonPlans", t =>
+                        {
+                            t.HasTrigger("SeasonPlans_Trigger");
                         });
                 });
 

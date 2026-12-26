@@ -19,6 +19,15 @@
             <p class="ctm-lead">Pflichtfelder sind mit * markiert.</p>
         </div>
     </div>
+    <section class="ops-panel ops-voice">
+        <button type="button" class="ctm-btn" aria-expanded="@(voiceOpen ? "true" : "false")" @onclick="() => voiceOpen = !voiceOpen">
+            <CtmIcon Name="plus" />@(voiceOpen ? "Spracherfassung schließen" : "Sprachnachricht einlesen")
+        </button>
+        @if (voiceOpen)
+        {
+            <VoiceDraft @key="form" Form="form" Streets="streets" Updated="StateHasChanged" />
+        }
+    </section>
     <div class="ctm-form-layout">
         <form class="ctm-form ctm-pickup-form" novalidate @onsubmit="() => SaveAsync(continueWithNext: false)">
             @if (saveFailed)
@@ -178,6 +187,7 @@
     private List<Street> streets = [];
     private bool saveFailed;
     private string? seasonError;
+    private bool voiceOpen;
     private bool saving;
     // Nach einem erfolgreichen „Speichern“ nimmt diese Formularinstanz nichts mehr an, bis die Navigation erfolgt ist.
     private bool completed;
@@ -264,6 +274,7 @@
             var access = await AccessService.CurrentAsync();
             if (continueWithNext || !access.Has(Rights.PickupsRead))
             {
+                voiceOpen = false;
                 form = form.NextEntry();
                 if (saved is not null)
                 {

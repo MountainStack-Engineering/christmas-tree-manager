@@ -56,6 +56,18 @@
                 </div>
                 <button class="ctm-btn small" type="button" @onclick="Reset">Zeitraum ändern</button>
             </div>
+            @foreach (var reversal in preview.Reversals)
+            {
+                <article class="pp-card" role="alert">
+                    <strong class="pp-warn">@(reversal.Gift ? "Spende" : "Anmeldung") · Rückzahlung oder Storno</strong>
+                    <div>@reversal.Customer · @reversal.Transaction</div>
+                    <p>Bitte Betrag und Abholung mit PayPal abgleichen. CTM hat die Buchung unverändert gelassen.</p>
+                    @if (reversal.Registration != null)
+                    {
+                        <a class="ctm-btn small" href="@($"registration/edit/{Uri.EscapeDataString(reversal.Registration)}")">Anmeldung prüfen</a>
+                    }
+                </article>
+            }
             @if (preview.Donations.Count > 0)
             {
                 <div class="pp-tabs">
