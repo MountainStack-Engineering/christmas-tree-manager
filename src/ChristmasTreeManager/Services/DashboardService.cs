@@ -64,8 +64,9 @@ internal sealed class DashboardService(ApplicationDbContext context, AccessServi
         }).ToList();
         var recent = await rows.OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id)
             .Take(5)
-            .Select(item => new OverviewPickup(item.Customer, item.Street.Name, item.Housenumber,
-                item.HousenumberPostfix, item.TreeCount, (item.Assignment != null ? item.Assignment.TourId : item.Street.CollectionTourId),
+            .Select(item => new OverviewPickup(item.Id, item.Customer, item.RegistrationPoint.Name,
+                item.Street.Name, item.Housenumber, item.HousenumberPostfix, item.TreeCount,
+                item.Assignment != null ? item.Assignment.TourId : item.Street.CollectionTourId,
                 item.Assignment != null ? item.Assignment.Tour.Name : item.Street.CollectionTour == null ? null : item.Street.CollectionTour.Name))
             .ToListAsync(cancellationToken);
         return new(days, points, recent, read, money, unassigned);

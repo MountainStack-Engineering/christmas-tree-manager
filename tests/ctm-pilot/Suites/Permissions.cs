@@ -1481,6 +1481,28 @@ static class Enforcement
                 $"[{string.Join(", ", names)}] {moneyStart.ErrorText} {readStart.ErrorText}");
         }
 
+        const string reader = "startleser@beispiel.de";
+        await Grants.Role(app, "Start nur lesen", Rights.PickupsRead);
+        await Grants.Account(app, reader, ["Start nur lesen"]);
+        await using (var readOnly = await Open<ChristmasTreeManager.Components.Pages.Index>(services, app, reader, ""))
+        await using (var orgaStart = await Open<ChristmasTreeManager.Components.Pages.Index>(services, app, Accounts.Orga, ""))
+        {
+            await readOnly.WaitFor(() => readOnly.Tree().ById("recent-pickups") != null, "Start mit reinem Leserecht");
+            await orgaStart.WaitFor(() => orgaStart.Tree().ById("recent-pickups") != null, "Start mit Bearbeitungsrecht");
+            var readTable = readOnly.Tree().ById("recent-pickups")!;
+            var anna = orgaStart.Tree().ById("recent-pickups")!.All(n => n.HasClass("ctm-recent-pickup"))
+                .Single(n => n.Text().Contains("Anna Ahorn", StringComparison.Ordinal));
+            var id = await Store.Query(services, db => db.Registrations.Where(r => r.Customer == "Anna Ahorn").Select(r => r.Id).SingleAsync());
+            checks.That("AC3", "Zuletzt erfasst zeigt die Annahmestelle auch ohne Bearbeitungsrecht und verlinkt nur erlaubte Ziele",
+                readTable.All(n => n.Attr("data-label") == "Annahmestelle" && n.Text().Trim() == Stock.PointName).Count() == 4
+                && !readTable.All(n => n.Name == "a").Any()
+                && anna.All(n => n.Attr("data-label") == "Annahmestelle" && n.Text().Trim() == Stock.PointName).Any()
+                && anna.All(n => n.Name == "a" && n.Attr("href") == $"registration/edit/{id}?von=start" && n.Text().Trim() == "Anna Ahorn").Any()
+                && anna.All(n => n.Attr("href") == $"collection-tours/{Stock.NordId}/registrations").Any()
+                && readOnly.Errors.Count == 0 && orgaStart.Errors.Count == 0,
+                $"{readTable.Text()} {anna.Text()} {readOnly.ErrorText} {orgaStart.ErrorText}");
+        }
+
         // Der Fachdienst selbst fasst mit dem Geldrecht allein je Tag zusammen: Eine zweite Abholung am 5. Dezember
         // erscheint nicht als eigener Eintrag, sondern nur in der Tagessumme.
         await Stock.AddPickup(services, "Zoe Zeder", Stock.Eichenstrasse, 14, "", 5, 3, 25, phone: "0151 0000099");

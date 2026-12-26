@@ -120,6 +120,22 @@
 .ctm-table-wrap .ctm-panel-head { padding: 10px 20px; }
 .ctm-dashboard .ctm-table td { padding: 14px 20px; }
 .ctm-dashboard .ctm-table th { padding-inline: 20px; }
+
+/* Der Bearbeitungslink umfasst die Zeile. Der Tourlink bleibt separat bedienbar. */
+.ctm-recent-pickup { position: relative; isolation: isolate; overflow-wrap: anywhere; }
+.ctm-recent-edit { display: inline-flex; align-items: center; gap: 6px; color: var(--ctm-primary); }
+.ctm-recent-edit .ctm-ic { width: 16px; height: 16px; flex-shrink: 0; }
+.ctm-recent-edit::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.ctm-recent-edit:hover, .ctm-recent-edit:focus-visible { text-decoration: underline; }
+.ctm-recent-pickup td[data-label="Tour"] a { display: inline-block; position: relative; z-index: 2; justify-self: start; }
+
+@media (max-width: 820px) {
+    .ctm-dashboard .ctm-table .ctm-recent-pickup td { padding: 2px 0; }
+    .ctm-dashboard .ctm-recent-pickup td[data-label] { grid-template-columns: minmax(7rem, 30%) minmax(0, 1fr); }
+    .ctm-recent-pickup td[data-label="Tour"] { align-items: center; }
+    .ctm-recent-pickup td[data-label="Tour"] a { padding-block: 8px; }
+}
+
 .ctm-dashboard .ctm-tour-card { display: flex; flex-direction: column; gap: 4px; padding: 20px; }
 .ctm-tour-card h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 1.125rem; }
 .ctm-tour-card h3 .ctm-ic { color: var(--ctm-primary); }
@@ -134,10 +150,16 @@
     .ctm-reports .ctm-card { padding-inline: 16px; }
 }
 @container (max-width: 890px) {
+    .ctm-dashboard .ctm-table th, .ctm-dashboard .ctm-table td { padding-inline: 10px; }
+    .ctm-dashboard .ctm-table .ctm-recent-pickup td:not([data-label="Tour"]) { min-width: 0; }
     .ctm-campaign .ctm-btn { font-size: 14px; padding-inline: 10px; }
     .ctm-campaign .ctm-actions { gap: 8px; }
     .ctm-campaign::after { width: 30%; }
     .ctm-metrics { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 821px) and (max-width: 930px) {
+    .ctm-dashboard .ctm-table { font-size: 14px; }
+    .ctm-dashboard .ctm-table th, .ctm-dashboard .ctm-table td { padding-inline: 6px; }
 }
 @container (max-width: 710px) {
     .ctm-campaign { grid-template-columns: 58% 42%; }
@@ -152,7 +174,6 @@
     .ctm-reports, .ctm-reports:has(> :nth-child(2)) { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
     .ctm-attention { display: grid; }
     .ctm-attention p { display: grid; gap: 0 8px; }
-    .ctm-dashboard .ctm-table td { padding: 2px 0; }
 }
 @container (max-width: 520px) {
     .ctm-total { flex-direction: column; align-items: flex-start; position: relative; gap: 0; padding: 14px; }
