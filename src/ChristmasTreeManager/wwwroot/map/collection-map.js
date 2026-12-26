@@ -2,7 +2,8 @@
 import "./leaflet.js";
 const L = window.L;
 const bounds = [[47.79, 12.54], [47.96, 12.80]];
-const colors = ["#ebe9e6", "#cde5c8", "#91cde9", "#d9d4ce", "#85c8e8", "#bcb9b6", "#fff", "#fff", "#ffda89"];
+const night = ["#2b3340","#1c3939","#347697","#363f4b","#4388a6","#48525b","#59616b","#566475","#89644b"];
+const day = ["#ebe9e6", "#cde5c8", "#91cde9", "#d9d4ce", "#85c8e8", "#bcb9b6", "#fff", "#fff", "#ffda89"];
 let data;
 
 async function localData() {
@@ -37,7 +38,8 @@ async function localData() {
     return buckets;
 }
 
-function basemap(buckets) {
+function basemap(buckets, fleet) {
+    const colors = fleet ? night : day;
     const grid = L.gridLayer({noWrap:true, bounds, keepBuffer:1});
     grid.createTile = ({x,y,z}) => {
         const tile = document.createElement("canvas");
@@ -45,7 +47,7 @@ function basemap(buckets) {
         tile.width = tile.height = 256 * pixel;
         const ctx = tile.getContext("2d");
         ctx.scale(pixel,pixel);
-        ctx.fillStyle = "#eff0e7";
+        ctx.fillStyle = fleet ? "#202934" : "#eff0e7";
         ctx.fillRect(0,0,256,256);
         const scale = 2 ** (z-14);
         const items = new Set();
@@ -97,9 +99,9 @@ function basemap(buckets) {
             ctx.translate(left,top);
             ctx.rotate(Math.abs(angle)>Math.PI/2 ? angle+Math.PI : angle);
             ctx.lineWidth = 3;
-            ctx.strokeStyle = "#fffffff2";
+            ctx.strokeStyle = fleet ? "#16212ef2" : "#fffffff2";
             ctx.strokeText(name,0,0);
-            ctx.fillStyle = layer >= 9 ? "#383d43" : "#596069";
+            ctx.fillStyle = fleet ? (layer >= 9 ? "#d0dbe7" : "#abb9c8") : (layer >= 9 ? "#383d43" : "#596069");
             ctx.fillText(name,0,0);
             ctx.restore();
         }
@@ -151,12 +153,12 @@ async function prepare(element, receiver) {
 async function baseMap(element, fleet = false) {
     const layers = await (data ??= localData().catch(error => { data = null; throw error; }));
     if (!element.isConnected) return;
-    const map = L.map(element, {minZoom:12, maxZoom:19, maxBounds:bounds, preferCanvas:true,
+    const map = L.map(element, {minZoom:fleet ? 10 : 12, maxZoom:19, maxBounds:bounds, preferCanvas:true,
         zoomControl:false, attributionControl:false}).setView([47.87,12.67],13);
     L.control.zoom({position:fleet ? "bottomleft" : "topleft", zoomInTitle:"Vergrößern",zoomOutTitle:"Verkleinern"}).addTo(map);
     L.control.attribution({prefix:false}).addAttribution(
         '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap-Mitwirkende</a> · <a href="map/credits.txt" target="_blank">Daten</a>').addTo(map);
-    basemap(layers).addTo(map);
+    basemap(layers, fleet).addTo(map);
     return map;
 }
 
@@ -165,8 +167,9 @@ export async function createFleet(element) {
     if (!map) return;
     const pins = new Map();
     const fit = () => {
+        const margin = Math.min(165, Math.max(56, element.clientWidth * .085));
         if (pins.size) map.fitBounds([...pins.values()].map(item => item.pin.getLatLng()),
-            {padding:[65,65], maxZoom:16, animate:false});
+            {paddingTopLeft:[margin,Math.min(190, margin + 48)], paddingBottomRight:[margin,54], maxZoom:16, animate:false});
         else map.setView([47.87,12.67],13);
     };
     const reset = L.control({position:"topright"});
@@ -179,7 +182,10 @@ export async function createFleet(element) {
         return button;
     };
     reset.addTo(map);
-    const resize = new ResizeObserver(() => map.invalidateSize({animate:false}));
+    const resize = new ResizeObserver(() => {
+        map.invalidateSize({animate:false});
+        fit();
+    });
     resize.observe(element);
     function remove(id) {
         const item = pins.get(id);
@@ -237,7 +243,8 @@ export async function createFleet(element) {
                 if (row.expiresIn > 45000) item.stale = setTimeout(() => freshness(true), row.expiresIn - 45000);
                 item.expiry = setTimeout(() => remove(row.id), row.expiresIn);
             }
-            if (fitNew || !pins.size) fit();
+            const overview = element.closest("[data-wall]") && ![...pins.values()].some(item => item.pin.isPopupOpen());
+            if (fitNew || (overview && [...pins.values()].some(item => !map.getBounds().pad(-0.05).contains(item.pin.getLatLng())))) fit();
         },
         focus(id) {
             const item = pins.get(id);

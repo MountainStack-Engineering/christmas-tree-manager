@@ -1026,7 +1026,7 @@ static class Enforcement
 
         // Nach dem Entwurf ergänzte Adressen und die für sie erforderlichen Rechte.
         var later = new Dictionary<string, string?> { ["/registration-point/edit/{Id}"] = Rights.PointsMaintain, ["/street/edit/{Id}"] = Rights.StreetsMaintain, ["/distribution-tour/edit/{Id}"] = Rights.FlyersMaintain, ["/forgot-password"] = null,
-            ["/jahresberichte"] = Rights.Money, ["/collection-tours/{TourId}/run"] = Rights.ToursRead, ["/collection-tours/map"] = Rights.ToursRead, ["/einsatz"] = null };
+            ["/jahresberichte"] = Rights.Money, ["/collection-tours/{TourId}/run"] = Rights.ToursRead, ["/collection-tours/map"] = Rights.ToursRead, ["/sammeltag"] = Rights.ToursRead, ["/einsatz"] = null };
         var listed = routes.Where(r => r.Method == "SEITE").Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var sourcePages = typeof(App).Assembly.GetTypes().SelectMany(t => t.GetCustomAttributes<RouteAttribute>()).Select(a => a.Template).Distinct().ToList();
         var unlisted = sourcePages.Where(p => !listed.Contains(p)).Select(p =>
