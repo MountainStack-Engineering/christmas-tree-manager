@@ -10,9 +10,11 @@ internal sealed class DashboardService(ApplicationDbContext context, AccessServi
 {
     /// <summary>Start liest Tageswerte und nur die fünf angezeigten Adressen. Mit dem Geldrecht
     /// allein verlassen ausschließlich Tageswerte für Bäume und Beträge die Datenbank.</summary>
-    public async Task<PickupOverview> GetPickupOverview(CancellationToken cancellationToken = default)
+    public async Task<PickupOverview> GetPickupOverview(CancellationToken cancellationToken = default, bool totalsOnly = false)
     {
         var current = await Require(Rights.PickupsRead, Rights.Money);
+        if (totalsOnly && !current.MayViewSeasons)
+            throw new AccessDeniedException("Für das Bild sind Leserechte für Abholungen und Geldbeträge erforderlich.");
         var read = current.Has(Rights.PickupsRead);
         var money = current.Has(Rights.Money);
         var year = ExportNames.Year(configuration);
@@ -46,7 +48,7 @@ internal sealed class DashboardService(ApplicationDbContext context, AccessServi
                 Tips = money ? g.Sum(i => i.Tips + i.Extra) : (long?)null })
             .ToListAsync(cancellationToken);
         var days = summaries.Select(d => new PickupDay(d.Day, d.Trees, d.Count, d.Revenue / 100m, d.Tips / 100m)).ToList();
-        if (!read) return new(days, [], [], read, money, unassigned);
+        if (!read || totalsOnly) return new(days, [], [], read, money, unassigned);
 
         var groups = await amounts.GroupBy(i => new { i.PointId, i.Point })
             .OrderByDescending(g => g.Sum(i => i.Trees)).ThenBy(g => g.Key.Point)
