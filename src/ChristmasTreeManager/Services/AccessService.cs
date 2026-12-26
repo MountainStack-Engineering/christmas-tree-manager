@@ -134,10 +134,39 @@ public sealed class AccessService(IServiceScopeFactory scopes, IServiceProvider 
             : await users.Where(u => u.NormalizedUserName == Normalize(name)).Select(u => new { u.Id, u.UserName }).FirstOrDefaultAsync(cancellationToken);
         if (user is null) return Access.Of(active, false, id, name, empty, new HashSet<string>());
 
-        var grants = await GrantsOfAsync(db, user.Id, user.UserName, cancellationToken);
-        var tours = (await db.UserClaims.AsNoTracking().Where(c => c.UserId == user.Id && c.ClaimType == Rights.TourClaimType)
+        return await AccountRightsAsync(db, active, user.Id, user.UserName, cancellationToken);
+    }
+
+    // Der Aussteller eines Tourblatts ist kein angemeldeter Browser. Dieser Weg liefert
+    // ausschließlich die Gültigkeit seiner Freigabe und stellt keine Sitzung aus.
+    internal async Task<bool> CanStillIssueAsync(string userId, string tourId)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        if (!await IsActiveAsync(db)) return false;
+        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId);
+        if (user == null || !MicrosoftLogin.Usable(user)) return false;
+        if (services.GetService<IConfiguration>() is { } config && MicrosoftLogin.Only(config))
+        {
+            if (!Guid.TryParse(config["Entra:TenantId"], out var tenant) || tenant == Guid.Empty) return false;
+            var keys = await db.UserLogins.AsNoTracking()
+                .Where(l => l.UserId == userId && l.LoginProvider == MicrosoftLogin.Scheme)
+                .Select(l => l.ProviderKey).ToListAsync();
+            var prefix = $"{tenant:D}:";
+            if (!keys.Any(key => key.StartsWith(prefix, StringComparison.Ordinal) &&
+                Guid.TryParseExact(key[prefix.Length..], "D", out var oid) && oid != Guid.Empty)) return false;
+        }
+        var issuer = await AccountRightsAsync(db, true, user.Id, user.UserName, CancellationToken.None);
+        return TourPassService.CanIssue(issuer, tourId);
+    }
+
+    private static async Task<Access> AccountRightsAsync(IdentityDbContext db, bool active, string id, string? name,
+        CancellationToken cancellationToken)
+    {
+        var grants = await GrantsOfAsync(db, id, name, cancellationToken);
+        var tours = (await db.UserClaims.AsNoTracking().Where(c => c.UserId == id && c.ClaimType == Rights.TourClaimType)
             .Select(c => c.ClaimValue!).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
-        return Access.Of(active, false, user.Id, user.UserName, grants, tours);
+        return Access.Of(active, false, id, name, grants, tours);
     }
 
     public static string Normalize(string name) => name.Normalize().ToUpperInvariant();

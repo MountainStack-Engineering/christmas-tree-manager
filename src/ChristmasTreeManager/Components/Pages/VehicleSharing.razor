@@ -1,0 +1,79 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject FleetService Fleet
+
+<section class="fleet-share" @ref="root" aria-label="Fahrzeugstandort">
+    <div>
+        <strong>Fahrzeug-GPS · @(string.IsNullOrWhiteSpace(Tour.Vehicle) ? Tour.Name : Tour.Vehicle)</strong>
+        <p>Nur ein Gerät pro Tour freigeben. Alle mit Leserecht für sämtliche Sammeltouren sehen den letzten Standort. Die Seite muss im Vordergrund bleiben. Keine Fahrspur.</p>
+        <small role="status">Freigabe aus</small>
+    </div>
+    <button class="ctm-btn" type="button" disabled aria-pressed="false">Standort teilen</button>
+</section>
+@code {
+    [Parameter, EditorRequired] public RunTour Tour { get; set; } = null!;
+    [Parameter] public CrewSession? Crew { get; set; }
+    private ElementReference root;
+    private DotNetObjectReference<VehicleSharing>? reference;
+    private IJSObjectReference? module, listener;
+    private CancellationTokenSource? active;
+    private Guid owner;
+    private int session;
+    private bool disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            reference = DotNetObjectReference.Create(this);
+            module = await JS.InvokeAsync<IJSObjectReference?>("import", "./js/vehicle-sharing.js?v=070");
+            if (module != null && !disposed)
+                listener = await module.InvokeAsync<IJSObjectReference>("connect", root, reference);
+        }
+        catch (JSException) { }
+    }
+
+    [JSInvokable] public void Begin(int id)
+    {
+        if (disposed || id <= session) return;
+        End(session);
+        owner = Guid.NewGuid();
+        session = id;
+        active = new();
+    }
+
+    [JSInvokable] public async Task<string?> Report(int id, double lat, double lng, double accuracy, long timestamp)
+    {
+        if (disposed || active == null || id != session) return "Ende";
+        try
+        {
+            return await Fleet.ReportAsync(Tour, Crew, owner, lat, lng, accuracy, timestamp, active.Token);
+        }
+        catch (AccessDeniedException ex) { End(id); return "Ende: " + ex.Message; }
+        catch (OperationCanceledException) { return "Ende"; }
+        catch (Exception) { return "Keine GPS-Verbindung zur Leitstelle. Neuer Versuch folgt."; }
+    }
+
+    [JSInvokable] public void End(int id)
+    {
+        if (session != id || active == null) return;
+        active.Cancel();
+        active.Dispose();
+        active = null;
+        Fleet.Stop(Tour.Id, owner);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        End(session);
+        try
+        {
+            if (listener != null) { await listener.InvokeVoidAsync("dispose"); await listener.DisposeAsync(); }
+            if (module != null) await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        finally { reference?.Dispose(); }
+    }
+}

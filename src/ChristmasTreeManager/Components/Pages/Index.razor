@@ -46,6 +46,11 @@
             </div>
         </header>
 
+        @if (access?.ScopeOf(Rights.ToursRead) == Rights.AllTours && Services.GetService<FleetService>() != null)
+        {
+            <FleetDashboard />
+        }
+
         @if (access is { MayImportPayPal: true, Developer: false } && sync?.Status is { } state)
         {
             <PayPalStatus State="state" ShowMoney="@access.Has(Rights.Money)" />

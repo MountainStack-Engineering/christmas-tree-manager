@@ -57,6 +57,7 @@ builder.Services
      })
     .AddScoped<ApplicationDbService>()
     .AddScoped<CollectionRunService>()
+    .AddScoped<FleetService>()
     .AddScoped<TourPassService>()
     .AddScoped<ExportService>();
 
@@ -100,6 +101,8 @@ builder.Services.AddIdentity<ApplicationUser, ApplicationRole>()
 builder.Services.ConfigureApplicationCookie(ProtectedAddresses.UseStatusCodes);
 builder.Services.AddMicrosoftLogin(builder.Configuration);
 builder.Services.AddSingleton<RunUpdates>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<VehiclePositions>();
 builder.Services.AddSingleton<PayPalAutoSync>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PayPalAutoSync>());
 

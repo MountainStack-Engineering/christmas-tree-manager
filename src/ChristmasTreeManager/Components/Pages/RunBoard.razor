@@ -47,6 +47,7 @@ else
         }
         else if (tour.CanOperate)
         {
+            <VehicleSharing @key="(tour.Id, tour.Vehicle)" Tour="tour" Crew="Crew" />
             <OfflineTour @key="tour.Id" Tour="tour" Stops="run.Stops" Crew="Crew" Reload="Refresh" />
         }
         <div class="run-summary">

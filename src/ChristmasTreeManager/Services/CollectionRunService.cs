@@ -24,7 +24,9 @@ internal readonly record struct TreeProgress(long Open, long Collected, long Mis
     internal long Total => Open + Checked;
     internal string Label => $"{Checked} von {Total} {(Total == 1 ? "Baum" : "Bäumen")} geprüft";
 
-    internal static TreeProgress From(IEnumerable<RunStop> stops)
+    internal static TreeProgress From(IEnumerable<RunStop> stops) => From(stops.Select(s => (s.Status, s.Trees)));
+
+    internal static TreeProgress From(IEnumerable<(CollectionStatus Status, uint Trees)> stops)
     {
         long open = 0, collected = 0, missing = 0;
         foreach (var stop in stops)
@@ -64,6 +66,14 @@ public sealed class CollectionRunService(IServiceScopeFactory scopes, AccessServ
         if (write && !current.CoversTour(Rights.ToursOperate, tourId))
             throw new AccessDeniedException(current.DeniedText(Rights.ToursOperate));
         return current;
+    }
+
+    internal async Task RequireDriverAsync(string tourId, CrewSession? crew)
+    {
+        if (string.IsNullOrWhiteSpace(tourId)) throw new AccessDeniedException("Tour fehlt.");
+        var current = await CheckAsync(tourId, crew, write: true);
+        if (!current.Active && !current.Developer)
+            throw new AccessDeniedException("Bitte zuerst die Rollenrechte aktivieren.");
     }
 
     public async Task<CollectionRun> LoadAsync(string? tourId, CrewSession? crew = null)
