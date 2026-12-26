@@ -8,8 +8,8 @@ let transcribe;
 self.onmessage = async ({ data }) => {
     try {
         transcribe ??= await pipeline("automatic-speech-recognition", "base", {dtype:"q8",device:"wasm"});
-        self.postMessage({ progress:"Sprache wird erkannt …" });
+        if (data === "prepare") { self.postMessage({ ready:true }); return; }
         const result = await transcribe(data, {language:"german", task:"transcribe", chunk_length_s:25, stride_length_s:4});
         self.postMessage({ text:result.text.trim().slice(0,2000) });
-    } catch { self.postMessage({ error:"Spracherkennung nicht verfügbar. Bitte Text direkt einfügen." }); }
+    } catch { self.postMessage({ error:"Spracherkennung nicht verfügbar. Bitte das Formular verwenden." }); }
 };

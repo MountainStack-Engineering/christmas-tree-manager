@@ -2,6 +2,7 @@ static class SeasonOperationsChecks
 {
     internal static async Task Check(IServiceProvider services, AppBackend app, Checks checks)
     {
+        VoiceChecks.Check(checks);
         await Accounts.Seed(app);
         await Enforcement.SeedStock(services);
         await Grants.SwitchOn(app);

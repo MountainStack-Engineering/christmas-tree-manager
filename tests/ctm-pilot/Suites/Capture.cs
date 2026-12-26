@@ -297,7 +297,11 @@ static class Capture
         checks.That("P1-K8", "Jedes Eingabefeld des Formulars hat eine verknüpfte Beschriftung, auch „Zusatz“", unlabeled.Count == 0 && session.LabelOf("f-HousenumberPostfix") == "Zusatz" && session.LabelOf("f-RegistrationPointId") == "Annahmestelle",
             $"ohne Beschriftung: [{string.Join(", ", unlabeled)}]");
         checks.That("P1-K2", "Am Formular steht der Hinweis „Strg + Enter speichert.“", Regex.Replace(page.Text(), @"\s+", " ").Contains("Strg + Enter speichert."), "Hinweis fehlt");
-        var contact = page.All(n => n.Name == "details").SingleOrDefault();
+        var voice = page.All(n => n.HasClass("ops-voice")).Single();
+        checks.That("P1-K2", "Spracherfassung startet mit einem Mikrofonknopf ohne Dateiauswahl",
+            voice.All(n => n.Name == "button" && n.Attr("aria-pressed") == "false").Single().Text().Contains("Mikrofon starten")
+            && !page.All(n => n.Name == "input" && n.Attr("type") == "file").Any(), "");
+        var contact = page.All(n => n.Name == "details" && n.HasClass("ctm-more")).SingleOrDefault();
         checks.That("P1-K2", "Telefon, E-Mail und Kommentar sind freiwillig und aufklappbar",
             contact is not null && contact.All(n => n.Name == "summary").Single().Text().Trim() == "Telefon, E-Mail und Kommentar (freiwillig)"
             && contact.All(n => n.Name is "input" or "textarea").Select(n => n.Attr("name")).SequenceEqual(["Phone", "Mail", "Comment"]), contact?.Text());
