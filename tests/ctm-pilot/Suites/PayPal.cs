@@ -3,6 +3,7 @@ sealed class PayPalFixture : HttpMessageHandler, IHttpClientFactory
     public bool Live;
     public bool Fail;
     public bool SecondPayment;
+    public bool SameCustomer;
     public bool Reversed;
     public bool WithoutAccount;
     public int Calls;
@@ -39,7 +40,7 @@ sealed class PayPalFixture : HttpMessageHandler, IHttpClientFactory
         object[] rows = uri.Query.EndsWith("&page=1", StringComparison.Ordinal)
             ? [first, Payment("TEST003", "Anderer Zweck", "", "2", marker + " Extra"),
                 Payment("TEST004", "Offen", "", "1", status: "P"), Payment("TEST005", "Erstattet", "", "1")]
-            : [SecondPayment ? Payment("TEST008", "Zweite Anmeldung", "Ahornweg 7 B", "1") : first, Payment("TEST002", "Max Sommer", "Eichenstr. 15", null, "", marker),
+            : [SameCustomer ? Payment("TEST009", " LENA  WINTER ", "Ahornweg 7 B", "1") : SecondPayment ? Payment("TEST008", "Zweite Anmeldung", "Ahornweg 7 B", "1") : first, Payment("TEST002", "Max Sommer", "Eichenstr. 15", null, "", marker),
                 Payment("TEST006", "Eva Berg", "Unbekannter Weg 8", "1"),
                 Payment("GIFT1", "Lena Winter", "", "1", "Spende", code: "T0013"),
                 Payment("GIFT2", "Lena Winter", "", "1", "Spende", code: "T0013"),

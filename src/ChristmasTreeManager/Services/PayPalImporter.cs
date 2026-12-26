@@ -305,7 +305,7 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         {
             if (d.Problem(preview.Targets) is { } problem) throw new PayPalImportException(problem);
             var target = preview.Targets.Single(t => t.Id == d.TargetId);
-            var registrationId = target.Draft == null ? target.Id :
+            var registrationId = target.Draft == null ? target.RegistrationId :
                 selected.Single(x => x.Source.Key == target.Id).Entry.Id;
             return (d.Source, Target: target, RegistrationId: registrationId);
         }).ToList();
@@ -322,6 +322,7 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await using var tx = await db.Database.BeginTransactionAsync(token);
         foreach (var source in sources) ActionSeason.RequireCurrent(config, source.Day);
+        await RegistrationMerge.LockAsync(db, token);
         await ActionSeason.RequireOpen(db, sources.Select(p => ActionSeason.Year(p.Day)), token);
         if (gifts.Any(g => ActionSeason.Year(g.Target.Date) != ActionSeason.Year(g.Source.Day)))
             throw new PayPalImportException("Spende und Anmeldung müssen zur selben Aktion gehören.");
@@ -341,7 +342,7 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         var current = await Authorize(token);
         if (gifts.Count > 0 && !current.Has(Rights.Money)) throw new AccessDeniedException(current.DeniedText(Rights.Money));
         if (current.UserId != actor.UserId) throw new PayPalImportException("Konto gewechselt. Bitte neu abrufen.");
-        await SaveAsync(db, selected, gifts.Select(g => (g.Source, g.RegistrationId)), current.UserName ?? current.UserId ?? "", token);
+        await SaveAsync(db, selected, gifts.Select(g => (g.Source, g.RegistrationId, g.Target.Draft == null ? g.Target.Id : g.RegistrationId)), current.UserName ?? current.UserId ?? "", token);
         await tx.CommitAsync(token);
         if (selected.Count > 0) scope.ServiceProvider.GetService<RunUpdates>()?.Publish();
         scope.ServiceProvider.GetService<PayPalAutoSync>()?.Refresh();
@@ -349,29 +350,42 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
     }
 
     internal static async Task SaveAsync(ApplicationDbContext db, IEnumerable<(PayPalPayment Source, RegistrationEntity Entry)> selected,
-        IEnumerable<(PayPalPayment Source, string RegistrationId)> gifts, string author, CancellationToken token)
+        IEnumerable<(PayPalPayment Source, string RegistrationId, string OriginId)> gifts, string author, CancellationToken token)
     {
         var now = DateTime.UtcNow;
-        foreach (var (source, entry) in selected)
+        var destinations = new Dictionary<string, string>();
+        try
         {
-            entry.CreatedBy = author;
-            entry.UpdatedBy = "";
-            entry.CreatedAt = entry.UpdatedAt = now;
-            db.Record(entry, author, "Über PayPal angemeldet");
-            db.PayPalImports.Add(new PayPalImportEntity { PaymentKey = source.Key, Registration = entry, ImportedAt = now, PaidAt = source.PaidAt });
-        }
-        foreach (var gift in gifts)
-        {
-            db.PickupChanges.Add(new PickupChange { Actor = author, Action = "PayPal-Spende zugeordnet",
-                PickupId = gift.RegistrationId, Year = ActionSeason.Year(gift.Source.Day), AtUtc = now });
-            db.PayPalImports.Add(new PayPalImportEntity
+            foreach (var (source, entry) in selected.OrderBy(x => x.Source.PaidAt).ThenBy(x => x.Source.Key))
             {
-                PaymentKey = gift.Source.Key, RegistrationId = gift.RegistrationId,
-                ImportedAt = now, PaidAt = gift.Source.PaidAt,
-                ExtraDonationCents = checked((long)(gift.Source.Amount * 100m))
-            });
+                entry.CreatedBy = author;
+                entry.UpdatedBy = "";
+                entry.CreatedAt = entry.UpdatedAt = now;
+                var target = await RegistrationMerge.TryMergeAsync(db, entry, author, token);
+                if (target == null) db.Registrations.Add(entry);
+                var id = target ?? entry.Id;
+                destinations.Add(entry.Id, id);
+                db.Record(entry, author, target == null ? "Über PayPal angemeldet" : "PayPal-Anmeldung zusammengeführt").PickupId = id;
+                db.PayPalImports.Add(new PayPalImportEntity { PaymentKey = source.Key, RegistrationId = id,
+                    OriginId = entry.Id, ImportedAt = now, PaidAt = source.PaidAt });
+                // Weitere Zahlungen desselben Abrufs müssen die neue Anmeldung bereits finden.
+                // Die umgebende Transaktion bestätigt alle Einträge gemeinsam.
+                await db.SaveChangesAsync(token);
+            }
+            foreach (var gift in gifts)
+            {
+                var id = destinations.GetValueOrDefault(gift.RegistrationId, gift.RegistrationId);
+                db.PickupChanges.Add(new PickupChange { Actor = author, Action = "PayPal-Spende zugeordnet",
+                    PickupId = id, Year = ActionSeason.Year(gift.Source.Day), AtUtc = now });
+                db.PayPalImports.Add(new PayPalImportEntity
+                {
+                    PaymentKey = gift.Source.Key, RegistrationId = id, OriginId = gift.OriginId,
+                    ImportedAt = now, PaidAt = gift.Source.PaidAt,
+                    ExtraDonationCents = checked((long)(gift.Source.Amount * 100m))
+                });
+            }
+            await db.SaveChangesAsync(token);
         }
-        try { await db.SaveChangesAsync(token); }
         catch (DbUpdateException)
         { throw new PayPalImportException("Die Auswahl konnte nicht gespeichert werden. Bitte erneut abrufen und auf doppelte Zahlungen prüfen."); }
     }

@@ -372,6 +372,14 @@
                 return;
             }
 
+            if (created.Merged && created.Id == null)
+            {
+                if (fromVoice) ResetVoiceForm();
+                else form = form.NextEntry();
+                Session.ShowStatus(new(StatusKind.Ok, "Anmeldung gespeichert. Bäume und Betrag wurden hinzugefügt."), NavigationManager.Uri);
+                return;
+            }
+
             if (fromVoice)
             {
                 // Nach dem Schreiben darf ein Fehler beim Nachladen keine zweite Anlage auslösen.
@@ -382,6 +390,7 @@
                 {
                     var recent = await ApplicationDbService.GetPickupRowById(created.Id!);
                     if (recent != null) Session.RememberPickup(recent);
+                    if (created.Merged) Session.ShowStatus(new(StatusKind.Ok, WorkspaceSession.MergeNotice), NavigationManager.Uri);
                 }
                 catch (Exception ex) { Logger.LogWarning(ex, "Gespeicherte Abholung konnte nicht nachgeladen werden."); }
                 return;
@@ -398,7 +407,9 @@
                 form = form.NextEntry();
                 if (saved is not null)
                 {
-                    Session.ShowStatus(StatusMessage.ForSavedPickup(saved, continueWithNext ? "Datum und Annahmestelle sind übernommen." : null, access), NavigationManager.Uri);
+                    var note = created.Merged ? WorkspaceSession.MergeNotice
+                        : continueWithNext ? "Datum und Annahmestelle sind übernommen." : null;
+                    Session.ShowStatus(StatusMessage.ForSavedPickup(saved, note, access), NavigationManager.Uri);
                 }
                 focusAfterRender = FieldId(nameof(PickupForm.Customer));
                 return;
@@ -406,6 +417,7 @@
 
             // Die Liste liest die Abholung über ihre ID und meldet die Tour. In der Adresse steht nur die ID.
             completed = true;
+            Session.MergedPickupId = created.Merged ? created.Id : null;
             NavigationManager.NavigateTo($"registrations?saved={Uri.EscapeDataString(created.Id!)}");
         }
         finally

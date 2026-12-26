@@ -68,6 +68,7 @@ public sealed class PayPalAutoSync(IServiceScopeFactory scopes, IHttpClientFacto
         // on this fresh report and the database state inside the transaction, not a cached preview.
         var report = await api.ReadSeason(from, today, token);
         await using var tx = await db.Database.BeginTransactionAsync(token);
+        await RegistrationMerge.LockAsync(db, token);
         await ActionSeason.RequireOpen(db, [pickup.Year], token);
         var preview = await PayPalImporter.BuildAsync(db, report, from, today, true, token);
         await AssessAsync(db, preview, config, token);
@@ -84,12 +85,12 @@ public sealed class PayPalAutoSync(IServiceScopeFactory scopes, IHttpClientFacto
             }
             catch (PayPalImportException) { row.ReviewReason = "Angaben zur Anmeldung prüfen"; }
         }
-        var gifts = new List<(PayPalPayment Source, string RegistrationId)>();
+        var gifts = new List<(PayPalPayment Source, string RegistrationId, string OriginId)>();
         foreach (var gift in preview.Donations.Where(g => g.Open && g.ReviewReason == null))
         {
             var target = gift.Matches.Single();
-            if (target.Draft == null) gifts.Add((gift.Source, target.Id));
-            else if (newIds.TryGetValue(target.Id, out var id)) gifts.Add((gift.Source, id));
+            if (target.Draft == null) gifts.Add((gift.Source, target.RegistrationId, target.Id));
+            else if (newIds.TryGetValue(target.Id, out var id)) gifts.Add((gift.Source, id, id));
             else gift.ReviewReason = "Zuerst die zugehörige Anmeldung prüfen";
         }
         if (selected.Count + gifts.Count > 0)
@@ -111,24 +112,24 @@ public sealed class PayPalAutoSync(IServiceScopeFactory scopes, IHttpClientFacto
         var year = ActionSeason.Year(preview.From.ToDateTime(TimeOnly.MinValue));
         var start = ActionSeason.Start(year);
         var end = start.AddYears(1);
-        var stored = await db.Registrations.AsNoTracking().Where(r => r.RegistrationDate >= start && r.RegistrationDate < end)
-            .Select(r => new { r.StreetId, r.Housenumber, r.HousenumberPostfix }).ToListAsync(token);
-        var addresses = stored.Select(r => (r.StreetId, r.Housenumber, r.HousenumberPostfix.Trim().ToUpperInvariant())).ToHashSet();
+        var finished = await db.Registrations.AsNoTracking().Where(r => r.RegistrationDate >= start && r.RegistrationDate < end
+                && r.CollectionStatus != CollectionStatus.Open)
+            .Select(r => new { r.StreetId, r.Housenumber, r.HousenumberPostfix, r.Customer }).ToListAsync(token);
+        var checkedPickups = finished.Select(r => (r.StreetId, r.Housenumber,
+            RegistrationMerge.Normalize(r.HousenumberPostfix), RegistrationMerge.Normalize(r.Customer))).ToHashSet();
         var pending = preview.Rows.Where(r => r.Open).ToList();
         var point = preview.PayPalPointId;
         DateOnly.TryParseExact(config["Aktion:Abholtag"], "yyyy-MM-dd", out var pickup);
         foreach (var row in pending)
         {
             row.ReviewReason = row.AutomaticProblem(preview.Streets);
+            if (row.Form.StreetId is { } street && uint.TryParse(row.Form.Housenumber, out var number)
+                && checkedPickups.Contains((street, number, RegistrationMerge.Normalize(row.Form.HousenumberPostfix),
+                    RegistrationMerge.Normalize(row.Form.Customer))))
+                row.ReviewReason ??= "Die Abholung wurde im Einsatz bereits geprüft";
             if (point == null) row.ReviewReason ??= "Annahmestelle PayPal fehlt oder ist mehrfach vorhanden";
             if (DateOnly.FromDateTime(row.Source.Day) > pickup) row.ReviewReason ??= "Zahlung nach dem Abholtag";
         }
-
-        // Dismissing one duplicate must not cause another to be registered without review.
-        foreach (var group in preview.Rows.Where(r => !r.Imported && !string.IsNullOrEmpty(r.Form.StreetId) && uint.TryParse(r.Form.Housenumber, out _))
-            .GroupBy(r => (r.Form.StreetId!, uint.Parse(r.Form.Housenumber), r.Form.HousenumberPostfix.ToUpperInvariant())))
-            if (addresses.Contains(group.Key) || group.Count() > 1)
-                foreach (var row in group.Where(r => r.Open)) row.ReviewReason ??= "Mögliche Doppelanmeldung an dieser Adresse";
 
         foreach (var gift in preview.Donations.Where(d => d.Open))
         {

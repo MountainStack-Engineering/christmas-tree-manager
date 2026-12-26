@@ -8,6 +8,7 @@ namespace ChristmasTreeManager.Services;
 public sealed record DonationTarget(string Id, string Name, string Mail, string Address, string Point,
     DateTime Date, DateTime? PaidAt, string Account, PayPalDraft? Draft)
 {
+    internal string RegistrationId { get; init; } = Id;
     public string Label => Draft == null
         ? $"{Date:dd.MM.} · {Name} · {Address} · {Point}"
         : $"Neu · {Draft.Form.Customer} · {Draft.Address} · {Draft.Source.TransactionId}";
@@ -27,7 +28,7 @@ public sealed class PayPalDonation : PayPalItem
         if (saved != null)
         {
             Matches = [];
-            TargetId = saved.RegistrationId ?? "";
+            TargetId = saved.RegistrationId == null ? "" : saved.OriginId ?? saved.RegistrationId;
             Hint = Dismissed ? "Ohne Zuordnung erledigt" : saved.RegistrationId == null ? "Anmeldung gelöscht" : "Bereits zugeordnet";
             return;
         }
@@ -44,7 +45,7 @@ public sealed class PayPalDonation : PayPalItem
         var best = targets.GroupBy(Score).Where(g => g.Key > 0).OrderByDescending(g => g.Key).FirstOrDefault();
         // A separate gift must not disappear or silently move to another booking on dismissal.
         RelatedDismissal = dismissed.Any(t => Score(t) >= (best?.Key ?? 1));
-        Matches = best?.OrderByDescending(t => t.PaidAt ?? t.Date).ToList() ?? [];
+        Matches = best?.OrderByDescending(t => t.PaidAt ?? t.Date).DistinctBy(t => t.RegistrationId).ToList() ?? [];
         Hint = best?.Key switch
         {
             3 => "Gleiches PayPal-Konto",
@@ -82,16 +83,18 @@ internal static class PayPalDonations
         var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var accounts = payments.Where(p => !p.IsDonation).ToDictionary(p => p.Key, p => p.Account);
         var candidates = await (
-            from r in db.Registrations.AsNoTracking()
-            where r.RegistrationDate >= start && r.RegistrationDate < end
-            join p in db.PayPalImports.Where(i => i.ExtraDonationCents == null) on r.Id equals p.RegistrationId into imports
+            from b in RegistrationAccounting.Bookings(db, db.Registrations.AsNoTracking())
+            join r in db.Registrations on b.RegistrationId equals r.Id
+            where b.Day >= start && b.Day < end
+            join p in db.PayPalImports.Where(i => i.ExtraDonationCents == null && i.RegistrationId != null)
+                on b.Id equals (p.OriginId ?? p.RegistrationId) into imports
             from payment in imports.DefaultIfEmpty()
-            orderby r.RegistrationDate descending, r.Customer
-            select new { r.Id, r.Customer, r.Mail, r.Street.Name, r.Housenumber, r.HousenumberPostfix,
-                Point = r.RegistrationPoint.Name, r.RegistrationDate, Key = payment == null ? null : payment.PaymentKey,
+            orderby b.Day descending, r.Customer
+            select new { b.Id, b.RegistrationId, r.Customer, r.Mail, r.Street.Name, r.Housenumber, r.HousenumberPostfix,
+                b.Point, RegistrationDate = b.Day, Key = payment == null ? null : payment.PaymentKey,
                 PaidAt = payment == null ? null : payment.PaidAt }).ToListAsync(token);
         return candidates.Select(r => new DonationTarget(r.Id, r.Customer, r.Mail,
             $"{r.Name} {r.Housenumber}{r.HousenumberPostfix}", r.Point, r.RegistrationDate, r.PaidAt,
-            accounts.GetValueOrDefault(r.Key ?? "", ""), null)).ToList();
+            accounts.GetValueOrDefault(r.Key ?? "", ""), null) { RegistrationId = r.RegistrationId }).ToList();
     }
 }

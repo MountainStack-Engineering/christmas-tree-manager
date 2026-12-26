@@ -2,8 +2,12 @@
 
 namespace ChristmasTreeManager.Models;
 
+internal sealed record RegistrationBooking(string Point, DateTime Date, uint Trees, decimal Amount);
+
 public class Registration
 {
+    internal IReadOnlyList<RegistrationBooking> Parts { get; set; } = [];
+    internal bool Merged { get; set; }
     internal Guid EditVersion { get; set; }
     public string? Id { get; set; }
 

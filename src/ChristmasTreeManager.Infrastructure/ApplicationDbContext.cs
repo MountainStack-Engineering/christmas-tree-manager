@@ -34,11 +34,16 @@ public partial class ApplicationDbContext : DbContext
 
     public DbSet<TourPassEntity> TourPasses { get; set; }
 
+    public DbSet<RegistrationPart> RegistrationParts => Set<RegistrationPart>();
     public DbSet<RegistrationEntity> Registrations { get; set; }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<RegistrationPart>().HasOne(p => p.Registration).WithMany()
+            .HasForeignKey(p => p.RegistrationId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<RegistrationPart>().HasOne(p => p.RegistrationPoint).WithMany()
+            .HasForeignKey(p => p.RegistrationPointId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<PayPalImportEntity>().HasOne(x => x.Registration).WithMany()
             .HasForeignKey(x => x.RegistrationId).OnDelete(DeleteBehavior.SetNull);
         builder.Entity<RegistrationEntity>().HasOne(r => r.Assignment).WithOne()

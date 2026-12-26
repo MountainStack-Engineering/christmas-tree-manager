@@ -2,10 +2,13 @@
 
 ## Automatischer Import
 
-Bei aktivierter Automatik prüft CTM beim Serverstart und danach alle 15 Minuten den Zeitraum vom eingestellten Startdatum bis heute. **Start** zeigt den letzten erfolgreichen Abruf, die übernommenen Anmeldungen und mit Geldrecht auch die Zusatzspenden. Bei offenen Fällen stehen dort die Gründe und der Knopf **Fälle prüfen**. Bei einem Abruffehler bleibt der letzte erfolgreiche Stand sichtbar. Meldungen bleiben in CTM.
+Bei aktivierter Automatik prüft CTM beim Serverstart und danach alle 15 Minuten den Zeitraum vom eingestellten Startdatum bis heute. **Start** zeigt den letzten erfolgreichen Abruf, die übernommenen Anmeldezahlungen und mit Geldrecht auch die Zusatzspenden. Bei offenen Fällen stehen dort die Gründe und der Knopf **Fälle prüfen**. Bei einem Abruffehler bleibt der letzte erfolgreiche Stand sichtbar. Meldungen bleiben in CTM.
 
 - Für eine automatische Anmeldung braucht CTM eine erfolgreiche, passende Zahlung, einen Namen, eine eindeutige Lieferadresse, eine klare Baumzahl, mindestens 3 € pro Baum und genau eine Annahmestelle „PayPal“. Zahleradressen, zusätzliche Adresshinweise, gemischte Warenkörbe und Zahlungen nach dem Abholtag erfordern eine Prüfung.
-- Besteht in der Saison schon eine Anmeldung an derselben Straße und Hausnummer mit demselben Zusatz oder gibt es mehrere offene Zahlungen an dieser Adresse, entscheidet die Orga.
+- In einem Mehrfamilienhaus zählt jeder vollständige Name als eigene Anmeldung. Stimmen in derselben Saison Name, Straße, Hausnummer und Zusatz überein, addiert CTM bei offenen Abholungen Bäume und Beträge. Groß- und Kleinschreibung und überzählige Leerzeichen spielen keine Rolle. Das gilt auch für Formular, Diktat und Korrekturen. Bereits geprüfte Abholungen bleiben zur Klärung stehen.
+- Jede Zahlung behält ihre eigene Transaktions-ID. Ein erneuter Abruf derselben Zahlung erhöht die Summen nicht. Zwei unterschiedliche Anmeldezahlungen derselben Person für denselben Ort ergeben eine Tourzeile.
+- Die Startseite und der Jahresbericht rechnen jede Buchung der ursprünglichen Annahmestelle zu. Bei 4 € am Schalter und 6 € über PayPal stehen 10 € bei der Abholung und jeweils 4 € bzw. 6 € in der Auswertung. Eine später zugeordnete Spende folgt der zugehörigen Buchung. Eine Abholung kann deshalb bei mehreren Annahmestellen erscheinen und zählt insgesamt einmal.
+- Das Bearbeitungsformular zeigt die weiteren Buchungen einzeln. Änderungen der Gesamtsummen werden der ersten Buchung zugerechnet. Die Gesamtsummen dürfen die weiteren Buchungen nicht unterschreiten.
 - Eine Zusatzspende wird automatisch zugeordnet, wenn genau eine passende Anmeldung desselben PayPal-Kontos im unten beschriebenen Zeitfenster vorliegt. Eine noch ungeklärte Anmeldung blockiert auch die zugehörige Spende. Name und E-Mail allein reichen nur für manuelle Vorschläge.
 - Offene Fälle stehen in der Vorschau zuerst. Nach einer manuellen Übernahme prüft CTM den Stand erneut. Nach dem Jahresabschluss endet der automatische Abruf für die Aktion.
 
@@ -23,7 +26,7 @@ Bei einem passenden Artikel zählen die übermittelten Stückzahlen dieses Artik
 
 ## Zahlung ohne Anmeldung erledigen
 
-Bei einer Zahlung, für die keine neue Abholung nötig ist, **Ohne Anmeldung erledigen** wählen und mit **Erledigen** bestätigen. Für separate Spenden gibt es **Ohne Zuordnung erledigen**. Das gilt jeweils nur für die gewählte Zahlung. Andere Spenden und mögliche Doppelanmeldungen bleiben zur Prüfung offen.
+Bei einer Zahlung, für die keine neue Abholung nötig ist, **Ohne Anmeldung erledigen** wählen und mit **Erledigen** bestätigen. Für separate Spenden gibt es **Ohne Zuordnung erledigen**. Das gilt jeweils nur für die gewählte Zahlung. Andere Zahlungen werden davon unabhängig geprüft.
 
 CTM speichert den Erledigungsvermerk mit dem Zahlungsschlüssel und den Zeitpunkten bis zum Saisonabschluss. Es entstehen keine Anmeldung und keine Gutschrift in der Einnahmen- oder Spendenstatistik. Bei PayPal ändert sich nichts. Die Automatik überspringt den Fall und die Warnung auf der Startseite entfällt nach der nächsten Prüfung.
 

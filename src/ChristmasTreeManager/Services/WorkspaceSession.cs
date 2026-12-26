@@ -42,6 +42,8 @@ public sealed record RecentPickup(string Id, string Title, string? TourName);
 public sealed class WorkspaceSession
 {
     public const int RecentLimit = 5;
+    public const string MergeNotice = "Mit bestehender Anmeldung zusammengeführt. Bäume und Beträge wurden addiert.";
+    internal string? MergedPickupId { get; set; }
 
     private readonly List<RecentPickup> _recent = [];
 

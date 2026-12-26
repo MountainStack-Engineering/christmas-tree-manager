@@ -9,7 +9,7 @@ namespace ChristmasTreeManager.Services;
 internal sealed class PickupService(ApplicationDbContext context, AccessService access, IConfiguration? configuration, RunUpdates? updates) : DataService(context, access)
 {
     // Abholungen, die dieses Konto in dieser Sitzung erfasst hat: Mit „Abholungen erfassen“ allein liest es nur diese.
-    private readonly HashSet<string> _createdInSession = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Guid> _createdInSession = new(StringComparer.Ordinal);
 
     public async Task<IQueryable<Registration>> GetRegistrations(Query? query = null)
     {
@@ -46,7 +46,11 @@ internal sealed class PickupService(ApplicationDbContext context, AccessService 
         var itemToReturn = items.FirstOrDefault();
         if (itemToReturn is null) return null;
 
-        return await Task.FromResult(Registration.FromEntity(itemToReturn));
+        var registration = Registration.FromEntity(itemToReturn);
+        registration.Parts = await _context.RegistrationParts.AsNoTracking().Where(p => p.RegistrationId == id)
+            .OrderBy(p => p.RegistrationDate).Select(p => new RegistrationBooking(p.RegistrationPoint.Name,
+                p.RegistrationDate, p.TreeCount, p.DonationCents / 100m)).ToListAsync();
+        return registration;
     }
 
     /// <summary>
@@ -67,8 +71,9 @@ internal sealed class PickupService(ApplicationDbContext context, AccessService 
     public async Task<PickupRow?> GetPickupRowById(string id, CancellationToken cancellationToken = default)
     {
         var current = await Require(Rights.PickupsRead, Rights.PickupsCreate);
-        if (!current.Has(Rights.PickupsRead) && !_createdInSession.Contains(id)) throw new AccessDeniedException(current.DeniedText(Rights.PickupsRead));
+        if (!current.Has(Rights.PickupsRead) && !_createdInSession.ContainsKey(id)) throw new AccessDeniedException(current.DeniedText(Rights.PickupsRead));
         var entity = await PickupQuery().FirstOrDefaultAsync(i => i.Id == id, cancellationToken);
+        if (!current.Has(Rights.PickupsRead) && entity?.EditVersion != _createdInSession[id]) return null;
         return entity is null ? null : PickupRow.FromEntity(entity);
     }
 
@@ -89,37 +94,51 @@ internal sealed class PickupService(ApplicationDbContext context, AccessService 
 
     public async Task<Registration> CreateRegistration(string user, Registration registration)
     {
-        await Require(Rights.PickupsCreate);
+        var current = await Require(Rights.PickupsCreate);
         var entity = registration.ToEntity();
         ActionSeason.RequireCurrent(configuration, entity.RegistrationDate);
         entity.CreatedBy = user;
         entity.CreatedAt = DateTime.UtcNow;
         entity.UpdatedBy = string.Empty;
         entity.UpdatedAt = DateTime.UtcNow;
-        var change = _context.Record(entity, user, "Anmeldung angelegt");
+        PickupChange? change = null;
+        string? mergedId;
+        Registration result;
 
         try
         {
             await using var tx = _context.Database.CurrentTransaction == null
                 ? await _context.Database.BeginTransactionAsync() : null;
+            await RegistrationMerge.LockAsync(_context);
             await ActionSeason.RequireOpen(_context, [ActionSeason.Year(entity.RegistrationDate)]);
-            _context.Registrations.Add(entity);
-            _context.SaveChanges();
+            mergedId = await RegistrationMerge.TryMergeAsync(_context, entity, user);
+            if (mergedId == null) _context.Registrations.Add(entity);
+            change = _context.Record(entity, user, mergedId == null ? "Anmeldung angelegt" : "Anmeldung zusammengeführt");
+            change.PickupId = mergedId ?? entity.Id;
+            await _context.SaveChangesAsync();
+            // Reine Erfassung darf beim Zusammenführen keine fremden Daten zurücklesen.
+            result = mergedId != null && !current.Has(Rights.PickupsRead)
+                ? registration : Registration.FromEntity(await PickupQuery().FirstAsync(i => i.Id == (mergedId ?? entity.Id)));
             if (tx != null) await tx.CommitAsync();
         }
-        catch
+        finally
         {
-            _context.Entry(change).State = EntityState.Detached;
+            DetachPart(entity.Id);
+            if (change != null) _context.Entry(change).State = EntityState.Detached;
             _context.Entry(entity).State = EntityState.Detached;
-            throw;
         }
 
-        _context.Entry(entity).Reference(e => e.Street).Load();
-        _context.Entry(entity).Reference(e => e.RegistrationPoint).Load();
         updates?.Publish();
-        _createdInSession.Add(entity.Id);
+        if (mergedId == null) _createdInSession[entity.Id] = entity.EditVersion;
+        else if (!current.Has(Rights.PickupsRead)) result.Id = null;
+        result.Merged = mergedId != null;
+        return result;
+    }
 
-        return Registration.FromEntity(entity);
+    private void DetachPart(string id)
+    {
+        if (_context.RegistrationParts.Local.FirstOrDefault(p => p.Id == id) is { } part)
+            _context.Entry(part).State = EntityState.Detached;
     }
 
     public async Task<Registration> UpdateRegistration(string user, string id, Registration registration)
@@ -127,6 +146,7 @@ internal sealed class PickupService(ApplicationDbContext context, AccessService 
         await Require(Rights.PickupsEdit);
         await using var tx = _context.Database.CurrentTransaction == null
             ? await _context.Database.BeginTransactionAsync() : null;
+        await RegistrationMerge.LockAsync(_context);
         await ActionSeason.RequireOpen(_context, [ActionSeason.Year(registration.RegistrationDate)]);
         ActionSeason.RequireCurrent(configuration, registration.RegistrationDate);
         var itemToUpdate = await _context.Active(configuration).AsNoTracking().SingleOrDefaultAsync(i => i.Id == id);
@@ -174,13 +194,29 @@ internal sealed class PickupService(ApplicationDbContext context, AccessService 
         var change = _context.Record(itemToUpdate, user, "Bearbeitet · " + string.Join(", ", fields.DefaultIfEmpty("Anmeldung")));
         try
         {
+            var target = await RegistrationMerge.TryMergeAsync(_context, itemToUpdate, user, editing: true);
+            if (target != null)
+            {
+                entryToUpdate.State = EntityState.Detached;
+                await _context.PayPalImports.Where(p => p.RegistrationId == id).ExecuteUpdateAsync(s => s
+                    .SetProperty(p => p.OriginId, p => p.OriginId ?? id)
+                    .SetProperty(p => p.RegistrationId, target));
+                await _context.PickupChanges.Where(c => c.PickupId == id).ExecuteUpdateAsync(s => s.SetProperty(c => c.PickupId, target));
+                var removed = await _context.Registrations.Where(r => r.Id == id && r.EditVersion == registration.EditVersion
+                    && r.CollectionRevision == itemToUpdate.CollectionRevision).ExecuteDeleteAsync();
+                if (removed != 1) throw new DbUpdateConcurrencyException();
+                change.PickupId = target;
+                change.Action = "Nach Korrektur zusammengeführt";
+            }
             await _context.SaveChangesAsync();
             if (tx != null) await tx.CommitAsync();
             registration.EditVersion = itemToUpdate.EditVersion;
+            id = target ?? id;
             updates?.Publish();
         }
         finally
         {
+            DetachPart(itemToUpdate.Id);
             entryToUpdate.State = EntityState.Detached;
             _context.Entry(change).State = EntityState.Detached;
         }
@@ -188,7 +224,9 @@ internal sealed class PickupService(ApplicationDbContext context, AccessService 
         // FromEntity liest Straße und Annahmestelle. Dieser Kontext hat sie nicht unbedingt geladen, und nach einem Wechsel
         // gehören sie zur neuen Zuordnung: Die gespeicherte Abholung samt beider Beziehungen frisch lesen.
         var saved = await PickupQuery().FirstAsync(i => i.Id == id);
-        return Registration.FromEntity(saved);
+        var result = Registration.FromEntity(saved);
+        result.Merged = saved.Id != itemToUpdate.Id;
+        return result;
     }
 
     public async Task<Registration> DeleteRegistration(string id, PickupRow? expected = null)
