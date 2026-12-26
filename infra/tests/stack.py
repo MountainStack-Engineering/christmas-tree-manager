@@ -233,12 +233,13 @@ for path, expected in [("/login", 200)] + [(p, 404) for p in {BLOCKED!r}]:
         assert routes and all(line.split()[1] != "00000000" for line in routes), "App has a default route"
         assert refused("exec", app, "timeout", "5", "bash", "-c", "exec 3<>/dev/tcp/192.0.2.1/443")
         assert refused("exec", app, "touch", "/probe")
-        # No credentials or external requests. Only test the three fixed TCP listeners.
+        # No credentials or external requests. Only test the four fixed TCP listeners.
         assert "PayPal__Gateway=true" in json.loads(docker("inspect", app))[0]["Config"]["Env"]
+        assert "VoiceAi__Gateway=true" in json.loads(docker("inspect", app))[0]["Config"]["Env"]
         listeners = docker("exec", self.container("microsoft"), "cat", "/proc/net/tcp").splitlines()[1:]
         ports = {int(row.split()[1].split(":")[1], 16) for row in listeners
                  if row.split()[3] == "0A" and row.split()[1].startswith("00000000:")}
-        assert ports == {8443, 8444, 8445}, ports
+        assert ports == {8443, 8444, 8445, 8446}, ports
         for service in ("app", "proxy", "tunnel", "microsoft"):
             info, = json.loads(docker("inspect", self.container(service)))
             host = info["HostConfig"]

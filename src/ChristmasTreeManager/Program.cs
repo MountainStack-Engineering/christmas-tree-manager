@@ -107,6 +107,16 @@ builder.Services.AddSingleton<PayPalAutoSync>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PayPalAutoSync>());
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<VoiceAllowance>();
+builder.Services.AddScoped<VoiceAssistant>();
+builder.Services.AddHttpClient(VoiceAssistant.Client, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.MaxResponseContentBufferSize = 64 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() =>
+    ApiGateway.Handler(VoiceAssistant.Host, 8446, builder.Configuration.GetValue<bool>("VoiceAi:Gateway")))
+    .RemoveAllLoggers();
+
 builder.Services.AddHttpClient(PayPalApi.ClientName, client =>
 {
     client.Timeout = TimeSpan.FromSeconds(30);

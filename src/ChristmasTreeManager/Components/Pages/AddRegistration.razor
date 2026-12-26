@@ -10,6 +10,7 @@
 @inject HotKeys HotKeys
 @inject ILogger<AddRegistration> Logger
 @inject AccessService AccessService
+@inject IServiceProvider Services
 
 <PageTitle>Abholung erfassen – Christbaum Manager</PageTitle>
 <div class="ctm-page">
@@ -19,7 +20,7 @@
             <p class="ctm-lead">Pflichtfelder sind mit * markiert.</p>
         </div>
     </div>
-    <VoiceDraft Start="StartDictation" Respond="Dictate" Stop="StopDictation" />
+    <VoiceDraft Start="StartDictation" Respond="Dictate" Stop="StopDictation" AssistantReady="@assistantReady" AssistantState="@assistantState" />
     <div class="ctm-form-layout">
         <form class="ctm-form ctm-pickup-form" novalidate @onsubmit="() => SaveAsync(continueWithNext: false)">
             @if (saveFailed)
@@ -180,10 +181,14 @@
     private bool saveFailed;
     private string? seasonError;
     private VoiceIntake? dictation;
+    private VoiceAssistant? assistant;
+    private CancellationTokenSource? speechSession;
+    private bool assistantReady, assist;
+    private string? assistantState;
     private PickupForm? voiceForm;
     private bool VoiceActive => dictation != null;
 
-    private string? StartDictation()
+    private string? StartDictation(bool allowAssistant)
     {
         if (saving || completed || VoiceActive) return "Bitte den laufenden Vorgang abschließen.";
         if (form.RegistrationDate == null) return "Bitte zuerst das Datum wählen.";
@@ -198,6 +203,9 @@
             ResetVoiceForm();
         }
         dictation = new VoiceIntake();
+        speechSession = new();
+        assist = allowAssistant && assistantReady && assistant?.Available == true;
+        assistantState = assist ? "ChatGPT bereit" : "Lokale Auswertung";
         StateHasChanged();
         return null;
     }
@@ -229,6 +237,33 @@
             ResetVoiceForm();
             text = text.Trim()["neue anmeldung ".Length..].TrimStart(' ', ',', ':', '.');
         }
+        // Kurze Antworten auf eine einzelne Rückfrage bleiben in CTM.
+        if (assist && assistant != null && speechSession is { } session &&
+            text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 4)
+        {
+            VoiceReading reading;
+            try { reading = await assistant.ReadAsync(text, session.Token); }
+            catch (OperationCanceledException) when (session.IsCancellationRequested)
+            {
+                return new("Aufnahme beendet.", Stop: true);
+            }
+            catch (AccessDeniedException)
+            {
+                return new("Kein Erfassungsrecht mehr.", Stop: true);
+            }
+            if (speechSession != session || session.IsCancellationRequested || dictation == null)
+                return new("Aufnahme beendet.", Stop: true);
+            assistantState = reading.Assisted ? "Mit ChatGPT ausgewertet" : "ChatGPT nicht verfügbar · lokale Auswertung";
+            if (!reading.Assisted) assist = false;
+            if (reading.Uncertain || reading.Text == null)
+            {
+                ResetVoiceForm();
+                StateHasChanged();
+                return new("Nicht eindeutig. Bitte die Anmeldung noch einmal vollständig diktieren.");
+            }
+            text = reading.Text;
+        }
+        else if (assist) assistantState = "Kurzantwort lokal ausgewertet";
         var prompt = dictation!.Read(form, streets, registrationPoints, text);
         StateHasChanged();
         if (prompt != null) return new(prompt);
@@ -240,9 +275,20 @@
             : new(seasonError ?? errors.FirstOrDefault()?.Message ?? "Speichern fehlgeschlagen. Bitte das Formular prüfen.", Stop: true);
     }
 
+    private void StopSpeechSession()
+    {
+        speechSession?.Cancel();
+        speechSession?.Dispose();
+        speechSession = null;
+        dictation = null;
+        assist = false;
+    }
+
     private void StopDictation()
     {
-        dictation = null;
+        StopSpeechSession();
+        assistantState = null;
+        assistantReady = assistant?.Available == true;
         StateHasChanged();
     }
 
@@ -256,6 +302,8 @@
     // Die Initialisierung liest nur: Die Seite wird beim direkten Aufruf zuerst auf dem Server vorgerendert.
     protected override async Task OnInitializedAsync()
     {
+        assistant = Services.GetService<VoiceAssistant>();
+        assistantReady = assistant?.Available == true;
         var german = System.Globalization.CultureInfo.GetCultureInfo("de-DE").CompareInfo;
         registrationPoints = (await ApplicationDbService.GetRegistrationPoints()).ToList();
         registrationPoints.Sort((a, b) => german.Compare(a.Name, b.Name, System.Globalization.CompareOptions.IgnoreCase));
@@ -376,6 +424,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        StopSpeechSession();
         if (Shortcuts is not null)
         {
             await Shortcuts.DisposeAsync();

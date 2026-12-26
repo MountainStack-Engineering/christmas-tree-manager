@@ -36,6 +36,7 @@ services:
       SSL_CERT_DIR: /etc/ssl/certs
       Entra__Gateway: "true"
       PayPal__Gateway: "true"
+      VoiceAi__Gateway: "true"
       Logging__LogLevel__Default: Warning
       Logging__LogLevel__Microsoft: Warning
       Logging__LogLevel__Microsoft.EntityFrameworkCore: Error
