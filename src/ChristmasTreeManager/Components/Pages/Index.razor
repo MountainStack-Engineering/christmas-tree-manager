@@ -74,6 +74,10 @@
             }
             else
             {
+                @if (access?.MayViewSeasons == true)
+                {
+                    <ShareStand />
+                }
                 <DashboardMetrics Data="overview" />
             }
         }

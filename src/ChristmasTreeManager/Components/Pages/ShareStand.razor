@@ -1,0 +1,77 @@
+@using System.Globalization
+@inject IServiceScopeFactory Scopes
+@inject AccessService Access
+@inject IConfiguration Configuration
+@inject ILogger<ShareStand> Logger
+
+<div class="stand-heading">
+    <h2>Aktueller Stand</h2>
+    <button id="share-stand" type="button" class="ctm-btn" disabled="@busy" aria-haspopup="dialog" @onclick="Prepare">
+        <CtmIcon Name="share" />@(busy ? "Wird geladen …" : "Als Bild teilen")
+    </button>
+</div>
+@if (error != null)
+{
+    <p class="ctm-err" role="alert">@error</p>
+}
+@if (snapshot != null)
+{
+    <ctm-share-stand @key="sequence" data-year="@snapshot.Year" data-stamp="@snapshot.Stamp"
+                     data-pickups="@snapshot.Pickups" data-trees="@snapshot.Trees"
+                     data-revenue="@snapshot.Revenue" data-donations="@snapshot.Donations">
+        <dialog class="stand-dialog" aria-labelledby="share-title">
+            <div class="stand-heading">
+                <h2 id="share-title">Stand teilen</h2>
+                <button class="ctm-btn small" type="button" data-close>Schließen</button>
+            </div>
+            <img hidden alt="@snapshot.Description" />
+            <p role="status">Bild wird erstellt …</p>
+            <div class="stand-actions">
+                <button hidden type="button" class="ctm-btn primary" data-share><CtmIcon Name="share" />Teilen</button>
+                <button hidden type="button" class="ctm-btn" data-copy>Bild kopieren</button>
+                <a hidden class="ctm-btn" download="@snapshot.FileName"><CtmIcon Name="download" />PNG speichern</a>
+            </div>
+        </dialog>
+    </ctm-share-stand>
+}
+
+@code {
+    private int sequence;
+    private bool busy;
+    private Snapshot? snapshot;
+    private string? error;
+
+    private sealed record Snapshot(int Year, DateTime At, string Pickups, string Trees, string Revenue, string Donations)
+    {
+        public string Stamp => At.ToString("dd.MM.yyyy · HH:mm 'Uhr'", CultureInfo.InvariantCulture);
+        public string FileName => $"Aktion-Christbaum-{Year}_Stand_{At:yyyy-MM-dd_HHmm}.png";
+        public string Description => $"Aktion Christbaum {Year}, Stand {Stamp}. {Pickups} Anmeldungen, {Trees} Bäume, {Revenue} Einnahmen, davon {Donations} Spenden.";
+    }
+
+    private async Task Prepare()
+    {
+        if (busy) return;
+        busy = true;
+        snapshot = null;
+        error = null;
+        try
+        {
+            // Der automatische PayPal-Abruf kann die Startseite gleichzeitig aktualisieren.
+            await using var scope = Scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var data = await new DashboardService(db, Access, Configuration).GetPickupOverview(totalsOnly: true);
+            var german = CultureInfo.GetCultureInfo("de-DE");
+            sequence++;
+            snapshot = new(ExportNames.Year(Configuration), TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, PayPalApi.Berlin),
+                data.Pickups.ToString("N0", german), data.Trees.ToString("N0", german),
+                data.Revenue.ToString("C", german), data.Donations.ToString("C", german));
+        }
+        catch (AccessDeniedException ex) { error = ex.Message; }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Aktionsstand konnte nicht geladen werden.");
+            error = "Der aktuelle Stand konnte nicht geladen werden. Bitte erneut versuchen.";
+        }
+        finally { busy = false; }
+    }
+}

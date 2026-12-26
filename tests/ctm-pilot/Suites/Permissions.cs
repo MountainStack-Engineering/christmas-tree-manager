@@ -1476,6 +1476,7 @@ static class Enforcement
             checks.That("AC3", "Start: Mit dem Leserecht steht „Zuletzt erfasst“ mit den zuletzt erfassten Abholungen samt Adresse, Bäumen und Tour; mit dem Geldrecht allein Einnahmen und Spenden ohne Abholung",
                 names.SequenceEqual(["Anna Ahorn", "Erik Eiche", "Karl Test", "Mia Platzhalter"]) && Text(readStart).Contains("Zuletzt erfasst", StringComparison.Ordinal)
                 && Regex.Replace(recent!.Text(), @"\s+", " ").Contains("Ahornweg 3", StringComparison.Ordinal) && Regex.Replace(recent.Text(), @"\s+", " ").Contains(Stock.NordName, StringComparison.Ordinal)
+                && moneyStart.Tree().ById("share-stand") == null && readStart.Tree().ById("share-stand") == null
                 && Text(moneyStart).Contains("Einnahmen", StringComparison.Ordinal) && !Text(moneyStart).Contains("Zuletzt erfasst", StringComparison.Ordinal)
                 && !Text(moneyStart).Contains("Anna Ahorn", StringComparison.Ordinal) && moneyStart.Errors.Count == 0 && readStart.Errors.Count == 0,
                 $"[{string.Join(", ", names)}] {moneyStart.ErrorText} {readStart.ErrorText}");
@@ -1501,6 +1502,16 @@ static class Enforcement
                 && anna.All(n => n.Attr("href") == $"collection-tours/{Stock.NordId}/registrations").Any()
                 && readOnly.Errors.Count == 0 && orgaStart.Errors.Count == 0,
                 $"{readTable.Text()} {anna.Text()} {readOnly.ErrorText} {orgaStart.ErrorText}");
+            await orgaStart.Click(orgaStart.Tree().ById("share-stand")!);
+            var image = orgaStart.Tree().All(n => n.Name == "ctm-share-stand").Single();
+            checks.That("AC3", "Stand teilen braucht beide Leserechte und zeigt nur die Summen der laufenden Aktion",
+                readOnly.Tree().ById("share-stand") == null
+                && image.Attr("data-year") == "2027" && image.Attr("data-pickups") == "4" && image.Attr("data-trees") == "6"
+                && image.Attr("data-revenue")?.StartsWith("58,00", StringComparison.Ordinal) == true
+                && image.Attr("data-donations")?.StartsWith("40,00", StringComparison.Ordinal) == true
+                && image.All(n => n.Name == "a").Single().Attr("download")?.EndsWith(".png", StringComparison.Ordinal) == true
+                && !image.Text().Contains("Anna Ahorn", StringComparison.Ordinal) && orgaStart.Errors.Count == 0,
+                orgaStart.ErrorText);
         }
 
         // Der Fachdienst selbst fasst mit dem Geldrecht allein je Tag zusammen: Eine zweite Abholung am 5. Dezember
