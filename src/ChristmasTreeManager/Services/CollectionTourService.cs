@@ -1,15 +1,13 @@
+using System.Text.Json;
 using ChristmasTreeManager.Data.Application;
 using ChristmasTreeManager.Infrastructure;
 using ChristmasTreeManager.Models;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Radzen;
-using System.Data;
-using System.Linq.Dynamic.Core;
 
 namespace ChristmasTreeManager.Services;
 
-public partial class ApplicationDbService
+internal sealed class CollectionTourService(ApplicationDbContext context, AccessService access, IConfiguration? configuration, RunUpdates? updates) : DataService(context, access)
 {
     public async Task<IQueryable<CollectionTourEntity>> GetCollectionTourEntities()
     {
@@ -136,6 +134,7 @@ public partial class ApplicationDbService
         {
             _context.CollectionTours.Add(entity);
             await _context.SaveChangesAsync();
+            updates?.Publish();
         }
         catch
         {
@@ -163,6 +162,7 @@ public partial class ApplicationDbService
         try
         {
             await _context.SaveChangesAsync();
+            updates?.Publish();
         }
         catch
         {
@@ -214,6 +214,96 @@ public partial class ApplicationDbService
             throw;
         }
 
+        updates?.Publish();
         return tour;
+    }
+
+    public async Task<IQueryable<RegistrationExport>> GetRegistrationsForCollectionTour(string collectionTourId)
+    {
+        var current = await RequireTour(Rights.ToursRead, collectionTourId);
+        return (await GetCollectionStreetGroups(collectionTourId, WithoutMail(current, Rights.ToursRead)))
+            .SelectMany(street => street.Pickups).AsQueryable();
+    }
+
+    /// <summary>Beim Umfang „Zugeordnete Touren“ zeigt keine Tourausgabe die E-Mail.</summary>
+    private static bool WithoutMail(Access current, string right) => current.ScopeOf(right) != Rights.AllTours;
+
+    private async Task<List<CollectionStreetGroup>> GetCollectionStreetGroups(string collectionTourId, bool withoutMail, bool printMap = false)
+    {
+        var registrations = await _context.Active(configuration).AsNoTracking()
+            .Where(item => item.Street.CollectionTourId == collectionTourId)
+            .Include(item => item.Street)
+            .OrderBy(item => item.Street.CollectionTourOrderNumber)
+            .ThenBy(item => item.Street.Name)
+            .ThenBy(item => item.StreetId)
+            .ThenBy(item => item.Housenumber)
+            .ThenBy(item => item.HousenumberPostfix)
+            .ThenBy(item => item.Id)
+            .ToListAsync();
+
+        return registrations.GroupBy(item => new { item.StreetId, item.Street.CollectionTourOrderNumber, item.Street.Name })
+            .Select(group => new CollectionStreetGroup(group.Key.StreetId, group.Key.CollectionTourOrderNumber, group.Key.Name,
+                group.Select(r => RegistrationExport.FromEntity(r, printMap)).Select(pickup =>
+                {
+                    if (withoutMail) pickup.Mail = string.Empty;
+                    return pickup;
+                }).ToList()))
+            .ToList();
+    }
+
+    private static string CoverKey(string? id) => id == null ? "default" : "tour:" + id;
+
+    private TourCover DefaultCover() => TourCover.Default() with
+    {
+        Phone = configuration?["Aktion:Kummernummer"] ?? "",
+        Contact = configuration?["Aktion:Kontakt"] ?? ""
+    };
+
+    private static SavedCover ReadCover(TourCoverEntity row) =>
+        new(JsonSerializer.Deserialize<TourCover>(row.Content)!, row.Revision, true);
+
+    internal async Task<SavedCover> LoadCover(string? id)
+    {
+        if (id == null) await Require(Rights.ToursMaintain);
+        else await RequireTour(Rights.ToursPrint, id);
+
+        var key = CoverKey(id);
+        var fallback = CoverKey(null);
+        var rows = await _context.TourCovers.AsNoTracking()
+            .Where(x => x.Id == key || x.Id == fallback).ToListAsync();
+        if (rows.FirstOrDefault(x => x.Id == key) is { } own) return ReadCover(own);
+        var template = rows.Count == 0 ? DefaultCover() : ReadCover(rows[0]).Text;
+        return new(template, Guid.Empty, false);
+    }
+
+    // null setzt die Tour auf die gemeinsame Vorlage bzw. die Vorlage auf die Grundwerte zurück.
+    internal async Task SaveCover(string? id, Guid revision, TourCover? text)
+    {
+        await Require(Rights.ToursMaintain);
+        if (text is not null && (!text.IsValid() || id == null && text.Number.Length != 0))
+            throw new ArgumentException("Bitte prüfe die Textlängen. Hinweise und Sicherheit dürfen jeweils bis zu sieben Zeilen enthalten.");
+
+        var key = CoverKey(id);
+        var row = await _context.TourCovers.AsNoTracking().SingleOrDefaultAsync(x => x.Id == key);
+        if ((row?.Revision ?? Guid.Empty) != revision) throw new DbUpdateConcurrencyException();
+        if (row == null && text == null) return;
+        var entity = row ?? new TourCoverEntity
+        {
+            Id = key, CollectionTourId = id,
+            Content = ""
+        };
+        try
+        {
+            if (text == null) _context.TourCovers.Remove(entity);
+            else
+            {
+                if (row == null) _context.Add(entity);
+                else _context.Attach(entity);
+                entity.Revision = Guid.NewGuid();
+                entity.Content = JsonSerializer.Serialize(text);
+            }
+            await _context.SaveChangesAsync();
+        }
+        finally { _context.Entry(entity).State = EntityState.Detached; }
     }
 }

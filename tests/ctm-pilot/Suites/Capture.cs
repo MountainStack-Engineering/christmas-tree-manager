@@ -30,7 +30,7 @@ static class Capture
         var row = stored.FirstOrDefault();
         checks.That("P1-E1", "Die Datenbank enthält genau diese eine Abholung",
             stored.Count == 1 && row!.Customer == "Erika Beispiel" && row.StreetId == Stock.Ahornweg && row.Housenumber == 7 && row.HousenumberPostfix == "b"
-            && row.TreeCount == 2 && row.Donation == 20.0 && row.RegistrationPointId == Stock.PointId && row.RegistrationDate.Date == new DateTime(2026, 12, 12),
+            && row.TreeCount == 2 && row.Donation == 20.0m && row.RegistrationPointId == Stock.PointId && row.RegistrationDate.Date == new DateTime(2026, 12, 12),
             stored.Count != 1 ? $"Abholungen={stored.Count}" : $"{row!.Customer}, {row.StreetId} {row.Housenumber}{row.HousenumberPostfix}, Bäume={row.TreeCount}, Betrag={row.Donation}, Datum={row.RegistrationDate:O}");
         checks.That("P1-K8", "P1-E1: Auditfelder der gespeicherten Abholung sind gesetzt", row is not null && row.CreatedBy == "Anonymous" && row.CreatedAt > DateTime.UtcNow.AddMinutes(-10),
             row is null ? "keine Zeile" : $"CreatedBy={row.CreatedBy}, CreatedAt={row.CreatedAt:O}");
@@ -129,7 +129,7 @@ static class Capture
         var stored = await Store.Query(services, db => db.Registrations.AsNoTracking().Where(r => r.Customer == "Jonas Muster").ToListAsync());
         var after = await Store.PickupCount(services);
         checks.That("P1-E4", "Die Abholung ist gespeichert, mit den eingegebenen 2 Bäumen und Betrag 10",
-            after == before + 1 && stored.Count == 1 && stored[0].StreetId == Stock.Eichenstrasse && stored[0].Housenumber == 12 && stored[0].TreeCount == 2 && stored[0].Donation == 10.0
+            after == before + 1 && stored.Count == 1 && stored[0].StreetId == Stock.Eichenstrasse && stored[0].Housenumber == 12 && stored[0].TreeCount == 2 && stored[0].Donation == 10.0m
             && stored[0].RegistrationDate.Date == new DateTime(2026, 12, 12),
             $"vorher={before}, nachher={after}, Jonas Muster={stored.Count}, Bäume={stored.FirstOrDefault()?.TreeCount}, Betrag={stored.FirstOrDefault()?.Donation}");
         checks.That("P1-E4", "Das Formular bleibt offen mit Anmeldedatum 12.12.2026 und Annahmestelle Testhof",
@@ -163,7 +163,7 @@ static class Capture
 
         var stored = await Store.Query(services, db => db.Registrations.AsNoTracking().Where(r => r.Customer == "Otto Ohnetour").ToListAsync());
         checks.That("P1-E5", "Die Abholung ist gespeichert",
-            stored.Count == 1 && stored[0].StreetId == Stock.Lindenstrasse && stored[0].Housenumber == 4 && stored[0].TreeCount == 1 && stored[0].Donation == 10.0, $"Otto Ohnetour={stored.Count}");
+            stored.Count == 1 && stored[0].StreetId == Stock.Lindenstrasse && stored[0].Housenumber == 4 && stored[0].TreeCount == 1 && stored[0].Donation == 10.0m, $"Otto Ohnetour={stored.Count}");
         var id = stored.FirstOrDefault()?.Id;
 
         await session.Show<Registrations>();
@@ -259,7 +259,7 @@ static class Capture
             && row.RegistrationDate.Date == new DateTime(2026, 12, 12) && session.VisibleErrors().Count == 0 && session.Tree().ById("save-error") is null,
             $"vorher={before}, nachher={after}, Tina Tastatur={stored.Count}, Meldungen=[{string.Join(" | ", session.VisibleErrors())}]");
         checks.That("P1-K2", "Die Abholung hat die eingegebene Baumzahl 4 und den unberührten vorbelegten Betrag 3",
-            stored.Count == 1 && row!.TreeCount == 4 && row.Donation == 3.0, row is null ? "keine Abholung" : $"Bäume={row.TreeCount}, Betrag={row.Donation}");
+            stored.Count == 1 && row!.TreeCount == 4 && row.Donation == 3.0m, row is null ? "keine Abholung" : $"Bäume={row.TreeCount}, Betrag={row.Donation}");
         checks.That("P1-K2", "Strg+Enter wechselt nach dem Speichern zur Abholungsliste; die Adresse enthält nur die ID",
             session.Nav.Navigations.Count == 1 && session.Nav.Navigations[0] == ($"http://localhost/registrations?saved={row?.Id}", false),
             $"Navigationen=[{string.Join(", ", session.Nav.Navigations)}]");
@@ -343,7 +343,7 @@ static class Capture
         await session.Save(Pilot.Trigger.SaveButton);
         var ines = await Store.Query(services, db => db.Registrations.AsNoTracking().SingleOrDefaultAsync(r => r.Customer == "Ines Eingabe"));
         checks.That("P1-K2", "Betrag „12,50“ wird als 12,5 gespeichert, Telefon und Kommentar ebenfalls",
-            ines is not null && ines.Donation == 12.5 && ines.Phone == "0151 0000 0009" && ines.Comment == "Baum liegt im Hof" && ines.Housenumber == 9, ines is null ? "nicht gespeichert" : $"Betrag={ines.Donation}");
+            ines is not null && ines.Donation == 12.5m && ines.Phone == "0151 0000 0009" && ines.Comment == "Baum liegt im Hof" && ines.Housenumber == 9, ines is null ? "nicht gespeichert" : $"Betrag={ines.Donation}");
         await session.Show<Registrations>();
         var inesRow = session.Tree().All(n => n.Name == "tr" && n.HasClass("hl")).SingleOrDefault();
         checks.That("P1-K4", "Die Liste zeigt Betrag und Datum in deutscher Schreibweise", inesRow is not null && inesRow.Text().Contains("12,50 €") && inesRow.Text().Contains("12.12.2026"), inesRow?.Text());

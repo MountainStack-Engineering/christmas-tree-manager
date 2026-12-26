@@ -1,5 +1,14 @@
 # CTM 0.5.0 · Einsatz und Saisonwechsel
 
+## Ergänzungen in 0.5.1
+
+- Ändert jemand die Anmeldung oder meldet das Fahrzeug einen neuen Stand, verweigert CTM das Löschen aus der älteren Liste. Die aktualisierte Abholung bitte zuerst prüfen.
+- Der manuelle PayPal-Abruf und die Vorschläge für Zusatzspenden bleiben in der aktiven Saison. Auch der Rückblick für die Zuordnung endet an der Saisongrenze.
+- Die Einsatzansicht aktualisiert sich auch nach Änderungen an Straßen und Sammeltouren. Treffen Meldungen während eines laufenden Abrufs ein, folgt ein weiterer Abgleich.
+- Die Spracheingabe kennt deutsche Zahlwörter bis 99 und nennt fehlende Angaben. Bei „Ahornweg, zwei Bäume“ bleibt die Hausnummer offen. Ein erkannter Straßenname muss weiterhin eindeutig zu einem Hausnummernbereich passen.
+- Eurobeträge in Eingabe, Listen und Summen verwenden `decimal`. In der Datenbank bleiben sie in ganzen Cent. Für den Wechsel von 0.5.0 auf 0.5.1 ist keine Datenbankmigration nötig.
+- Die Datenzugriffe für Abholungen, Straßen, Annahmestellen, Sammeltouren, Zetteltouren und Startseite liegen in sechs eigenen Diensten. Die Seiten nutzen weiterhin den gemeinsamen Einstieg über `ApplicationDbService`. Löschrückfragen sowie wiederkehrende Formularaktionen und Fehlermeldungen nutzen gemeinsame Komponenten.
+
 ## Vor der Sammlung
 
 - **Start → Hinweise** zeigt mit Lese- und Geldrecht Mehrfachbelegungen derselben Adresse, fehlende Touren, null Bäume, Beträge unter dem Grundbetrag sowie Zusatzbeträge ab 100 Euro. Mehrere Anmeldungen im selben Haus können korrekt sein. Die Hinweise ändern keine Daten.

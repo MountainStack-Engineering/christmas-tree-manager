@@ -34,17 +34,17 @@ public class RegistrationEntity : AuditableEntity
 
     // Existing form and export contracts expose euros. Persistence and sums use cents.
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    public double Donation
+    public decimal Donation
     {
-        get => DonationCents / 100d;
+        get => DonationCents / 100m;
         set => DonationCents = ToCents(value);
     }
 
-    public static long ToCents(double value)
+    public static long ToCents(decimal value)
     {
-        if (!double.IsFinite(value) || value < 0 || value > 999999999.99)
+        if (value < 0 || value > 999999999.99m)
             throw new ArgumentOutOfRangeException(nameof(value));
-        return checked((long)decimal.Round((decimal)value * 100m, 0, MidpointRounding.AwayFromZero));
+        return checked((long)decimal.Round(value * 100m, 0, MidpointRounding.AwayFromZero));
     }
 
     public string Comment { get; set; } = string.Empty;

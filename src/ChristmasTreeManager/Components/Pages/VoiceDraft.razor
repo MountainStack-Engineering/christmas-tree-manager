@@ -7,12 +7,12 @@
     </label>
     <p role="status"></p>
     <label for="voice-text" class="ctm-field">Text prüfen oder einfügen
-        <textarea id="voice-text" rows="3" maxlength="2000" @bind="text" @bind:event="oninput" placeholder="Mein Name ist Anna Sommer. Ahornweg sieben. Zwei Bäume."></textarea>
+        <textarea id="voice-text" rows="3" maxlength="2000" @bind="text" @bind:event="oninput" @bind:after="() => feedback = null" placeholder="Mein Name ist Anna Sommer. Ahornweg sieben. Zwei Bäume."></textarea>
     </label>
     <div class="ctm-actions">
         <button type="button" class="ctm-btn" @onclick="Fill" disabled="@string.IsNullOrWhiteSpace(text)">Formular ausfüllen</button>
     </div>
-    @if (filled) { <p role="status">Bitte Name, Abholort, Baumzahl und Betrag im Formular prüfen. Noch nichts gespeichert.</p> }
+    @if (feedback is not null) { <p role="status">@feedback Noch nichts gespeichert.</p> }
 </div>
 @code {
     [Parameter, EditorRequired] public PickupForm Form { get; set; } = null!;
@@ -22,7 +22,7 @@
     private IJSObjectReference? module, listener;
     private ElementReference root;
     private string text = "";
-    private bool filled;
+    private string? feedback;
     protected override async Task OnAfterRenderAsync(bool first)
     {
         if (!first) return;
@@ -34,13 +34,12 @@
     {
         if (value.Length > 2000) return;
         text = value;
-        filled = false;
+        feedback = null;
         StateHasChanged();
     }
     private async Task Fill()
     {
-        VoiceParser.Fill(Form, Streets, text);
-        filled = true;
+        feedback = VoiceParser.Fill(Form, Streets, text);
         await Updated.InvokeAsync();
     }
     public async ValueTask DisposeAsync()

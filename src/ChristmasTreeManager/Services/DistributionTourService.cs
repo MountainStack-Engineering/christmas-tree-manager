@@ -2,14 +2,11 @@ using ChristmasTreeManager.Data.Application;
 using ChristmasTreeManager.Infrastructure;
 using ChristmasTreeManager.Models;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Radzen;
-using System.Data;
-using System.Linq.Dynamic.Core;
 
 namespace ChristmasTreeManager.Services;
 
-public partial class ApplicationDbService
+internal sealed class DistributionTourService(ApplicationDbContext context, AccessService access) : DataService(context, access)
 {
     public async Task<IQueryable<DistributionTourEntity>> GetDistributionTourEntities()
     {
@@ -79,7 +76,7 @@ public partial class ApplicationDbService
     /// Die Felder einer Straße, die „Zettelverteilung lesen und ausgeben“ zeigt: Name, Postleitzahl, Ort, Ortsteil,
     /// Hausnummern, Zetteltour und Zettelzahl. Sammeltour samt Besetzung, Position und Bearbeiter fehlen.
     /// </summary>
-    private static IQueryable<Street> FlyerStreets(IQueryable<StreetEntity> streets) => streets.Select(street => new Street
+    internal static IQueryable<Street> FlyerStreets(IQueryable<StreetEntity> streets) => streets.Select(street => new Street
     {
         Id = street.Id,
         ZipCode = street.ZipCode,

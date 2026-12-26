@@ -372,8 +372,8 @@
         try
         {
             Session.ClearStatus();
-            var confirmed = await DialogService.Confirm("Sind Sie sicher, dass Sie diese Abholung löschen wollen?", "Abholung löschen",
-                new ConfirmOptions { OkButtonText = "Löschen", CancelButtonText = "Abbrechen" });
+            var confirmed = await ConfirmDelete.AskAsync(DialogService, "Abholung löschen",
+                "Sind Sie sicher, dass Sie diese Abholung löschen wollen?", "Löschen");
             if (confirmed != true)
             {
                 await FocusAsync($"delete-{row.Id}");
@@ -382,7 +382,11 @@
 
             try
             {
-                await ApplicationDbService.DeleteRegistration(row.Id);
+                await ApplicationDbService.DeleteRegistration(row.Id, row);
+            }
+            catch (Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+            {
+                Session.ShowStatus(new StatusMessage(StatusKind.Error, "Die Abholung wurde inzwischen geändert oder entfernt. Bitte prüfen Sie die aktualisierte Liste."), NavigationManager.Uri);
             }
             catch (Exception ex)
             {

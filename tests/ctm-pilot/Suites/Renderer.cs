@@ -569,7 +569,9 @@ sealed class Node(string name)
     public string? Attr(string name) => Attributes.TryGetValue(name, out var v) ? v : null;
     public bool HasClass(string cls) => (Attr("class") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(cls);
     public string Text() => Content ?? string.Concat(Children.Select(c => c.Text()));
-    public bool IsButton(string text) => Name == "button" && All(c => c.HasClass("rz-button-text")).Any(c => c.Text().Trim() == text);
+    public bool IsButton(string text) => Name == "button" &&
+        ((Attr("id") is "confirm-ok" or "confirm-cancel" && Text().Trim() == text) ||
+         All(c => c.HasClass("rz-button-text")).Any(c => c.Text().Trim() == text));
     public Node? ById(string id) => All(n => n.Attr("id") == id).FirstOrDefault();
 
     public IEnumerable<Node> All(Func<Node, bool> predicate)

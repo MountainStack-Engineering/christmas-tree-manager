@@ -199,7 +199,7 @@ else
                 return;
             }
 
-            if (await DialogService.Confirm("Sind Sie sicher, dass Sie diese Stra&szlig;e l&ouml;schen wollen?", "Best&auml;tigung") == true)
+            if (await ConfirmDelete.AskAsync(DialogService, "Straße löschen", "Sind Sie sicher, dass Sie diese Straße löschen wollen?", "Löschen"))
             {
                 var deleteResult = await ApplicationDbService.DeleteStreet(street.Id!);
                 if (deleteResult != null)

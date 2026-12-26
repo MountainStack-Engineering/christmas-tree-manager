@@ -113,8 +113,8 @@
                 return;
             }
 
-            var confirmed = await Dialogs.Confirm($"„{tour.Name}“ wird endgültig gelöscht.", "Tour löschen",
-                new ConfirmOptions { OkButtonText = "Tour löschen", CancelButtonText = "Abbrechen", ShowClose = false, CloseDialogOnEsc = true });
+            var confirmed = await ConfirmDelete.AskAsync(Dialogs, "Tour löschen",
+                $"„{tour.Name}“ wird endgültig gelöscht.", "Tour löschen");
             if (confirmed != true) return;
 
             await ApplicationDbService.DeleteCollectionTour(Id);

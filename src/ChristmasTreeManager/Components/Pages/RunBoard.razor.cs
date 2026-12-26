@@ -8,7 +8,8 @@ public partial class RunBoard : IDisposable
 {
     [Parameter] public CrewSession? Crew { get; set; }
     private readonly CancellationTokenSource lifetime = new();
-    private bool syncing, stale;
+    private bool stale;
+    private int loading, searchVersion;
     private RunUpdates? updates;
     private readonly SemaphoreSlim wake = new(0, 1);
     private void Wake()
@@ -90,9 +91,9 @@ public partial class RunBoard : IDisposable
 
     private async Task Search()
     {
-        var generation = ++request;
+        var generation = ++searchVersion;
         await Task.Delay(220);
-        if (generation == request) await Filter();
+        if (generation == searchVersion && !lifetime.IsCancellationRequested) await Filter();
     }
 
     private async Task Select(string id)
@@ -151,7 +152,9 @@ public partial class RunBoard : IDisposable
             {
                 await wake.WaitAsync(TimeSpan.FromSeconds(30), token);
                 await Task.Delay(150, token);
-                if (busy || syncing || denied != null || run == null) continue;
+                // Änderungen während einer laufenden Anfrage danach abgleichen.
+                while (busy || loading > 0) await Task.Delay(150, token);
+                if (denied != null || run == null) continue;
                 await Load(active?.Id, live: true);
             }
         }
@@ -218,7 +221,7 @@ public partial class RunBoard : IDisposable
     private async Task Load(string? preferred, bool live = false)
     {
         var generation = ++request;
-        syncing = true;
+        loading++;
         try
         {
             var current = await Service.LoadAsync(TourId, Crew);
@@ -250,11 +253,8 @@ public partial class RunBoard : IDisposable
         }
         finally
         {
-            if (generation == request)
-            {
-                syncing = false;
-                if (live && !lifetime.IsCancellationRequested) StateHasChanged();
-            }
+            loading--;
+            if (generation == request && live && !lifetime.IsCancellationRequested) StateHasChanged();
         }
     }
 
