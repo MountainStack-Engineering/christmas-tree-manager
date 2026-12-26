@@ -291,6 +291,34 @@ static class Enforcement
         checks.That("AC3", "Sitzung und manuelle Anmeldung bleiben auf Tour Nord beschränkt",
             resumed.TourId == Stock.NordId && resumed.Callsign == "Nord 1" && manual.TourId == Stock.NordId &&
             manual.Callsign == "Tourteam" && await Refusal(() => passes.ResumeAsync(token)) != null);
+        // Ein Tourblatt prüft die Berechtigung des Ausstellers auch ohne dessen Browser-Cookie.
+        var issuerConfig = runServices.GetRequiredService<IConfiguration>();
+        var tenant = Guid.NewGuid().ToString("D");
+        var key = $"{tenant}:{Guid.NewGuid():D}";
+        var oldMode = issuerConfig["Entra:Mode"];
+        var oldTenant = issuerConfig["Entra:TenantId"];
+        try
+        {
+            issuerConfig["Entra:Mode"] = "Only";
+            issuerConfig["Entra:TenantId"] = tenant;
+            var noBinding = await Refusal(() => passes.ResumeAsync(ticket)) != null;
+            var linked = await Accounts.Identity(app, async (manager, _) =>
+                await manager.AddLoginAsync((await manager.FindByNameAsync(Accounts.Orga))!,
+                    new Microsoft.AspNetCore.Identity.UserLoginInfo(MicrosoftLogin.Scheme, key, "Test")));
+            var allowed = linked.Succeeded && (await passes.ResumeAsync(ticket)).TourId == Stock.NordId;
+            var browser = await runServices.GetRequiredService<AccessService>().CurrentAsync();
+            issuerConfig["Entra:TenantId"] = Guid.NewGuid().ToString("D");
+            var foreign = await Refusal(() => passes.ResumeAsync(ticket)) != null;
+            checks.That("AC3", "Microsoft-only prüft den Tourblatt-Aussteller im richtigen Mandanten und gewährt damit keine persönliche Sitzung",
+                noBinding && allowed && foreign && !browser.Authenticated, "");
+        }
+        finally
+        {
+            issuerConfig["Entra:Mode"] = oldMode;
+            issuerConfig["Entra:TenantId"] = oldTenant;
+            await Accounts.Identity(app, async (manager, _) => await manager.RemoveLoginAsync(
+                (await manager.FindByNameAsync(Accounts.Orga))!, MicrosoftLogin.Scheme, key));
+        }
         var blocked = (await passes.PrintAsync(Stock.NordId, req))!;
         var badPin = blocked.Pin == "000000" ? "000001" : "000000";
         for (var i = 0; i < 5; i++)

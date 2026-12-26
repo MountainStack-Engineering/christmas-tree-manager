@@ -1,0 +1,180 @@
+@implements IDisposable
+@inject FleetService Fleet
+@inject RunUpdates Updates
+@inject IConfiguration Configuration
+@inject ILogger<FleetDashboard> Log
+
+@if (snapshot is { } day)
+{
+    var total = day.Progress.Total;
+    var percent = Percent(day.Progress);
+    var live = day.Tours.Count(t => t.Fix != null && !Stale(t.Fix, day.Now));
+    var rows = day.Tours.OrderByDescending(t => t.Fix != null).ThenByDescending(t => t.HasStops && !t.Finished).ToList();
+    <section class="fleet-panel" aria-label="Sammeltag">
+        <header class="fleet-top">
+            <h2><CtmIcon Name="truck" /> Sammeltag</h2>
+            <span class="fleet-online">@live @(live == 1 ? "Fahrzeug" : "Fahrzeuge") mit GPS · @Local(day.Now) Uhr</span>
+            <button type="button" class="ctm-btn small" aria-controls="fleet-map-panel" aria-expanded="@(Expanded ? "true" : "false")"
+                    @onclick="() => expanded = !Expanded"><CtmIcon Name="map" />@(Expanded ? "Karte schließen" : "Fahrzeuge anzeigen")</button>
+        </header>
+        <div class="fleet-summary">
+            <div class="fleet-progress">
+                <strong>@percent %</strong>
+                <div>
+                    <b>@day.Progress.Label</b>
+                    <progress aria-label="Fortschritt am Sammeltag" max="100" value="@percent"></progress>
+                </div>
+            </div>
+            <div class="fleet-counts">
+                <div><b>@day.Progress.Open</b>offen</div>
+                <div><b>@day.Progress.Collected</b>abgeholt</div>
+                <div><b>@day.Progress.Missing</b>fehlend</div>
+            </div>
+            <div class="fleet-finish">
+                <span>Voraussichtliches Ende</span>
+                <b>@Finish(day.Finished, day.Estimate, day.Now)</b>
+            </div>
+        </div>
+        @if (day.HasUnassigned)
+        {
+            <p class="fleet-alert">@(day.Unassigned == 0 ? "Offene Anmeldung" : TreeLabel.For(day.Unassigned)) ohne Tour. Bitte die Straßenzuordnung prüfen.</p>
+        }
+        @if (Expanded)
+        {
+            <div id="fleet-map-panel">
+                <div class="fleet-grid">
+                    <div class="fleet-geography">
+                        <FleetMap @ref="map" Markers="Markers(rows, day.Now)" />
+                        @if (!rows.Any(r => r.Fix != null))
+                        {
+                            <p class="fleet-empty">Noch kein GPS-Signal. Im Fahrzeug „Standort teilen“ aktivieren.</p>
+                        }
+                    </div>
+                    <div class="fleet-list" aria-label="Sammelfahrzeuge">
+                        @foreach (var row in rows)
+                        {
+                            var gps = row.Fix;
+                            var old = gps != null && Stale(gps, day.Now);
+                            <article @key="row.Id" class="fleet-row">
+                                <div class="fleet-line">
+                                    <strong>@Vehicle(row)</strong>
+                                    @if (gps != null)
+                                    {
+                                        <button class="fleet-gps @(old ? "fleet-stale" : "")" type="button"
+                                                aria-label="@($"{Vehicle(row)} auf der Karte zeigen")" @onclick="() => Locate(row.Id)">
+                                            @(old ? "Veraltet" : "GPS") · @Local(gps.AtUtc) · ±@gps.Accuracy m
+                                        </button>
+                                    }
+                                    else { <span>Kein GPS</span> }
+                                </div>
+                                <div class="fleet-line">
+                                    <a href="@($"collection-tours/{Uri.EscapeDataString(row.Id)}/run")">@row.Tour</a>
+                                    <span>@(row.HasStops ? Finish(row.Finished, row.Estimate, day.Now) : "Keine Abholungen")</span>
+                                </div>
+                                @if (row.HasStops)
+                                {
+                                    <progress value="@Percent(row.Progress)" max="100" aria-label="@row.Progress.Label"></progress>
+                                    <div class="fleet-line">
+                                        <span>@row.Progress.Label</span>
+                                        <span>@row.Progress.Open offen · @row.Progress.Missing fehlend</span>
+                                    </div>
+                                }
+                            </article>
+                        }
+                    </div>
+                </div>
+                <p class="fleet-note">Abgeholte und fehlende Bäume zählen als geprüft. Schätzung ab drei Meldungen über mindestens drei Minuten je Tour, aus den letzten 60 Minuten. Nach 20 Minuten ohne Meldung pausiert die Prognose. Das späteste Tourende bestimmt das Gesamtende.</p>
+            </div>
+        }
+    </section>
+}
+else if (failed)
+{
+    <p class="ops-panel" role="status">Sammeltag momentan nicht verfügbar. CTM versucht es erneut.</p>
+}
+
+@code {
+    private FleetSnapshot? snapshot;
+    private FleetMap? map;
+    private bool? expanded;
+    private bool failed, disposed;
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly SemaphoreSlim wake = new(0, 1);
+    private bool Expanded => expanded ?? (snapshot != null &&
+        (snapshot.Tours.Any(t => t.Fix != null) || Configuration["Aktion:Abholtag"] ==
+        TimeZoneInfo.ConvertTimeFromUtc(snapshot.Now, PayPalApi.Berlin).ToString("yyyy-MM-dd")));
+
+    private static int Percent(TreeProgress p) => p.Total == 0 ? 0 : p.Open == 0 ? 100 :
+        Math.Min(99, (int)Math.Round(100m * p.Checked / p.Total, MidpointRounding.AwayFromZero));
+    private static bool Stale(VehicleFix fix, DateTime now) => now - fix.AtUtc >= TimeSpan.FromSeconds(45);
+    private static string Local(DateTime at) => TimeZoneInfo.ConvertTimeFromUtc(at, PayPalApi.Berlin).ToString("HH:mm");
+    private static string Vehicle(VehicleRow row) => string.IsNullOrWhiteSpace(row.Vehicle) ? "Fahrzeug fehlt" : row.Vehicle;
+    private static string Finish(bool done, DateTime? end, DateTime now)
+    {
+        if (done) return "Abgeschlossen";
+        if (!end.HasValue) return "Noch keine Prognose";
+        var minutes = (int)Math.Ceiling((end.Value - now).TotalMinutes);
+        var remaining = minutes >= 60 ? $"{minutes / 60} h {minutes % 60} min" : $"{minutes} min";
+        return $"ca. {Local(end.Value)} Uhr · noch {remaining}";
+    }
+
+    private static FleetMap.Marker[] Markers(List<VehicleRow> rows, DateTime now) =>
+        rows.Where(row => row.Fix != null).Select(row =>
+        {
+            var fix = row.Fix!;
+            return new FleetMap.Marker(row.Id, string.IsNullOrWhiteSpace(row.Vehicle) ? row.Tour : row.Vehicle,
+                row.Tour, fix.Point, fix.Accuracy, Local(fix.AtUtc), row.Progress.Label,
+                (int)Math.Max(0, (VehiclePositions.Lifetime - (now - fix.AtUtc)).TotalMilliseconds));
+        }).ToArray();
+
+    private Task Locate(string id) => map?.FocusAsync(id) ?? Task.CompletedTask;
+    private void Wake()
+    {
+        try { wake.Release(); } catch (SemaphoreFullException) { }
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            Updates.Changed += Wake;
+            _ = Watch(lifetime.Token);
+        }
+        return Task.CompletedTask;
+    }
+
+    private async Task Watch(CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    snapshot = await Fleet.LoadAsync(token);
+                    failed = false;
+                }
+                catch (Exception ex) when (!token.IsCancellationRequested)
+                {
+                    snapshot = null;
+                    failed = true;
+                    Log.LogWarning(ex, "Einsatzübersicht konnte nicht aktualisiert werden");
+                }
+                if (disposed) return;
+                StateHasChanged();
+                if (snapshot == null && !failed) return;
+                await wake.WaitAsync(TimeSpan.FromSeconds(10), token);
+                await Task.Delay(250, token);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        Updates.Changed -= Wake;
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

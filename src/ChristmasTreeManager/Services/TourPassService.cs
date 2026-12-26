@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -134,8 +133,7 @@ public sealed class TourPassService(IServiceScopeFactory scopes, AccessService a
             .Select(p => p.IssuerId).SingleOrDefaultAsync();
         if (issuer == "dev" && environment?.IsDevelopment() == true) return;
         if (issuer == null || !issuer.StartsWith("user:", StringComparison.Ordinal)) throw Denied();
-        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, issuer[5..])], "Issuer"));
-        if (!CanIssue(await access.ForAsync(principal), id)) throw Denied();
+        if (!await access.CanStillIssueAsync(issuer[5..], id)) throw Denied();
     }
 
     public async Task<int> RevokeAsync(string id)

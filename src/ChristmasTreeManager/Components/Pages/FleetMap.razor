@@ -1,0 +1,65 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@if (failed)
+{
+    <p class="fleet-alert">Fahrzeugkarte momentan nicht verfügbar. Die Liste bleibt aktuell.</p>
+}
+else
+{
+    <div @ref="element" class="run-map fleet-map" aria-label="Standorte der Sammelfahrzeuge"></div>
+}
+@code {
+    public sealed record Marker(string Id, string Vehicle, string Tour, MapPoint Point, int Accuracy, string Time,
+        string Progress, int ExpiresIn);
+    [Parameter, EditorRequired] public Marker[] Markers { get; set; } = [];
+    private ElementReference element;
+    private IJSObjectReference? module, map;
+    private bool failed, disposed, loading;
+    private Marker[]? previous;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (failed || disposed || loading) return;
+        loading = true;
+        try
+        {
+            if (firstRender)
+            {
+                module = await JS.InvokeAsync<IJSObjectReference?>("import", "./map/collection-map.js?v=070");
+                if (module == null) return;
+                if (disposed) { await module.DisposeAsync(); return; }
+                map = await module.InvokeAsync<IJSObjectReference?>("createFleet", element);
+                if (map == null) return;
+                if (disposed) { await map.DisposeAsync(); return; }
+            }
+            while (map != null && !disposed && Markers != previous)
+            {
+                previous = Markers;
+                await map.InvokeVoidAsync("update", (object)previous);
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) when (!disposed) { failed = true; StateHasChanged(); }
+        finally { loading = false; }
+    }
+
+    public async Task FocusAsync(string id)
+    {
+        if (map != null && !disposed) await map.InvokeVoidAsync("focus", id);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        try
+        {
+            if (map != null)
+            {
+                await map.InvokeVoidAsync("dispose");
+                await map.DisposeAsync();
+            }
+            if (module != null) await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}
