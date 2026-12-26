@@ -146,6 +146,7 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
     public bool Live => api.Live;
     public bool Ready => api.Ready;
     public string Marker => api.Marker;
+    public DateOnly SeasonStart => DateOnly.FromDateTime(ActionSeason.Start(ExportNames.Year(config)));
     public static DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, PayPalApi.Berlin));
 
     private async Task<Access> Authorize(CancellationToken token)
@@ -164,6 +165,8 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         if (await db.SeasonReports.AnyAsync(s => s.Year >= firstYear && s.Year <= lastYear, token))
             throw new SeasonException("Im Zeitraum liegt eine abgeschlossene Aktion. Bitte nur offene Tage auswählen.");
+        if (from < SeasonStart || to >= SeasonStart.AddYears(1))
+            throw new SeasonException($"Bitte nur Tage der Aktion {ExportNames.Year(config)} auswählen.");
         try { return season ? await api.ReadSeason(from, to, token) : await api.Read(from, to, Marker, token); }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         { throw new PayPalImportException("PayPal antwortet zu langsam. Bitte erneut abrufen."); }

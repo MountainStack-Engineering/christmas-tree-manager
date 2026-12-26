@@ -76,7 +76,9 @@ internal static class PayPalDonations
     public static async Task<List<DonationTarget>> Existing(ApplicationDbContext db, DateOnly from, DateOnly to,
         List<PayPalPayment> payments, CancellationToken token)
     {
-        var start = from.AddDays(-90).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var seasonStart = ActionSeason.Start(ActionSeason.Year(from.ToDateTime(TimeOnly.MinValue)));
+        var earliest = from.AddDays(-90).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var start = earliest > seasonStart ? earliest : seasonStart;
         var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var accounts = payments.Where(p => !p.IsDonation).ToDictionary(p => p.Key, p => p.Account);
         var candidates = await (

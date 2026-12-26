@@ -1867,6 +1867,15 @@ static class Enforcement
         PayPalPreview preview;
         try { preview = await importer.PreviewAsync(day, day); }
         catch (AccessDeniedException) when (paypal.Calls == 0) { return false; }
+        if (checks is not null)
+        {
+            var calls = paypal.Calls;
+            var outside = importer.SeasonStart.AddDays(-1);
+            var rejected = false;
+            try { await importer.PreviewAsync(outside, outside); }
+            catch (SeasonException) { rejected = true; }
+            checks.That("AC6", "PayPal ruft keine fremde Saison ab", rejected && calls == paypal.Calls, "");
+        }
         if (checks == null) return preview.Rows.Count == 3;
         var rows = preview.Rows;
         checks.That("AC6", "PayPal prüft beide Seiten, filtert Fremdzahlungen, offene und erstattete Zahlungen und zeigt jede Transaktion einmal",
@@ -1922,12 +1931,12 @@ static class Enforcement
         var count = await importer.ImportAsync(preview, Stock.PointId);
         var saved = await Store.Query(services, db => db.Registrations.SingleAsync(r => r.Customer == "Max Sommer"));
         checks.That("AC6", "Nur die Auswahl wird mit korrigierter Baumzahl, Berliner Zahlungstag und unverändertem Bruttobetrag gespeichert",
-            count == 2 && saved.TreeCount == 3 && saved.Donation == 12.50 && saved.RegistrationDate.Day == 21 && saved.CreatedBy == email
+            count == 2 && saved.TreeCount == 3 && saved.Donation == 12.50m && saved.RegistrationDate.Day == 21 && saved.CreatedBy == email
             && saved.Comment == "" && saved.Mail == "test@example.org" && await Refused(() => importer.ImportAsync(preview, Stock.PointId)), "");
         var overview = await AsAccount(services, email, service => service.GetPickupOverview());
         checks.That("AC6", "Zusatzspende erhöht nur Spenden und Einnahmen der passenden Stelle, keine Extra-Bäume",
-            overview is { Pickups: 6, Trees: 11, Revenue: 95.50, Donations: 62.50 }
-            && overview.Points.Single(p => p.Name == Stock.PointName).Extra == 12.50
+            overview is { Pickups: 6, Trees: 11, Revenue: 95.50m, Donations: 62.50m }
+            && overview.Points.Single(p => p.Name == Stock.PointName).Extra == 12.50m
             && overview.Points.Sum(p => p.Donations) == overview.Donations, overview.ToString());
         var followUp = await importer.PreviewAsync(day, day);
         var later = followUp.Donations.Single(d => !d.Imported);

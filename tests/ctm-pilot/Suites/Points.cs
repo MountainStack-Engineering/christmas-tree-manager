@@ -696,7 +696,7 @@ static class RegistrationPointExamples
         checks.That("P3-K6", "„Löschen“ öffnet die einfache Rückfrage „Annahmestelle löschen“; sie spricht von der Annahmestelle, nicht von der Anmeldestelle",
             session.OpenedDialogs[^1] == "Annahmestelle löschen" && Dialog().All(node => node.HasClass("rz-dialog-title")).Single().Text().Trim() == "Annahmestelle löschen"
             && question.Contains("Sind Sie sicher, dass Sie diese Annahmestelle löschen wollen?") && !question.Contains("Anmeldestelle")
-            && Dialog().All(node => node.Name == "button").Select(node => node.Text().Trim()).SequenceEqual(["Löschen", "Abbrechen"]), $"{session.OpenedDialogs[^1]}: {question}");
+            && Dialog().All(node => node.Name == "button").Select(node => node.Text().Trim()).SequenceEqual(["Abbrechen", "Löschen"]), $"{session.OpenedDialogs[^1]}: {question}");
         await session.ClickWithoutWaiting(DialogButton("Abbrechen"));
         await session.WaitFor(() => FocusOnTrigger() == 1, "Fokus nach Abbrechen");
         var afterCancel = await Stored(services);

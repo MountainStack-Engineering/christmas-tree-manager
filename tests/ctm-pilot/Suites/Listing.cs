@@ -178,8 +178,7 @@ static class Listing
         var before = await Store.PickupCount(services);
         await session.ClickWithoutWaiting(session.Tree().ById($"delete-{leaId}")!);
         await session.WaitFor(() => session.OpenedDialogs.Count == 2, "Rückfrage öffnet sich");
-        var question = session.Tree().All(n => n.HasClass("rz-dialog-confirm-message") || n.HasClass("rz-dialog-alert-message")).Select(n => n.Text().Trim()).FirstOrDefault()
-            ?? string.Concat(session.Tree().All(n => n.HasClass("rz-dialog-content")).Select(n => n.Text()));
+        var question = session.Question()!.ById("confirm-text")!.Text();
         checks.That("P1-K4", "„Löschen“ fragt nach und spricht von der Abholung", session.OpenedDialogs[^1] == "Abholung löschen" && question.Contains("diese Abholung löschen"), $"{session.OpenedDialogs[^1]}: {question}");
         await session.ClickWithoutWaiting(session.Tree().All(n => n.IsButton("Abbrechen")).Single());
         await session.WaitFor(() => session.ClosedResults.Count == 2, "Rückfrage schließt nach Abbrechen");

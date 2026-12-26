@@ -2,14 +2,11 @@ using ChristmasTreeManager.Data.Application;
 using ChristmasTreeManager.Infrastructure;
 using ChristmasTreeManager.Models;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Radzen;
-using System.Data;
-using System.Linq.Dynamic.Core;
 
 namespace ChristmasTreeManager.Services;
 
-public partial class ApplicationDbService
+internal sealed class RegistrationPointService(ApplicationDbContext context, AccessService access, RunUpdates? updates) : DataService(context, access)
 {
     public async Task<IQueryable<RegistrationPointEntity>> GetRegistrationPointEntities()
     {
@@ -81,6 +78,7 @@ public partial class ApplicationDbService
             throw;
         }
 
+        updates?.Publish();
         return RegistrationPoint.FromEntity(entity);
     }
 
@@ -103,6 +101,7 @@ public partial class ApplicationDbService
         entryToUpdate.State = EntityState.Modified;
         _context.SaveChanges();
 
+        updates?.Publish();
         return RegistrationPoint.FromEntity(entryToUpdate.Entity);
     }
 
@@ -128,6 +127,7 @@ public partial class ApplicationDbService
         var deleted = await _context.RegistrationPoints.Where(item => item.Id == id).ExecuteDeleteAsync();
         if (deleted != 1) throw new DbUpdateConcurrencyException("Diese Annahmestelle ist nicht mehr verfügbar.");
         await transaction!.CommitAsync();
+        updates?.Publish();
 
         return RegistrationPoint.FromEntity(itemToDelete);
     }

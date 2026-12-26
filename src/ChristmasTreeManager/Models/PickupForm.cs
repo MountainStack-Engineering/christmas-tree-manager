@@ -73,7 +73,7 @@ public sealed partial class PickupForm
     {
         var found = new List<PickupFormError>();
         uint housenumber = 0, treeCount = 0;
-        double donation = 0;
+        decimal donation = 0;
 
         if (RegistrationDate is null)
             found.Add(new(nameof(RegistrationDate), "Anmeldedatum", "Bitte Anmeldedatum angeben."));
@@ -128,14 +128,14 @@ public sealed partial class PickupForm
         uint.TryParse((text ?? string.Empty).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value);
 
     /// <summary>Betrag mit Dezimalkomma wie „12,50“; ein Punkt und ein angehängtes Eurozeichen sind erlaubt.</summary>
-    public static bool TryParseAmount(string? text, out double value)
+    public static bool TryParseAmount(string? text, out decimal value)
     {
         value = 0;
         var match = AmountPattern().Match((text ?? string.Empty).Trim());
         if (!match.Success) return false;
 
         var normalized = match.Groups["whole"].Value + (match.Groups["cents"].Success ? "." + match.Groups["cents"].Value : string.Empty);
-        return double.TryParse(normalized, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value);
+        return decimal.TryParse(normalized, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value);
     }
 
     /// <summary>

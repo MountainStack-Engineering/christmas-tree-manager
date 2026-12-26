@@ -1,0 +1,10 @@
+@if (Message is not null)
+{
+    <div class="ctm-err-summary" id="form-error" role="alert" tabindex="-1">
+        <p>@Message</p>
+    </div>
+}
+
+@code {
+    [Parameter] public string? Message { get; set; }
+}

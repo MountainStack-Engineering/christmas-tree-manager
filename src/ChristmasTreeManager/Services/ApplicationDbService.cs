@@ -1,112 +1,117 @@
 using ChristmasTreeManager.Data.Application;
 using ChristmasTreeManager.Infrastructure;
 using ChristmasTreeManager.Models;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Radzen;
-using System.Data;
-using System.Linq.Dynamic.Core;
 
 namespace ChristmasTreeManager.Services;
 
-/// <summary>
-/// Der Fachdienst. Blazor-Seiten rufen ihn direkt auf, deshalb prüft jede öffentliche Methode vor jedem Lesen und
-/// Schreiben selbst das Recht des angemeldeten Kontos über den gemeinsamen Entscheider, frisch aus dem
-/// Identity-Speicher. Ohne Recht wirft sie <see cref="AccessDeniedException"/> mit der Meldung für die Oberfläche und
-/// ändert nichts. Interne Teilabfragen laufen über den Datenkontext; für sie zählt die Prüfung der äußeren Methode.
-/// </summary>
-public partial class ApplicationDbService(ApplicationDbContext context, AccessService access, IConfiguration? configuration = null, RunUpdates? updates = null)
+/// <summary>Gemeinsamer Einstieg für Seiten und Exporte. Die Fachdienste prüfen die Berechtigungen bei jedem Aufruf.</summary>
+public sealed class ApplicationDbService(ApplicationDbContext context, AccessService access, IConfiguration? configuration = null, RunUpdates? updates = null)
 {
-    private readonly ApplicationDbContext _context = context;
-    private readonly AccessService _access = access;
+    public void Reset() => context.ChangeTracker.Clear();
+    public void ApplyQuery<T>(ref IQueryable<T> items, Query? query = null) => DataService.ApplyQuery(ref items, query);
 
-    // Abholungen, die dieses Konto in dieser Sitzung erfasst hat: Mit „Abholungen erfassen“ allein liest es nur diese.
-    private readonly HashSet<string> _createdInSession = new(StringComparer.Ordinal);
+    private readonly PickupService _pickups = new(context, access, configuration, updates);
+    public Task<IQueryable<Registration>> GetRegistrations(Query? query = null) =>
+        _pickups.GetRegistrations(query);
+    public Task<Registration?> GetRegistrationById(string id) =>
+        _pickups.GetRegistrationById(id);
+    public Task<List<PickupRow>> GetPickupRows(CancellationToken cancellationToken = default) =>
+        _pickups.GetPickupRows(cancellationToken);
+    public Task<PickupRow?> GetPickupRowById(string id, CancellationToken cancellationToken = default) =>
+        _pickups.GetPickupRowById(id, cancellationToken);
+    internal Task<PickupPage> SearchAsync(PickupListCriteria criteria, int page) =>
+        _pickups.SearchAsync(criteria, page);
+    public Task<Registration> CreateRegistration(string user, Registration registration) =>
+        _pickups.CreateRegistration(user, registration);
+    public Task<Registration> UpdateRegistration(string user, string id, Registration registration) =>
+        _pickups.UpdateRegistration(user, id, registration);
+    public Task<Registration> DeleteRegistration(string id, PickupRow? expected = null) =>
+        _pickups.DeleteRegistration(id, expected);
 
-    /// <summary>Prüft, ob das Konto eines der Rechte hat; sonst wird die Aktion mit der Zugriffsmeldung abgewiesen.</summary>
-    private async Task<Access> Require(params string[] anyOf)
-    {
-        var current = await _access.CurrentAsync();
-        if (anyOf.Any(current.Has)) return current;
-        throw new AccessDeniedException(current.DeniedText(anyOf[0]));
-    }
+    private readonly DashboardService _dashboard = new(context, access, configuration);
+    public Task<PickupOverview> GetPickupOverview(CancellationToken cancellationToken = default) =>
+        _dashboard.GetPickupOverview(cancellationToken);
 
-    /// <summary>Wie <see cref="Require"/>, dazu muss die Sammeltour im Umfang des Rechts liegen.</summary>
-    private async Task<Access> RequireTour(string right, string? tourId)
-    {
-        var current = await Require(right);
-        if (!current.CoversTour(right, tourId)) throw new AccessDeniedException(Rights.Denied(Rights.TourNotAssigned));
-        return current;
-    }
+    private readonly RegistrationPointService _points = new(context, access, updates);
+    public Task<IQueryable<RegistrationPointEntity>> GetRegistrationPointEntities() =>
+        _points.GetRegistrationPointEntities();
+    public Task<IQueryable<RegistrationPoint>> GetRegistrationPoints(Query? query = null) =>
+        _points.GetRegistrationPoints(query);
+    public Task<RegistrationPoint?> GetRegistrationPointById(string id) =>
+        _points.GetRegistrationPointById(id);
+    public Task<RegistrationPoint> CreateRegistrationPoint(string user, RegistrationPoint registrationPoint) =>
+        _points.CreateRegistrationPoint(user, registrationPoint);
+    public Task<RegistrationPoint> UpdateRegistrationPoint(string user, string id, RegistrationPoint registrationPoint) =>
+        _points.UpdateRegistrationPoint(user, id, registrationPoint);
+    public Task<RegistrationPoint> DeleteRegistrationPoint(string id, bool checkOnly = false) =>
+        _points.DeleteRegistrationPoint(id, checkOnly);
 
-    /// <summary>Die Sammeltouren, die ein Konto mit diesem Recht erreicht; <c>null</c> für alle.</summary>
-    private static IReadOnlySet<string>? ToursOf(Access current, string right) =>
-        current.ScopeOf(right) == Rights.AllTours ? null : current.Tours;
+    private readonly DistributionTourService _distribution = new(context, access);
+    public Task<IQueryable<DistributionTourEntity>> GetDistributionTourEntities() =>
+        _distribution.GetDistributionTourEntities();
+    public Task<IQueryable<DistributionTour>> GetDistributionTours(Query? query = null) =>
+        _distribution.GetDistributionTours(query);
+    public Task<List<DistributionTourSummary>> GetDistributionTourSummaries(CancellationToken cancellationToken = default) =>
+        _distribution.GetDistributionTourSummaries(cancellationToken);
+    public Task<DistributionTourDetail?> GetDistributionTourDetail(string id, CancellationToken cancellationToken = default) =>
+        _distribution.GetDistributionTourDetail(id, cancellationToken);
+    public Task<DistributionTourExport?> GetDistributionTourExport(string distributionTourId, CancellationToken cancellationToken = default) =>
+        _distribution.GetDistributionTourExport(distributionTourId, cancellationToken);
+    public Task<List<DistributionTourExport>> GetDistributionTourExports(CancellationToken cancellationToken = default) =>
+        _distribution.GetDistributionTourExports(cancellationToken);
+    public Task<DistributionTourPrintPreview> GetDistributionTourPrintPreview(CancellationToken cancellationToken = default) =>
+        _distribution.GetDistributionTourPrintPreview(cancellationToken);
+    public Task<DistributionTour?> GetDistributionTourById(string id, CancellationToken cancellationToken = default) =>
+        _distribution.GetDistributionTourById(id, cancellationToken);
+    public Task<DistributionTour> CreateDistributionTour(string user, DistributionTour distributionTour, CancellationToken cancellationToken = default) =>
+        _distribution.CreateDistributionTour(user, distributionTour, cancellationToken);
+    public Task<DistributionTour> UpdateDistributionTour(string user, string id, DistributionTour distributionTour, CancellationToken cancellationToken = default) =>
+        _distribution.UpdateDistributionTour(user, id, distributionTour, cancellationToken);
+    public Task<List<string>> GetDistributionTourStreetNames(string tourId, CancellationToken cancellationToken = default) =>
+        _distribution.GetDistributionTourStreetNames(tourId, cancellationToken);
+    public Task<DistributionTour> DeleteDistributionTour(string id, CancellationToken cancellationToken = default) =>
+        _distribution.DeleteDistributionTour(id, cancellationToken);
 
-    /// <summary>Löschen mit Folgen: Hängen Abholungen daran, braucht es zusätzlich „Abholungen löschen“.</summary>
-    private static void RequireDeleteWithPickups(Access current, string what, int pickups)
-    {
-        if (pickups == 0 || current.Has(Rights.PickupsDelete)) return;
-        throw new AccessDeniedException($"{what} hat {pickups} {(pickups == 1 ? "Abholung" : "Abholungen")}. Zum Löschen fehlt Ihnen das Recht „{Rights.LabelOf(Rights.PickupsDelete)}“. Nichts wurde gelöscht.");
-    }
+    private readonly CollectionTourService _collection = new(context, access, configuration, updates);
+    public Task<IQueryable<CollectionTourEntity>> GetCollectionTourEntities() =>
+        _collection.GetCollectionTourEntities();
+    public Task<IQueryable<CollectionTour>> GetCollectionTours(Query? query = null, bool forChoice = false) =>
+        _collection.GetCollectionTours(query, forChoice);
+    public Task<List<CollectionTourSummary>> GetCollectionTourSummaries() =>
+        _collection.GetCollectionTourSummaries();
+    public Task<CollectionTourDetail?> GetCollectionTourDetail(string id) =>
+        _collection.GetCollectionTourDetail(id);
+    public Task<CollectionTourExport?> GetCollectionTourExport(string collectionTourId, CollectionTourOutput output) =>
+        _collection.GetCollectionTourExport(collectionTourId, output);
+    public Task<CollectionTour?> GetCollectionTourById(string id) =>
+        _collection.GetCollectionTourById(id);
+    public Task<CollectionTour> CreateCollectionTour(string user, CollectionTour collectionTour) =>
+        _collection.CreateCollectionTour(user, collectionTour);
+    public Task<CollectionTour> UpdateCollectionTour(string user, string id, CollectionTour collectionTour) =>
+        _collection.UpdateCollectionTour(user, id, collectionTour);
+    public Task<List<string>> GetCollectionTourStreetNames(string tourId) =>
+        _collection.GetCollectionTourStreetNames(tourId);
+    public Task<CollectionTour> DeleteCollectionTour(string id) =>
+        _collection.DeleteCollectionTour(id);
+    public Task<IQueryable<RegistrationExport>> GetRegistrationsForCollectionTour(string collectionTourId) =>
+        _collection.GetRegistrationsForCollectionTour(collectionTourId);
+    internal Task<SavedCover> LoadCover(string? id) =>
+        _collection.LoadCover(id);
+    internal Task SaveCover(string? id, Guid revision, TourCover? text) =>
+        _collection.SaveCover(id, revision, text);
 
-    private const string LockStreet = "SELECT 1 FROM \"Streets\" WHERE \"Id\" = {0} FOR UPDATE";
-    private const string LockRegistrationPoint = "SELECT 1 FROM \"RegistrationPoints\" WHERE \"Id\" = {0} FOR UPDATE";
-
-    /// <summary>
-    /// Beginnt das endgültige Löschen einer Straße oder Annahmestelle. Die Datenbank löscht daran hängende Abholungen
-    /// mit. Deshalb darf zwischen dem Zählen der Abholungen und dem Löschen keine andere Sitzung eine Abholung dorthin
-    /// verschieben oder dort erfassen: Sonst ginge sie ohne „Abholungen löschen“ verloren. SQLite beginnt die Transaktion
-    /// mit der Schreibsperre der Datei (BEGIN IMMEDIATE), andere Schreibvorgänge warten bis zum Ende. PostgreSQL sperrt
-    /// die Zeile mit FOR UPDATE; das kollidiert mit der Sperre, die die Fremdschlüsselprüfung einer neuen Zuordnung auf
-    /// diese Zeile nimmt. Eine schon laufende Zuordnung zählt danach mit, eine spätere scheitert am gelöschten Satz.
-    /// </summary>
-    private async Task<IDbContextTransaction> BeginGuardedDelete(string lockSql, string id)
-    {
-        var transaction = await _context.Database.BeginTransactionAsync();
-        if (_context.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
-            await _context.Database.ExecuteSqlRawAsync(lockSql, id);
-        return transaction;
-    }
-
-    public void Reset() => _context.ChangeTracker.Entries().Where(e => e.Entity is not null).ToList().ForEach(e => e.State = EntityState.Detached);
-
-    public void ApplyQuery<T>(ref IQueryable<T> items, Query? query = null)
-    {
-        if (query is null) return;
-
-        if (!string.IsNullOrEmpty(query.Filter))
-        {
-            if (query.FilterParameters is not null)
-            {
-                if (query.FilterParameters[0] is string stringParam && string.IsNullOrEmpty(stringParam))
-                {
-                    // can not apply invalid filter param
-                }
-                else
-                {
-                    items = items.Where(query.Filter, query.FilterParameters);
-                }
-            }
-            else
-            {
-                items = items.Where(query.Filter);
-            }
-        }
-
-        if (!string.IsNullOrEmpty(query.OrderBy))
-        {
-            items = items.OrderBy(query.OrderBy);
-        }
-
-        if (query.Skip.HasValue)
-        {
-            items = items.Skip(query.Skip.Value);
-        }
-
-        if (query.Top.HasValue)
-        {
-            items = items.Take(query.Top.Value);
-        }
-    }
+    private readonly StreetService _streets = new(context, access, updates);
+    public Task<IQueryable<StreetEntity>> GetStreetEntities() =>
+        _streets.GetStreetEntities();
+    public Task<IQueryable<Street>> GetStreets(Query? query = null) =>
+        _streets.GetStreets(query);
+    public Task<Street?> GetStreetById(string id) =>
+        _streets.GetStreetById(id);
+    public Task<Street> CreateStreet(string user, Street street) =>
+        _streets.CreateStreet(user, street);
+    public Task<Street> UpdateStreet(string user, string id, Street street) =>
+        _streets.UpdateStreet(user, id, street);
+    public Task<Street> DeleteStreet(string id, bool checkOnly = false) =>
+        _streets.DeleteStreet(id, checkOnly);
 }

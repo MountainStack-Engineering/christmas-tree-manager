@@ -239,8 +239,8 @@
             var prior = await reports.ArchiveAsync(archiveYear);
             if (prior is { Days.Count: > 0 })
                 archive = new PickupOverview(prior.Days, prior.Points.OrderByDescending(p => p.Trees)
-                    .Select(p => new PointTotal(p.Name, p.Trees, p.Registrations, (double)p.Revenue, (double)p.SignupDonations, (double)p.LaterDonations))
-                    .ToList(), [], true, true, (double)prior.WithoutRegistration);
+                    .Select(p => new PointTotal(p.Name, p.Trees, p.Registrations, p.Revenue, p.SignupDonations, p.LaterDonations))
+                    .ToList(), [], true, true, prior.WithoutRegistration);
         }
         if (Shows(Rights.StreetsRead))
         {

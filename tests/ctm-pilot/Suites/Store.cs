@@ -336,7 +336,7 @@ static class Stock
     };
 
     /// <summary>Schreibt eine Abholung direkt in den Bestand und liefert ihre ID.</summary>
-    public static Task<string> AddPickup(IServiceProvider services, string customer, string streetId, uint housenumber, string postfix, int day, uint trees, double amount, string phone = "", string comment = "", string pointId = PointId, string mail = "") =>
+    public static Task<string> AddPickup(IServiceProvider services, string customer, string streetId, uint housenumber, string postfix, int day, uint trees, decimal amount, string phone = "", string comment = "", string pointId = PointId, string mail = "") =>
         Store.Query(services, async db =>
         {
             var id = Guid.NewGuid().ToString();

@@ -1,0 +1,17 @@
+<div class="ctm-form-actions sticky">
+    <button type="submit" class="ctm-btn primary" disabled="@Locked"><CtmIcon Name="check" />Speichern</button>
+    <a class="ctm-btn ghost" href="@CancelHref">Abbrechen</a>
+    @if (DeleteId is not null)
+    {
+        <span class="ctm-spacer"></span>
+        <button type="button" id="@DeleteId" class="ctm-btn danger" disabled="@Locked" @onclick="OnDelete">Löschen</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public bool Busy { get; set; }
+    [Parameter, EditorRequired] public string CancelHref { get; set; } = "";
+    [Parameter] public string? DeleteId { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+    private bool Locked => Busy || !RendererInfo.IsInteractive;
+}
