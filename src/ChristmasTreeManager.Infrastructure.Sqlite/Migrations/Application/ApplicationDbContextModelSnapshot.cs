@@ -152,6 +152,9 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                     b.Property<DateTime>("ImportedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("OriginId")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("PaidAt")
                         .HasColumnType("TEXT");
 
@@ -297,6 +300,40 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                     b.ToTable("Registrations", t =>
                         {
                             t.HasTrigger("Registrations_Trigger");
+                        });
+                });
+
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.RegistrationPart", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("DonationCents")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("RegistrationDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RegistrationId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RegistrationPointId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<uint>("TreeCount")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RegistrationId");
+
+                    b.HasIndex("RegistrationPointId");
+
+                    b.ToTable("RegistrationParts", t =>
+                        {
+                            t.HasTrigger("RegistrationParts_Trigger");
                         });
                 });
 
@@ -553,6 +590,25 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                     b.Navigation("RegistrationPoint");
 
                     b.Navigation("Street");
+                });
+
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.RegistrationPart", b =>
+                {
+                    b.HasOne("ChristmasTreeManager.Data.Application.RegistrationEntity", "Registration")
+                        .WithMany()
+                        .HasForeignKey("RegistrationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ChristmasTreeManager.Data.Application.RegistrationPointEntity", "RegistrationPoint")
+                        .WithMany()
+                        .HasForeignKey("RegistrationPointId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Registration");
+
+                    b.Navigation("RegistrationPoint");
                 });
 
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.RunAssignment", b =>

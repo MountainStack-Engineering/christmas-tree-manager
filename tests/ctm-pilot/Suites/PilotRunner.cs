@@ -335,6 +335,13 @@ public static class PilotRunner
             await Grants.SwitchOn(app);
             await Enforcement.SeasonClose(services, checks);
         });
+        await Store.RunWithApp(checks, "Mehrfamilienhäuser und Aufteilung der Einnahmen", async (services, app) =>
+        {
+            await Accounts.Seed(app);
+            await Stock.SeedMasterData(services);
+            await Grants.SwitchOn(app);
+            await RegistrationMergeChecks.Run(services, checks);
+        });
         await Store.RunWithApp(checks, "PayPal-Import mit simuliertem Konto", async (services, app) =>
         {
             await Accounts.Seed(app);
@@ -415,8 +422,20 @@ public static class PilotRunner
             paypal.Reversed = false;
             paypal.SecondPayment = true;
             var duplicate = await CheckOnce();
-            checks.That("AC6", "Weitere Zahlung an derselben Adresse bleibt offen",
-                duplicate is { Error: null, Pickups: 1 } && duplicate.PickupIssues.Contains("Mögliche Doppelanmeldung an dieser Adresse"), "");
+            checks.That("AC6", "Mehrfamilienhaus mit anderem Namen wird ohne Warnung als eigene Abholung übernommen",
+                duplicate is { Error: null, Pickups: 2, PickupIssues.Length: 2 }
+                && await Store.Query(services, db => db.Registrations.CountAsync()) == 2, duplicate?.Error ?? "");
+            paypal.SameCustomer = true;
+            var merged = await CheckOnce();
+            await CheckOnce();
+            checks.That("AC6", "Gleicher Name und gleiche Adresse addieren jede Zahlung einmal und erhalten Spenden und Transaktionen",
+                merged is { Error: null, PickupIssues.Length: 2 } && await Store.Query(services, async db =>
+                {
+                    var lena = await db.Registrations.SingleAsync(r => r.Customer == "Lena Winter");
+                    return lena.TreeCount == 3 && lena.DonationCents == 2500 && await db.Registrations.CountAsync() == 2
+                        && await db.PayPalImports.CountAsync(p => p.RegistrationId == lena.Id) == 4
+                        && await db.RegistrationParts.CountAsync(p => p.RegistrationId == lena.Id) == 1;
+                }), merged?.Error ?? "");
             paypal.Fail = true;
             checks.That("AC6", "Abruffehler wird ohne Zahlungsdaten gemeldet", (await CheckOnce())?.Error != null, "");
             await Store.Query(services, async db =>

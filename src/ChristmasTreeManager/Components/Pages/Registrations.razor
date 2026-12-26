@@ -263,7 +263,9 @@
         if (query.TryGetValue("saved", out var savedId) && await ApplicationDbService.GetPickupRowById(savedId.ToString()) is { } saved)
         {
             highlightId = saved.Id;
-            Session.ShowStatus(StatusMessage.ForSavedPickup(saved, access: access), NavigationManager.Uri);
+            var note = Session.MergedPickupId == saved.Id ? WorkspaceSession.MergeNotice : null;
+            Session.MergedPickupId = null;
+            Session.ShowStatus(StatusMessage.ForSavedPickup(saved, note, access), NavigationManager.Uri);
         }
     }
 
@@ -354,7 +356,8 @@
         try
         {
             Session.ClearStatus();
-            await DialogService.OpenAsync<EditRegistration>("Abholung bearbeiten", new Dictionary<string, object> { { "Id", row.Id } });
+            object? result = await DialogService.OpenAsync<EditRegistration>("Abholung bearbeiten", new Dictionary<string, object> { { "Id", row.Id } });
+            if (result is Registration { Merged: true }) Session.ShowStatus(new(StatusKind.Ok, WorkspaceSession.MergeNotice), NavigationManager.Uri);
             await ReloadAsync();
             // Fällt die geänderte Abholung aus Suche oder Filter, gibt es ihre Schaltfläche nicht mehr: Der Fokus geht dann auf die Überschrift der Liste.
             await FocusAsync(view.Any(r => r.Id == row.Id) ? $"edit-{row.Id}" : "page-title");

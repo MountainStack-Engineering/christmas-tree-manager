@@ -33,11 +33,17 @@ internal sealed class OperationsReview(IServiceScopeFactory scopes, AccessServic
         }
 
         const long price = (long)(PickupOverview.PricePerTree * 100);
-        var duplicateKeys = rows.GroupBy(r => new { r.StreetId, r.Housenumber, Suffix = r.HousenumberPostfix.Trim().ToUpper() })
+        // Nur Kandidaten an derselben Hausnummer vergleichen. SQLite normalisiert
+        // Umlaute nicht wie .NET, daher hier dieselbe Regel wie beim Schreiben.
+        var shared = rows.GroupBy(r => new { r.StreetId, r.Housenumber })
             .Where(g => g.Count() > 1).Select(g => g.Key);
+        var candidates = await rows.Where(r => shared.Any(k => k.StreetId == r.StreetId && k.Housenumber == r.Housenumber))
+            .Select(r => new { r.Id, r.StreetId, r.Housenumber, r.HousenumberPostfix, r.Customer }).ToListAsync();
+        var duplicates = candidates.GroupBy(r => (r.StreetId, r.Housenumber,
+                RegistrationMerge.Normalize(r.HousenumberPostfix), Name: RegistrationMerge.Normalize(r.Customer)))
+            .Where(g => g.Key.Name.Length > 0 && g.Count() > 1).SelectMany(g => g.Select(r => r.Id)).ToArray();
         var issues = from row in rows
-            let duplicate = duplicateKeys.Any(k => k.StreetId == row.StreetId && k.Housenumber == row.Housenumber
-                && k.Suffix == row.HousenumberPostfix.Trim().ToUpper())
+            let duplicate = duplicates.Contains(row.Id)
             let missing = (row.Assignment != null ? row.Assignment.TourId : row.Street.CollectionTourId) == null
             let low = row.DonationCents < price * (long)row.TreeCount
             let high = row.DonationCents - price * (long)row.TreeCount >= 10000
@@ -48,7 +54,7 @@ internal sealed class OperationsReview(IServiceScopeFactory scopes, AccessServic
         var hits = await issues.Skip(page * Size).Take(Size).ToListAsync();
         return new(await issues.CountAsync(), hits.Select(r => new ReviewLine(r.Id,
             $"{r.Customer} · {r.Name} {r.Housenumber}{r.HousenumberPostfix}",
-            string.Join(" · ", new[] { r.duplicate ? "Adresse mehrfach" : null, r.missing ? "Ohne Sammeltour" : null,
+            string.Join(" · ", new[] { r.duplicate ? "Name und Adresse mehrfach" : null, r.missing ? "Ohne Sammeltour" : null,
                 r.low ? "Unter Grundbetrag" : null, r.high ? "Ab 100 € Zusatzbetrag" : null,
                 r.TreeCount == 0 ? "Keine Bäume" : null }.OfType<string>()))).ToList());
     }

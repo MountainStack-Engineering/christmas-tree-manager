@@ -15,7 +15,7 @@ else if (review != null)
         </div>
         @if (opened && result != null)
         {
-            <p>@(history ? "Anmeldungen und Einsatzmeldungen seit Version 0.5.0 · Berliner Zeit" : "Gleiche Adresse, fehlende Tour, null Bäume oder auffälliger Betrag. Bitte einzeln prüfen.")</p>
+            <p>@(history ? "Anmeldungen und Einsatzmeldungen seit Version 0.5.0 · Berliner Zeit" : "Gleicher Name an derselben Adresse, fehlende Tour, null Bäume oder auffälliger Betrag. Bitte einzeln prüfen.")</p>
             @if (result.Count == 0) { <p>Noch keine Einträge.</p> }
             @foreach (var entry in result.Items)
             {

@@ -9,6 +9,8 @@ public sealed class PayPalImportEntity
     // Separat vom Fall einer nachträglich gelöschten Abholung.
     public bool Dismissed { get; set; }
     public string? RegistrationId { get; set; }
+    // Bei einer Zusammenführung bleibt die ursprüngliche Buchung für die Auswertung erhalten.
+    public string? OriginId { get; set; }
     public RegistrationEntity? Registration { get; set; }
     // Nur für separat bezahlte Spenden belegt. Eine Anmeldung behält ihren ursprünglichen Betrag.
     public long? ExtraDonationCents { get; set; }
