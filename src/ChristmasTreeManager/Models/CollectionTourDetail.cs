@@ -1,6 +1,11 @@
 namespace ChristmasTreeManager.Models;
 
-public sealed record CollectionTourSummary(CollectionTour Tour, int StreetCount, int PickupCount, long TreeCount);
+public sealed record CollectionTourSummary(CollectionTour Tour, long TreeCount);
+
+internal static class TreeLabel
+{
+    internal static string For(long count) => count == 1 ? "1 Baum" : $"{count} Bäume";
+}
 
 public sealed record CollectionStreetGroup(string Id, uint Position, string Name, IReadOnlyList<RegistrationExport> Pickups);
 

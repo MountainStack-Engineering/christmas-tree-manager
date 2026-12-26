@@ -104,7 +104,7 @@ static class CollectionExamples
         var west = rows.Single(row => row.Attr("data-tour-id") == id);
         checks.That("P2-E1", nameof(E1_CreateTour), status == "Tour gespeichert: Tour West." && correctDetail
             && rows.Select(row => row.Children.First(child => child.HasClass("title-cell")).Text().Trim()).SequenceEqual(["Tour Nord", "Tour Süd", "Tour West"])
-            && Counts(west).Contains("0 Straßen") && session.Errors.Count == 0 && list.Errors.Count == 0);
+            && Counts(west).SequenceEqual(["0 Bäume"]) && session.Errors.Count == 0 && list.Errors.Count == 0);
         checks.That("P2-K1", "Tour wird mit Team erstellt, in der Liste einsortiert und im Detail geöffnet",
             await Store.Query(services, db => db.CollectionTours.AnyAsync(tour => tour.Id == id && tour.CreatedBy == "Anonymous" && tour.CreatedAt > DateTime.UtcNow.AddMinutes(-10)))
             && list.PathOf(Link(west, "Tour öffnen")) == $"/collection-tours/{id}/registrations"
@@ -139,7 +139,7 @@ static class CollectionExamples
         checks.That("P2-E3", nameof(E3_GroupedRoute), groups.Select(group => Heading(group, "h2")).SequenceEqual(["Ahornweg", "Eichenstraße"])
             && Addresses(groups[0]).SequenceEqual(["Musterstadt | Ahornweg 3", "Musterstadt | Ahornweg 7b"])
             && Addresses(groups[1]).SequenceEqual(["Musterstadt | Eichenstraße 12"])
-            && Counts(page).SequenceEqual(["2 Straßen", "3 Abholungen", "4 Bäume"]));
+            && Counts(page).SequenceEqual(["4 Bäume"]));
         var lea = groups[0].All(node => node.Attr("data-pickup-id") == leaId).Single();
         checks.That("P2-K2", "Karte in der Straßengruppe zeigt Adresse, Name, Baumzahl, Telefon, Kommentar und die Aktion derselben Abholung",
             lea.Text().Contains("Ahornweg 3") && lea.Text().Contains("Lea Probe") && lea.Text().Contains("1 Baum") && lea.Text().Contains(Phone)
@@ -150,7 +150,7 @@ static class CollectionExamples
     {
         await using var session = await Detail(services, Stock.SuedId);
         var page = session.PageNode<RegistrationsForCollectionTour>();
-        checks.That("P2-E4", nameof(E4_EmptyRoute), Counts(page).SequenceEqual(["2 Straßen", "0 Abholungen", "0 Bäume"])
+        checks.That("P2-E4", nameof(E4_EmptyRoute), Counts(page).SequenceEqual(["0 Bäume"])
             && page.Text().Contains("Auf dieser Tour gibt es noch keine Abholungen")
             && session.PathOf(Link(page, "Abholung erfassen")) == "/registration/add");
     }
@@ -309,8 +309,8 @@ static class CollectionExamples
         var document = text.Replace(", ", " ").Replace(',', ' ');
         checks.That("P2-E11", nameof(E11_DetailPdf), InOrder(document, lines.Select(line => line.Replace(", ", " ")))
             && !text.Contains(Phone) && !text.Contains(Mail), text);
-        checks.That("P2-K3", "PDF-Vorschau zeigt Kopf, erste Abholungen, Zeilenzahl und Dateiname des Ausdrucks und enthält keine Kontaktdaten",
-            InOrder(export.Preview, lines) && export.Count == 2 && export.Rows.Length == 2 && export.Name == export.File.FileDownloadName
+        checks.That("P2-K3", "PDF-Vorschau zeigt Kopf, erste Abholungen, Baumzahl und Dateiname des Ausdrucks und enthält keine Kontaktdaten",
+            InOrder(export.Preview, lines) && !export.Preview.Contains("2 Stopps") && export.Count == 2 && export.Rows.Length == 2 && export.Name == export.File.FileDownloadName
             && export.Name == $"Aktion-Christbaum-{ExportNames.Year(null)}_Sammeltour_tour-nord.pdf" && !export.Preview.Contains(Phone) && !export.Preview.Contains(Mail), export.Preview);
 
         await session.Click(session.Tree().ById("cover-open")!);
@@ -345,6 +345,9 @@ static class CollectionExamples
         await using var multi = new ExportService().CollectionToursToPDF(tour, link: link).FileStream;
         var runs = PdfText.Pages(multi);
         var pages = runs.Select(PdfText.LineText).ToArray();
+        checks.That("P2-K3", "50 Adressen mit je zwei Bäumen zeigen nur die Baumzahl auf Deckblatt und Liste",
+            pages[0].Contains("100 Bäume") && pages[1].Contains("Anzahl: 100 Bäume") &&
+            !pages.Any(page => page.Contains("50 Stopps")), string.Join(" / ", pages));
         var lastAddress = runs[^1].Single(run => run.Text == "Waldweg 50");
         var note = runs[^1].Single(run => run.Text == "Letzter Stopp");
         checks.That("P2-K3", "Der Hinweis steht in einer eigenen Zeile unter der Adresse",
@@ -389,7 +392,7 @@ static class CollectionExamples
             && pages[1].Contains("1 2 4 ") && pages[1].Contains(" m N START")
             && pages[1].Contains("Ohne Kartenpunkt · Nr. 3 –") && pages[1].Contains("Eichenstraße 38")
             && !pages[1].Contains("Erste Person") && pages[2].Contains("Erste Person") && pages[2].Contains("Summe Bäume: 4")
-            && export.Preview.Contains("3 von 4 Stopps mit Kartenpunkt"), string.Join(" / ", pages));
+            && export.Preview.Contains("1 ohne Kartenpunkt"), string.Join(" / ", pages));
     }
 
     private static async Task E12_EmptyCsv(IServiceProvider services, Checks checks)
@@ -426,9 +429,9 @@ static class CollectionExamples
         await using var session = await UiSession.Start<ChristmasTreeManager.Components.Pages.Index>(services, "", signedIn: true);
         var expected = new[]
         {
-            (Stock.NordId, "Tour Nord", "Anna Leitung", "Transporter 1", new[] { "2 Straßen", "2 Abholungen", "3 Bäume" }),
-            (Stock.SuedId, "Tour Süd", "", "Transporter 2", new[] { "2 Straßen", "1 Abholung", "1 Baum" }),
-            (west.Id, west.Name, west.TeamLeader, west.Vehicle, new[] { "0 Straßen", "0 Abholungen", "0 Bäume" })
+            (Stock.NordId, "Tour Nord", "Anna Leitung", "Transporter 1", new[] { "3 Bäume" }),
+            (Stock.SuedId, "Tour Süd", "", "Transporter 2", new[] { "1 Baum" }),
+            (west.Id, west.Name, west.TeamLeader, west.Vehicle, new[] { "0 Bäume" })
         };
         var matches = Cards(session).Select(card => card.Attr("data-tour-id")).SequenceEqual(expected.Select(row => row.Item1))
             && expected.All(row =>
@@ -591,7 +594,7 @@ static class CollectionExamples
         var actualIds = cards.Select(card => card.Attr("data-pickup-id"));
         checks.That("P2-K2", "Tourposition geht vor Straßenname; das Detail enthält nur Abholungen der eigenen Tour",
             actualIds.SequenceEqual(ids) && cards.Select(card => Heading(card, "h3")).SequenceEqual(addresses)
-            && Counts(page).SequenceEqual(["2 Straßen", "2 Abholungen", "2 Bäume"]));
+            && Counts(page).SequenceEqual(["2 Bäume"]));
 
         var csv = await Export(services, session, "CSV");
         var (_, csvRows) = await ReadCsv(csv.File);

@@ -34,7 +34,7 @@ internal static class CollectionTourSheet
                         Field("Fahrer", tour.Driver);
                         Field("Teamleiter", tour.TeamLeader);
                         Field("Team", tour.Staff);
-                        Field("Anzahl", $"{total} {(total == 1 ? "Baum" : "Bäume")} · {StopCount(tour)}");
+                        Field("Anzahl", TreeLabel.For(total));
                     });
                 });
                 if (tour.Registrations.Count > 0 && tour.Registrations.All(r => r.Location == null))
@@ -53,7 +53,7 @@ internal static class CollectionTourSheet
                     if (tour.Registrations.Count == 0)
                     {
                         table.Cell().Padding(12).Text("Für diese Tour sind keine Abholungen eingetragen.").FontColor(Grey);
-                        Summary(table.Cell(), tour, total);
+                        Summary(table.Cell(), total);
                     }
                     for (int i = 0; i < tour.Registrations.Count; i++)
                     {
@@ -61,7 +61,7 @@ internal static class CollectionTourSheet
                         table.Cell().PreventPageBreak().Column(block =>
                         {
                             Pickup(block.Item(), i + 1, tour.Registrations[i]);
-                            if (last) Summary(block.Item(), tour, total);
+                            if (last) Summary(block.Item(), total);
                         });
                     }
                 });
@@ -107,13 +107,7 @@ internal static class CollectionTourSheet
             });
     }
 
-    private static string StopCount(CollectionTourExport tour) =>
-        tour.Registrations.Count == 1 ? "1 Stopp" : $"{tour.Registrations.Count} Stopps";
-
-    private static void Summary(IContainer box, CollectionTourExport tour, long total) =>
-        box.BorderTop(1).BorderColor(Red).PaddingVertical(7).Row(row =>
-        {
-            row.RelativeItem().Text(StopCount(tour)).Bold();
-            row.AutoItem().Text($"Summe Bäume: {total}").ExtraBold().FontColor(Red).FontSize(13);
-        });
+    private static void Summary(IContainer box, long total) =>
+        box.BorderTop(1).BorderColor(Red).PaddingVertical(7).AlignRight()
+            .Text($"Summe Bäume: {total}").ExtraBold().FontColor(Red).FontSize(13);
 }

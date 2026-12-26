@@ -52,7 +52,7 @@ else
             </details>
         }
         <CollectionTourTeam Tour="tour" />
-        <CollectionTourCounts StreetCount="detail.StreetCount" PickupCount="pickups.Count" TreeCount="pickups.Sum(item => (long)item.TreeCount)" />
+        <CollectionTourCounts TreeCount="pickups.Sum(item => (long)item.TreeCount)" />
 
         @if (detail.StreetCount == 0)
         {
@@ -88,7 +88,7 @@ else
             </div>
             @if (query.Length > 0)
             {
-                <p role="status">@(shown.Count == 0 ? "Keine Abholung gefunden" : $"{shown.Sum(group => group.Pickups.Count)} von {pickups.Count} Abholungen")</p>
+                <p role="status">@(shown.Count == 0 ? "Keine Abholung gefunden" : TreeLabel.For(shown.Sum(group => group.Pickups.Sum(p => (long)p.TreeCount))))</p>
             }
             @foreach (var street in shown)
             {

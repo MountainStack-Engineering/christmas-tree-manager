@@ -23,7 +23,9 @@ Die [laufende Spracherfassung](ctm-0.6.0.md) ersetzt die Dateiauswahl. Sie speic
 
 ## Am Sammeltag
 
-Die **Tourenkarte** enthält die Einsatzleitstelle mit Fortschritt, offenen und fehlenden Stopps und letzter Rückmeldung je Tour. Die Auswahl eines Fahrzeugs filtert die Karte. Eine Rückmeldung ist kein GPS-Standort des Fahrzeugs. Geschriebene Statusänderungen lösen eine Aktualisierung aus. Alle 30 Sekunden erfolgt zusätzlich ein Abgleich. Nach Rechteänderungen werden nur noch freigegebene Touren angezeigt.
+Ab 0.6.1 zeigen Sammeltouren, PDF-Deckblatt und Sammelliste nur die Baumzahl als Gesamtmenge. Die laufenden Nummern verbinden die Adressen mit der Routenkarte. Ein Haken bei einer Anmeldung mit drei Bäumen zählt alle drei zum gemeldeten Status. Eine Anmeldung mit null Bäumen bleibt bis zur Rückmeldung offen.
+
+Die **Tourenkarte** enthält die Einsatzleitstelle mit Fortschritt, offenen und fehlenden Bäumen und letzter Rückmeldung je Tour. Die Auswahl eines Fahrzeugs filtert die Karte. Eine Rückmeldung ist kein GPS-Standort des Fahrzeugs. Geschriebene Statusänderungen lösen eine Aktualisierung aus. Alle 30 Sekunden erfolgt zusätzlich ein Abgleich. Nach Rechteänderungen werden nur noch freigegebene Touren angezeigt.
 
 Die Tour vor der Abfahrt online öffnen und den Tab geöffnet lassen. **Offline-Liste öffnen** zeigt Adresse, Baumzahl und Status der geladenen Tour. Bei erkanntem Netzausfall öffnet sich die Liste automatisch. Die Statusknöpfe merken Meldungen zunächst lokal vor. Bei Netzrückkehr startet der Abgleich. Bei Bedarf **Abgleichen** drücken. Auf „0 ausstehend“ achten, bevor der Tab geschlossen wird.
 
