@@ -119,6 +119,8 @@ internal sealed class RegistrationPointService(ApplicationDbContext context, Acc
             throw new Exception("Item no longer available");
         }
 
+        if (await _context.RegistrationParts.AnyAsync(p => p.RegistrationPointId == id && p.Registration.RegistrationPointId != id))
+            throw new SeasonException("Diese Annahmestelle enthält Buchungen einer zusammengeführten Anmeldung und kann nicht gelöscht werden.");
         RequireDeleteWithPickups(current, "Diese Annahmestelle", await _context.Registrations.CountAsync(item => item.RegistrationPointId == id));
         if (checkOnly) return RegistrationPoint.FromEntity(itemToDelete);
 

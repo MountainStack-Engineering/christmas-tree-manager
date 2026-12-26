@@ -48,6 +48,17 @@
     {
         <p class="ctm-err" role="alert">@(seasonError ?? "Die Abholung konnte nicht gespeichert werden.")</p>
     }
+    @if (registration?.Parts.Count > 0)
+    {
+        <section class="ctm-card">
+            <h2>Weitere Buchungen im Gesamtbetrag</h2>
+            @foreach (var part in registration.Parts)
+            {
+                <p>@part.Date.ToString("dd.MM.yyyy") · @part.Point · @part.Trees @(part.Trees == 1 ? "Baum" : "Bäume") · @part.Amount.ToString("N2") €</p>
+            }
+            <p>Die Felder unten zeigen die gesamte Abholung. Änderungen am Betrag oder an der Baumzahl betreffen die erste Buchung.</p>
+        </section>
+    }
     <RadzenTemplateForm TItem="Registration" Data="@registration" Visible="@(registration != null && canEdit)" Submit="@FormSubmit">
         <RadzenRow style="margin-bottom: 1rem">
             <RadzenColumn SizeMD="3">
@@ -204,18 +215,19 @@
         errorVisible = false;
         try
         {
-            await ApplicationDbService.UpdateRegistration(Security.UserName, Id, registration);
-            var saved = await ApplicationDbService.GetPickupRowById(Id);
+            var result = await ApplicationDbService.UpdateRegistration(Security.UserName, Id, registration);
+            var saved = await ApplicationDbService.GetPickupRowById(result.Id!);
             if (!IsPage)
             {
-                DialogService.Close(registration);
+                DialogService.Close(result);
                 return;
             }
 
             var target = ReturnTarget(saved);
             if (saved is not null)
             {
-                var note = originalPickup?.CollectionTourId != saved.CollectionTourId
+                var note = result.Merged ? WorkspaceSession.MergeNotice
+                    : originalPickup?.CollectionTourId != saved.CollectionTourId
                     ? $"Tour geändert: {originalPickup?.CollectionTourName ?? "Ohne Tour"} → {saved.CollectionTourName ?? "Ohne Tour"}."
                     : null;
                 Session.ShowStatus(StatusMessage.ForSavedPickup(saved, note), NavigationManager.ToAbsoluteUri(target).AbsoluteUri);

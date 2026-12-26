@@ -313,7 +313,7 @@
     {
         var count = await Importer.ImportAsync(preview!, point, cancellation.Token);
         var gifts = preview!.Donations.Count(d => d.Selected);
-        var text = count == 1 ? "Eine Abholung aus PayPal übernommen." : $"{count} Abholungen aus PayPal übernommen.";
+        var text = count == 1 ? "Eine Anmeldezahlung aus PayPal übernommen." : $"{count} Anmeldezahlungen aus PayPal übernommen.";
         var donations = gifts == 1 ? "Eine Spende zugeordnet." : $"{gifts} Spenden zugeordnet.";
         Dialog.Close(count == 0 ? donations : gifts == 0 ? text : $"{text} {donations}");
     });
