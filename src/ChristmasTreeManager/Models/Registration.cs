@@ -4,6 +4,7 @@ namespace ChristmasTreeManager.Models;
 
 public class Registration
 {
+    internal Guid EditVersion { get; set; }
     public string? Id { get; set; }
 
     public string? RegistrationPointId { get; set; }
@@ -47,6 +48,7 @@ public class Registration
         return new Registration()
         {
             Id = entity.Id.ToString(),
+            EditVersion = entity.EditVersion,
             CreatedBy = entity.CreatedBy,
             CreatedAt = entity.CreatedAt.ToString(),
             UpdatedBy = entity.UpdatedBy,

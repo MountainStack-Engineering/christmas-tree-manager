@@ -24,6 +24,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\ctm-pilot\Suites\*.cs" />
     <Compile Include="..\ctm-pilot\RunPickupPilot.cs" Link="RunPickupPilot.cs" />
     <ProjectReference Include="..\..\src\ChristmasTreeManager\ChristmasTreeManager.csproj" />
   </ItemGroup>

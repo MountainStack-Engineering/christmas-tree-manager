@@ -29,7 +29,23 @@ public class RegistrationEntity : AuditableEntity
 
     public uint TreeCount { get; set; } = 1;
 
-    public double Donation { get; set; } = 0.0;
+    [ConcurrencyCheck] public Guid EditVersion { get; set; }
+    public long DonationCents { get; set; }
+
+    // Existing form and export contracts expose euros. Persistence and sums use cents.
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public double Donation
+    {
+        get => DonationCents / 100d;
+        set => DonationCents = ToCents(value);
+    }
+
+    public static long ToCents(double value)
+    {
+        if (!double.IsFinite(value) || value < 0 || value > 999999999.99)
+            throw new ArgumentOutOfRangeException(nameof(value));
+        return checked((long)decimal.Round((decimal)value * 100m, 0, MidpointRounding.AwayFromZero));
+    }
 
     public string Comment { get; set; } = string.Empty;
 

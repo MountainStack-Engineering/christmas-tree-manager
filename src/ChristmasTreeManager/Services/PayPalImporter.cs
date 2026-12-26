@@ -100,9 +100,11 @@ public sealed partial class PayPalDraft : PayPalItem
     }
 }
 
+public sealed record Reversal(string Transaction, string? Registration, string? Customer, bool Gift);
 public sealed record PayPalPreview(DateOnly From, DateOnly To, int Scanned, List<PayPalDraft> Rows,
     List<PayPalStreet> Streets, List<PayPalPoint> Points, List<PayPalDonation> Donations, List<DonationTarget> Targets)
 {
+    public List<Reversal> Reversals { get; init; } = [];
     internal bool SeasonRange { get; init; }
     public int DismissedCount => Rows.Count(r => r.Dismissed) + Donations.Count(d => d.Dismissed);
 
@@ -226,7 +228,21 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
                 .Where(d => d.Source.Match == "Spendenzweck" || d.Matches.Count > 0 || d.RelatedDismissal || !d.Open)
                 .OrderByDescending(d => d.Open).ThenBy(d => d.Imported).ToList();
         }
-        return new(from, to, report.Scanned, proposals, streets, points, donations, targets);
+        // A later reversal is a review case, never an instruction to delete a pickup.
+        var reversed = new List<Reversal>();
+        if (report.Reversed.Length != 0)
+        {
+            var start = ActionSeason.Start(ActionSeason.Year(from.ToDateTime(TimeOnly.MinValue)));
+            var end = ActionSeason.Start(ActionSeason.Year(to.ToDateTime(TimeOnly.MinValue)) + 1);
+            var prior = await db.PayPalImports.AsNoTracking().Where(p => report.Reversed.Contains(p.PaymentKey)
+                && !p.Dismissed && (p.ExtraDonationCents == null || includeDonations)
+                && (p.RegistrationId != null && p.Registration!.RegistrationDate >= start && p.Registration.RegistrationDate < end
+                    || p.RegistrationId == null && p.ExtraDonationCents != null))
+                .Select(p => new { p.PaymentKey, p.RegistrationId, Name = p.Registration == null ? null : p.Registration.Customer,
+                    Gift = p.ExtraDonationCents != null }).ToListAsync(token);
+            reversed = prior.Select(p => new Reversal(p.PaymentKey.Split(':').Last(), p.RegistrationId, p.Name, p.Gift)).ToList();
+        }
+        return new(from, to, report.Scanned, proposals, streets, points, donations, targets) { Reversals = reversed };
     }
 
     public async Task<PayPalPreview> SetDismissedAsync(PayPalPreview preview, PayPalItem item, bool dismiss,
@@ -302,6 +318,7 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await using var tx = await db.Database.BeginTransactionAsync(token);
+        foreach (var source in sources) ActionSeason.RequireCurrent(config, source.Day);
         await ActionSeason.RequireOpen(db, sources.Select(p => ActionSeason.Year(p.Day)), token);
         if (gifts.Any(g => ActionSeason.Year(g.Target.Date) != ActionSeason.Year(g.Source.Day)))
             throw new PayPalImportException("Spende und Anmeldung müssen zur selben Aktion gehören.");
@@ -323,6 +340,7 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         if (current.UserId != actor.UserId) throw new PayPalImportException("Konto gewechselt. Bitte neu abrufen.");
         await SaveAsync(db, selected, gifts.Select(g => (g.Source, g.RegistrationId)), current.UserName ?? current.UserId ?? "", token);
         await tx.CommitAsync(token);
+        if (selected.Count > 0) scope.ServiceProvider.GetService<RunUpdates>()?.Publish();
         scope.ServiceProvider.GetService<PayPalAutoSync>()?.Refresh();
         return selected.Count;
     }
@@ -336,10 +354,13 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
             entry.CreatedBy = author;
             entry.UpdatedBy = "";
             entry.CreatedAt = entry.UpdatedAt = now;
+            db.Record(entry, author, "Über PayPal angemeldet");
             db.PayPalImports.Add(new PayPalImportEntity { PaymentKey = source.Key, Registration = entry, ImportedAt = now, PaidAt = source.PaidAt });
         }
         foreach (var gift in gifts)
         {
+            db.PickupChanges.Add(new PickupChange { Actor = author, Action = "PayPal-Spende zugeordnet",
+                PickupId = gift.RegistrationId, Year = ActionSeason.Year(gift.Source.Day), AtUtc = now });
             db.PayPalImports.Add(new PayPalImportEntity
             {
                 PaymentKey = gift.Source.Key, RegistrationId = gift.RegistrationId,

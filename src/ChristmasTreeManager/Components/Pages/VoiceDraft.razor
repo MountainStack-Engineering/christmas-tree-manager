@@ -1,0 +1,56 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+<div @ref="root">
+    <p>Die Aufnahme bleibt auf diesem Gerät. Nur der Text kommt zum Prüfen in CTM. Bis 90 Sekunden und 8 MB. Beim ersten Mal wird ein Sprachmodell geladen (mit Laufzeit rund 100 MB).</p>
+    <label for="voice-audio" class="ctm-field">Audiodatei auswählen
+        <input id="voice-audio" type="file" accept="audio/*,.opus,.ogg,.m4a,.mp3,.wav" />
+    </label>
+    <p role="status"></p>
+    <label for="voice-text" class="ctm-field">Text prüfen oder einfügen
+        <textarea id="voice-text" rows="3" maxlength="2000" @bind="text" @bind:event="oninput" placeholder="Mein Name ist Anna Sommer. Ahornweg sieben. Zwei Bäume."></textarea>
+    </label>
+    <div class="ctm-actions">
+        <button type="button" class="ctm-btn" @onclick="Fill" disabled="@string.IsNullOrWhiteSpace(text)">Formular ausfüllen</button>
+    </div>
+    @if (filled) { <p role="status">Bitte Name, Abholort, Baumzahl und Betrag im Formular prüfen. Noch nichts gespeichert.</p> }
+</div>
+@code {
+    [Parameter, EditorRequired] public PickupForm Form { get; set; } = null!;
+    [Parameter, EditorRequired] public List<Street> Streets { get; set; } = [];
+    [Parameter] public EventCallback Updated { get; set; }
+    private DotNetObjectReference<VoiceDraft>? reference;
+    private IJSObjectReference? module, listener;
+    private ElementReference root;
+    private string text = "";
+    private bool filled;
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (!first) return;
+        reference = DotNetObjectReference.Create(this);
+        module = await JS.InvokeAsync<IJSObjectReference?>("import", "./js/voice.js?v=050");
+        if (module != null) listener = await module.InvokeAsync<IJSObjectReference?>("connect", root, reference);
+    }
+    [JSInvokable] public void Receive(string value)
+    {
+        if (value.Length > 2000) return;
+        text = value;
+        filled = false;
+        StateHasChanged();
+    }
+    private async Task Fill()
+    {
+        VoiceParser.Fill(Form, Streets, text);
+        filled = true;
+        await Updated.InvokeAsync();
+    }
+    public async ValueTask DisposeAsync()
+    {
+        reference?.Dispose();
+        try
+        {
+            if (listener != null) { await listener.InvokeVoidAsync("stop"); await listener.DisposeAsync(); }
+            if (module != null) await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

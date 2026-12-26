@@ -1,5 +1,6 @@
 @using ChristmasTreeManager.Data.Application
 @inject CollectionRunService Service
+@inject IServiceProvider Services
 @inject ILogger<RunBoard> Logger
 
 @if (denied != null)
@@ -32,7 +33,7 @@ else
         <header class="run-head">
             <div>
                 <div class="run-eyebrow"><CtmIcon Name="truck" />@(Overview ? "Sammlung" : "Einsatzmodus") @(!Overview && tour.Vehicle.Length > 0 ? $" · {tour.Vehicle}" : "")</div>
-                <small class="crew-live @(stale ? "stale" : "")" role="status">@(stale ? "Verbindung gestört" : "Live · alle 4 Sekunden")@(Crew == null ? "" : $" · {Crew.Callsign}")</small>
+                <small class="crew-live @(stale ? "stale" : "")" role="status">@(stale ? "Verbindung gestört" : "Live · verbunden")@(Crew == null ? "" : $" · {Crew.Callsign}")</small>
                 <h1 id="page-title">@(Overview ? "Tourenkarte" : tour.Name)</h1>
             </div>
             <div class="ctm-actions">
@@ -43,6 +44,14 @@ else
                 }
             </div>
         </header>
+        @if (Overview)
+        {
+            <DispatchBoard Run="run" Select="FocusTour" />
+        }
+        else if (tour.CanOperate)
+        {
+            <OfflineTour @key="tour.Id" Tour="tour" Stops="run.Stops" Crew="Crew" Reload="Refresh" />
+        }
         <div class="run-summary">
             <div><strong>@(collected + missing) von @total</strong> Stopps geprüft</div>
             <div class="run-meter" aria-hidden="true">

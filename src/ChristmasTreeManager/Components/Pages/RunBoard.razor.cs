@@ -9,6 +9,13 @@ public partial class RunBoard : IDisposable
     [Parameter] public CrewSession? Crew { get; set; }
     private readonly CancellationTokenSource lifetime = new();
     private bool syncing, stale;
+    private RunUpdates? updates;
+    private readonly SemaphoreSlim wake = new(0, 1);
+    private void Wake()
+    {
+        try { wake.Release(); }
+        catch (SemaphoreFullException) { }
+    }
     private RunStop? editing;
     private string note = "";
     private MapPoint? pin;
@@ -68,7 +75,12 @@ public partial class RunBoard : IDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender) _ = WatchAsync(lifetime.Token);
+        if (firstRender)
+        {
+            updates = Services.GetService<RunUpdates>();
+            if (updates != null) updates.Changed += Wake;
+            _ = WatchAsync(lifetime.Token);
+        }
         if (focusStop && run != null && active != null)
         {
             focusStop = false;
@@ -133,11 +145,12 @@ public partial class RunBoard : IDisposable
 
     private async Task WatchAsync(CancellationToken token)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(4));
         try
         {
-            while (await timer.WaitForNextTickAsync(token))
+            while (!token.IsCancellationRequested)
             {
+                await wake.WaitAsync(TimeSpan.FromSeconds(30), token);
+                await Task.Delay(150, token);
                 if (busy || syncing || denied != null || run == null) continue;
                 await Load(active?.Id, live: true);
             }
@@ -147,6 +160,7 @@ public partial class RunBoard : IDisposable
 
     public void Dispose()
     {
+        if (updates != null) updates.Changed -= Wake;
         lifetime.Cancel();
         lifetime.Dispose();
     }

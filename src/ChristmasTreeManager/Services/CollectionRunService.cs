@@ -9,6 +9,7 @@ public sealed record RunStop(string Id, string TourId, string StreetId, string S
     uint Number, string Suffix, uint Trees, string Customer, string Comment, string Phone,
     CollectionStatus Status, long Revision)
 {
+    public Guid EditVersion { get; init; }
     public string Address => $"{Street} {Number}{Suffix}";
     public MapPoint? Point { get; init; }
     public MapPoint? PickupPoint { get; init; }
@@ -19,7 +20,7 @@ public sealed record RunStop(string Id, string TourId, string StreetId, string S
 
 public sealed record CollectionRun(List<RunTour> Tours, List<RunStop> Stops);
 
-public sealed class CollectionRunService(IServiceScopeFactory scopes, AccessService access)
+public sealed class CollectionRunService(IServiceScopeFactory scopes, AccessService access, IConfiguration? config = null, RunUpdates? updates = null)
 {
     private async Task<Access> CheckAsync(string? tourId, CrewSession? crew, bool write = false)
     {
@@ -64,7 +65,7 @@ public sealed class CollectionRunService(IServiceScopeFactory scopes, AccessServ
         // In der Übersicht keine Kontakt- oder Freitextdaten laden.
         var detail = tourId != null;
         var showPhone = detail && crew == null;
-        var stops = await db.Registrations.AsNoTracking()
+        var stops = await db.Active(config).AsNoTracking()
             .Where(r => r.Street.CollectionTourId != null && ids.Contains(r.Street.CollectionTourId))
             .OrderBy(r => r.Street.CollectionTourOrderNumber).ThenBy(r => r.Street.Name).ThenBy(r => r.StreetId)
             .ThenBy(r => r.Housenumber).ThenBy(r => r.HousenumberPostfix).ThenBy(r => r.Id)
@@ -73,6 +74,7 @@ public sealed class CollectionRunService(IServiceScopeFactory scopes, AccessServ
                 detail ? r.Customer : "", detail ? r.Comment : "", showPhone ? r.Phone : "",
                 r.CollectionStatus, r.CollectionRevision)
             {
+                EditVersion = r.EditVersion,
                 PickupPoint = r.PickupLatitude != null && r.PickupLongitude != null
                     ? new MapPoint(r.PickupLatitude.Value, r.PickupLongitude.Value) : null,
                 Note = detail ? r.CrewNote : null,
@@ -105,14 +107,15 @@ public sealed class CollectionRunService(IServiceScopeFactory scopes, AccessServ
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var now = DateTime.UtcNow;
         var actor = current.UserId ?? current.UserName;
-        var rows = db.Registrations.AsQueryable();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var rows = db.Active(config);
         if (crew != null)
             rows = rows.Where(r => db.TourPasses.Any(p => p.Digest == crew.Digest
                 && p.CollectionTourId == r.Street.CollectionTourId && p.ExpiresUtc > now));
         double? latitude = point?.Lat, longitude = point?.Lng;
-        return await rows
+        var saved = await rows
             .Where(r => r.Id == stop.Id && r.Street.CollectionTourId == stop.TourId
-                && r.CollectionRevision == stop.Revision && r.StreetId == stop.StreetId
+                && r.EditVersion == stop.EditVersion && r.CollectionRevision == stop.Revision && r.StreetId == stop.StreetId
                 && r.Street.Name == stop.Street && r.Street.ZipCode == stop.Zip && r.Street.City == stop.City
                 && r.Housenumber == stop.Number && r.HousenumberPostfix == stop.Suffix && r.TreeCount == stop.Trees)
             .ExecuteUpdateAsync(set => set
@@ -123,5 +126,18 @@ public sealed class CollectionRunService(IServiceScopeFactory scopes, AccessServ
                 .SetProperty(r => r.CollectionRevision, r => r.CollectionRevision + 1)
                 .SetProperty(r => r.CollectionChangedAt, now)
                 .SetProperty(r => r.CollectionChangedBy, actor)) == 1;
+        if (!saved) return false;
+        db.PickupChanges.Add(new PickupChange
+        {
+            Year = ExportNames.Year(config), PickupId = stop.Id, Actor = current.UserName ?? actor ?? "Tourteam",
+            AtUtc = now, Action = status == stop.Status ? "Einsatzinfo geändert" : status switch
+            {
+                CollectionStatus.Collected => "Abgeholt", CollectionStatus.Missing => "Baum fehlt", _ => "Wieder offen"
+            }
+        });
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        updates?.Publish();
+        return true;
     }
 }

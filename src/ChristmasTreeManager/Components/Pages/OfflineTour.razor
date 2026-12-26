@@ -1,0 +1,69 @@
+@implements IAsyncDisposable
+@using ChristmasTreeManager.Data.Application
+@inject IJSRuntime JS
+@inject CollectionRunService Service
+@inject AccessService Access
+
+<div class="ops-offline" @ref="host"></div>
+@code {
+    [Parameter, EditorRequired] public RunTour Tour { get; set; } = null!;
+    [Parameter, EditorRequired] public List<RunStop> Stops { get; set; } = [];
+    [Parameter] public CrewSession? Crew { get; set; }
+    [Parameter] public EventCallback Reload { get; set; }
+    private ElementReference host;
+    private IJSObjectReference? module;
+    private DotNetObjectReference<OfflineTour>? self;
+    private List<RunStop>? previous;
+    private string? key;
+    private bool disposed;
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (previous == Stops || disposed) return;
+        try
+        {
+            if (first)
+            {
+                var actor = Crew?.Digest ?? (await Access.CurrentAsync()).UserId;
+                if (actor == null) return;
+                key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes($"{actor}/{Crew?.Callsign}/{Tour.Id}")));
+                self = DotNetObjectReference.Create(this);
+                module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/offline-tour.js?v=050");
+            }
+            if (module == null || disposed) return;
+            previous = Stops;
+            await module.InvokeVoidAsync("prepare", host, self, key, Tour.Name, Stops.Select(s => new
+            {
+                s.Id, s.Address, s.Trees, s.Revision, s.EditVersion, s.Status
+            }));
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    [JSInvokable]
+    public async Task<string> SyncStop(string id, long revision, Guid version, int status)
+    {
+        if (disposed || status is < 0 or > 2) return "conflict";
+        try
+        {
+            var current = await Service.LoadAsync(Tour.Id, Crew);
+            var stop = current.Stops.SingleOrDefault(r => r.Id == id);
+            if (stop == null || stop.EditVersion != version) return "conflict";
+            if (stop.Revision != revision) return stop.Status == (CollectionStatus)status ? "ok" : "conflict";
+            return await Service.SetStatusAsync(stop, (CollectionStatus)status, Crew) ? "ok" : "conflict";
+        }
+        catch (AccessDeniedException) { return "denied"; }
+    }
+
+    [JSInvokable] public Task FinishSync() => Reload.InvokeAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        self?.Dispose();
+        if (module == null) return;
+        try { await module.InvokeVoidAsync("detach", key); await module.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}
