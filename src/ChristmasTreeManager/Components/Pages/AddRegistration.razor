@@ -19,15 +19,7 @@
             <p class="ctm-lead">Pflichtfelder sind mit * markiert.</p>
         </div>
     </div>
-    <section class="ops-panel ops-voice">
-        <button type="button" class="ctm-btn" aria-expanded="@(voiceOpen ? "true" : "false")" @onclick="() => voiceOpen = !voiceOpen">
-            <CtmIcon Name="plus" />@(voiceOpen ? "Spracherfassung schließen" : "Sprachnachricht einlesen")
-        </button>
-        @if (voiceOpen)
-        {
-            <VoiceDraft @key="form" Form="form" Streets="streets" Updated="StateHasChanged" />
-        }
-    </section>
+    <VoiceDraft Start="StartDictation" Respond="Dictate" Stop="StopDictation" />
     <div class="ctm-form-layout">
         <form class="ctm-form ctm-pickup-form" novalidate @onsubmit="() => SaveAsync(continueWithNext: false)">
             @if (saveFailed)
@@ -49,7 +41,7 @@
                     </ul>
                 </div>
             }
-            <fieldset class="ctm-group">
+            <fieldset class="ctm-group" disabled="@VoiceActive">
                 <legend>Wer und wo</legend>
                 <div class="ctm-fields">
                     <div class="ctm-field span-2">
@@ -111,7 +103,7 @@
                     </div>
                 </div>
             </fieldset>
-            <fieldset class="ctm-group">
+            <fieldset class="ctm-group" disabled="@VoiceActive">
                 <legend>Bäume und Betrag</legend>
                 <div class="ctm-fields">
                     <div class="ctm-field span-3">
@@ -132,23 +124,23 @@
                 <div class="ctm-fields">
                     <div class="ctm-field span-3">
                         <label for="f-Phone">Telefon</label>
-                        <input id="f-Phone" name="Phone" type="tel" autocomplete="off" @bind="form.Phone" @bind:event="oninput" />
+                        <input id="f-Phone" name="Phone" disabled="@VoiceActive" type="tel" autocomplete="off" @bind="form.Phone" @bind:event="oninput" />
                     </div>
                     <div class="ctm-field span-3">
                         <label for="f-Mail">E-Mail</label>
-                        <input id="f-Mail" name="Mail" type="email" autocomplete="off" @bind="form.Mail" @bind:event="oninput" />
+                        <input id="f-Mail" name="Mail" disabled="@VoiceActive" type="email" autocomplete="off" @bind="form.Mail" @bind:event="oninput" />
                     </div>
                     <div class="ctm-field span-6">
                         <label for="f-Comment">Kommentar für das Sammelteam</label>
-                        <textarea id="f-Comment" name="Comment" aria-describedby="f-Comment-hint" @bind="form.Comment" @bind:event="oninput"></textarea>
+                        <textarea id="f-Comment" name="Comment" disabled="@VoiceActive" aria-describedby="f-Comment-hint" @bind="form.Comment" @bind:event="oninput"></textarea>
                         <p class="ctm-hint" id="f-Comment-hint">z. B. „Baum liegt hinter dem Haus“</p>
                     </div>
                 </div>
             </details>
             <div class="ctm-form-actions sticky">
                 @* Solange die Seite nur vorgerendert ist, sind die Schaltflächen gesperrt: Ein Absenden ohne Verbindung trüge die Eingaben in die Adresse. *@
-                <button type="submit" class="ctm-btn primary" disabled="@(!RendererInfo.IsInteractive)"><CtmIcon Name="check" />Speichern</button>
-                <button type="button" class="ctm-btn" disabled="@(!RendererInfo.IsInteractive)" @onclick="() => SaveAsync(continueWithNext: true)">Speichern &amp; neu</button>
+                <button type="submit" class="ctm-btn primary" disabled="@(!RendererInfo.IsInteractive || VoiceActive || saving)"><CtmIcon Name="check" />Speichern</button>
+                <button type="button" class="ctm-btn" disabled="@(!RendererInfo.IsInteractive || VoiceActive || saving)" @onclick="() => SaveAsync(continueWithNext: true)">Speichern &amp; neu</button>
                 <a class="ctm-btn ghost" href="registrations">Abbrechen</a>
             </div>
             <p class="ctm-kbd"><kbd>Strg</kbd> + <kbd>Enter</kbd> speichert. „Speichern &amp; neu“ behält Datum und Annahmestelle für die nächste Abholung.</p>
@@ -187,7 +179,73 @@
     private List<Street> streets = [];
     private bool saveFailed;
     private string? seasonError;
-    private bool voiceOpen;
+    private VoiceIntake? dictation;
+    private PickupForm? voiceForm;
+    private bool VoiceActive => dictation != null;
+
+    private string? StartDictation()
+    {
+        if (saving || completed || VoiceActive) return "Bitte den laufenden Vorgang abschließen.";
+        if (form.RegistrationDate == null) return "Bitte zuerst das Datum wählen.";
+        if (form == voiceForm && form.TryCreateRegistration(out _, out _))
+            return "Bitte den vollständigen Entwurf im Formular prüfen und speichern.";
+        if (form != voiceForm)
+        {
+            if (form.Customer != "" || form.StreetId != "" || form.Housenumber != "" || form.HousenumberPostfix != "" ||
+                form.Comment != "" || form.Phone != "" || form.Mail != "" ||
+                form.TreeCount is not ("" or PickupForm.PrefilledTreeCount) || form.Donation is not ("" or PickupForm.PrefilledDonation))
+                return "Bitte die angefangene Anmeldung zuerst abschließen.";
+            ResetVoiceForm();
+        }
+        dictation = new VoiceIntake();
+        StateHasChanged();
+        return null;
+    }
+
+    private void ResetVoiceForm()
+    {
+        form = voiceForm = VoiceIntake.EmptyAfter(form);
+        errors = [];
+        saveFailed = false;
+        seasonError = null;
+        dictation = new VoiceIntake();
+    }
+
+    private async Task<VoiceAnswer> Dictate(string text)
+    {
+        if (dictation == null || saving || completed) return new("Aufnahme beendet.", Stop: true);
+        var command = text.Trim().TrimEnd('.', '!', '?').ToLowerInvariant();
+        if (command is "stopp" or "stop" or "aufnahme beenden" or "mikrofon aus")
+            return new("Mikrofon aus. Offene Angaben bleiben im Formular.", Stop: true);
+        if (command is "neu beginnen" or "von vorne" or "von vorn" or "neustart" or "verwerfen" or "neue anmeldung")
+        {
+            ResetVoiceForm();
+            StateHasChanged();
+            return new("Entwurf verworfen. Bitte neu beginnen.", Clear: true);
+        }
+
+        if (command.StartsWith("neue anmeldung ", StringComparison.Ordinal))
+        {
+            ResetVoiceForm();
+            text = text.Trim()["neue anmeldung ".Length..].TrimStart(' ', ',', ':', '.');
+        }
+        var prompt = dictation!.Read(form, streets, registrationPoints, text);
+        StateHasChanged();
+        if (prompt != null) return new(prompt);
+        var draft = form;
+        await SaveAsync(continueWithNext: true, fromVoice: true);
+        StateHasChanged();
+        return draft != form
+            ? new("Gespeichert. Nächste Anmeldung.", Saved: true, Clear: true)
+            : new(seasonError ?? errors.FirstOrDefault()?.Message ?? "Speichern fehlgeschlagen. Bitte das Formular prüfen.", Stop: true);
+    }
+
+    private void StopDictation()
+    {
+        dictation = null;
+        StateHasChanged();
+    }
+
     private bool saving;
     // Nach einem erfolgreichen „Speichern“ nimmt diese Formularinstanz nichts mehr an, bis die Navigation erfolgt ist.
     private bool completed;
@@ -236,9 +294,9 @@
     }
 
     /// <summary>Gemeinsamer Weg für „Speichern“, „Speichern &amp; neu“ und Strg+Enter: erst prüfen, dann speichern.</summary>
-    private async Task SaveAsync(bool continueWithNext)
+    private async Task SaveAsync(bool continueWithNext, bool fromVoice = false)
     {
-        if (saving || completed) return;
+        if (saving || completed || VoiceActive != fromVoice) return;
         saving = true;
         try
         {
@@ -266,6 +324,21 @@
                 return;
             }
 
+            if (fromVoice)
+            {
+                // Nach dem Schreiben darf ein Fehler beim Nachladen keine zweite Anlage auslösen.
+                var listening = VoiceActive;
+                ResetVoiceForm();
+                if (!listening) dictation = null;
+                try
+                {
+                    var recent = await ApplicationDbService.GetPickupRowById(created.Id!);
+                    if (recent != null) Session.RememberPickup(recent);
+                }
+                catch (Exception ex) { Logger.LogWarning(ex, "Gespeicherte Abholung konnte nicht nachgeladen werden."); }
+                return;
+            }
+
             // Die Tour kommt aus einem frischen Lesezugriff, nicht aus dem Rückgabewert des Schreibens.
             var saved = await ApplicationDbService.GetPickupRowById(created.Id!);
             if (saved is not null) Session.RememberPickup(saved);
@@ -274,7 +347,6 @@
             var access = await AccessService.CurrentAsync();
             if (continueWithNext || !access.Has(Rights.PickupsRead))
             {
-                voiceOpen = false;
                 form = form.NextEntry();
                 if (saved is not null)
                 {

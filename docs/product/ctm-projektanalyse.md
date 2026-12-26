@@ -508,9 +508,9 @@ Bis zu ersten Zielschreibvorgängen kann der Betrieb auf das vorige Artefakt und
 | Design und Arbeitskontext | Freigabe für Wappen, Foto und vorhandene Markenassets oder markenneutrale Platzhalter. Mobile Arbeitswege, Einsatzbedingungen und Desktop-Serienerfassung bestätigen. |
 | Daten und Fachregeln | Quelle und Historie, Altjahre, Personen- und Anmeldedaten, Verknüpfung, Lösch- und Aufbewahrungsgrenzen. Betragstyp und Rundung, Bedeutung der Kennzahlen und des Abzugs, gewünschte Inhalte und Filterwirkung je Export. |
 
-### Idee für später · Anmeldung per Sprachnachricht
+### Anmeldung über das Gerätemikrofon
 
-Die Orga könnte aus einer Sprachnachricht einen bearbeitbaren Anmeldeentwurf erzeugen. Das Formular schlägt Name, Abholadresse, Baumzahl und Hinweise vor und markiert unklare Angaben wie ähnlich klingende Straßennamen. Erst nach Prüfung und Bestätigung wird die Abholung gespeichert. Vor einer Umsetzung sind die Verarbeitung der Aufnahme, Zugriffsrechte und Löschfristen zu klären. Die Funktion ist noch offen.
+Seit 0.6.0 kann die Orga mehrere Anmeldungen nacheinander diktieren. Ablauf, technische Voraussetzungen und Grenzen stehen in der [Anleitung zur Spracherfassung](ctm-0.6.0.md).
 
 ## Verifikation
 

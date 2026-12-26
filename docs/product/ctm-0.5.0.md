@@ -17,11 +17,9 @@
 - **Abholungen** lädt 50 Treffer pro Seite. Die Baumzahl und Trefferzahl beziehen sich auf die gesamte Suche. Der Export enthält weiterhin alle Abholungen der aktiven Saison.
 - Die [PayPal-Prüfung](paypal-import.md) meldet nachträgliche Stornos und erkennbare Rückzahlungen. Buchungen und Abholungen werden dabei nicht automatisch storniert.
 
-## Sprachnachrichten erfassen
+## Mikrofon ab 0.6.0
 
-Unter **Abholung erfassen → Sprachnachricht einlesen** eine Audiodatei bis 8 MB und 90 Sekunden auswählen oder Text einfügen. Die unterstützten Audioformate hängen vom Browser ab. Bei Problemen WAV oder MP3 verwenden. Die erste Erkennung lädt rund 100 MB vom CTM-Server. Audio wird im Browser verarbeitet. Der Text gelangt zur Prüfung in die CTM-Sitzung. CTM speichert kein Audio und kein gesondertes Transkript.
-
-Text prüfen und **Formular ausfüllen** drücken. Eindeutige Straßen mit Hausnummer, Namen nach Wendungen wie „Mein Name ist“ und Baumzahlen können vorbefüllt werden. Vor dem Speichern alle Felder prüfen, besonders ähnlich klingende Straßen, Zahlwörter, Annahmestelle und Betrag. Ein vorhandener Betrag wird durch Spracheingabe nicht verändert.
+Die [laufende Spracherfassung](ctm-0.6.0.md) ersetzt die Dateiauswahl. Sie speichert vollständige Anmeldungen automatisch und fragt bei fehlenden Angaben nach.
 
 ## Am Sammeltag
 
