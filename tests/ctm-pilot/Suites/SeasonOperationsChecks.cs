@@ -7,6 +7,7 @@ static class SeasonOperationsChecks
         await Accounts.Seed(app);
         await Enforcement.SeedStock(services);
         await Grants.SwitchOn(app);
+        await VoiceAssistantChecks.Run(services, checks);
         var email = Accounts.Orga;
         var id = await Store.Query(services, db => db.Registrations.Where(r => r.Customer == "Anna Ahorn").Select(r => r.Id).SingleAsync());
         var a = (await Enforcement.AsAccount(services, email, svc => svc.GetRegistrationById(id)))!;

@@ -13,6 +13,19 @@
             <span data-counter hidden></span>
         </div>
     </div>
+    @if (AssistantReady)
+    {
+        <label class="voice-ai">
+            <input type="checkbox" @bind="allowAssistant" disabled="@(session != null)" />
+            <span>ChatGPT · GPT-6.3 Astra
+                <small>Für längere Diktate geht der erkannte Text einschließlich Namen und Adressen an OpenAI. Audio bleibt auf dem Gerät. Haken entfernen für lokale Auswertung.</small>
+            </span>
+        </label>
+    }
+    @if (AssistantState != null)
+    {
+        <small class="voice-mode">@AssistantState</small>
+    }
     <p role="status" data-prompt>Vollständige Anmeldungen werden sofort gespeichert. Nur Datum und Annahmestelle bleiben für die nächste Anmeldung erhalten.</p>
     <p class="voice-heard" data-heard hidden></p>
     <details>
@@ -23,7 +36,10 @@
     </details>
 </section>
 @code {
-    [Parameter, EditorRequired] public Func<string?> Start { get; set; } = null!;
+    private bool allowAssistant = true;
+    [Parameter] public bool AssistantReady { get; set; }
+    [Parameter] public string? AssistantState { get; set; }
+    [Parameter, EditorRequired] public Func<bool, string?> Start { get; set; } = null!;
     [Parameter, EditorRequired] public Func<string, Task<VoiceAnswer>> Respond { get; set; } = null!;
     [Parameter, EditorRequired] public Action Stop { get; set; } = null!;
     private DotNetObjectReference<VoiceDraft>? reference;
@@ -45,8 +61,8 @@
     [JSInvokable] public string? Begin(int id)
     {
         if (disposed || processing || session != null) return "Bitte kurz warten.";
-        var error = Start();
-        if (error == null) { session = id; lastTurn = 0; }
+        var error = Start(AssistantReady && allowAssistant);
+        if (error == null) { session = id; lastTurn = 0; StateHasChanged(); }
         return error;
     }
 

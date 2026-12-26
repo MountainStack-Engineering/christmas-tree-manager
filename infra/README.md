@@ -19,7 +19,7 @@ flowchart LR
 
 Ein zweiter Server (`ctb-ctm-prod-app02`) steht als [Ersatz](#ersatzserver-übernehmen) bereit. Er ist gleich eingerichtet, hat aber keine Daten und kein Tunnel-Token.
 
-Die App erreicht über den internen TCP-Proxy nur die festgelegten Ziele für Microsoft 365 und die Live-API von PayPal. Die TLS-Verbindung endet in der App. Server, Zugang und DNS beschreibt [Terraform](terraform/README.md).
+Die App erreicht über den internen TCP-Proxy nur die festgelegten Ziele für Microsoft 365, die Live-API von PayPal und die [optionale ChatGPT-Auswertung](../docs/product/ctm-0.8.0.md). Die TLS-Verbindung endet in der App. Server, Zugang und DNS beschreibt [Terraform](terraform/README.md).
 
 Jeder Merge nach `main` kommt von selbst auf den Server: Herkunft prüfen, Datenbank kopieren, neue Version starten, prüfen. Schlägt das fehl, läuft wieder die vorige Version und Teams meldet es.
 

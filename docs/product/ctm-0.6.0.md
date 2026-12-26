@@ -20,6 +20,8 @@ Bei fehlenden Angaben reicht eine kurze Antwort wie „sieben B“, „zwei“ o
 - **„Stopp“** oder **Mikrofon stoppen** schaltet das Mikrofon aus. Der laufende Entwurf bleibt im Formular. Noch nicht ausgewertete Audioabschnitte gehen verloren. Ein bereits ausgelöster Speichervorgang kann noch abgeschlossen werden.
 - Ein Tabwechsel oder das Verlassen der Seite beendet die Aufnahme. Nach einem Verbindungsfehler vor erneutem Diktat die zuletzt gespeicherten Abholungen prüfen.
 
+Ab 0.8.0 gibt es eine [optionale Auswertung längerer Diktate mit ChatGPT](ctm-0.8.0.md). Die Freigabe ist an Projekt und Guthaben gebunden.
+
 ## Betrieb
 
 CTM braucht eine aktive Sitzung mit Erfassungsrecht, HTTPS und einen Browser mit Mikrofonzugriff und AudioWorklet. Beim ersten Start lädt das Gerät das lokale Sprachmodell und die Laufzeit von CTM (rund 100 MB). Die Erkennung erfolgt im Browser. CTM erhält den erkannten Text und speichert die Anmeldedaten über den regulären Dienst. CTM legt keine Audiodateien oder gesonderten Gesprächsprotokolle an.

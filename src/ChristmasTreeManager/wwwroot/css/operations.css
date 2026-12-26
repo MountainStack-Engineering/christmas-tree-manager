@@ -18,6 +18,10 @@
 .ops-voice[data-active] [data-state]::before { content:""; display:inline-block; width:.65rem; height:.65rem; margin-right:.45rem; border-radius:50%; background:var(--ops-red); }
 .ops-voice[data-active] [data-prompt] { padding:.85rem; background:#fff3ef; border-left:4px solid var(--ops-red); font-weight:700; font-size:1.05rem; }
 .ops-voice summary { color:var(--ops-red); cursor:pointer; font-weight:700; padding:.5rem 0; }
+.ops-voice .voice-ai { display:flex; gap:.7rem; align-items:flex-start; margin:.9rem 0; padding:.85rem; border:1px solid #e8dfdc; border-radius:12px; font-weight:800; cursor:pointer; }
+.ops-voice .voice-ai input { width:20px; height:20px; margin:.1rem 0; accent-color:var(--ops-red); flex:none; }
+.ops-voice .voice-ai small { display:block; font-size:.88rem; font-weight:550; color:#585352; line-height:1.55; }
+.ops-voice .voice-mode { font-weight:750; color:#614a41; }
 .ops-voice .voice-heard { color:#585352; font-style:italic; }
 @media (max-width:640px) {
     .ops-voice [data-mic] { width:100%; min-width:0; }
