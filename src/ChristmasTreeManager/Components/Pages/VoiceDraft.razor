@@ -1,53 +1,79 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
-<div @ref="root">
-    <p>Die Aufnahme bleibt auf diesem Gerät. Nur der Text kommt zum Prüfen in CTM. Bis 90 Sekunden und 8 MB. Beim ersten Mal wird ein Sprachmodell geladen (mit Laufzeit rund 100 MB).</p>
-    <label for="voice-audio" class="ctm-field">Audiodatei auswählen
-        <input id="voice-audio" type="file" accept="audio/*,.opus,.ogg,.m4a,.mp3,.wav" />
-    </label>
-    <p role="status"></p>
-    <label for="voice-text" class="ctm-field">Text prüfen oder einfügen
-        <textarea id="voice-text" rows="3" maxlength="2000" @bind="text" @bind:event="oninput" @bind:after="() => feedback = null" placeholder="Mein Name ist Anna Sommer. Ahornweg sieben. Zwei Bäume."></textarea>
-    </label>
-    <div class="ctm-actions">
-        <button type="button" class="ctm-btn" @onclick="Fill" disabled="@string.IsNullOrWhiteSpace(text)">Formular ausfüllen</button>
+<section class="ops-panel ops-voice" @ref="root" aria-label="Spracherfassung">
+    <div class="voice-top">
+        <button type="button" class="ctm-btn primary" data-mic disabled aria-pressed="false">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>
+            </svg>
+            <span>Mikrofon starten</span>
+        </button>
+        <div class="voice-state">
+            <strong data-state>Per Sprache erfassen</strong>
+            <span data-counter hidden></span>
+        </div>
     </div>
-    @if (feedback is not null) { <p role="status">@feedback Noch nichts gespeichert.</p> }
-</div>
+    <p role="status" data-prompt>Vollständige Anmeldungen werden sofort gespeichert. Nur Datum und Annahmestelle bleiben für die nächste Anmeldung erhalten.</p>
+    <p class="voice-heard" data-heard hidden></p>
+    <details>
+        <summary>Beispiel und Sprachbefehle</summary>
+        <p>„Anna Sommer, Ahornweg sieben B, zwei Bäume, sechs Euro.“ Optional am Schluss „Hinweis, Baum liegt im Hof“.</p>
+        <p>Nach einer kurzen Pause verarbeitet CTM den Satz. Bei einer Rückfrage einfach antworten. „Von vorne“ verwirft den offenen Entwurf. „Stopp“ beendet die Aufnahme.</p>
+        <p>Das Mikrofon läuft bis zum Stopp oder Seitenwechsel. Audio bleibt auf dem Gerät. CTM erhält den erkannten Text. Beim ersten Start werden rund 100 MB geladen. Rückfragen werden mit einer lokalen deutschen Gerätestimme vorgelesen, sofern verfügbar.</p>
+    </details>
+</section>
 @code {
-    [Parameter, EditorRequired] public PickupForm Form { get; set; } = null!;
-    [Parameter, EditorRequired] public List<Street> Streets { get; set; } = [];
-    [Parameter] public EventCallback Updated { get; set; }
+    [Parameter, EditorRequired] public Func<string?> Start { get; set; } = null!;
+    [Parameter, EditorRequired] public Func<string, Task<VoiceAnswer>> Respond { get; set; } = null!;
+    [Parameter, EditorRequired] public Action Stop { get; set; } = null!;
     private DotNetObjectReference<VoiceDraft>? reference;
     private IJSObjectReference? module, listener;
     private ElementReference root;
-    private string text = "";
-    private string? feedback;
+    private int? session;
+    private int lastTurn;
+    private bool processing, disposed;
+
     protected override async Task OnAfterRenderAsync(bool first)
     {
         if (!first) return;
         reference = DotNetObjectReference.Create(this);
-        module = await JS.InvokeAsync<IJSObjectReference?>("import", "./js/voice.js?v=050");
-        if (module != null) listener = await module.InvokeAsync<IJSObjectReference?>("connect", root, reference);
+        module = await JS.InvokeAsync<IJSObjectReference?>("import", "./js/voice.js?v=060");
+        if (module != null && !disposed)
+            listener = await module.InvokeAsync<IJSObjectReference?>("connect", root, reference);
     }
-    [JSInvokable] public void Receive(string value)
+
+    [JSInvokable] public string? Begin(int id)
     {
-        if (value.Length > 2000) return;
-        text = value;
-        feedback = null;
-        StateHasChanged();
+        if (disposed || processing || session != null) return "Bitte kurz warten.";
+        var error = Start();
+        if (error == null) { session = id; lastTurn = 0; }
+        return error;
     }
-    private async Task Fill()
+
+    [JSInvokable] public async Task<VoiceAnswer> Receive(int id, int turn, string value)
     {
-        feedback = VoiceParser.Fill(Form, Streets, text);
-        await Updated.InvokeAsync();
+        if (disposed || processing || session != id || turn != lastTurn + 1)
+            return new("Aufnahme unterbrochen. Bitte neu starten.", Stop: true);
+        lastTurn = turn;
+        processing = true;
+        try { return await Respond(value); }
+        finally { processing = false; }
     }
+
+    [JSInvokable] public void End(int id)
+    {
+        if (disposed || session != id) return;
+        session = null;
+        Stop();
+    }
+
     public async ValueTask DisposeAsync()
     {
+        disposed = true;
         reference?.Dispose();
         try
         {
-            if (listener != null) { await listener.InvokeVoidAsync("stop"); await listener.DisposeAsync(); }
+            if (listener != null) { await listener.InvokeVoidAsync("dispose"); await listener.DisposeAsync(); }
             if (module != null) await module.DisposeAsync();
         }
         catch (JSDisconnectedException) { }

@@ -1,0 +1,59 @@
+static class VoiceChecks
+{
+    internal static void Check(Checks checks)
+    {
+        List<Street> streets = [
+            new() { Id = "a", Name = "Ahornweg", HighestHouseNumber = 20 },
+            new() { Id = "b", Name = "Ahornweg", LowestHouseNumber = 21, HighestHouseNumber = 60 },
+            new() { Id = "c", Name = "Bergstraße" }
+        ];
+        List<RegistrationPoint> points = [new() { Id = "p", Name = "Feuerwehr" }];
+        var date = new DateTime(2026, 12, 21, 0, 0, 0, DateTimeKind.Utc);
+        var form = VoiceIntake.EmptyAfter(PickupForm.CreateDefault(date, "p"));
+        var intake = new VoiceIntake();
+        string? Say(string text) => intake.Read(form, streets, points, text);
+
+        checks.That("AC6", "Mikrofon übernimmt keine stillen Vorgaben für Bäume und Betrag",
+            form.Donation == "" && form.TreeCount == "" && Say("Anna Sommer, Ahornweg sieben B.")?.Contains("Bäume") == true, "");
+        checks.That("AC6", "Antworten ergänzen das Diktat feldweise bis zur vollständigen Anmeldung",
+            Say("Zwei.")?.Contains("Euro") == true && Say("Sechs Euro fünfzig Cent.") == null &&
+            form.TryCreateRegistration(out var r, out _) && r is { Customer: "Anna Sommer", Housenumber: 7,
+                HousenumberPostfix: "b", StreetId: "a", TreeCount: 2, Donation: 6.50m }, "");
+
+        form.Comment = "Hinter dem Haus";
+        form.Phone = "123";
+        form.Mail = "test@example.org";
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Neues Diktat behält ausschließlich Annahmestelle und Datum",
+            form.RegistrationDate == date && form.RegistrationPointId == "p" &&
+            new[] { form.Customer, form.StreetId, form.Housenumber, form.HousenumberPostfix, form.TreeCount,
+                form.Donation, form.Phone, form.Mail, form.Comment }.All(string.IsNullOrEmpty), "");
+        checks.That("AC6", "Baumzahl zählt nicht als Hausnummer, Antwort wählt den richtigen Straßenabschnitt",
+            Say("Name Anna Winter. Ahornweg, zwei Bäume, zehn Euro.")?.Contains("Hausnummer") == true &&
+            form.StreetId == "" && Say("Siebenundzwanzig A.") == null && form.StreetId == "b" &&
+            form.Housenumber == "27" && form.HousenumberPostfix == "a", "");
+
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Mehrdeutige Beträge, unbekannte Straßen und unsichere Zahlen werden nicht gebucht",
+            Say("Max Meier, Bergstraße 8, zwei oder drei Bäume, zehn Euro.") != null &&
+            Say("Max Meier, Fantasieweg 8, zwei Bäume, zehn Euro.") != null && form.StreetId == "" &&
+            Say("Bergstraße 8, drei Euro, sechs Euro.") != null && form.Donation == "", "");
+
+        foreach (var garbled in new[] { "Anersommersomme in der Bergstraße 8", "an der Sommer. In der Bergstraße 8" })
+        {
+            form = VoiceIntake.EmptyAfter(form);
+            intake = new();
+            checks.That("AC6", "Unklarer Name benötigt Rückfrage", Say(garbled + ". Zwei Bäume. Sechs Euro.")?.Contains("Namen") == true &&
+                form.Customer == "" && Say("Anersommers. In der Bergstraße 8. Zwei Bäume. Sechs Euro.")?.Contains("Namen") == true &&
+                form.Customer == "" && Say("Anna Sommer") == null && form.Customer == "Anna Sommer", "");
+        }
+        form = VoiceIntake.EmptyAfter(PickupForm.CreateDefault(date));
+        intake = new();
+        checks.That("AC6", "Annahmestelle wird bei Bedarf erfragt, Hinweis und Betrag bleiben im Entwurf",
+            Say("Name Max Muster. Bergstrasse 9. Ein Baum. 3,50 Euro. Hinweis, im Hof.")?.Contains("Annahmestelle") == true &&
+            Say("Feuerwehr") == null && form.RegistrationPointId == "p" && form.Comment == "im Hof" &&
+            form.TryCreateRegistration(out var result, out _) && result!.Donation == 3.50m, "");
+    }
+}
