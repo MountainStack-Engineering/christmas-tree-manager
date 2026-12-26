@@ -50,6 +50,41 @@ public sealed class VoiceIntake
     private static string Words(string s) =>
         Regex.Replace(Normalize(s), @"\b\p{L}+\b", m => Numbers.GetValueOrDefault(m.Value, m.Value));
 
+    // KI darf nur vollständige Textstellen zuordnen. Zahlen und Einheiten werden weiterhin lokal gelesen.
+    internal static string? Arrange(string source, string[] quotes)
+    {
+        var (name, street, number, trees, amount, point, note) =
+            (quotes[0], quotes[1], quotes[2], quotes[3], quotes[4], quotes[5], quotes[6]);
+        if (quotes.All(string.IsNullOrWhiteSpace) ||
+            Regex.IsMatch(source, @"\b(oder|vielleicht|ungefähr|weiß nicht|weiss nicht|doch nicht)\b", IgnoreCase)) return null;
+        var remaining = source;
+        foreach (var quote in quotes.Where(q => q.Length > 0).OrderByDescending(q => q.Length))
+        {
+            if (quote.Length > 500 || quote.Trim() != quote) return null;
+            var match = Regex.Match(remaining, @"(?<![\p{L}\d])" + Regex.Escape(quote) + @"(?![\p{L}\d])", IgnoreCase);
+            if (!match.Success) return null;
+            remaining = remaining.Remove(match.Index, match.Length).Insert(match.Index, " ");
+        }
+        if (Regex.IsMatch(remaining, @"\b(annahmestelle|hinweis|kommentar)\b", IgnoreCase)) return null;
+        if (Regex.IsMatch(Words(remaining), @"\d") && !Regex.IsMatch(source, @"\b(nein|korrektur|sondern|ich meine|doch)\b", IgnoreCase))
+            return null;
+        if (name != "" && !Regex.IsMatch(name, "^" + Person + "$", IgnoreCase)) return null;
+        if (street != "" && !Regex.IsMatch(street, @"^[\p{L} .’'\-]+$")) return null;
+        if (number != "" && !Regex.IsMatch(Words(number), @"^\d{1,5}\s*[a-z]?$")) return null;
+        if (trees != "" && !Regex.IsMatch(Words(trees), "^" + TreePattern + "$")) return null;
+        if (amount != "" && !Regex.IsMatch(Words(amount), "^" + EuroPattern + "$")) return null;
+        if (point != "" && !Regex.IsMatch(point, @"^[\p{L} .’'\-]+$")) return null;
+        var parts = new List<string>();
+        if (name != "") parts.Add(name.Contains(' ') ? name : "Name " + name);
+        if (street != "") parts.Add((street + " " + number).TrimEnd());
+        else if (number != "") parts.Add("Hausnummer " + number);
+        if (trees != "") parts.Add(trees);
+        if (amount != "") parts.Add(amount);
+        if (point != "") parts.Add("Annahmestelle " + point);
+        if (note != "") parts.Add("Hinweis " + note);
+        return string.Join(", ", parts);
+    }
+
     // Nur ein vollständiger, eindeutiger Dialog liefert null und darf gespeichert werden.
     public string? Read(PickupForm form, List<Street> streets, List<RegistrationPoint> points, string transcript)
     {
