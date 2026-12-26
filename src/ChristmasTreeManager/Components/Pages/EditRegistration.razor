@@ -24,10 +24,10 @@
 <div class="@(IsPage ? "ctm-tour-correction" : null)">
 <RadzenRow>
     <RadzenColumn SizeMD="9">
-        <RadzenLabel style="font-weight: bold" Text="Diese Abholung ist nicht mehr verfügbar." Visible="@(!canEdit)" />
+        <RadzenLabel style="font-weight: bold" Text="Diese Abholung ist nicht mehr verfügbar." Visible="@(!canEdit && !hasChanges)" />
     </RadzenColumn>
     <RadzenColumn SizeMD="3">
-        <RadzenButton ButtonStyle="ButtonStyle.Secondary" style="margin-bottom: 20px" Text="Schließen" Visible="@(!canEdit)" Click="@CancelButtonClick" />
+        <RadzenButton ButtonStyle="ButtonStyle.Secondary" style="margin-bottom: 20px" Text="Schließen" Visible="@(!canEdit && !hasChanges)" Click="@CancelButtonClick" />
     </RadzenColumn>
 </RadzenRow>
 <RadzenRow>
@@ -218,7 +218,7 @@
             seasonError = (ex as SeasonException)?.Message;
             hasChanges = ex is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException;
             canEdit = !hasChanges;
-            errorVisible = true;
+            errorVisible = !hasChanges;
         }
         finally
         {

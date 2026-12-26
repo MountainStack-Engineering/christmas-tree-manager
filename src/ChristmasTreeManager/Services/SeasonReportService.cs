@@ -122,7 +122,7 @@ public sealed class SeasonReportService(IServiceScopeFactory scopes, AccessServi
         var rows = await Rows(db, year).AsNoTracking().OrderBy(r => r.Id).Select(r => new
         {
             r.Id, r.RegistrationPointId, Point = r.RegistrationPoint.Name, r.StreetId, r.Street.CollectionTourId,
-            r.TreeCount, r.Donation, r.CollectionStatus, r.CollectionRevision, r.RegistrationDate, r.UpdatedAt
+            r.TreeCount, r.DonationCents, r.CollectionStatus, r.CollectionRevision, r.RegistrationDate, r.UpdatedAt
         }).ToListAsync(token);
         var payments = await Payments(db, year).AsNoTracking().OrderBy(p => p.PaymentKey)
             .Select(p => new { p.PaymentKey, p.RegistrationId, p.ExtraDonationCents }).ToListAsync(token);
@@ -135,8 +135,8 @@ public sealed class SeasonReportService(IServiceScopeFactory scopes, AccessServi
         {
             var extra = g.Sum(r => perPickup.GetValueOrDefault(r.Id));
             return new SeasonPoint(g.Key.Point, g.Count(), g.Sum(r => (long)r.TreeCount),
-                g.Sum(r => (decimal)r.Donation) + extra,
-                g.Sum(r => Math.Max(0m, (decimal)r.Donation - price * r.TreeCount)), extra);
+                g.Sum(r => r.DonationCents / 100m) + extra,
+                g.Sum(r => Math.Max(0m, r.DonationCents / 100m - price * r.TreeCount)), extra);
         }).OrderByDescending(p => p.Donations).ThenBy(p => p.Name, StringComparer.Ordinal).ToList();
         var collected = rows.Where(r => r.CollectionStatus == CollectionStatus.Collected);
         var summary = new SeasonSummary(year, rows.Count, rows.Sum(r => (long)r.TreeCount), collected.Count(),
@@ -145,7 +145,7 @@ public sealed class SeasonReportService(IServiceScopeFactory scopes, AccessServi
             rows.Where(r => r.CollectionTourId != null).Select(r => r.CollectionTourId).Distinct().Count(),
             rows.Select(r => r.StreetId).Distinct().Count(),
             payments.Count(p => p.RegistrationId != null && !p.ExtraDonationCents.HasValue), later.Count(),
-            rows.Sum(r => (decimal)r.Donation), points.Sum(p => p.SignupDonations), later.Sum(p => p.ExtraDonationCents!.Value) / 100m,
+            rows.Sum(r => r.DonationCents / 100m), points.Sum(p => p.SignupDonations), later.Sum(p => p.ExtraDonationCents!.Value) / 100m,
             later.Where(p => p.RegistrationId == null).Sum(p => p.ExtraDonationCents!.Value) / 100m, price, points);
         var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { year, rows, payments })));
         return new(summary, null, null, fingerprint, payments.Count, null);
@@ -175,6 +175,7 @@ public sealed class SeasonReportService(IServiceScopeFactory scopes, AccessServi
             Year = year, ClosedAtUtc = DateTime.UtcNow, Summary = JsonSerializer.Serialize(view.Summary, Json)
         });
         await db.SaveChangesAsync(token);
+        await db.PickupChanges.Where(c => c.Year == year).ExecuteDeleteAsync(token);
         var payments = await Payments(db, year).ExecuteDeleteAsync(token);
         var registrations = await Rows(db, year).ExecuteDeleteAsync(token);
         if (registrations != view.Summary.Registrations || payments != view.PaymentCount)
@@ -184,5 +185,7 @@ public sealed class SeasonReportService(IServiceScopeFactory scopes, AccessServi
         await db.TourPasses.Where(p => p.ExpiresUtc > start && p.ExpiresUtc <= end && p.ExpiresUtc <= DateTime.UtcNow)
             .ExecuteDeleteAsync(token);
         await tx.CommitAsync(token);
+        scope.ServiceProvider.GetService<PayPalAutoSync>()?.Refresh();
+        scope.ServiceProvider.GetService<RunUpdates>()?.Publish();
     }
 }

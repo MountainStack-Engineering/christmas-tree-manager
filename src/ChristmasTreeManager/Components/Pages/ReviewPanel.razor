@@ -1,0 +1,63 @@
+@inject OperationsReview Review
+@if (reason != null)
+{
+    <p class="ctm-attention" role="alert">@reason</p>
+}
+else if (review != null)
+{
+    <section class="ops-panel">
+        <div class="ops-title">
+            <h2>@(review.Count == 0 ? "Anmeldungen geprüft" : $"{review.Count} zur Prüfung")</h2>
+            <div class="ctm-actions">
+                @if (review.Count > 0) { <button class="ctm-btn small" @onclick="() => Toggle(false)">@(opened && !history ? "Schließen" : "Hinweise")</button> }
+                @if (Admin) { <button class="ctm-btn small" @onclick="() => Toggle(true)">@(opened && history ? "Schließen" : "Änderungsverlauf")</button> }
+            </div>
+        </div>
+        @if (opened && result != null)
+        {
+            <p>@(history ? "Anmeldungen und Einsatzmeldungen seit Version 0.5.0 · Berliner Zeit" : "Gleiche Adresse, fehlende Tour, null Bäume oder auffälliger Betrag. Bitte einzeln prüfen.")</p>
+            @if (result.Count == 0) { <p>Noch keine Einträge.</p> }
+            @foreach (var entry in result.Items)
+            {
+                <article class="ops-row">
+                    <div><strong>@entry.Subject</strong><div>@entry.Summary</div>
+                    @if (entry.At is DateTime time)
+                    {
+                        <small>@TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(time,DateTimeKind.Utc),PayPalApi.Berlin).ToString("dd.MM.yyyy HH:mm") · @entry.Actor</small>
+                    }</div>
+                    @if (Edit && entry.Id != "") { <a class="ctm-btn small" href="@($"registration/edit/{Uri.EscapeDataString(entry.Id)}")">Öffnen</a> }
+                </article>
+            }
+            <OperationsPager Label="Prüfungen blättern" Index="page" Pages="@((result.Count + OperationsReview.Size - 1) / OperationsReview.Size)" Change="Load" />
+        }
+    </section>
+}
+@code {
+    [Parameter] public bool Admin { get; set; }
+    [Parameter] public bool Edit { get; set; }
+    private int page, request;
+    private bool opened, history;
+    private ReviewPage? review, result;
+    private string? reason;
+    protected override Task OnInitializedAsync() => Load(0);
+    private Task Toggle(bool log)
+    {
+        opened = !opened || history != log;
+        history = log && opened;
+        return Load(0);
+    }
+    private async Task Load(int index)
+    {
+        var serial = ++request;
+        try
+        {
+            var data = await Review.Read(history, index);
+            if (request != serial) return;
+            result = data;
+            if (!history) review = data;
+            page = index;
+        }
+        catch (AccessDeniedException) { review = result = null; }
+        catch (Exception) { reason = "Prüfübersicht konnte nicht geladen werden."; }
+    }
+}

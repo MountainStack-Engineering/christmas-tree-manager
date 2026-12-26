@@ -27,6 +27,9 @@ jobs:
         with:
           dotnet-version: '10'
 
+      - name: Verify and package local voice recognition
+        run: python3 tools/voice-assets.py
+
       - name: Publish dotnet container
         run: dotnet publish --os linux --arch x64 /t:PublishContainer
         working-directory: ./src

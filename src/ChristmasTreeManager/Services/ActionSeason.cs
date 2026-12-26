@@ -1,4 +1,5 @@
 using ChristmasTreeManager.Infrastructure;
+using ChristmasTreeManager.Data.Application;
 using Microsoft.EntityFrameworkCore;
 
 namespace ChristmasTreeManager.Services;
@@ -12,6 +13,27 @@ public static class ActionSeason
     public static DateTime Start(int year) => new(year - 1, 7, 1, 0, 0, 0, DateTimeKind.Utc);
     internal static DateTime LocalStartUtc(int year) => TimeZoneInfo.ConvertTimeToUtc(
         DateTime.SpecifyKind(Start(year), DateTimeKind.Unspecified), PayPalApi.Berlin);
+
+    internal static IQueryable<RegistrationEntity> Active(this ApplicationDbContext db, IConfiguration? config)
+    {
+        var start = Start(ExportNames.Year(config));
+        var end = start.AddYears(1);
+        return db.Registrations.Where(r => r.RegistrationDate >= start && r.RegistrationDate < end);
+    }
+
+    internal static void RequireCurrent(IConfiguration? config, DateTime date)
+    {
+        if (Year(date) != ExportNames.Year(config))
+            throw new SeasonException($"Bitte ein Datum der Aktion {ExportNames.Year(config)} wählen.");
+    }
+
+    internal static PickupChange Record(this ApplicationDbContext db, RegistrationEntity row, string actor, string action)
+    {
+        var change = new PickupChange { Actor = actor, Action = action, PickupId = row.Id,
+            Year = Year(row.RegistrationDate), AtUtc = DateTime.UtcNow };
+        db.PickupChanges.Add(change);
+        return change;
+    }
 
     // PostgreSQL nimmt die Schreibsperre bereits vor der Prüfung. SQLite reserviert beim
     // Transaktionsbeginn den Schreibzugriff. So kann kein paralleler Abschluss überholt werden.

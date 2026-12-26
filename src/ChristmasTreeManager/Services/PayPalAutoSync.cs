@@ -96,10 +96,13 @@ public sealed class PayPalAutoSync(IServiceScopeFactory scopes, IHttpClientFacto
             await PayPalImporter.SaveAsync(db, selected, gifts, "PayPal-Automatik", token);
         await tx.CommitAsync(token);
 
+        if (selected.Count > 0) scope.ServiceProvider.GetService<RunUpdates>()?.Publish();
         return new(from, today, preview.Rows.Count(r => r.Imported) + selected.Count,
             preview.Donations.Count(d => d.Imported) + gifts.Count,
-            preview.Rows.Select(r => r.ReviewReason).OfType<string>().ToArray(),
-            preview.Donations.Select(d => d.ReviewReason).OfType<string>().ToArray(),
+            preview.Rows.Select(r => r.ReviewReason).OfType<string>()
+                .Concat(preview.Reversals.Where(r => !r.Gift).Select(_ => "Rückzahlung oder Storno nach Übernahme")).ToArray(),
+            preview.Donations.Select(d => d.ReviewReason).OfType<string>()
+                .Concat(preview.Reversals.Where(r => r.Gift).Select(_ => "Rückzahlung einer zugeordneten Spende")).ToArray(),
             TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, PayPalApi.Berlin));
     }
 

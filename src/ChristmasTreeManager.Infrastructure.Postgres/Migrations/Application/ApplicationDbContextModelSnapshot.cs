@@ -134,6 +134,42 @@ namespace ChristmasTreeManager.Infrastructure.Postgres.Migrations.Application
                         });
                 });
 
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.PickupChange", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PickupId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Year", "AtUtc");
+
+                    b.ToTable("PickupChanges", t =>
+                        {
+                            t.HasTrigger("PickupChanges_Trigger");
+                        });
+                });
+
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.RegistrationEntity", b =>
                 {
                     b.Property<string>("Id")
@@ -169,8 +205,12 @@ namespace ChristmasTreeManager.Infrastructure.Postgres.Migrations.Application
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<double>("Donation")
-                        .HasColumnType("double precision");
+                    b.Property<long>("DonationCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("EditVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
 
                     b.Property<long>("Housenumber")
                         .HasColumnType("bigint");
@@ -220,6 +260,8 @@ namespace ChristmasTreeManager.Infrastructure.Postgres.Migrations.Application
 
                     b.HasIndex("StreetId");
 
+                    b.HasIndex("RegistrationDate", "CreatedAt");
+
                     b.ToTable("Registrations", t =>
                         {
                             t.HasTrigger("Registrations_Trigger");
@@ -258,6 +300,29 @@ namespace ChristmasTreeManager.Infrastructure.Postgres.Migrations.Application
                     b.ToTable("RegistrationPoints", t =>
                         {
                             t.HasTrigger("RegistrationPoints_Trigger");
+                        });
+                });
+
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.SeasonPlan", b =>
+                {
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("ImportFrom")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Marker")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("Pickup")
+                        .HasColumnType("date");
+
+                    b.HasKey("Year");
+
+                    b.ToTable("SeasonPlans", t =>
+                        {
+                            t.HasTrigger("SeasonPlans_Trigger");
                         });
                 });
 

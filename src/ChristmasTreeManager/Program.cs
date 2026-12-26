@@ -85,6 +85,7 @@ builder.Services
     .AddScoped<AccessService>()
     .AddScoped<PayPalImporter>()
     .AddScoped<SeasonReportService>()
+    .AddScoped<OperationsReview>()
     .AddScoped<MicrosoftInvitations>()
     .AddScoped<AccountAdministration>();
 
@@ -98,6 +99,7 @@ builder.Services.AddIdentity<ApplicationUser, ApplicationRole>()
 // antworten dagegen mit 401 ohne Anmeldung und 403 ohne Recht, ohne Weiterleitung.
 builder.Services.ConfigureApplicationCookie(ProtectedAddresses.UseStatusCodes);
 builder.Services.AddMicrosoftLogin(builder.Configuration);
+builder.Services.AddSingleton<RunUpdates>();
 builder.Services.AddSingleton<PayPalAutoSync>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PayPalAutoSync>());
 
@@ -171,7 +173,10 @@ if (!app.Environment.IsDevelopment())
 
 app.MapControllers();
 app.UseHeaderPropagation();
-app.UseStaticFiles();
+var contentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+contentTypes.Mappings[".onnx"] = "application/octet-stream";
+contentTypes.Mappings[".mjs"] = "text/javascript";
+app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypes });
 app.UseAuthentication();
 app.UseAuthorization();
 // Dateiadressen verlangen immer eine Anmeldung; Berichte und Uploads dazu das Verwaltungsrecht, das vor dem Einschalten niemand hat.
@@ -185,6 +190,7 @@ try
     await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.MigrateAsync();
     await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().Database.MigrateAsync();
     scope.ServiceProvider.GetRequiredService<IdentityDbContext>().SeedSupperUser();
+    await SeasonPlanning.RestoreAsync(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(), app.Configuration);
 }
 catch
 {

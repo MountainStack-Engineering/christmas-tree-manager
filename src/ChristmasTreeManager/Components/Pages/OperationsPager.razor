@@ -1,0 +1,14 @@
+@if (Pages > 1)
+{
+    <nav aria-label="@Label" class="ctm-actions ops-pages">
+        <button type="button" class="ctm-btn" disabled="@(Index <= 0)" @onclick="() => Change.InvokeAsync(Index - 1)">Zurück</button>
+        <span aria-live="polite">@(Index + 1) / @Pages</span>
+        <button type="button" class="ctm-btn" disabled="@(Index + 1 >= Pages)" @onclick="() => Change.InvokeAsync(Index + 1)">Weiter</button>
+    </nav>
+}
+@code {
+    [Parameter] public string Label { get; set; } = "Seiten";
+    [Parameter] public int Index { get; set; }
+    [Parameter] public int Pages { get; set; }
+    [Parameter] public EventCallback<int> Change { get; set; }
+}
