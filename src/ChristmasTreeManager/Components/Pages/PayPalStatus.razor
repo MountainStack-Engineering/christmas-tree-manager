@@ -29,7 +29,11 @@
             @if (State.CheckedAt is { } time)
             {
                 <p class="pp-sync-stats">@State.Pickups @(State.Pickups == 1 ? "Anmeldung" : "Anmeldungen")@if (ShowMoney) {<span> · @State.Donations @(State.Donations == 1 ? "Spende" : "Spenden")</span>} übernommen</p>
-                <small>Stand @time.ToString("dd.MM. · HH:mm") Uhr · alle 15 Minuten</small>
+                <small>CTM-Abruf @time.ToString("dd.MM. · HH:mm") Uhr · alle 15 Minuten</small>
+                @if (State.RefreshedAt is { } refreshed)
+                {
+                    <div><small>PayPal-Datenstand @refreshed.ToString("dd.MM. · HH:mm") Uhr. Neuere Zahlungen können noch fehlen.</small></div>
+                }
             }
         </div>
     </div>

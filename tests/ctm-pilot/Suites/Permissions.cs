@@ -285,6 +285,11 @@ static class Enforcement
             && await Refusal(() => passes.SignInAsync(token, "", "Nord 1")) != null
             && await Refusal(() => passes.SignInAsync(token, wrong, "Nord 1")) != null);
         var crew = await passes.SignInAsync(token, tourPin, "Nord 1");
+        var radio = new DispatchService(runServices.GetRequiredService<IServiceScopeFactory>(),
+            runServices.GetRequiredService<AccessService>(), run, new ConfigurationBuilder().Build(), new RunUpdates());
+        checks.That("AC3", "Der Tourcode öffnet keine Nachrichten und keinen Funk anderer Fahrzeuge",
+            await Refusal(() => radio.Radio(Stock.SuedId, crew)) != null &&
+            await Refusal(() => radio.FromCrew(Stock.SuedId, crew, DispatchKind.Problem, "Test")) != null);
         var ticket = passes.Ticket(crew);
         var resumed = await passes.ResumeAsync(ticket);
         var manual = await passes.SignInAsync(token.ToLowerInvariant().Insert(4, " "), tourPin, "");
@@ -1026,7 +1031,7 @@ static class Enforcement
 
         // Nach dem Entwurf ergänzte Adressen und die für sie erforderlichen Rechte.
         var later = new Dictionary<string, string?> { ["/registration-point/edit/{Id}"] = Rights.PointsMaintain, ["/street/edit/{Id}"] = Rights.StreetsMaintain, ["/distribution-tour/edit/{Id}"] = Rights.FlyersMaintain, ["/forgot-password"] = null,
-            ["/jahresberichte"] = Rights.Money, ["/collection-tours/{TourId}/run"] = Rights.ToursRead, ["/collection-tours/map"] = Rights.ToursRead, ["/sammeltag"] = Rights.ToursRead, ["/einsatz"] = null };
+            ["/jahresberichte"] = Rights.Money, ["/collection-tours/{TourId}/run"] = Rights.ToursRead, ["/collection-tours/map"] = Rights.ToursRead, ["/einsatzleitung"] = Rights.ToursOperate, ["/sammeltag"] = Rights.ToursRead, ["/einsatz"] = null };
         var listed = routes.Where(r => r.Method == "SEITE").Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var sourcePages = typeof(App).Assembly.GetTypes().SelectMany(t => t.GetCustomAttributes<RouteAttribute>()).Select(a => a.Template).Distinct().ToList();
         var unlisted = sourcePages.Where(p => !listed.Contains(p)).Select(p =>
@@ -1803,6 +1808,8 @@ static class Enforcement
             r.RegistrationDate = date;
             r.PickupLatitude = 48;
             r.CrewNote = "privater Hinweis";
+            r.Assignment = new() { RegistrationId = r.Id, TourId = Stock.NordId };
+            db.DispatchEntries.Add(new() { Year = 2024, TourId = Stock.NordId, AtUtc = date, Kind = DispatchKind.Message, Text = "Testmeldung" });
             r.CollectionStatus = CollectionStatus.Collected;
             var january = await db.Registrations.SingleAsync(r => r.Customer == "Erik Eiche");
             january.RegistrationDate = date.AddMonths(1);
@@ -1859,6 +1866,8 @@ static class Enforcement
         await Store.Query(services, db => db.Database.ExecuteSqlRawAsync("DROP TRIGGER AbortSeason"));
         await service.CloseAsync(2024, current.Fingerprint!, confirm);
         var saved = await service.LoadAsync(2024);
+        checks.That("AC6", "Saisonabschluss entfernt Protokoll und Zuteilungen",
+            await Store.Query(services, async db => !await db.DispatchEntries.AnyAsync() && !await db.RunAssignments.AnyAsync()), "");
         var json = await Store.Query(services, db => db.SeasonReports.Select(x => x.Summary).SingleAsync());
         checks.That("AC6", "Der Jahresbericht enthält nur Summen und Annahmestellen, im Folgejahr steht der Vergleich bereit",
             saved.ClosedAt != null && saved.Summary.Revenue == 38.50m && (await service.LoadAsync(2025)).Previous?.Donations == 29.50m

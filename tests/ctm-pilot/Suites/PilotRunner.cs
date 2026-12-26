@@ -390,6 +390,8 @@ public static class PilotRunner
             await Store.Query(services, db => db.PayPalImports.Where(i => i.Dismissed).ExecuteDeleteAsync());
             paypal.WithoutAccount = true;
             var first = await CheckOnce();
+            checks.That("AC6", "PayPal-Datenstand bleibt vom automatischen CTM-Abruf getrennt",
+                first?.RefreshedAt == new DateTime(2025, 12, 1, 11, 0, 0) && first.CheckedAt > first.RefreshedAt, "");
             checks.That("AC6", "Nur klare Anmeldung, keine automatische Spende bei bloßem Namens- oder E-Mail-Treffer",
                 first is { Error: null, Pickups: 1, Donations: 0, DonationIssues.Length: 2, PickupIssues.Length: 2 } &&
                 first.PickupIssues.Contains("Straße zuordnen") && first.PickupIssues.Contains("Baumzahl fehlt oder ist unklar"), first?.Error ?? "");

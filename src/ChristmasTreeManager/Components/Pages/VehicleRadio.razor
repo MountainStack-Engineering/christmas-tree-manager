@@ -1,0 +1,61 @@
+@using ChristmasTreeManager.Data.Application
+@inherits DispatchPanel
+
+<ctm-radio class="radio-panel">
+    @if (view is { } current)
+    {
+        @foreach (var entry in current.Inbox)
+        {
+            <article class="radio-message" role="status" @key="entry.Id">
+                <div><small>Einsatzleitung · @Local(entry.AtUtc)</small><strong>@entry.Text</strong></div>
+                <button class="ctm-btn" disabled="@Busy" @onclick="() => Confirm(entry)">Verstanden</button>
+            </article>
+        }
+        <div class="radio-tools">
+            <label>Fahrzeug
+                <select @key="(current.State, Error)" disabled="@Busy" value="@current.State" @onchange="SetState">
+                    <option value="" disabled>Status wählen</option>
+                    @if (current.State != "" && !DispatchService.States.Contains(current.State))
+                    {
+                        <option disabled>@current.State</option>
+                    }
+                    @foreach (var state in DispatchService.States) { <option>@state</option> }
+                </select>
+            </label>
+            <button type="button" class="ctm-btn" aria-expanded="@reporting" @onclick="() => reporting = !reporting">Problem melden</button>
+        </div>
+        @if (current.Problems > 0) { <strong class="radio-alert">Problem bei der Einsatzleitung offen</strong> }
+        @if (reporting)
+        {
+            <div class="radio-tools">
+                <input aria-label="Problem" maxlength="240" @bind="issue" @bind:event="oninput" placeholder="Was ist passiert? Keine Personendaten" />
+                <button class="ctm-btn primary" disabled="@(Busy || string.IsNullOrWhiteSpace(issue))" @onclick="Report">Melden</button>
+            </div>
+        }
+    }
+    else { <small>Fahrzeugstatus noch nicht verfügbar</small> }
+    <div class="radio-meta"><small data-awake></small><small role="status">@Notice</small></div>
+    @if (Error != null) { <p role="alert">@Error</p> }
+</ctm-radio>
+@code {
+    [Parameter, EditorRequired] public RunTour Tour { get; set; } = null!;
+    [Parameter] public CrewSession? Crew { get; set; }
+    private RadioView? view;
+    private bool reporting;
+    private string issue = "";
+    protected override async Task Read() => view = await Dispatch.Radio(Tour.Id, Crew);
+    protected override void Clear() => view = null;
+    private Task SetState(ChangeEventArgs args) => Act(async () =>
+    {
+        await Dispatch.FromCrew(Tour.Id, Crew, DispatchKind.State, args.Value?.ToString() ?? "");
+        await Read();
+    }, "Status übermittelt");
+    private Task Confirm(DispatchEntry e) => Act(() =>
+        Dispatch.FromCrew(Tour.Id, Crew, DispatchKind.Received, reply: e.Id), "Empfang bestätigt");
+    private Task Report() => Act(async () =>
+    {
+        await Dispatch.FromCrew(Tour.Id, Crew, DispatchKind.Problem, issue);
+        issue = "";
+        reporting = false;
+    }, "Problem gemeldet");
+}

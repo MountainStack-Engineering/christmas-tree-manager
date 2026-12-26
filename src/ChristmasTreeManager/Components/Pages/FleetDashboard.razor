@@ -14,6 +14,10 @@
             <h1 id="page-title" tabindex="-1">Sammeltag</h1>
         </div>
         <div class="fleet-place">Einsatzzentrale<span>Traunstein · Surberg</span></div>
+        @if (snapshot?.MayDispatch == true)
+        {
+            <a class="fleet-command" href="einsatzleitung">Einsatzleitung ↗</a>
+        }
         <div class="fleet-time">
             @if (snapshot != null)
             {
@@ -31,7 +35,7 @@
     {
         var percent = Percent(day.Progress);
         var live = day.Tours.Count(t => t.Fix != null && !Stale(t.Fix, day.Now));
-        var rows = day.Tours.OrderByDescending(t => t.HasStops && !t.Finished)
+        var rows = day.Tours.OrderByDescending(t => t.Problem).ThenByDescending(t => t.Lost).ThenByDescending(t => t.HasStops && !t.Finished)
             .ThenByDescending(t => t.Fix != null).ThenByDescending(t => t.HasStops).ToList();
         var working = rows.Count(t => t.HasStops);
         var done = rows.Count(t => t.Finished);
@@ -114,6 +118,7 @@
                                 <div>
                                     <a title="@row.Tour" href="@($"collection-tours/{Uri.EscapeDataString(row.Id)}/run")">@row.Tour</a>
                                     <span title="@title">@title</span>
+                                    <span class="fleet-state @(row.Problem || row.Lost ? "attention" : "")">@(row.Problem ? "Problem" : row.State)@(row.Lost ? " GPS-Ausfall" : "")</span>
                                 </div>
                             </div>
                             @if (row.HasStops)
@@ -122,6 +127,7 @@
                                     <strong>@progress.Checked / @progress.Total</strong>
                                     <progress value="@Percent(progress)" max="100" aria-label="@progress.Label"></progress>
                                     <span>@progress.Open offen · @progress.Missing fehlend</span>
+                                    <span title="Abgeholte Bäume in den letzten 60 Minuten">@row.CollectedLastHour Bäume/h</span>
                                 </div>
                                 <div class="fleet-eta">
                                     @if (row.Finished)

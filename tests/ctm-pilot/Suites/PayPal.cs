@@ -45,6 +45,6 @@ sealed class PayPalFixture : HttpMessageHandler, IHttpClientFactory
                 Payment("GIFT2", "Lena Winter", "", "1", "Spende", code: "T0013"),
                 Payment("GIFT3", "Unbekannt", "", "1", "Spende", code: "T0013"),
                 Payment("TEST007", "Erstattung", "", "1", code: "T1107", reference: "TEST005")];
-        return Response(new { transaction_details = rows, total_pages = 2, total_items = 11 });
+        return Response(new { last_refreshed_datetime = "2025-12-01T10:00:00Z", transaction_details = rows, total_pages = 2, total_items = 11 });
     }
 }

@@ -121,7 +121,8 @@ public sealed class SeasonReportService(IServiceScopeFactory scopes, AccessServi
         // Nur für die Prüfung im Arbeitsspeicher. In den Bericht gelangen ausschließlich die Summen.
         var rows = await Rows(db, year).AsNoTracking().OrderBy(r => r.Id).Select(r => new
         {
-            r.Id, r.RegistrationPointId, Point = r.RegistrationPoint.Name, r.StreetId, r.Street.CollectionTourId,
+            r.Id, r.RegistrationPointId, Point = r.RegistrationPoint.Name, r.StreetId,
+            CollectionTourId = r.Assignment != null ? r.Assignment.TourId : r.Street.CollectionTourId,
             r.TreeCount, r.DonationCents, r.CollectionStatus, r.CollectionRevision, r.RegistrationDate, r.UpdatedAt
         }).ToListAsync(token);
         var payments = await Payments(db, year).AsNoTracking().OrderBy(p => p.PaymentKey)
@@ -175,6 +176,7 @@ public sealed class SeasonReportService(IServiceScopeFactory scopes, AccessServi
             Year = year, ClosedAtUtc = DateTime.UtcNow, Summary = JsonSerializer.Serialize(view.Summary, Json)
         });
         await db.SaveChangesAsync(token);
+        await db.DispatchEntries.Where(e => e.Year == year).ExecuteDeleteAsync(token);
         await db.PickupChanges.Where(c => c.Year == year).ExecuteDeleteAsync(token);
         var payments = await Payments(db, year).ExecuteDeleteAsync(token);
         var registrations = await Rows(db, year).ExecuteDeleteAsync(token);

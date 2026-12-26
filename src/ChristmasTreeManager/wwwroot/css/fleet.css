@@ -132,6 +132,7 @@ body:has(.fleet-panel[data-wall]) { overflow:hidden; }
 .fleet-no-gps, .fleet-panel button.fleet-gps { display:grid; place-items:center; flex:none; width:2.55em; height:2.55em; border-radius:.72em; color:#b0bbca; background:#303845; }
 .fleet-panel button.fleet-gps { color:var(--mint); background:#163f38; border:1px solid #2e6356; }
 .fleet-panel button.fleet-stale { color:var(--gold); background:#47361c; border-color:#795632; }
+.fleet-meter > span:last-child { display:block; font-weight:800; }
 .fleet-meter progress { height:.36em; width:100%; display:block; margin:.23em 0; border:0; border-radius:1em; background:#3d4654; overflow:hidden; }
 .fleet-meter progress::-webkit-progress-bar { background:#3d4654; }
 .fleet-meter progress::-webkit-progress-value { background:var(--fill,var(--red)); border-radius:1em; }
@@ -170,7 +171,12 @@ body:has(.fleet-panel[data-wall]) { overflow:hidden; }
     .fleet-row { padding-block:.7em; }
     .fleet-panel button.fleet-gps, .fleet-no-gps { width:44px; height:44px; }
 }
+@container display (max-width: 50em) {
+    .fleet-top:has(.fleet-command) .fleet-time { display:none; }
+    .fleet-top:has(.fleet-command) { flex-wrap:wrap; }
+}
 @container display (max-width: 37em) {
+    .fleet-top .fleet-command { font-size:.85em; order:4; width:100%; text-align:center; }
     .fleet-top { gap:.5em; flex-wrap:wrap; padding:.75em; background-position:0 0,28% bottom; }
     .fleet-top .ctm-brand-mark { width:2.4em; height:3em; }
     .fleet-geography .fleet-map .leaflet-tooltip { font-size:11px; padding:3px 5px; max-width:100px; }

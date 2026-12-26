@@ -1325,7 +1325,7 @@ static class DistributionExamples
         var migrations = await Store.Query(services, db => Task.FromResult(db.Database.GetMigrations().ToList()));
         var columns = (string.Join(",", ExportService.GetProperties(typeof(DistributionTour)).Select(column => column.Key)), string.Join(",", ExportService.GetProperties(typeof(Street)).Select(column => column.Key)));
         checks.That("P4-K4", "G2: Einsatz und Deckblätter haben eigene Migrationen, die Zettel-Exporte behalten 7 und 16 Spalten",
-            migrations.SequenceEqual(["20240104124449_Initial", "20240104225724_AddHousnumberPostfix", "20240106204445_AddTeamLeader", "20240107220741_AddFormCount", "20261225134520_CollectionProgress", "20261225141612_TourAccess", "20261225143037_TourPin", "20261225152420_TourCovers", "20261225154259_PayPalImports", "20261225161139_PayPalDonations", "20261225170101_SeasonReports", "20261225221942_PayPalDismissal", "20261226065420_SeasonOperations"])
+            migrations.SequenceEqual(["20240104124449_Initial", "20240104225724_AddHousnumberPostfix", "20240106204445_AddTeamLeader", "20240107220741_AddFormCount", "20261225134520_CollectionProgress", "20261225141612_TourAccess", "20261225143037_TourPin", "20261225152420_TourCovers", "20261225154259_PayPalImports", "20261225161139_PayPalDonations", "20261225170101_SeasonReports", "20261225221942_PayPalDismissal", "20261226065420_SeasonOperations", "20261226125837_RunDispatch"])
             && columns == (ListHeader, StreetHeader), $"{Shown(migrations)} {columns.Item1}");
 
         // Die englischen Resttexte und alten Namen der bisherigen Seiten kommen nicht mehr vor.

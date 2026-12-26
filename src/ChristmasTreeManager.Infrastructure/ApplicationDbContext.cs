@@ -21,6 +21,8 @@ public partial class ApplicationDbContext : DbContext
 
     public DbSet<RegistrationPointEntity> RegistrationPoints { get; set; }
 
+    public DbSet<DispatchEntry> DispatchEntries => Set<DispatchEntry>();
+    public DbSet<RunAssignment> RunAssignments => Set<RunAssignment>();
     public DbSet<PickupChange> PickupChanges => Set<PickupChange>();
     public DbSet<SeasonPlan> SeasonPlans => Set<SeasonPlan>();
 
@@ -39,6 +41,12 @@ public partial class ApplicationDbContext : DbContext
         base.OnModelCreating(builder);
         builder.Entity<PayPalImportEntity>().HasOne(x => x.Registration).WithMany()
             .HasForeignKey(x => x.RegistrationId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<RegistrationEntity>().HasOne(r => r.Assignment).WithOne()
+            .HasForeignKey<RunAssignment>(a => a.RegistrationId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<RunAssignment>().HasOne(a => a.Tour).WithMany()
+            .HasForeignKey(a => a.TourId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<DispatchEntry>().HasIndex(e => new { e.Year, e.TourId, e.Id });
+        builder.Entity<DispatchEntry>().HasIndex(e => e.ReplyTo).IsUnique();
         builder.Entity<PickupChange>().HasIndex(c => new { c.Year, c.AtUtc });
         builder.Entity<RegistrationEntity>().HasIndex(r => new { r.RegistrationDate, r.CreatedAt });
         var covers = builder.Entity<TourCoverEntity>();

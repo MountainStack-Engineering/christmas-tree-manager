@@ -1,0 +1,28 @@
+name: CTM Erreichbarkeit
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  public-login:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Öffentliche Anmeldung über Cloudflare prüfen
+        shell: bash
+        run: |
+          set -eu
+          # After seasonal shutdown only manual runs should check the endpoint.
+          if [[ "$GITHUB_EVENT_NAME" == schedule && "$(TZ=Europe/Berlin date +%F)" > 2027-02-17 ]]; then exit 0; fi
+          for n in 1 2 3; do
+            if curl --proto '=https' --fail --silent --show-error --max-time 20 \
+                -H 'Cache-Control: no-cache' https://ctm.mountainstack.dev/login -o "$RUNNER_TEMP/login" &&
+                grep -q 'Account/Microsoft' "$RUNNER_TEMP/login" &&
+                grep -q 'Microsoft 365' "$RUNNER_TEMP/login"; then exit 0; fi
+            if [[ "$n" != 3 ]]; then sleep 20; fi
+          done
+          echo '::error::CTM-Anmeldung nach drei Versuchen nicht erreichbar. Server, Tunnel und DNS prüfen.'
+          exit 1

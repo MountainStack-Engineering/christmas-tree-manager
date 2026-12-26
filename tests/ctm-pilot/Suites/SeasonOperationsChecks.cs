@@ -40,6 +40,7 @@ static class SeasonOperationsChecks
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.CollectionRevision, r => r.CollectionRevision + 1)));
         checks.That("AC6", "Fahrzeugmeldung verhindert Löschen aus einem älteren Stand", await DeleteRejected(fresh), "");
 
+        await DispatchChecks(services, checks);
         var before = await Enforcement.AsAccount(services, email, async svc => (await svc.GetRegistrationsForCollectionTour(Stock.NordId)).Count());
         await Store.Query(services, db => db.Registrations.Where(r => r.Id == id)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.RegistrationDate, new DateTime(2025,12,10,0,0,0,DateTimeKind.Utc))));
@@ -47,5 +48,45 @@ static class SeasonOperationsChecks
         var stops = await Enforcement.AsAccount(services, email, async svc => (await svc.GetRegistrationsForCollectionTour(Stock.NordId)).Count());
         checks.That("AC6", "Fremdes Aktionsjahr fehlt in Übersicht, Export und Abholungsliste", board.Pickups == 3 && stops == before - 1 &&
             (await Enforcement.AsAccount(services, email, svc => svc.GetPickupRows())).All(r => r.Id != id), "");
+    }
+
+    private static async Task DispatchChecks(IServiceProvider services, Checks checks)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var provider = scope.ServiceProvider;
+        await provider.GetRequiredService<SecurityService>().InitializeAsync(new AuthenticationState(
+            new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, Accounts.Orga)], "Pilot"))));
+        var factory = provider.GetRequiredService<IServiceScopeFactory>();
+        var access = provider.GetRequiredService<AccessService>();
+        var config = provider.GetRequiredService<IConfiguration>();
+        var runs = new CollectionRunService(factory, access, config);
+        var command = new DispatchService(factory, access, runs, config, new RunUpdates());
+        const string north = Stock.NordId, south = Stock.SuedId;
+        await command.Send(north, "Bitte melden");
+        var message = (await command.Radio(north, null)).Inbox.Single();
+        checks.That("AC6", "Fahrzeugnachrichten landen nur bei der gewählten Tour",
+            (await command.Radio(south, null)).Inbox.Count == 0, "");
+        await command.FromCrew(north, null, DispatchKind.Received, reply: message.Id);
+        await command.FromCrew(north, null, DispatchKind.Problem, "Zufahrt");
+        var problem = (await command.Read(0)).Pending.Single();
+        await command.Send(north, "Gelöst", problem.Id);
+        checks.That("AC6", "Bestätigte Nachrichten und gelöste Probleme bleiben nur im Protokoll",
+            (await command.Read(0)).Pending.Count == 0 && (await command.Read(0)).Total == 4, "");
+        var first = (await runs.LoadAsync(north)).Stops.First();
+        await runs.SetStatusAsync(first, CollectionStatus.Missing);
+        var missing = (await runs.LoadAsync(north)).Stops.First(s => s.Id == first.Id);
+        await command.Assign(south, [missing], true);
+        var moved = (await runs.LoadAsync(south)).Stops.Single(s => s.Id == first.Id);
+        checks.That("AC6", "Nachsammlung öffnet genau eine Abholung und sperrt die alte Tour",
+            moved.Status == CollectionStatus.Open && !(await runs.LoadAsync(north)).Stops.Any(s => s.Id == first.Id)
+            && !await runs.SetStatusAsync(missing, CollectionStatus.Collected), "");
+        var stale = false;
+        try { await command.Assign(north, [moved, missing], true); }
+        catch (SeasonException) { stale = true; }
+        checks.That("AC6", "Fehlerhafte Sammelzuteilungen bleiben ohne Teiländerungen",
+            stale && (await runs.LoadAsync(south)).Stops.Contains(moved), "");
+        await command.Assign(north, [moved], false);
+        checks.That("AC6", "Unterstützung behält die ursprüngliche Baumzahl",
+            (await runs.LoadAsync(north)).Stops.Single(s => s.Id == moved.Id).Trees == first.Trees, "");
     }
 }

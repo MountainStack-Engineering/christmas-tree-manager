@@ -73,7 +73,7 @@ public sealed record PickupRow
         CreatedAt = entity.CreatedAt,
         RegistrationPointId = entity.RegistrationPointId,
         RegistrationPointName = entity.RegistrationPoint.Name,
-        CollectionTourId = entity.Street.CollectionTour?.Id,
-        CollectionTourName = entity.Street.CollectionTour?.Name
+        CollectionTourId = entity.Assignment?.TourId ?? entity.Street.CollectionTour?.Id,
+        CollectionTourName = entity.Assignment?.Tour.Name ?? entity.Street.CollectionTour?.Name
     };
 }

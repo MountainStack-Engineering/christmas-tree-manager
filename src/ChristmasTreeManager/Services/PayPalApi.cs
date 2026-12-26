@@ -13,7 +13,7 @@ internal sealed record PayPalPayment(string Key, string TransactionId, DateTime 
     uint? Quantity, string Match, bool PayerAddress,
     DateTime PaidAt, string Account, bool IsDonation, bool MixedCart);
 
-internal sealed record PayPalReport(List<PayPalPayment> Payments, int Scanned, string[] Reversed);
+internal sealed record PayPalReport(List<PayPalPayment> Payments, int Scanned, string[] Reversed, DateTime? RefreshedAt = null);
 
 internal sealed class PayPalApi(IHttpClientFactory clients, IConfiguration config)
 {
@@ -61,6 +61,7 @@ internal sealed class PayPalApi(IHttpClientFactory clients, IConfiguration confi
 
         var end = Midnight(to.AddDays(1));
         if (end > now) end = now;
+        DateTime? refreshed = null;
         List<Transaction> rows = [];
         // Kürzere Teilfenster halten auch bei der Zeitumstellung die 31-Tage-Grenze ein.
         for (var start = Midnight(from); start < end;)
@@ -72,6 +73,12 @@ internal sealed class PayPalApi(IHttpClientFactory clients, IConfiguration confi
                     $"&fields=transaction_info,payer_info,shipping_info,cart_info&balance_affecting_records_only=Y&page_size=100&page={page}";
                 using var request = new HttpRequestMessage(HttpMethod.Get, path);
                 var result = await Send<Report>(client, request, token);
+                if (DateTimeOffset.TryParse(result.LastRefreshedDatetime, CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeUniversal, out var stamp) && stamp.UtcDateTime <= DateTime.UtcNow)
+                {
+                    var local = TimeZoneInfo.ConvertTime(stamp, Berlin).DateTime;
+                    if (refreshed == null || local < refreshed) refreshed = local;
+                }
                 var details = result.TransactionDetails ?? [];
                 if (details.Any(row => row?.TransactionInfo == null || row.CartInfo?.ItemDetails?.Any(item => item == null) == true)
                     || (details.Length == 0 && result.TotalItems > 0))
@@ -83,7 +90,7 @@ internal sealed class PayPalApi(IHttpClientFactory clients, IConfiguration confi
             }
             start = next;
         }
-        return Extract(rows, from, to, marker);
+        return Extract(rows, from, to, marker) with { RefreshedAt = refreshed };
     }
 
     private static DateTime Midnight(DateOnly day) => TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(TimeOnly.MinValue), Berlin);
@@ -172,7 +179,7 @@ internal sealed class PayPalApi(IHttpClientFactory clients, IConfiguration confi
     }
 
     private sealed record Credentials(string AccessToken);
-    private sealed record Report(Transaction[]? TransactionDetails, int TotalPages, int TotalItems);
+    private sealed record Report(Transaction[]? TransactionDetails, int TotalPages, int TotalItems, string? LastRefreshedDatetime);
     private sealed record Transaction(Info TransactionInfo, Shipping? ShippingInfo, Payer? PayerInfo, Cart? CartInfo);
     private sealed record Info(string TransactionId, string TransactionEventCode, string TransactionStatus, Money? TransactionAmount,
         string TransactionInitiationDate, string? TransactionSubject, string? TransactionNote, string? PaypalReferenceId);

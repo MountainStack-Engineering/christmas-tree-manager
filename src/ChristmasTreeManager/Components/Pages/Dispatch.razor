@@ -1,0 +1,189 @@
+@page "/einsatzleitung"
+@attribute [Authorize]
+@using ChristmasTreeManager.Data.Application
+@inherits DispatchPanel
+
+<PageTitle>Einsatzleitung – Aktion Christbaum</PageTitle>
+<div class="ctm-page command">
+    <header class="command-head">
+        <div><small>AKTION CHRISTBAUM · SAMMELTAG</small><h1 id="page-title">Einsatzleitung</h1></div>
+        <a class="ctm-btn" href="sammeltag"><CtmIcon Name="monitor" />Live-Übersicht</a>
+    </header>
+    @if (Error != null) { <div class="run-warning" role="alert">@Error</div> }
+    @if (Notice != null) { <div class="run-saved" role="status">@Notice</div> }
+    @if (data is { } day)
+    {
+        var problems = day.Pending.Where(e => e.Kind == DispatchKind.Problem).ToList();
+        var messages = day.Pending.Where(e => e.Kind == DispatchKind.Message).ToList();
+        var work = Filter(day).ToList();
+        <nav class="command-tabs" aria-label="Einsatzbereiche">
+            @foreach (var tab in new[] { "Meldungen", "Zuteilung", "Protokoll" })
+            {
+                <button aria-pressed="@(tab == section ? "true" : "false")" @onclick="() => section = tab">@tab
+                    @if (tab == "Meldungen" && problems.Count != 0) { <b>@problems.Count</b> }
+                </button>
+            }
+        </nav>
+        @if (section == "Meldungen")
+        {
+            <div class="command-pair">
+                <section class="ctm-card">
+                    <small>PROBLEMZENTRALE</small>
+                    <h2>@(problems.Count == 0 ? "Keine offenen Probleme" : $"{problems.Count} offen")</h2>
+                    @if (problems.Count == 0) { <p>Neue Meldungen der Fahrzeuge erscheinen hier automatisch.</p> }
+                    @foreach (var e in problems)
+                    {
+                        <article class="command-issue" @key="e.Id">
+                            <small>@Local(e.AtUtc) · @Name(e.TourId)</small>
+                            <strong>@e.Text</strong>
+                            <div>
+                                <button class="ctm-btn" @onclick="() => recipient = e.TourId">Antwort vorbereiten</button>
+                                <button class="ctm-btn" disabled="@Busy" @onclick="() => Resolve(e)">Als gelöst markieren</button>
+                            </div>
+                        </article>
+                    }
+                </section>
+                <section class="ctm-card">
+                    <small>AN EIN FAHRZEUG</small>
+                    <h2>Nachricht senden</h2>
+                    <select aria-label="Empfänger" @bind="recipient">
+                        <option value="">Fahrzeug wählen</option>
+                        @foreach (var t in day.Tours) { <option value="@t.Id">@t.Name · @t.Vehicle</option> }
+                    </select>
+                    <textarea disabled="@Busy" aria-label="Nachricht" maxlength="240" @bind="message" @bind:event="oninput" placeholder="Kurze Anweisung ohne Personendaten"></textarea>
+                    <button class="ctm-btn primary" disabled="@(Busy || recipient == "" || string.IsNullOrWhiteSpace(message))" @onclick="Send">Nachricht senden</button>
+                    @if (messages.Count > 0) { <h3>Noch unbestätigt</h3> }
+                    @foreach (var e in messages)
+                    {
+                        <article><small>@Local(e.AtUtc) · @Name(e.TourId)</small><strong>@e.Text</strong></article>
+                    }
+                </section>
+            </div>
+        }
+        else if (section == "Zuteilung")
+        {
+            <section class="ctm-card">
+                <h2>Nachsammlung &amp; Tourenausgleich</h2>
+                <p>Die Auswahl wechselt sofort auf die Zieltour. Fehlende Bäume sind dann wieder offen. Bereits gedruckte Listen bleiben unverändert.</p>
+                <div class="command-fields">
+                    <select aria-label="Auftrag" @bind="mode" @bind:after="Reset">
+                        <option>Nachsammlung</option><option>Unterstützung</option>
+                    </select>
+                    <select aria-label="Bisherige Tour" @bind="source" @bind:after="Reset">
+                        <option value="">Alle Touren</option>
+                        @foreach (var t in day.Tours) { <option value="@t.Id">@t.Name</option> }
+                    </select>
+                    <input type="search" aria-label="Adresse" placeholder="Straße oder Hausnummer" @bind="query" @bind:event="oninput" @bind:after="Reset" />
+                </div>
+                @if (Retry)
+                {
+                    <label class="command-check"><input type="checkbox" @bind="includeOpen" @bind:after="Reset" /> Auch offene Abholungen anzeigen</label>
+                }
+                <div class="command-fields">
+                    <select aria-label="Zieltour" @bind="target">
+                        <option value="">Ziel wählen</option>
+                        @foreach (var t in day.Tours.OrderBy(t => Open(t.Id)))
+                        {
+                            <option value="@t.Id">@t.Name · @t.Vehicle · @Open(t.Id) offen @day.States.GetValueOrDefault(t.Id)</option>
+                        }
+                    </select>
+                    <button class="ctm-btn primary" disabled="@(Busy || selected.Count == 0 || target == "" || !Retry && selected.Values.Any(s => s.TourId == target))" @onclick="Assign">
+                        @Trees(selected.Values) zuteilen
+                    </button>
+                </div>
+                @if (!Retry && selected.Values.Any(s => s.TourId == target))
+                {
+                    <p role="alert">Bitte ein anderes Fahrzeug zur Unterstützung wählen.</p>
+                }
+                @if (work.Count == 0) { <p>Keine passenden Abholungen.</p> }
+                else
+                {
+                    <label class="command-check"><input type="checkbox" checked="@(selected.Count == work.Count)" @onchange="e => ToggleAll(e, work)" /> Alle auswählen · @Trees(work)</label>
+                    <div class="command-work">
+                        @foreach (var s in work)
+                        {
+                            <label @key="s.Id" class="command-check">
+                                <input type="checkbox" checked="@selected.ContainsKey(s.Id)" @onchange="e => Toggle(e, s)" />
+                                <span><strong>@s.Address</strong> @s.City<small>@Name(s.TourId) · @(s.Status == CollectionStatus.Missing ? "Fehlt" : "Offen")</small></span>
+                                <b>@s.Trees <CtmIcon Name="tree" /></b>
+                            </label>
+                        }
+                    </div>
+                }
+            </section>
+        }
+        else
+        {
+            <section class="ctm-card">
+                <small>AKTUELLE AKTION · NEUESTE ZUERST</small>
+                <h2>Einsatzprotokoll</h2>
+                @if (day.Total == 0) { <p>Noch keine Meldungen.</p> }
+                @foreach (var e in day.History)
+                {
+                    <article class="command-line">
+                        <time>@Local(e.AtUtc)</time><strong>@Name(e.TourId)</strong>
+                        <span>@Kind(e.Kind)@e.Text</span>
+                    </article>
+                }
+                <div class="command-fields">
+                    <button class="ctm-btn" disabled="@(page == 0)" @onclick="() => Move(-1)">Neuer</button>
+                    <button class="ctm-btn" disabled="@((page+1)*DispatchService.PageSize >= day.Total)" @onclick="() => Move(1)">Älter</button>
+                </div>
+            </section>
+        }
+    }
+    else { <p role="status">Die Einsatzleitung ist noch nicht verfügbar. CTM prüft Zugriff und Verbindung.</p> }
+</div>
+
+@code {
+    private DispatchView? data;
+    private readonly Dictionary<string,RunStop> selected = new();
+    private int page;
+    private string section = "Meldungen", mode = "Nachsammlung", query = "", recipient = "", message = "", target = "", source = "";
+    private bool includeOpen;
+    private bool Retry => mode == "Nachsammlung";
+    private void Reset() => selected.Clear();
+    private void Move(int amount) { page += amount; Wake(); }
+    private long Open(string id) => data!.Work.Where(s => s.TourId == id && s.Status == CollectionStatus.Open).Sum(s => (long)s.Trees);
+    private string Name(string id) => data!.Tours.FirstOrDefault(t => t.Id == id)?.Name ?? "Entfernte Tour";
+    private static string Trees(IEnumerable<RunStop> rows)
+    {
+        var count = rows.Sum(s => (long)s.Trees);
+        return count == 1 ? "1 Baum" : $"{count} Bäume";
+    }
+    private static string Kind(DispatchKind kind) => kind switch
+    {
+        DispatchKind.Problem => "Problem · ", DispatchKind.Message => "Nachricht · ", DispatchKind.State => "Status · ", _ => ""
+    };
+    private IEnumerable<RunStop> Filter(DispatchView day) => day.Work.Where(s =>
+        (source == "" || source == s.TourId) && s.Address.Contains(query.Trim(), StringComparison.CurrentCultureIgnoreCase)
+        && (Retry ? includeOpen || s.Status == CollectionStatus.Missing : s.Status == CollectionStatus.Open))
+        .OrderByDescending(s => s.Status == CollectionStatus.Missing).ThenBy(s => s.Street).ThenBy(s => s.Number);
+    private void Toggle(ChangeEventArgs e, RunStop s)
+    {
+        if (e.Value is true) selected[s.Id] = s;
+        else selected.Remove(s.Id);
+    }
+    private void ToggleAll(ChangeEventArgs e, List<RunStop> rows)
+    {
+        Reset();
+        foreach (var s in rows) Toggle(e, s);
+    }
+    protected override async Task Read()
+    {
+        data = await Dispatch.Read(page);
+        if (selected.Values.Any(s => !data.Work.Contains(s)))
+        {
+            Reset();
+            if (!Busy) Error = "Die Auswahl hat sich geändert. Bitte neu auswählen.";
+        }
+    }
+    protected override void Clear() { data = null; Reset(); }
+    private Task Send() => Act(async () => { await Dispatch.Send(recipient, message); message = ""; }, "Nachricht gesendet.");
+    private Task Resolve(DispatchEntry e) => Act(() => Dispatch.Send(e.TourId, "Problem gelöst", e.Id), "Problem abgeschlossen.");
+    private Task Assign() => Act(async () =>
+    {
+        await Dispatch.Assign(target, selected.Values.ToArray(), Retry);
+        Reset();
+    }, "Zuteilung gespeichert und Fahrzeug informiert.");
+}

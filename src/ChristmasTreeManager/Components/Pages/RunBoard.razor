@@ -47,6 +47,7 @@ else
         }
         else if (tour.CanOperate)
         {
+            <VehicleRadio @key="(tour.Id, Crew?.Digest, tour.Vehicle)" Tour="tour" Crew="Crew" />
             <VehicleSharing @key="(tour.Id, tour.Vehicle)" Tour="tour" Crew="Crew" />
             <OfflineTour @key="tour.Id" Tour="tour" Stops="run.Stops" Crew="Crew" Reload="Refresh" />
         }
@@ -125,7 +126,7 @@ else
                         var ownTour = byTour[stop.TourId];
                         <article class="run-stop" @key="stop.Id" @ref="stopCard" tabindex="-1">
                             <div class="run-stop-top">
-                                <span>@(Overview ? ownTour.Name : $"Stopp {positions[stop.Id]}")</span>
+                                <span>@(Overview ? ownTour.Name : stop.AssignmentLabel ?? "Abholung")</span>
                                 <span class="run-badge @stop.Status">@Label(stop.Status)</span>
                             </div>
                             <h2>@stop.Address</h2>
@@ -220,7 +221,7 @@ else
                                 {
                                     <button class="run-row" aria-pressed="@(active?.Id == row.Id ? "true" : "false")" disabled="@(busy || editing != null)" @onclick="() => PickRow(row.Id)">
                                         <b style="background:@Color(row)">@positions[row.Id]</b>
-                                        <span><strong>@row.Address</strong><small>@(Overview ? byTour[row.TourId].Name + " · " : "")@Label(row.Status)@(row.Point == null ? " · Ohne Kartenpunkt" : "")</small></span>
+                                        <span><strong>@row.Address</strong><small>@(Overview ? byTour[row.TourId].Name + " · " : "")@(row.AssignmentLabel == null ? "" : row.AssignmentLabel + " · ")@Label(row.Status)@(row.Point == null ? " · Ohne Kartenpunkt" : "")</small></span>
                                         <span>@row.Trees <CtmIcon Name="pine" /></span>
                                     </button>
                                 }
