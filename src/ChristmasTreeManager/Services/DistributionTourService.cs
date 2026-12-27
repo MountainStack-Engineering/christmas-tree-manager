@@ -133,13 +133,22 @@ internal sealed class DistributionTourService(ApplicationDbContext context, Acce
     public async Task<DistributionTourDetail?> GetDistributionTourDetail(string id, CancellationToken cancellationToken = default)
     {
         var tour = await GetDistributionTourById(id, cancellationToken);
-        return tour is null ? null : new(tour, await GetDistributionTourStreets(id, cancellationToken));
+        if (tour is null) return null;
+        var streets = await GetDistributionTourStreets(id, cancellationToken);
+        var year = ExportNames.Year(configuration);
+        var key = DistributionTourExport.StreetKey(streets);
+        var route = await _context.FlyerRoutes.AsNoTracking().SingleOrDefaultAsync(
+            r => r.Year == year && r.TourId == id && r.StreetKey == key, cancellationToken);
+        return new(tour, streets) { Route = route };
     }
 
     public async Task<DistributionTourExport?> GetDistributionTourExport(string distributionTourId, CancellationToken cancellationToken = default)
     {
         var detail = await GetDistributionTourDetail(distributionTourId, cancellationToken);
-        return detail is null ? null : DistributionTourExport.Create(detail.Tour, detail.Streets.ToList());
+        if (detail is null) return null;
+        var export = DistributionTourExport.Create(detail.Tour, detail.Streets.ToList());
+        export.Route = detail.Route;
+        return export;
     }
 
     /// <summary>Alle druckbaren Zetteltouren mit ihren Straßen in einer Abfrage, jeweils nach Namen und ID.</summary>
@@ -147,7 +156,7 @@ internal sealed class DistributionTourService(ApplicationDbContext context, Acce
     {
         await Require(Rights.FlyersRead);
         var streets = FlyerStreets(_context.Streets.AsNoTracking());
-        return await _context.DistributionTours.AsNoTracking().AsSingleQuery()
+        var tours = await _context.DistributionTours.AsNoTracking().AsSingleQuery()
             .Where(tour => tour.Streets.Any() && (tour.Name != "Kein Austragen" ||
                 tour.Streets.Any(street => street.DistributionTourFormCount > 0)))
             .OrderBy(tour => tour.Name).ThenBy(tour => tour.Id)
@@ -160,6 +169,16 @@ internal sealed class DistributionTourService(ApplicationDbContext context, Acce
                     .OrderBy(street => street.Name).ThenBy(street => street.Id).ToList()
             })
             .ToListAsync(cancellationToken);
+
+        // Karten separat laden, damit ein Bild nur einmal je Tour übertragen wird.
+        var year = ExportNames.Year(configuration);
+        var ids = tours.Select(t => t.Id!).ToArray();
+        var routes = await _context.FlyerRoutes.AsNoTracking().Where(r => r.Year == year && ids.Contains(r.TourId))
+            .ToDictionaryAsync(r => r.TourId, cancellationToken);
+        foreach (var tour in tours)
+            if (routes.TryGetValue(tour.Id!, out var route) && route.StreetKey == DistributionTourExport.StreetKey(tour.Streets))
+                tour.Route = route;
+        return tours;
     }
 
     /// <summary>Tourübersicht für den Sammeldruck, mit der Anzahl nicht zugeordneter Straßen nur mit Straßenrecht.</summary>

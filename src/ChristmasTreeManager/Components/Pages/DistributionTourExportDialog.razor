@@ -74,6 +74,11 @@ else
     }
     else
     {
+        @if (format == Pdf)
+        {
+            <p class="ctm-muted">@(detail is null ? "Beide Exemplare enthalten die passenden Routenpläne, sofern hinterlegt."
+                : detail.Route is null ? "Für diese Einteilung liegt kein aktueller Routenplan vor." : "Mit Routenplan auf beiden Exemplaren.")</p>
+        }
         <div class="export-caption">
             <strong>Vorschau</strong>
             <span>@(detail is null ? "Nach Namen" : "Nach Straßennamen")</span>

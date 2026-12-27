@@ -1128,7 +1128,7 @@ static class Enforcement
         await Grants.SwitchOn(app);
         await Store.Query(services, async db =>
         {
-            for (var i = 0; i < 10; i++)
+            for (var i = 0; i < 50; i++)
                 db.CollectionTours.Add(new CollectionTourEntity { Id = $"ex-tour-west-{i}", Name = $"Tour West {i}" });
             return await db.SaveChangesAsync();
         });
@@ -1150,7 +1150,7 @@ static class Enforcement
         // Blättern nach dem Entzug von „Sammeltouren lesen“: die Zugriffsmeldung statt der zweiten Seite.
         await using (var list = await Open<CollectionTours>(services, app, blaettern, "collection-tours"))
         {
-            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            await list.WaitFor(() => TourRows(list).Count == 50, "Die erste Seite der Tourliste ist geladen");
             var revoked = await Change("Touren blättern", all, null);
             await list.Click(list.NativeButton("Weiter"));
             checks.That("AC2", "Offene Sammeltourenliste: Nach dem Entzug von „Sammeltouren lesen“ zeigt „Weiter“ „Kein Zugriff …“ und keine Tour",
@@ -1162,9 +1162,9 @@ static class Enforcement
         // Größere Seitenlänge nach dem Wechsel auf „Zugeordnete Touren“: nur die zugeordnete Tour Nord.
         await using (var list = await Open<CollectionTours>(services, app, laenge, "collection-tours"))
         {
-            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            await list.WaitFor(() => TourRows(list).Count == 50, "Die erste Seite der Tourliste ist geladen");
             var narrowed = await Change("Touren Seitenlänge", all, Rights.ClaimValue(Rights.ToursRead, Rights.AssignedTours));
-            await list.Dispatch(list.Tree().ById("tour-page-size")!, "onchange", new ChangeEventArgs { Value = "50" });
+            await list.Dispatch(list.Tree().ById("tour-page-size")!, "onchange", new ChangeEventArgs { Value = "100" });
             checks.That("AC2", "Offene Sammeltourenliste: Nach dem Wechsel auf „Zugeordnete Touren“ zeigt die größere Seitenlänge nur Tour Nord",
                 narrowed && TourRows(list).SequenceEqual([Stock.NordId]) && !Text(list).Contains("Tour West", StringComparison.Ordinal) && list.Errors.Count == 0,
                 $"[{string.Join(", ", TourRows(list))}] {list.ErrorText}");
@@ -1198,7 +1198,7 @@ static class Enforcement
 
         await using (var list = await Open<CollectionTours>(services, app, zwischenWeiter, "collection-tours"))
         {
-            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            await list.WaitFor(() => TourRows(list).Count == 50, "Die erste Seite der Tourliste ist geladen");
             var shown = TourRows(list);
             var revoked = await Change("Touren Zwischenstand Weiter", all, null);
             var (held, during) = await Held(list, () => list.ClickWithoutWaiting(list.NativeButton("Weiter")));
@@ -1210,13 +1210,13 @@ static class Enforcement
 
         await using (var list = await Open<CollectionTours>(services, app, zwischenLaenge, "collection-tours"))
         {
-            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            await list.WaitFor(() => TourRows(list).Count == 50, "Die erste Seite der Tourliste ist geladen");
             var shown = TourRows(list);
             var narrowed = await Change("Touren Zwischenstand Länge", all, Rights.ClaimValue(Rights.ToursRead, Rights.AssignedTours));
             var (held, during) = await Held(list, async () =>
             {
                 var select = list.Tree().ById("tour-page-size")!;
-                _ = list.Dispatch(select, "onchange", new ChangeEventArgs { Value = "50" });
+                _ = list.Dispatch(select, "onchange", new ChangeEventArgs { Value = "100" });
                 await Task.Delay(100);
             });
             await list.WaitFor(() => TourRows(list).SequenceEqual([Stock.NordId]), "Nach der Prüfung zeigt die Liste nur Tour Nord");
@@ -1227,9 +1227,9 @@ static class Enforcement
 
         await using (var list = await Open<CollectionTours>(services, app, zwischenSuche, "collection-tours"))
         {
-            await list.WaitFor(() => TourRows(list).Count == 10, "Die erste Seite der Tourliste ist geladen");
+            await list.WaitFor(() => TourRows(list).Count == 50, "Die erste Seite der Tourliste ist geladen");
             var shown = TourRows(list);
-            var hidden = Enumerable.Range(0, 10).Select(i => $"ex-tour-west-{i}").First(id => !shown.Contains(id));
+            var hidden = Enumerable.Range(0, 50).Select(i => $"ex-tour-west-{i}").First(id => !shown.Contains(id));
             var name = $"Tour West {hidden["ex-tour-west-".Length..]}";
             var revoked = await Change("Touren Zwischenstand Suche", all, null);
             var (held, during) = await Held(list, async () =>

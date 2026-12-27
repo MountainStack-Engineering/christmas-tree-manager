@@ -237,8 +237,8 @@ static class DistributionExamples
         {
             var service = new ApplicationDbService(db, scope.ServiceProvider.GetRequiredService<AccessService>());
             var tours = await service.GetDistributionTourExports();
-            checks.That("P4-K3", "Der Sammeldruck liest 28 Touren mit 450 Straßen in genau einem SQL-Befehl",
-                commands == 1 && tours.Count == 28 && tours.Sum(tour => tour.Streets.Count) == 450, $"{commands} SQL-Befehle");
+            checks.That("P4-K3", "Der Sammeldruck liest 28 Touren mit 450 Straßen und Routen in zwei SQL-Befehlen",
+                commands == 2 && tours.Count == 28 && tours.Sum(tour => tour.Streets.Count) == 450, $"{commands} SQL-Befehle");
         }
         var elapsed = Stopwatch.StartNew();
         var file = await Download(services, CombinedPdfAddress);
@@ -430,6 +430,31 @@ static class DistributionExamples
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbService>();
         var year = ExportNames.Year(scope.ServiceProvider.GetService<Microsoft.Extensions.Configuration.IConfiguration>());
+        var tour = (await db.GetDistributionTourExport(Stock.OstId))!;
+        await Store.Query(services, async data =>
+        {
+            data.FlyerRoutes.Add(new FlyerRoute
+            {
+                TourId = Stock.OstId, Year = year, StreetKey = DistributionTourExport.StreetKey(tour.Streets),
+                Summary = "Beispielroute", Directions = "Start am Platz",
+                Map = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+            });
+            return await data.SaveChangesAsync();
+        });
+        var single = await db.GetDistributionTourExport(Stock.OstId);
+        var bulk = await db.GetDistributionTourExports();
+        using var pdf = new MemoryStream(DistributionTourSheet.Render(bulk));
+        checks.That("P4-K3", "Zetteltour mit passender Route im Einzel- und Sammeldruck auf beiden Hälften",
+            single?.Route?.Summary == "Beispielroute" && bulk.Count(t => t.Route != null) == 1
+            && PdfText.Pages(pdf).SelectMany(p => p).Count(r => r.Text == "Start am Platz") == 2);
+        await Store.Query(services, async data =>
+        {
+            (await data.FlyerRoutes.SingleAsync()).StreetKey = "vor der Umteilung";
+            return await data.SaveChangesAsync();
+        });
+        checks.That("P4-K3", "Veraltete Routen erscheinen in keinem PDF",
+            (await db.GetDistributionTourExport(Stock.OstId)) is { Route: null }
+            && (await db.GetDistributionTourExports()).All(t => t.Route is null));
         var first = await db.SaveFlyerResult(Stock.OstId, year, 30, 115, 3, null);
         var corrected = await db.SaveFlyerResult(Stock.OstId, year, 30, 121, 0, first.Revision);
         var rejected = 0;
@@ -1347,7 +1372,7 @@ static class DistributionExamples
         var migrations = await Store.Query(services, db => Task.FromResult(db.Database.GetMigrations().ToList()));
         var columns = (string.Join(",", ExportService.GetProperties(typeof(DistributionTour)).Select(column => column.Key)), string.Join(",", ExportService.GetProperties(typeof(Street)).Select(column => column.Key)));
         checks.That("P4-K4", "G2: Einsatz und Deckblätter haben eigene Migrationen, die Zettel-Exporte behalten 7 und 16 Spalten",
-            migrations.SequenceEqual(["20240104124449_Initial", "20240104225724_AddHousnumberPostfix", "20240106204445_AddTeamLeader", "20240107220741_AddFormCount", "20261225134520_CollectionProgress", "20261225141612_TourAccess", "20261225143037_TourPin", "20261225152420_TourCovers", "20261225154259_PayPalImports", "20261225161139_PayPalDonations", "20261225170101_SeasonReports", "20261225221942_PayPalDismissal", "20261226065420_SeasonOperations", "20261226125837_RunDispatch", "20261226160137_RegistrationParts", "20261227105029_FlyerResults"])
+            migrations.SequenceEqual(["20240104124449_Initial", "20240104225724_AddHousnumberPostfix", "20240106204445_AddTeamLeader", "20240107220741_AddFormCount", "20261225134520_CollectionProgress", "20261225141612_TourAccess", "20261225143037_TourPin", "20261225152420_TourCovers", "20261225154259_PayPalImports", "20261225161139_PayPalDonations", "20261225170101_SeasonReports", "20261225221942_PayPalDismissal", "20261226065420_SeasonOperations", "20261226125837_RunDispatch", "20261226160137_RegistrationParts", "20261227105029_FlyerResults", "20261227111735_FlyerRoutes"])
             && columns == (ListHeader, StreetHeader), $"{Shown(migrations)} {columns.Item1}");
 
         // Die englischen Resttexte und alten Namen der bisherigen Seiten kommen nicht mehr vor.

@@ -171,6 +171,38 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                         });
                 });
 
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.FlyerRoute", b =>
+                {
+                    b.Property<int>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TourId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Directions")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Map")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("StreetKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Year", "TourId");
+
+                    b.ToTable("FlyerRoutes", t =>
+                        {
+                            t.HasTrigger("FlyerRoutes_Trigger");
+                        });
+                });
+
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.PayPalImportEntity", b =>
                 {
                     b.Property<string>("PaymentKey")
