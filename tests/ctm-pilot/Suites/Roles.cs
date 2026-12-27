@@ -607,6 +607,29 @@ static class RoleRights
                     team.Owner == "Team Nord" && team.AssigneeId == null && team.NotifyUtc == null && team.RetryUtc == null
                     && !team.AssignmentPending && CampaignBoard.Alert(team, due));
                 await board.Delete(team);
+
+                var accountTask = new CampaignTask { Id = Guid.NewGuid(), AssigneeId = "a" };
+                var shared = new CampaignTask { Id = Guid.NewGuid(), Owner = " Mayer / Öttl " };
+                var sample = new TaskList(year, null, [
+                    accountTask, shared, direct,
+                    new() { Id = Guid.NewGuid(), Owner = "MAYER" },
+                    new() { Id = Guid.NewGuid(), Owner = "Alle" },
+                    new() { Id = Guid.NewGuid() }
+                ], new() { ["a"] = "anna.oettl@example.org" }, false);
+                var options = TaskPersonFilter.Create(sample);
+                checks.That("E2", "Personenfilter fasst eindeutige Namen und gemeinsame Aufgaben zusammen",
+                    options.Single(p => p.Label == "Anna Oettl").TaskIds.SetEquals([accountTask.Id, shared.Id])
+                    && options.Single(p => p.Label == "Mayer").TaskIds.Count == 2
+                    && options.Single(p => p.Label == external).TaskIds.SetEquals([direct.Id])
+                    && options.Any(p => p.Label == "Nicht zugewiesen") && options.Any(p => p.Label == "Team „Alle“")
+                    && shared.AssigneeId == null && shared.NotifyUtc == null);
+                sample.People["b"] = "ben.oettl@example.org";
+                sample.Items.Add(new() { Id = Guid.NewGuid(), AssigneeId = "b" });
+                var ambiguous = TaskPersonFilter.Create(sample);
+                checks.That("E2", "Gleiche Nachnamen bleiben getrennt, unklare Freitexte werden keinem Konto zugerechnet",
+                    ambiguous.Single(p => p.Label == "Öttl").TaskIds.SetEquals([shared.Id])
+                    && ambiguous.Single(p => p.Label == "Anna Oettl").TaskIds.SetEquals([accountTask.Id])
+                    && ambiguous.Single(p => p.Label == "Ben Oettl").TaskIds.Count == 1);
             }
 
             // Das Profil ändert das Passwort wie heute: das Formular der Profilseite, mit dem Cookie des Kontos.
