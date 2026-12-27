@@ -7,6 +7,7 @@ namespace ChristmasTreeManager.Services;
 internal sealed record TaskList(int Year, string? UserId, List<CampaignTask> Items,
     Dictionary<string, string> People, bool Closed)
 {
+    internal ILookup<Guid, TaskFileInfo> Files { get; init; } = Enumerable.Empty<TaskFileInfo>().ToLookup(f => Guid.Empty);
     internal string Responsible(CampaignTask item) => item.AssigneeId == null
         ? item.Owner : TaskRecipient.Address(item.AssigneeId, People) ?? "Konto nicht verfügbar";
 }
@@ -58,8 +59,15 @@ internal sealed class CampaignBoard(IServiceScopeFactory scopes, AccessService a
             .OrderBy(t => t.Position).ThenBy(t => t.Id).ToListAsync();
         var closed = await db.SeasonReports.AnyAsync(r => r.Year == year);
         var needPeople = includePeople || rows.Any(t => t.AssigneeId != null && !TaskRecipient.IsDirect(t.AssigneeId));
-        return new(year, actor.UserId, rows,
+        var list = new TaskList(year, actor.UserId, rows,
             needPeople ? await People(scope.ServiceProvider.GetRequiredService<IdentityDbContext>(), config) : [], closed);
+        if (!includePeople) return list;
+        var files = await (from f in db.TaskAttachments
+                           join t in db.CampaignTasks on f.TaskId equals t.Id
+                           where t.Year == year
+                           orderby f.Name, f.Id
+                           select new { f.TaskId, Info = new TaskFileInfo(f.Id, f.Name, f.Size) }).ToListAsync();
+        return list with { Files = files.ToLookup(f => f.TaskId, f => f.Info) };
     }
 
     private static void Schedule(CampaignTask t, bool assignment)
@@ -74,7 +82,7 @@ internal sealed class CampaignBoard(IServiceScopeFactory scopes, AccessService a
     }
 
     // A null input leaves the stored assignment untouched, including legacy names and account links.
-    internal Task Save(CampaignTask draft, string? responsible) => Write(draft, async (db, identity, actor, row) =>
+    internal Task Save(CampaignTask draft, string? responsible, TaskFiles? files = null) => Write(draft, async (db, identity, actor, row) =>
     {
         if (draft.Title.Trim().Length is < 1 or > 160 || draft.Notes.Length > 4000)
             throw new SeasonException("Bitte einen Titel und kürzere Angaben verwenden.");
@@ -112,7 +120,9 @@ internal sealed class CampaignBoard(IServiceScopeFactory scopes, AccessService a
         row.AssigneeId = person;
         row.DueUtc = DateTime.SpecifyKind(draft.DueUtc, DateTimeKind.Utc);
         row.LeadMinutes = draft.LeadMinutes;
-        if (changed || row.MailFailed) Schedule(row, assigned || row.AssignmentPending);
+        if (files != null) await files.Apply(db, row.Id);
+        if (changed || (row.MailFailed && (files == null || files.Added.Count + files.Removed.Count == 0)))
+            Schedule(row, assigned || row.AssignmentPending);
         row.Revision = Guid.NewGuid();
     }, create: draft.Id == Guid.Empty);
 

@@ -608,6 +608,54 @@ static class RoleRights
                     && !team.AssignmentPending && CampaignBoard.Alert(team, due));
                 await board.Delete(team);
 
+                var additions = new TaskFiles();
+                additions.Added.Add(new("Laufkarte.pdf", "%PDF-1.7\nTest\n%%EOF"u8.ToArray()));
+                await board.Save(draft, external, additions);
+                var withFiles = await board.Load();
+                var attached = withFiles.Items.Single();
+                var file = withFiles.Files[attached.Id].Single();
+                checks.That("E2", "Anhänge werden zusammen mit der Aufgabe gespeichert, die Startseite lädt keine Dateien",
+                    file.Name == "Laufkarte.pdf" && file.Size == additions.Added.Single().Content.Length &&
+                    !(await board.Load(false)).Files.Any());
+                using var signedIn = app.Client(app.UiCookie);
+                using var anonymous = app.Client();
+                using var attachment = await signedIn.GetAsync(file.Url(attached.Id));
+                using var deniedAttachment = await anonymous.GetAsync(file.Url(attached.Id));
+                using var wrongTask = await signedIn.GetAsync(file.Url(Guid.NewGuid()));
+                checks.That("E2", "Download nur angemeldet und mit passender Aufgabe, als Datei ohne Zwischenspeicherung",
+                    attachment.StatusCode == HttpStatusCode.OK && attachment.Headers.CacheControl?.NoStore == true
+                    && attachment.Content.Headers.ContentDisposition?.DispositionType == "attachment"
+                    && (await attachment.Content.ReadAsByteArrayAsync()).SequenceEqual(additions.Added.Single().Content)
+                    && deniedAttachment.StatusCode == HttpStatusCode.Unauthorized && wrongTask.StatusCode == HttpStatusCode.NotFound,
+                    $"Download={attachment.StatusCode}, ohne Konto={deniedAttachment.StatusCode}, andere Aufgabe={wrongTask.StatusCode}");
+                var changes = new TaskFiles();
+                changes.Removed.Add(file.Id);
+                changes.Added.Add(new("falsch.pdf", "kein PDF"u8.ToArray()));
+                var blocked = false;
+                try { await board.Save(attached, null, changes); } catch (SeasonException) { blocked = true; }
+                var afterInvalid = await board.Load();
+                checks.That("E2", "Ein ungültiger Anhang lässt Datei und Aufgabe unverändert",
+                    blocked && afterInvalid.Items.Single().Revision == attached.Revision &&
+                    afterInvalid.Files[attached.Id].Single() == file);
+                changes.Added.Clear();
+                changes.Added.Add(new("Karte.pdf", additions.Added.Single().Content));
+                await board.Save(attached, null, changes);
+                var replaced = await board.Load();
+                var replacement = replaced.Items.Single();
+                checks.That("E2", "Anhänge ersetzen ändert weder Versand noch Termin",
+                    replaced.Files[replacement.Id].Single().Name == "Karte.pdf" &&
+                    replacement.NotifyUtc == attached.NotifyUtc && replacement.AssignmentPending == attached.AssignmentPending
+                    && replacement.DueUtc == attached.DueUtc);
+                await board.Delete(replacement);
+                checks.That("E2", "Das Löschen der Aufgabe entfernt auch ihre Datei",
+                    !await Store.Query(services, db => db.TaskAttachments.AnyAsync(a => a.TaskId == replacement.Id)));
+                var invalidFiles = new[] { ("../Hinweis.pdf", 16L), ("Bild.jpg", 0L), ("seite.html", 10L),
+                    ("x.pdf", TaskFiles.MaxFile + 1L), ("x.pdf\r\nX.pdf", 11L) };
+                int invalidCount = 0;
+                foreach (var bad in invalidFiles)
+                    try { TaskFiles.CheckName(bad.Item1, bad.Item2); } catch (SeasonException) { invalidCount++; }
+                checks.That("E2", "Nur erlaubte Dateinamen, Typen und Größen werden akzeptiert", invalidCount == invalidFiles.Length);
+
                 var accountTask = new CampaignTask { Id = Guid.NewGuid(), AssigneeId = "a" };
                 var shared = new CampaignTask { Id = Guid.NewGuid(), Owner = " Mayer / Öttl " };
                 var sample = new TaskList(year, null, [
