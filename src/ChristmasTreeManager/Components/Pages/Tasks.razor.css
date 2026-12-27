@@ -41,6 +41,18 @@ progress::-webkit-progress-value { background:#ffda4a; }
 .notes { white-space:pre-line; }
 .confirm { display:grid; gap:.8rem; padding:1rem; background:#fff1ec; border-radius:.65rem; }
 .editor { scroll-margin-top:6rem; }
+.attachments { display:grid; gap:.55rem; min-width:0; }
+.attachments small { color:var(--muted); line-height:1.45; }
+.attachment { display:flex; align-items:center; justify-content:space-between; gap:.6rem; min-height:46px; border-radius:.65rem; background:#f7f4f2; padding:.45rem .75rem; }
+.attachment > span { min-width:0; overflow-wrap:anywhere; }
+.attachment small { display:block; }
+.attachment .removed { text-decoration:line-through; }
+.attachment .ctm-btn { width:auto; flex:none; }
+a.attachment,.title .file-count,.file-error { color:var(--accent); }
+.title .file-count { display:flex; gap:.35rem; align-items:center; font-weight:650; }
+.tasks .pick-file { display:flex; align-items:center; justify-content:center; gap:.4rem; position:relative; border:1px dashed var(--accent); border-radius:.65rem; min-height:50px; color:var(--accent); background:#fff8f6; }
+.pick-file:focus-within { outline:3px solid currentColor; outline-offset:2px; }
+.pick-file ::deep input[type=file] { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
 @media(max-width:1000px) {
     .filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .filters .person { grid-column:1/-1; }

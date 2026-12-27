@@ -635,6 +635,36 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                         });
                 });
 
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.TaskAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Size")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskId");
+
+                    b.ToTable("TaskAttachments", t =>
+                        {
+                            t.HasTrigger("TaskAttachments_Trigger");
+                        });
+                });
+
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.TourCoverEntity", b =>
                 {
                     b.Property<string>("Id")
@@ -774,6 +804,15 @@ namespace ChristmasTreeManager.Infrastructure.Sqlite.Migrations.Application
                     b.Navigation("CollectionTour");
 
                     b.Navigation("DistributionTour");
+                });
+
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.TaskAttachment", b =>
+                {
+                    b.HasOne("ChristmasTreeManager.Data.Application.CampaignTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.TourCoverEntity", b =>
