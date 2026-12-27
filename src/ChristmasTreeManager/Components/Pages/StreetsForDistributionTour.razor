@@ -49,6 +49,16 @@ else
             </div>
         </div>
 
+        @if (detail.Route is { } route)
+        {
+            <details class="ctm-card">
+                <summary><strong>Routenplan</strong> · @route.Summary</summary>
+                <img style="width:100%;max-width:1080px;display:block;margin:1rem auto" alt="Routenverlauf mit nummerierten Einstiegspunkten"
+                     src="data:image/jpeg;base64,@Convert.ToBase64String(route.Map)" />
+                <small>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a></small>
+                <p>@route.Directions</p>
+            </details>
+        }
         @if (detail.FormCount > 0)
         {
             <DistributionResult @key="DistributionTourId" TourId="@DistributionTourId" Planned="@detail.FormCount"

@@ -46,6 +46,17 @@ internal static class DistributionTourSheet
                         });
                     }
                 });
+                if (tour.Route is { } route)
+                {
+                    Pair(body.Item().ShowEntire(), half => half.Column(plan =>
+                    {
+                        plan.Item().Text(route.Summary).Bold().FontColor(Red).FontSize(10);
+                        plan.Item().PaddingVertical(3).Image(route.Map).FitWidth();
+                        plan.Item().Text("© OpenStreetMap-Mitwirkende · openstreetmap.org/copyright").FontSize(7);
+                        plan.Item().PaddingTop(4).Text(route.Directions).FontSize(9);
+                        plan.Item().PaddingTop(8).Text("Dauer ______ min       Zettel übrig ______").Bold().FontSize(9);
+                    }));
+                }
             });
         })));
         return Document.Merge(documents).UseOriginalPageNumbers().GeneratePdf();

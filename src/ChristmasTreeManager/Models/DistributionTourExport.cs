@@ -1,4 +1,8 @@
-﻿namespace ChristmasTreeManager.Models;
+﻿using System.Security.Cryptography;
+using System.Text;
+using ChristmasTreeManager.Data.Application;
+
+namespace ChristmasTreeManager.Models;
 
 public class DistributionTourExport
 {
@@ -9,6 +13,16 @@ public class DistributionTourExport
     public string Staff { get; set; } = string.Empty;
 
     public List<Street> Streets { get; set; } = [];
+
+    internal FlyerRoute? Route { get; set; }
+
+    // Umteilungen und neue Hausnummernbereiche machen einen gespeicherten Plan ungültig.
+    internal static string StreetKey(IEnumerable<Street> streets)
+    {
+        var rows = streets.OrderBy(s => s.Id, StringComparer.Ordinal).Select(s => FormattableString.Invariant(
+            $"{s.Id}|{s.Name}|{s.ZipCode}|{s.City}|{s.District}|{s.LowestHouseNumber}|{s.HighestHouseNumber}|{s.DistributionTourFormCount}"));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', rows))));
+    }
 
     public static DistributionTourExport Create(DistributionTour tour, List<Street> streets)
     {

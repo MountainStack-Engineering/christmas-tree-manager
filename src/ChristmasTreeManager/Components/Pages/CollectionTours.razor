@@ -119,14 +119,14 @@ else
 @code {
     private List<CollectionTourSummary>? tours;
     private string search = "";
-    private int pageSize = 10;
+    private int pageSize = 50;
     private int page;
     private string? denied;
 
     // Die gewünschte Suche, Seite und Seitenlänge. Die Tabelle übernimmt sie erst zusammen mit den frisch gelesenen
     // Touren: Ein Zwischenrender während der Prüfung zeigt so nur die schon gezeigten Zeilen, nie neue aus dem alten Stand.
     private string pendingSearch = "";
-    private int pendingPageSize = 10;
+    private int pendingPageSize = 50;
     private int pendingPage;
     private int loads;
 

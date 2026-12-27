@@ -10,7 +10,7 @@ internal sealed record ReviewPage(int Count, List<ReviewLine> Items);
 
 internal sealed class OperationsReview(IServiceScopeFactory scopes, AccessService access, IConfiguration configuration)
 {
-    internal const int Size = 12;
+    internal const int Size = 50;
     internal async Task<ReviewPage> Read(bool history, int page)
     {
         var user = await access.CurrentAsync();

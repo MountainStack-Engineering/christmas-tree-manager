@@ -683,8 +683,8 @@ static class CollectionExamples
             nord.UpdatedBy = "Arno Geändert";
             nord.CreatedAt = new DateTime(2026, 8, 2);
             nord.UpdatedAt = new DateTime(2026, 12, 8);
-            for (var i = 0; i < 10; i++)
-                db.CollectionTours.Add(new CollectionTourEntity { Id = $"ex-tour-west-{i}", Name = $"Tour West {i}" });
+            for (var i = 0; i < 50; i++)
+                db.CollectionTours.Add(new CollectionTourEntity { Id = $"ex-tour-west-{i}", Name = $"Tour West {i:D2}" });
             return await db.SaveChangesAsync();
         });
         await using var list = await List(services);
@@ -698,9 +698,9 @@ static class CollectionExamples
         {
             var audit = await Store.Query(services, db => db.CollectionTours.Where(tour => tour.Id == Stock.NordId)
                 .Select(tour => new { tour.CreatedAt, tour.UpdatedAt }).SingleAsync());
-            var paged = TourRows().Count() == 10;
+            var paged = TourRows().Count() == 50;
             await list.ClickWithoutWaiting(list.NativeButton("Weiter"));
-            paged &= TourRows().Count() == 2 && TourRows().First().Text().Contains("Tour West 8");
+            paged &= TourRows().Count() == 2 && TourRows().First().Text().Contains("Tour West 48");
             await list.Type("TourSearch", "arno geändert");
             checks.That("P2-K2", "Tourliste zeigt Auditdaten, blättert und filtert nach Änderungsangaben",
                 paged && list.LabelOf("tour-search") == "Sammeltouren suchen"
@@ -709,7 +709,7 @@ static class CollectionExamples
             var export = await Export(services, list, "CSV");
             var (_, rows) = await ReadCsv(export.File);
             checks.That("P2-K3", "Tourlistenexport umfasst trotz Suche und Seitenwechsel alle Touren",
-                export.Count == 12 && PreviewMatches(export, rows));
+                export.Count == 52 && PreviewMatches(export, rows));
         }
 
         await SeedContactPickups(services);
