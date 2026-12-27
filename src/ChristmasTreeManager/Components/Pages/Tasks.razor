@@ -44,7 +44,7 @@
         @if (data.Closed) { <p>Die Saison ist abgeschlossen.</p> }
         <details class="mail" open="@(Mailbox.Reconnect || MailState == "denied")">
             <summary><strong>E-Mail</strong> · @(Mailbox.Reconnect ? "Erneut verbinden" : Mailbox.Connected ? "Verbunden" : "Nicht verbunden")</summary>
-            <p>Nur ausdrücklich ausgewählte CTM-Konten erhalten bei Zuweisung und zum Erinnerungstermin eine E-Mail. Bis zur Verbindung warten diese Nachrichten in CTM. Erledigte Aufgaben sind ausgenommen.</p>
+            <p>Bei einer E-Mail-Adresse verschickt CTM die Zuweisung und die eingestellte Erinnerung. Namen und Teams erhalten keine E-Mail. Bis zur Verbindung warten die Nachrichten in CTM. Erledigte Aufgaben sind ausgenommen.</p>
             @if (canConnect && MicrosoftLogin.Enabled(Config))
             {
                 <p>Hier gibst du dein MountainStack-Postfach für den automatischen Versand der Aufgabenmails frei. Die Verbindung gilt für das ganze Team.</p>
@@ -68,13 +68,17 @@
                 <h2>@(task.Id == Guid.Empty ? "Neue Aufgabe" : "Aufgabe bearbeiten")</h2>
                 <form class="fields" @onsubmit="Save" @onsubmit:preventDefault>
                     <label class="wide">Aufgabe<input @ref="titleField" required maxlength="160" @bind="task.Title" /></label>
-                    <label>Zuständig<input maxlength="120" placeholder="Name oder Team" @bind="task.Owner" /></label>
-                    <label>CTM-Konto für E-Mail
-                        <select @bind="task.AssigneeId">
-                            <option value="">Kein Versand</option>
-                            @foreach (var p in data.People) { <option value="@p.Key">@p.Value</option> }
-                        </select>
-                    </label>
+                    <div class="wide responsible">
+                        <label for="task-owner">Zuständig</label>
+                        <input id="task-owner" list="task-accounts" placeholder="Name, Team oder E-Mail-Adresse"
+                               autocomplete="off" autocapitalize="off" spellcheck="false"
+                               aria-describedby="recipient-help" aria-invalid="@(InvalidEmail ? "true" : "false")"
+                               @bind="responsible" @bind:event="oninput" />
+                        <datalist id="task-accounts">
+                            @foreach (var address in data.People.Values) { <option value="@address">CTM-Konto</option> }
+                        </datalist>
+                        <small id="recipient-help" role="status">@RecipientHint(data, task)</small>
+                    </div>
                     <label>Fällig am <input required type="datetime-local" @bind="localDue" /></label>
                     <label>Erinnerung
                         <select @bind="task.LeadMinutes">
@@ -91,7 +95,7 @@
                     </label>
                     <label class="wide">Hinweise<textarea rows="4" maxlength="4000" @bind="task.Notes"></textarea></label>
                     <div class="ctm-actions wide">
-                        <button type="submit" class="ctm-btn primary" disabled="@busy">Speichern</button>
+                        <button type="submit" class="ctm-btn primary" disabled="@(busy || InvalidEmail)">Speichern</button>
                         <button type="button" class="ctm-btn" @onclick="Cancel">Abbrechen</button>
                     </div>
                 </form>
@@ -162,7 +166,7 @@
                                 <p>@(item.LeadMinutes is int lead ? $"Erinnerung am {CampaignBoard.Local(item.DueUtc.AddMinutes(-lead)):dd.MM.yyyy HH:mm}" : "Keine Vorab-Erinnerung")</p>
                                 @if (item.AssigneeId != null)
                                 {
-                                    <p>E-Mail · @data.People.GetValueOrDefault(item.AssigneeId, "Konto nicht verfügbar") · @(item.MailFailed ? "Versand fehlgeschlagen. Zuordnung prüfen und neu speichern." : item.NotifyUtc == null ? "Kein Versand ausstehend" : item.AssignmentPending ? "Zuweisung ausstehend" : "Erinnerung vorgemerkt")</p>
+                                    <p>E-Mail · @data.Responsible(item) · @(item.MailFailed ? "Versand fehlgeschlagen. Zuordnung prüfen und neu speichern." : item.NotifyUtc == null ? "Kein Versand ausstehend" : !Mailbox.Connected || Mailbox.Reconnect ? "Wartet auf Postfachverbindung" : item.AssignmentPending ? "Zuweisung ausstehend" : "Erinnerung vorgemerkt")</p>
                                 }
                             }
                             @if (!data.Closed)
@@ -216,6 +220,22 @@
     private DateTime localDue;
     private int size = 50, current;
     private string order = "manual", search = "", filter = "all";
+    private string responsible = "", originalResponsible = "";
+    private bool InvalidEmail => responsible.Contains('@') && !TaskRecipient.Valid(responsible.Trim());
+
+    private string RecipientHint(TaskList data, CampaignTask task)
+    {
+        if (InvalidEmail) return TaskRecipient.Invalid;
+        if (task.CompletedUtc != null) return "Für erledigte Aufgaben wird keine E-Mail verschickt.";
+        if (!responsible.Contains('@'))
+            return responsible.Length == 0 ? "Name oder Team ohne Versand · E-Mail-Adresse mit Versand"
+                : "Kein E-Mail-Versand. Die Erinnerung erscheint in CTM.";
+        var recipient = responsible.Trim();
+        var known = data.People.Values.Contains(recipient, StringComparer.OrdinalIgnoreCase);
+        var hint = known ? "CTM-Konto · E-Mail mit Link zur Aufgabe."
+            : "E-Mail mit Aufgabentitel und Fälligkeit. Hinweise bleiben in CTM.";
+        return Mailbox.Connected && !Mailbox.Reconnect ? hint : hint + " Versand nach Verbindung des Postfachs.";
+    }
     private string? error, message;
     private bool busy, canConnect, disposed, focusForm;
     private ElementReference titleField;
@@ -283,8 +303,8 @@
 
     private string Owner(CampaignTask item)
     {
-        var email = item.AssigneeId == null ? null : list!.People.GetValueOrDefault(item.AssigneeId);
-        return (string.IsNullOrEmpty(item.Owner) ? email ?? "Noch offen" : item.Owner)
+        var name = list!.Responsible(item);
+        return (string.IsNullOrEmpty(name) ? "Noch offen" : name)
             + (item.AssigneeId != null && item.AssigneeId == list!.UserId ? " · Für mich" : "");
     }
 
@@ -320,6 +340,7 @@
     private void Edit(CampaignTask? item)
     {
         Cancel();
+        responsible = originalResponsible = item == null ? "" : list!.Responsible(item);
         if (item == null)
         {
             draft = new() { Year = list!.Year, LeadMinutes = 1440 };
@@ -328,7 +349,7 @@
         else
         {
             draft = new() { Id = item.Id, Year = item.Year, Revision = item.Revision, Title = item.Title,
-                Owner = item.Owner, AssigneeId = item.AssigneeId, Notes = item.Notes, LeadMinutes = item.LeadMinutes };
+                Notes = item.Notes, LeadMinutes = item.LeadMinutes };
             localDue = CampaignBoard.Local(item.DueUtc);
         }
         focusForm = true;
@@ -338,7 +359,7 @@
     {
         var edit = draft!;
         edit.DueUtc = CampaignBoard.Utc(localDue);
-        await Board.Save(edit);
+        await Board.Save(edit, responsible.Trim() == originalResponsible ? null : responsible);
         if (edit.Id == Guid.Empty)
         {
             search = ""; order = "manual"; filter = "all"; focus = null;

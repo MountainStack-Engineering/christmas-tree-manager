@@ -21,7 +21,7 @@
         {
             <a class="ctm-task" href="@($"aufgaben?id={t.Id:D}")">
                 <CtmIcon Name="clock" />
-                <span><strong>@t.Title</strong><br />@(t.DueUtc <= now ? "Überfällig" : "Fällig") · @CampaignBoard.Local(t.DueUtc).ToString("dd.MM. HH:mm") · @t.Owner</span>
+                <span><strong>@t.Title</strong><br />@(t.DueUtc <= now ? "Überfällig" : "Fällig") · @CampaignBoard.Local(t.DueUtc).ToString("dd.MM. HH:mm") · @list.Responsible(t)</span>
             </a>
         }
         @if (mine > 0) { <a href="aufgaben?filter=mine">Meine offenen Aufgaben</a> }
