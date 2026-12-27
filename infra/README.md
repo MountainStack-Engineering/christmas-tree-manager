@@ -17,7 +17,7 @@ flowchart LR
     Server -- "Alarme" --> Teams
 ```
 
-Ein zweiter Server (`ctb-ctm-prod-app02`) steht als [Ersatz](#ersatzserver-übernehmen) bereit. Er ist gleich eingerichtet, hat aber keine Daten und kein Tunnel-Token.
+CTM läuft ausschließlich auf `ctb-ctm-prod-app01`. Die frühere Reserve `ctb-ctm-prod-app02` gehört seit der Neuinstallation am 27. Dezember zum privaten Build-Pool als `gh05`. Auf diesem Host dürfen keine CTM-Daten, Schlüssel oder Dienste eingerichtet werden.
 
 Die App erreicht über den internen TCP-Proxy nur die festgelegten Ziele für Microsoft 365, die Live-API von PayPal und die [optionale ChatGPT-Auswertung](../docs/product/ctm-0.8.0.md). Die TLS-Verbindung endet in der App. Server, Zugang und DNS beschreibt [Terraform](terraform/README.md).
 
@@ -39,7 +39,7 @@ Alle Befehle laufen auf dem Server. SSH wird dafür in Terraform geöffnet und d
 | Protokolle | `journalctl -u ctm-update -u ctm-backup`, `sudo docker logs ctm-app-1` |
 | Version ändert die Datenbank | Siehe unten |
 | Sicherung zurückspielen | Siehe unten |
-| Server verloren | [Ersatzserver übernehmen](#ersatzserver-übernehmen) |
+| Server verloren | [CTM neu aufbauen](#ctm-neu-aufbauen) |
 
 ### Version mit geänderter Datenbank
 
@@ -67,6 +67,8 @@ Der Timer startet um 00, 06, 12 und 18 Uhr UTC. So bleiben auch bei der Zeitumst
 
 CTM prüft die SQLite-Kopie, komprimiert und verschlüsselt sie mit age. Es lädt die Datei aus dem konfigurierten Microsoft-365-Ordner wieder herunter und vergleicht den SHA-256-Wert. Bei einem Fehler bleiben ausstehende verschlüsselte Dateien auf dem Server. Der nächste Lauf überträgt sie erneut. Bei einem Alarm den Upload prüfen und nach der Korrektur `sudo ctm backup` ausführen.
 
+Ziel ist der eigene CTM-Ordner im OneDrive der Feuerwehr. Vor der Umschaltung mit einer getrennten Konfiguration eine Sicherung hochladen, zurücklesen, lokal wiederherstellen und die Berechtigung zum Entfernen an einer Testdatei prüfen. Erst danach in `/etc/ctm/backup.json` für genau dieses Ziel `"rotate72h": true` setzen. Ohne diese Einstellung bleibt die bisherige Ablage vor automatischer Bereinigung geschützt.
+
 Erst wenn die aktuelle Sicherung geprüft und im vollständigen Verzeichnis sichtbar ist, verschiebt CTM mindestens 72 Stunden alte Sicherungen in den Papierkorb. Es berücksichtigt ausschließlich reguläre Dateien im konfigurierten Ordner mit dem Namen `ctm-YYYYMMDDTHHMMSS.ffffffZ.db.gz.age`. Geänderte Dateien schützt der ETag. Der Zeitraum gilt auch für manuelle Sicherungen im selben Ordner. Separate Jahresarchive gehören in einen anderen Ordner.
 
 Im Normalbetrieb sind ungefähr zwölf Stände verfügbar. Zusätzliche manuelle Sicherungen und die bisherigen stündlichen Stände bleiben bis zum Ablauf ihrer 72 Stunden erhalten. Bei einem Fehler kann die Aufbewahrung länger dauern. Der Papierkorb und lokale Snapshots vor einem Update haben eigene Fristen.
@@ -75,7 +77,7 @@ Im Normalbetrieb sind ungefähr zwölf Stände verfügbar. Zusätzliche manuelle
 
 Der geheime Schlüssel bleibt auf dem eigenen Rechner (Linux oder WSL mit `age`), nie auf dem Server.
 
-1. Die gewünschte Datei `ctm-….db.gz.age` aus SharePoint laden.
+1. Die gewünschte Datei `ctm-….db.gz.age` aus der konfigurierten Microsoft-365-Ablage laden.
 2. `python3 infra/ops/ctm.py restore <Datei> wiederhergestellt.db < schluessel.txt` (zeigt nur Anzahlen).
 3. Datei auf den Server kopieren, dort:
 
@@ -95,12 +97,12 @@ Der Block bricht beim ersten Fehler ab, CTM bleibt dann geschlossen. Die alte Da
 
 Danach die Kopie vom Server und vom eigenen Rechner löschen.
 
-## Ersatzserver übernehmen
+## CTM neu aufbauen
 
-Der Ersatz übernimmt nie von selbst. Danach müssen sich alle neu anmelden.
+Es gibt keinen vorbereiteten zweiten CTM-Host. Für die Wiederherstellung ist ein frisch installierter, ausschließlich für CTM freigegebener Host erforderlich. Zuerst den verlorenen Server isolieren und dessen Zugriff auf die Sicherungen widerrufen. Den Runner außerhalb des Wiederaufbaus lassen. Danach müssen sich alle neu anmelden.
 
 1. Den verlorenen Server abhängen, denn nie dürfen zwei Server gleichzeitig antworten. Dafür im [Cloudflare-Dashboard](https://dash.cloudflare.com/?to=/:account/tunnels) den Tunnel `ctm-season` öffnen, „Rotate token“ wählen und „Also disconnect existing replicas“ ankreuzen. Das neue Token aus dem Dialog auf dem eigenen Rechner in die Datei `token` legen. Mit dem alten Token kann der verlorene Server [keine Verbindung mehr aufbauen](https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/), auch wenn er noch läuft oder später wieder startet.
-2. SSH zum Ersatzserver [mit Terraform öffnen](terraform/README.md#server). Dabei seinen Namen und seine Zustandsdatei verwenden.
+2. Den neuen Host gemäß [Erstinstallation](#erstinstallation) mit den aktuellen privaten Einstellungen, neuem Upload-Zertifikat und ohne Datenbank, Tunnel-Token oder installierte CTM-Version vorbereiten. Die Anmeldedaten für Microsoft und PayPal müssen aus dem geschützten Speicher wiederhergestellt werden.
 3. Die neueste Sicherung auf den eigenen Rechner laden und entschlüsseln ([Schritte 1 und 2](#sicherung-zurückspielen)).
 4. Beide Dateien auf den Ersatzserver kopieren:
 
@@ -123,43 +125,6 @@ sudo install -o 1654 -g 1654 -m 400 token /etc/ctm/tunnel/token && sudo ctm open
 ```
 
 7. SSH wieder schließen. Die Datenbank und die Datei `token` auf beiden Rechnern löschen.
-8. Bei der Entra-App der SharePoint-Ablage das Zertifikat des verlorenen Servers löschen. Startet er doch wieder, legt er sonst stündlich seine alten Daten als neueste Sicherung ab.
-
-Soll der alte Server doch weiterlaufen, auf dem Ersatz den zweiten Block der [Probe](#übernahme-proben) ausführen und das neue Token wie in Schritt 6 auf dem alten Server ablegen.
-
-## Ersatzserver vorbereiten
-
-1. [Schritte 4 und 5 der Erstinstallation](#erstinstallation) ausführen, aber ohne `app.env` und ohne Tunnel-Token.
-2. `sudo install -m 600 /dev/null /etc/ctm/app.env` legt `app.env` leer an. Die Rechte stehen schon in der Datenbank.
-3. `sudo ln -sfn /opt/ctm/releases/<commit> /opt/ctm/current`
-
-Mit diesem Verweis laufen die Zeitschaltungen und tun nichts, bis eine Version installiert ist.
-
-### Übernahme proben
-
-Bei der Probe läuft CTM auf dem ersten Server weiter. Deshalb gilt:
-
-- Der Ersatz bekommt nie das echte Tunnel-Token, sonst antworten zwei Server.
-- Er darf keine Kopien in den echten Sicherungsordner legen. Dafür liegt `upload.key` während der Probe beiseite. Die Zeitschaltungen anzuhalten reicht nicht, weil die Übernahme sie wieder startet.
-
-Nur die Datenbank auf den Ersatz kopieren und dort:
-
-```sh
-sudo mv /etc/ctm/upload.key /etc/ctm/upload.key.probe && echo probe > token && sudo ctm takeover wiederhergestellt.db token
-```
-
-CTM bleibt geschlossen. Danach wird der Server wieder ein leerer Ersatz:
-
-```sh
-sudo flock /var/lib/ctm/lock sh -eu <<'ENDE'
-rm -f /var/lib/ctm/state.json
-docker ps --all --quiet | xargs -r docker rm --force
-rm -f /var/lib/ctm/data/ChristmasTreeManager.db* /var/lib/ctm/pause /var/lib/ctm/gate/open
-rm -rf /var/lib/ctm/snapshots/* /var/lib/ctm/outgoing
-rm -f /etc/ctm/tunnel/token wiederhergestellt.db token
-[ ! -e /etc/ctm/upload.key.probe ] || mv /etc/ctm/upload.key.probe /etc/ctm/upload.key
-ENDE
-```
 
 ## Erstinstallation
 
@@ -182,8 +147,8 @@ sudo ansible-playbook -i localhost, -c local /opt/ctm/releases/<commit>/infra/an
 | --- | --- |
 | `/etc/ctm/app.env` | `Rechte__Verwaltungskonto=<Konto aus Schritt 2>` |
 | `/etc/ctm/tunnel/token` | Ausgabe `tunnel_token` aus Terraform, Besitzer 1654, Rechte 0400 |
-| `/etc/ctm/backup.json` | `{"tenant":"…","client":"…","drive":"…","folder":"…","recipient":"age1…"}` |
-| `/etc/ctm/upload.key`, `upload.crt` | Zertifikat der Entra-App, die in die SharePoint-Ablage schreiben darf |
+| `/etc/ctm/backup.json` | `{"tenant":"…","client":"…","drive":"…","folder":"…","recipient":"age1…","rotate72h":true}` |
+| `/etc/ctm/upload.key`, `upload.crt` | Zertifikat der Entra-App, die in die Microsoft-365-Ablage schreiben darf |
 | `/etc/ctm/teams-url` | Adresse für Alarme |
 
 6. Datenbank ablegen: `sudo install -o 1654 -g 1654 -m 600 saison.db /var/lib/ctm/data/ChristmasTreeManager.db`
@@ -194,15 +159,15 @@ sudo ansible-playbook -i localhost, -c local /opt/ctm/releases/<commit>/infra/an
 ## Saisonende (vor dem 18. Februar 2027)
 
 1. In CTM die Daten exportieren, die aufbewahrt werden sollen.
-2. `sudo ctm close`, dann `sudo ctm backup`. In SharePoint prüfen, dass die letzte Datei da ist, und sie zur Probe zurücklesen.
+2. `sudo ctm close`, dann `sudo ctm backup`. In der Microsoft-365-Ablage prüfen, dass die letzte Datei da ist, und sie zur Probe zurücklesen.
 3. Entscheiden, wie lange die Sicherungen bleiben, und das Datum notieren.
 4. DNS, Tunnel und Zugang entfernen (`terraform destroy` in `terraform/edge`).
-5. Daten löschen: auf beiden Servern `sudo docker rm -f $(sudo docker ps -aq)` und `sudo rm -rf /var/lib/ctm /etc/ctm`; in SharePoint die Sicherungen samt Papierkorb zum notierten Datum; auf eigenen Rechnern Kopien und Schlüssel.
-6. Den Zugang der Entra-App entziehen. Beide Contabo-Verträge enden am 18. Februar 2027; vorher im Kundenkonto prüfen, dass sie gekündigt sind.
+5. Daten löschen: nur auf dem CTM-Server `sudo docker rm -f $(sudo docker ps -aq)` und `sudo rm -rf /var/lib/ctm /etc/ctm`; in der Microsoft-365-Ablage die Sicherungen samt Papierkorb zum notierten Datum; auf eigenen Rechnern Kopien und Schlüssel.
+6. Den Zugang der Entra-App entziehen. Der CTM-Vertrag endet am 18. Februar 2027; vorher im Kundenkonto prüfen, dass er gekündigt ist.
 
 ## Bewusste Abkürzungen
 
-- Der Ersatzserver übernimmt nicht von selbst und niemand überwacht ihn. Bei einem Ausfall können bei regulärem Betrieb bis zu sechs Stunden Änderungen verloren gehen. Nach fehlgeschlagenen Sicherungen zählt die letzte erfolgreich geprüfte Kopie.
+- Bei einem Ausfall können bei regulärem Betrieb bis zu sechs Stunden Änderungen verloren gehen. Nach fehlgeschlagenen Sicherungen zählt die letzte erfolgreich geprüfte Kopie.
 - Gesichert wird nur die Datenbank. Nach einem Serververlust melden sich alle neu an.
 - Versionen mit geänderter Datenbank nur von Hand. Dabei wird die Herkunft des Images nicht automatisch geprüft.
 - Die Herkunft wird über GitHub per TLS geglaubt, die Signatur wird nicht nachgerechnet. Das schützt vor Fremden, nicht vor Personen mit Schreibrecht am Repository.

@@ -25,7 +25,7 @@ class BackupTest(Server):
             (self.etc / name).write_bytes((self.shared / name).read_bytes())
         (self.etc / "backup.json").write_text(json.dumps({
             "tenant": "00000000-0000-0000-0000-000000000001", "client": "00000000-0000-0000-0000-000000000002",
-            "drive": "invented-drive", "folder": "invented-folder", "recipient": self.recipient}))
+            "drive": "invented-drive", "folder": "invented-folder", "recipient": self.recipient, "rotate72h": True}))
 
     def waiting(self):
         return list((self.data / "outgoing").glob("*.age"))
@@ -68,6 +68,17 @@ class BackupTest(Server):
         self.assertEqual(set(self.service.files) & (keep | expire), keep)
         self.assertEqual(len(self.service.files), len(keep) + 1)
         self.assertEqual(self.service.messages, [])
+
+    def test_existing_destination_stays_append_only_until_enabled(self):
+        old = "ctm-20200101T000000.000000Z.db.gz.age"
+        self.service.files[old] = b"old"
+        config = self.etc / "backup.json"
+        settings = json.loads(config.read_text())
+        del settings["rotate72h"]
+        config.write_text(json.dumps(settings))
+        self.ctm("backup")
+        self.assertIn(old, self.service.files)
+        self.assertEqual(len(self.service.files), 2)
 
     def test_partial_or_unsafe_listing_never_purges(self):
         old = "ctm-20200101T000000.000000Z.db.gz.age"

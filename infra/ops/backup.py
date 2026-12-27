@@ -143,6 +143,9 @@ def upload(settings, state, folder, fresh):
     state["backup"]["uploaded"] = datetime.now(timezone.utc).isoformat()
     clear(state, "backup-stale")
     save_state(state)
+    # Existing SharePoint installations stay append-only until a target is explicitly opted in.
+    if settings.get("rotate72h") is not True:
+        return
     try:
         rotate(settings, token, fresh.name)
     except (*NETWORK_ERRORS, ValueError, KeyError) as error:
