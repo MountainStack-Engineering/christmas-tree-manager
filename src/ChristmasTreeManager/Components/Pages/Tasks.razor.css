@@ -10,7 +10,7 @@ progress::-webkit-progress-value { background:#ffda4a; }
 .mail p,.notice { margin:0 0 .6rem; color:var(--muted); }
 .fields,.filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
 .fields { margin-top:1rem; }
-.filters { grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr)) 6rem; }
+.filters { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr) 6rem; }
 .wide { grid-column:1/-1; }
 .responsible { display:grid; gap:.3rem; min-width:0; }
 .responsible small { color:var(--muted); line-height:1.45; }
@@ -41,8 +41,11 @@ progress::-webkit-progress-value { background:#ffda4a; }
 .notes { white-space:pre-line; }
 .confirm { display:grid; gap:.8rem; padding:1rem; background:#fff1ec; border-radius:.65rem; }
 .editor { scroll-margin-top:6rem; }
-@media(max-width:820px) {
+@media(max-width:1000px) {
     .filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .filters .person { grid-column:1/-1; }
+}
+@media(max-width:820px) {
     .line { grid-template-columns:44px minmax(0,1fr) auto; gap:.5rem; padding:.8rem; }
     .title { grid-column:2/-1; }
     .state { grid-column:2; }
