@@ -96,11 +96,14 @@ internal sealed class TaskMailbox(IDataProtectionProvider protection, IConfigura
         return MailResult.Disconnected;
     }
 
-    // No editable text, free addresses or external URLs in outbound messages.
+    // External helpers receive the title and due date only. Notes stay in CTM.
     internal static HttpRequestMessage Message(CampaignTask item, string recipient)
     {
         var subject = item.AssignmentPending ? "Neue Aufgabe" : "Erinnerung an deine Aufgabe";
-        var body = $"Aktion Christbaum {item.Year}\n\n{subject} im CTM. Fällig am {CampaignBoard.Local(item.DueUtc):dd.MM.yyyy 'um' HH:mm} Uhr (Ortszeit Traunstein).\n\nAufgabe öffnen\nhttps://ctm.mountainstack.dev/aufgaben?id={item.Id:D}";
+        var due = $"Fällig am {CampaignBoard.Local(item.DueUtc):dd.MM.yyyy 'um' HH:mm} Uhr (Ortszeit Traunstein).";
+        var body = TaskRecipient.IsDirect(item.AssigneeId)
+            ? $"Aktion Christbaum {item.Year}\n\n{subject}\n{item.Title}\n\n{due}"
+            : $"Aktion Christbaum {item.Year}\n\n{subject} im CTM. {due}\n\nAufgabe öffnen\nhttps://ctm.mountainstack.dev/aufgaben?id={item.Id:D}";
         return new(HttpMethod.Post, "https://graph.microsoft.com/v1.0/me/sendMail")
         {
             Content = JsonContent.Create(new
