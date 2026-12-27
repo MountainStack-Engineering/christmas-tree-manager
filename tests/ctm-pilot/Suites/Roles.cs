@@ -532,8 +532,50 @@ static class RoleRights
             var tabs = session.Tree().All(n => n.Name == "nav" && n.HasClass("ctm-tabbar")).Single().All(n => n.Name == "a").Select(n => n.Text().Trim()).ToList();
             checks.That("E2", "Start bestätigt die Anmeldung ohne Fachrechte, das Menü zeigt nur „Profil“ und „Abmelden“",
                 session.Tree().ById("no-rights")?.Text().Trim() == Rights.NoRights && Regex.Replace(start.Text(), @"\s+", string.Empty) == Regex.Replace($"Anmeldung erfolgreich{Rights.NoRights}", @"\s+", string.Empty)
-                && start.All(n => n.Name is "a" or "button" or "table").Count() == 0 && menu.SequenceEqual(["Profil", "Abmelden"]) && nav.Count == 0 && tabs.Count == 0 && session.Errors.Count == 0,
+                && start.All(n => n.Name is "a" or "button" or "table").Count() == 0 && menu.SequenceEqual(["Profil", "Abmelden"]) && nav.SequenceEqual(["Aufgaben"]) && tabs.SequenceEqual(["Aufgaben"]) && session.Errors.Count == 0,
                 $"Start=„{Regex.Replace(start.Text(), @"\s+", " ").Trim()}“ Menü=[{string.Join(", ", menu)}] Navigation=[{string.Join(", ", nav)}] unten=[{string.Join(", ", tabs)}] {session.ErrorText}");
+
+            await using (var scope = services.CreateAsyncScope())
+            {
+                var sp = scope.ServiceProvider;
+                var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, Grants.Neu)], "Pilot"));
+                await sp.GetRequiredService<SecurityService>().InitializeAsync(new AuthenticationState(principal));
+                var board = ActivatorUtilities.CreateInstance<CampaignBoard>(sp);
+                var year = (await board.Load()).Year;
+                var due = CampaignBoard.Utc(new DateTime(year, 1, 8, 11, 0, 0));
+                var draft = new CampaignTask { Year = year, Title = "Testaufgabe", Owner = "Alle", DueUtc = due, LeadMinutes = 60 };
+                await board.Save(draft);
+                draft.Title = "Zweite Aufgabe";
+                draft.AssigneeId = neu;
+                await board.Save(draft);
+                var pair = (await board.Load()).Items;
+                checks.That("E2", "Checkliste ohne Fachrechte: keine Mail aus Namen, Erinnerung ab einer Stunde vorher",
+                    pair.Count == 2 && pair[0].NotifyUtc == null && pair[1].AssignmentPending && pair[1].NotifyUtc != null
+                    && !CampaignBoard.Alert(pair[0], due.AddMinutes(-61)) && CampaignBoard.Alert(pair[0], due.AddHours(-1))
+                    && CampaignBoard.Local(due).Hour == 11);
+                await board.Move(pair[1], pair[0]);
+                var firstTask = (await board.Load()).Items.First();
+                var stale = false;
+                try { await board.Delete(pair[0]); } catch (SeasonException) { stale = true; }
+                firstTask.Title = "Vorbereitung";
+                await board.Save(firstTask);
+                var updated = (await board.Load()).Items.First();
+                await board.Toggle(updated);
+                var finished = (await board.Load()).Items.First();
+                checks.That("E2", "Reihenfolge, Bearbeitung und Erledigung sind gespeichert, alte Änderungen gesperrt",
+                    firstTask.Id == pair[1].Id && updated.Title == "Vorbereitung" && finished.CompletedUtc != null
+                    && finished.NotifyUtc == null && !CampaignBoard.Alert(finished, due) && stale);
+                await board.Toggle(finished);
+                foreach (var t in (await board.Load()).Items) await board.Delete(t);
+                TaskReminders.Record(pair[1], MailResult.Accepted, due.AddHours(-2));
+                var planned = pair[1].NotifyUtc == due.AddHours(-1);
+                TaskReminders.Record(pair[1], MailResult.Accepted, due);
+                using var letter = TaskMailbox.Message(pair[1], Grants.Neu);
+                var content = await letter.Content!.ReadAsStringAsync();
+                checks.That("E2", "Nach Zuweisung nur eine Erinnerung, ohne Freitext, Löschen entfernt die Aufgaben",
+                    planned && pair[1].NotifyUtc == null && !content.Contains(pair[1].Title) && content.Contains(Grants.Neu)
+                    && (await board.Load()).Items.Count == 0);
+            }
 
             // Das Profil ändert das Passwort wie heute: das Formular der Profilseite, mit dem Cookie des Kontos.
             var changed = Accounts.NewEntry();
