@@ -27,16 +27,19 @@
     @if (list is { } data)
     {
         var now = DateTime.UtcNow;
-        var done = data.Items.Count(t => t.CompletedUtc != null);
-        var due = data.Items.Count(t => CampaignBoard.Alert(t, now));
-        var late = data.Items.Count(t => t.CompletedUtc == null && t.DueUtc <= now);
-        var rows = Filter(data, now);
+        var selected = people.FirstOrDefault(p => p.Key == person);
+        var scope = selected == null ? data.Items : data.Items.Where(t => selected.TaskIds.Contains(t.Id)).ToList();
+        var done = scope.Count(t => t.CompletedUtc != null);
+        var due = scope.Count(t => CampaignBoard.Alert(t, now));
+        var late = scope.Count(t => t.CompletedUtc == null && t.DueUtc <= now);
+        var rows = Filter(scope, now);
         var last = Math.Max(0, (rows.Count - 1) / size);
         var pageIndex = Math.Min(current, last);
         <section class="summary" aria-label="Stand der Aufgaben">
             <div class="progress">
-                <strong>@done von @data.Items.Count erledigt</strong>
-                <progress value="@done" max="@Math.Max(1, data.Items.Count)"></progress>
+                @if (selected != null) { <div>@selected.Label</div> }
+                <strong>@done von @scope.Count erledigt</strong>
+                <progress value="@done" max="@Math.Max(1, scope.Count)"></progress>
             </div>
             <button @onclick='() => SetFilter("due")'><b>@due</b>Erinnerungen</button>
             <button @onclick='() => SetFilter("late")'><b>@late</b>Überfällig</button>
@@ -111,6 +114,15 @@
                     <option value="done">Erledigt</option>
                 </select>
             </label>
+            <label class="person">Person
+                <select id="task-person" @bind="person" @bind:after="ChangePerson">
+                    <option value="">Alle Personen</option>
+                    @foreach (var entry in people)
+                    {
+                        <option value="@entry.Key">@entry.Label (@entry.TaskIds.Count)</option>
+                    }
+                </select>
+            </label>
             <label>Sortierung
                 <select @bind="order" @bind:after="ResetPage">
                     <option value="manual">Manuell</option><option value="due">Fälligkeit</option>
@@ -126,7 +138,7 @@
             <a class="ctm-btn" href="aufgaben">Gesamte Checkliste anzeigen</a>
         }
         <div class="ctm-actions pager">
-            <span>@rows.Count @(rows.Count == 1 ? "Aufgabe" : "Aufgaben")</span>
+            <span role="status">@rows.Count @(rows.Count == 1 ? "Aufgabe" : "Aufgaben")</span>
             @if (last > 0)
             {
                 <button class="ctm-btn small" disabled="@(pageIndex == 0)" @onclick="() => current = pageIndex - 1">Zurück</button>
@@ -220,6 +232,8 @@
     private DateTime localDue;
     private int size = 50, current;
     private string order = "manual", search = "", filter = "all";
+    private List<TaskPersonFilter> people = [];
+    private string person = "";
     private string responsible = "", originalResponsible = "";
     private bool InvalidEmail => responsible.Contains('@') && !TaskRecipient.Valid(responsible.Trim());
 
@@ -244,6 +258,7 @@
     protected override async Task OnParametersSetAsync()
     {
         focus = expanded = Guid.TryParse(Selected, out var id) ? id : null;
+        person = "";
         filter = Selection == "mine" ? "mine" : "all";
         message = MailState switch
         {
@@ -291,6 +306,8 @@
         {
             if (action != null) await action();
             list = await Board.Load();
+            people = TaskPersonFilter.Create(list);
+            if (person != "" && people.All(p => p.Key != person)) { person = ""; ResetPage(); }
             canConnect = TaskMailbox.MayConnect(await AccessService.CurrentAsync());
             if (action != null) draft = remove = null;
             message = success;
@@ -308,12 +325,12 @@
             + (item.AssigneeId != null && item.AssigneeId == list!.UserId ? " · Für mich" : "");
     }
 
-    private List<CampaignTask> Filter(TaskList data, DateTime now)
+    private List<CampaignTask> Filter(List<CampaignTask> scope, DateTime now)
     {
-        IEnumerable<CampaignTask> items = data.Items.Where(t => focus == null || t.Id == focus);
+        IEnumerable<CampaignTask> items = scope.Where(t => focus == null || t.Id == focus);
         items = filter switch
         {
-            "mine" => items.Where(t => t.CompletedUtc == null && t.AssigneeId != null && t.AssigneeId == data.UserId),
+            "mine" => items.Where(t => t.CompletedUtc == null && t.AssigneeId != null && t.AssigneeId == list!.UserId),
             "due" => items.Where(t => CampaignBoard.Alert(t, now)),
             "late" => items.Where(t => t.CompletedUtc == null && t.DueUtc <= now),
             "today" => items.Where(t => CampaignBoard.Local(t.DueUtc).Date == CampaignBoard.Local(now).Date),
@@ -333,6 +350,7 @@
     }
 
     private void ResetPage() { current = 0; remove = null; }
+    private void ChangePerson() { focus = expanded = null; ResetPage(); }
     private void SetFilter(string value) { filter = value; focus = null; search = ""; ResetPage(); }
     private void Expand(CampaignTask t) { expanded = expanded == t.Id ? null : t.Id; remove = null; }
     private void Cancel() { draft = remove = null; error = null; }
@@ -362,7 +380,7 @@
         await Board.Save(edit, responsible.Trim() == originalResponsible ? null : responsible);
         if (edit.Id == Guid.Empty)
         {
-            search = ""; order = "manual"; filter = "all"; focus = null;
+            search = person = ""; order = "manual"; filter = "all"; focus = null;
             current = list!.Items.Count / size;
         }
     }, "Aufgabe gespeichert.");
