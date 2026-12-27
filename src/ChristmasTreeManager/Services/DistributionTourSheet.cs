@@ -54,7 +54,6 @@ internal static class DistributionTourSheet
                         plan.Item().PaddingVertical(3).Image(route.Map).FitWidth();
                         plan.Item().Text("© OpenStreetMap-Mitwirkende · openstreetmap.org/copyright").FontSize(7);
                         plan.Item().PaddingTop(4).Text(route.Directions).FontSize(9);
-                        plan.Item().PaddingTop(8).Text("Dauer ______ min       Zettel übrig ______").Bold().FontSize(9);
                     }));
                 }
             });

@@ -22,7 +22,7 @@ static class DistributionExamples
         var mailsBefore = mailbox.Messages.Count;
         foreach (var (test, name) in new (Func<IServiceProvider, Checks, Task> Test, string Name)[]
         {
-            (FlyerFeedback, "Rückmeldungen"), (P4_E1_CreateTour, "P4-E1"), (P4_E2_EditStaff, "P4-E2"), (P4_E3_AssignStreetInStreetForm, "P4-E3"), (P4_E4_DetailTable, "P4-E4"),
+            (FlyerRoutes, "Routenpläne"), (P4_E1_CreateTour, "P4-E1"), (P4_E2_EditStaff, "P4-E2"), (P4_E3_AssignStreetInStreetForm, "P4-E3"), (P4_E4_DetailTable, "P4-E4"),
             (P4_E5_BlockedDelete, "P4-E5"), (P4_E6_ListCsv, "P4-E6"), (P4_E7_ListExcel, "P4-E7"), (P4_E8_DetailPdf, "P4-E8"),
             (P4_E9_DetailCsv, "P4-E9"), (P4_E10_DetailExcel, "P4-E10"), (P4_E11_EmptyPdf, "P4-E11"),
             (ListDetailAndEmptyStates, "Liste, Detail und Leerzustände, P4-K1, P4-K2"), (FormMessagesAndGuards, "Formular, P4-K1"),
@@ -425,7 +425,7 @@ static class DistributionExamples
 
     // ---- Beispiele P4-E1 bis P4-E11 ----
 
-    private static async Task FlyerFeedback(IServiceProvider services, Checks checks)
+    private static async Task FlyerRoutes(IServiceProvider services, Checks checks)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbService>();
@@ -444,9 +444,18 @@ static class DistributionExamples
         var single = await db.GetDistributionTourExport(Stock.OstId);
         var bulk = await db.GetDistributionTourExports();
         using var pdf = new MemoryStream(DistributionTourSheet.Render(bulk));
+        var text = PdfText.Pages(pdf).SelectMany(p => p).Select(r => r.Text).ToList();
         checks.That("P4-K3", "Zetteltour mit passender Route im Einzel- und Sammeldruck auf beiden Hälften",
             single?.Route?.Summary == "Beispielroute" && bulk.Count(t => t.Route != null) == 1
-            && PdfText.Pages(pdf).SelectMany(p => p).Count(r => r.Text == "Start am Platz") == 2);
+            && text.Count(t => t == "Start am Platz") == 2);
+        checks.That("P4-K3", "Der Tourdruck enthält keine Felder für Rückmeldungen",
+            !text.Any(t => t.Contains("Dauer") || t.Contains("übrig")));
+        await using var detail = await Detail(services, Stock.OstId);
+        await using var list = await List(services);
+        var page = Plain(detail.PageNode<StreetsForDistributionTour>());
+        checks.That("P4-K1", "Touren und Detail zeigen die Planung ohne Rückmeldeformular oder Status",
+            page.Contains("Beispielroute") && !page.Contains("Rückmeldung") && !page.Contains("Restzettel")
+            && !Plain(list.PageNode<DistributionTours>()).Contains("Rückmeldung"));
         await Store.Query(services, async data =>
         {
             (await data.FlyerRoutes.SingleAsync()).StreetKey = "vor der Umteilung";
@@ -455,19 +464,6 @@ static class DistributionExamples
         checks.That("P4-K3", "Veraltete Routen erscheinen in keinem PDF",
             (await db.GetDistributionTourExport(Stock.OstId)) is { Route: null }
             && (await db.GetDistributionTourExports()).All(t => t.Route is null));
-        var first = await db.SaveFlyerResult(Stock.OstId, year, 30, 115, 3, null);
-        var corrected = await db.SaveFlyerResult(Stock.OstId, year, 30, 121, 0, first.Revision);
-        var rejected = 0;
-        try { await db.SaveFlyerResult(Stock.OstId, year, 30, 9, 1, first.Revision); } catch (SeasonException) { rejected++; }
-        try { await db.SaveFlyerResult(Stock.OstId, year, 30, 60, 31, corrected.Revision); } catch (ArgumentException) { rejected++; }
-        try { await db.SaveFlyerResult(Stock.OstId, year, 30, 0, 0, corrected.Revision); } catch (ArgumentException) { rejected++; }
-        try { await db.SaveFlyerResult(Stock.OstId, year, 29, 60, 0, corrected.Revision); } catch (SeasonException) { rejected++; }
-        await using var detail = await Detail(services, Stock.OstId);
-        await using var list = await List(services);
-        checks.That("P4-K1", "Rückmeldung je Saison mit Korrektur, Mengenprüfung und Konfliktschutz",
-            rejected == 4 && (await db.FlyerHistory()).Single() is { Minutes: 121, LeftOver: 0, Planned: 30 }
-            && Plain(detail.PageNode<StreetsForDistributionTour>()).Contains("30 verteilt")
-            && Plain(list.PageNode<DistributionTours>()).Contains("121 min"), $"abgelehnt={rejected}");
     }
 
     private static async Task P4_E1_CreateTour(IServiceProvider services, Checks checks)
