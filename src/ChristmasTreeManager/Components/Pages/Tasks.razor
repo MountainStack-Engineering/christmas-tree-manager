@@ -17,7 +17,7 @@
         </div>
         @if (list is { Closed: false })
         {
-            <button type="button" class="ctm-btn primary" @onclick="() => Edit(null)"><CtmIcon Name="plus" />Neue Aufgabe</button>
+            <button type="button" class="ctm-btn primary" disabled="@(busy || draft != null)" @onclick="() => Edit(null)"><CtmIcon Name="plus" />Neue Aufgabe</button>
         }
     </div>
     @if (error != null)
@@ -97,9 +97,38 @@
                         </select>
                     </label>
                     <label class="wide">Hinweise<textarea rows="4" maxlength="4000" @bind="task.Notes"></textarea></label>
+                    <div class="wide attachments">
+                        <strong>Anhänge</strong>
+                        @foreach (var file in data.Files[task.Id])
+                        {
+                            var removed = files.Removed.Contains(file.Id);
+                            <div class="attachment" @key="file.Id">
+                                <span class="@(removed ? "removed" : "")">@file.Name <small>@TaskFileInfo.FormatSize(file.Size)</small></span>
+                                <button type="button" class="ctm-btn small" disabled="@busy" @onclick="() => ToggleFile(file.Id)">
+                                    @(removed ? "Behalten" : "Entfernen")
+                                </button>
+                            </div>
+                        }
+                        @foreach (var file in files.Added)
+                        {
+                            <div class="attachment" @key="file">
+                                <span>@file.Name <small>Neu · @TaskFileInfo.FormatSize(file.Content.Length)</small></span>
+                                <button type="button" class="ctm-btn small" disabled="@busy" @onclick="() => files.Added.Remove(file)">Entfernen</button>
+                            </div>
+                        }
+                        <label class="pick-file">
+                            <CtmIcon Name="plus" /> Dateien anhängen
+                            <InputFile @key="picker" OnChange="PickFiles" multiple accept="@TaskFiles.Accept" disabled="@busy"
+                                       aria-label="Dateien anhängen" aria-describedby="file-help" />
+                        </label>
+                        <small id="file-help">PDF, JPG, PNG, WebP, HEIC, HEIF, DOCX, XLSX oder PPTX. Bis zu 10 Dateien, je 10 MB und insgesamt 20 MB. Nur in CTM sichtbar.</small>
+                        @if (uploading) { <span role="status">Dateien werden geladen …</span> }
+                        @if (fileError != null) { <span class="file-error" role="alert">@fileError</span> }
+                        @if (files.Removed.Count > 0) { <small>Durchgestrichene Anhänge werden beim Speichern gelöscht.</small> }
+                    </div>
                     <div class="ctm-actions wide">
                         <button type="submit" class="ctm-btn primary" disabled="@(busy || InvalidEmail)">Speichern</button>
-                        <button type="button" class="ctm-btn" @onclick="Cancel">Abbrechen</button>
+                        <button type="button" class="ctm-btn" disabled="@busy" @onclick="Cancel">Abbrechen</button>
                     </div>
                 </form>
             </section>
@@ -151,16 +180,21 @@
             @foreach (var item in rows.Skip(pageIndex * size).Take(size))
             {
                 var complete = item.CompletedUtc != null;
+                var attachments = data.Files[item.Id];
                 var date = CampaignBoard.Local(item.DueUtc);
                 var index = data.Items.IndexOf(item);
                 var status = complete ? "Erledigt" : item.DueUtc <= now ? "Überfällig" : CampaignBoard.Alert(item, now) ? "Erinnerung" : "Offen";
                 <article class="entry @(complete ? "done" : "")" @key="item.Id">
                     <div class="line">
                         <button class="check" aria-label="@((complete ? "Wieder öffnen " : "Abhaken ") + item.Title)" aria-pressed="@complete.ToString().ToLowerInvariant()"
-                                disabled="@(busy || data.Closed)" @onclick="() => Toggle(item)">@(complete ? "✓" : "")</button>
+                                disabled="@(busy || data.Closed || draft != null)" @onclick="() => Toggle(item)">@(complete ? "✓" : "")</button>
                         <button class="title" aria-expanded="@((expanded == item.Id).ToString().ToLowerInvariant())" @onclick="() => Expand(item)">
                             <strong>@item.Title</strong>
                             <span>@Owner(item) · @date.ToString("dd.MM.yyyy · HH:mm") Uhr</span>
+                            @if (attachments.Any())
+                            {
+                                <span class="file-count"><CtmIcon Name="download" /> @attachments.Count() @(attachments.Count() == 1 ? "Anhang" : "Anhänge")</span>
+                            }
                         </button>
                         <span class="state" data-status="@status">@status</span>
                         <button class="ctm-btn small options" aria-label="@("Details " + item.Title)" @onclick="() => Expand(item)">@(expanded == item.Id ? "Schließen" : "Details")</button>
@@ -169,6 +203,19 @@
                     {
                         <div class="details">
                             @if (item.Notes.Length > 0) { <p class="notes">@item.Notes</p> }
+                            @if (attachments.Any())
+                            {
+                                <div class="attachments">
+                                    <strong>Anhänge</strong>
+                                    @foreach (var file in attachments)
+                                    {
+                                        <a class="attachment" href="@file.Url(item.Id)" download data-enhance-nav="false">
+                                            <span>@file.Name <small>@TaskFileInfo.FormatSize(file.Size)</small></span>
+                                            <CtmIcon Name="download" />
+                                        </a>
+                                    }
+                                </div>
+                            }
                             @if (item.CompletedUtc is DateTime time)
                             {
                                 <p>Erledigt von @item.CompletedBy am @CampaignBoard.Local(time).ToString("dd.MM.yyyy HH:mm")</p>
@@ -181,7 +228,7 @@
                                     <p>E-Mail · @data.Responsible(item) · @(item.MailFailed ? "Versand fehlgeschlagen. Zuordnung prüfen und neu speichern." : item.NotifyUtc == null ? "Kein Versand ausstehend" : !Mailbox.Connected || Mailbox.Reconnect ? "Wartet auf Postfachverbindung" : item.AssignmentPending ? "Zuweisung ausstehend" : "Erinnerung vorgemerkt")</p>
                                 }
                             }
-                            @if (!data.Closed)
+                            @if (!data.Closed && draft == null)
                             {
                                 @if (order == "manual" && rows.Count == data.Items.Count)
                                 {
@@ -207,6 +254,7 @@
                                 {
                                     <div class="confirm" role="alert">
                                         <strong>„@item.Title“ endgültig löschen?</strong>
+                                        @if (attachments.Any()) { <span>Alle Anhänge dieser Aufgabe werden ebenfalls gelöscht.</span> }
                                         <div class="ctm-actions">
                                             <button class="ctm-btn primary" disabled="@busy" @onclick="() => Delete(remove)">Ja, löschen</button>
                                             <button class="ctm-btn" @onclick="() => remove = null">Abbrechen</button>
@@ -272,7 +320,7 @@
 
     private async Task Reload()
     {
-        draft = remove = null;
+        Cancel();
         await Run(null, message);
     }
 
@@ -309,7 +357,7 @@
             people = TaskPersonFilter.Create(list);
             if (person != "" && people.All(p => p.Key != person)) { person = ""; ResetPage(); }
             canConnect = TaskMailbox.MayConnect(await AccessService.CurrentAsync());
-            if (action != null) draft = remove = null;
+            if (action != null) Cancel();
             message = success;
         }
         catch (AccessDeniedException) { list = null; Nav.NavigateTo("login", true); }
@@ -353,7 +401,12 @@
     private void ChangePerson() { focus = expanded = null; ResetPage(); }
     private void SetFilter(string value) { filter = value; focus = null; search = ""; ResetPage(); }
     private void Expand(CampaignTask t) { expanded = expanded == t.Id ? null : t.Id; remove = null; }
-    private void Cancel() { draft = remove = null; error = null; }
+    private void Cancel()
+    {
+        draft = remove = null;
+        error = fileError = null;
+        files = new();
+    }
 
     private void Edit(CampaignTask? item)
     {
@@ -377,7 +430,7 @@
     {
         var edit = draft!;
         edit.DueUtc = CampaignBoard.Utc(localDue);
-        await Board.Save(edit, responsible.Trim() == originalResponsible ? null : responsible);
+        await Board.Save(edit, responsible.Trim() == originalResponsible ? null : responsible, files);
         if (edit.Id == Guid.Empty)
         {
             search = person = ""; order = "manual"; filter = "all"; focus = null;

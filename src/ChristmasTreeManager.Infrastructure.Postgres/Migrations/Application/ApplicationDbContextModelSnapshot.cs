@@ -644,6 +644,36 @@ namespace ChristmasTreeManager.Infrastructure.Postgres.Migrations.Application
                         });
                 });
 
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.TaskAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Size")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskId");
+
+                    b.ToTable("TaskAttachments", t =>
+                        {
+                            t.HasTrigger("TaskAttachments_Trigger");
+                        });
+                });
+
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.TourCoverEntity", b =>
                 {
                     b.Property<string>("Id")
@@ -783,6 +813,15 @@ namespace ChristmasTreeManager.Infrastructure.Postgres.Migrations.Application
                     b.Navigation("CollectionTour");
 
                     b.Navigation("DistributionTour");
+                });
+
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.TaskAttachment", b =>
+                {
+                    b.HasOne("ChristmasTreeManager.Data.Application.CampaignTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.TourCoverEntity", b =>
