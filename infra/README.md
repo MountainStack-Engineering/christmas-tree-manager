@@ -12,7 +12,7 @@ flowchart LR
         proxy --> app["app (CTM + SQLite)"]
     end
     Cloudflare --> tunnel
-    Server -- "verschlüsselte Sicherung, stündlich geprüft" --> SharePoint
+    Server -- "alle 6 h verschlüsselt, 72 h Aufbewahrung" --> SharePoint["Microsoft 365 · CTM-Ordner"]
     Server -- "fragt alle 5 Minuten nach neuen Versionen" --> GitHub["GitHub und Docker Hub"]
     Server -- "Alarme" --> Teams
 ```
@@ -60,6 +60,16 @@ sudo ctm open
 ```
 
 Scheitert der Start, bleibt CTM geschlossen. Dann die Kopie aus `/var/lib/ctm/snapshots/` wie eine Sicherung zurücklegen (Schritt 3 unten) und `sudo ctm open`.
+
+### Sicherungen und Aufbewahrung
+
+Der Timer startet um 00, 06, 12 und 18 Uhr UTC. So bleiben auch bei der Zeitumstellung sechs Stunden Abstand. Nach einer Unterbrechung holt systemd einen verpassten Lauf nach. `systemctl list-timers ctm-backup.timer` zeigt den nächsten Lauf.
+
+CTM prüft die SQLite-Kopie, komprimiert und verschlüsselt sie mit age. Es lädt die Datei aus dem konfigurierten Microsoft-365-Ordner wieder herunter und vergleicht den SHA-256-Wert. Bei einem Fehler bleiben ausstehende verschlüsselte Dateien auf dem Server. Der nächste Lauf überträgt sie erneut. Bei einem Alarm den Upload prüfen und nach der Korrektur `sudo ctm backup` ausführen.
+
+Erst wenn die aktuelle Sicherung geprüft und im vollständigen Verzeichnis sichtbar ist, verschiebt CTM mindestens 72 Stunden alte Sicherungen in den Papierkorb. Es berücksichtigt ausschließlich reguläre Dateien im konfigurierten Ordner mit dem Namen `ctm-YYYYMMDDTHHMMSS.ffffffZ.db.gz.age`. Geänderte Dateien schützt der ETag. Der Zeitraum gilt auch für manuelle Sicherungen im selben Ordner. Separate Jahresarchive gehören in einen anderen Ordner.
+
+Im Normalbetrieb sind ungefähr zwölf Stände verfügbar. Zusätzliche manuelle Sicherungen und die bisherigen stündlichen Stände bleiben bis zum Ablauf ihrer 72 Stunden erhalten. Bei einem Fehler kann die Aufbewahrung länger dauern. Der Papierkorb und lokale Snapshots vor einem Update haben eigene Fristen.
 
 ### Sicherung zurückspielen
 
@@ -192,11 +202,10 @@ sudo ansible-playbook -i localhost, -c local /opt/ctm/releases/<commit>/infra/an
 
 ## Bewusste Abkürzungen
 
-- Der Ersatzserver übernimmt nicht von selbst und niemand überwacht ihn. Bei einem Ausfall können die Änderungen der letzten Stunde verloren gehen.
+- Der Ersatzserver übernimmt nicht von selbst und niemand überwacht ihn. Bei einem Ausfall können bei regulärem Betrieb bis zu sechs Stunden Änderungen verloren gehen. Nach fehlgeschlagenen Sicherungen zählt die letzte erfolgreich geprüfte Kopie.
 - Gesichert wird nur die Datenbank. Nach einem Serververlust melden sich alle neu an.
 - Versionen mit geänderter Datenbank nur von Hand. Dabei wird die Herkunft des Images nicht automatisch geprüft.
 - Die Herkunft wird über GitHub per TLS geglaubt, die Signatur wird nicht nachgerechnet. Das schützt vor Fremden, nicht vor Personen mit Schreibrecht am Repository.
 - Alarme kommen vom Server selbst. Fällt er ganz aus, meldet niemand etwas.
 - Alte Images bleiben auf dem Server liegen.
-- SharePoint-Sicherungen werden nicht automatisch gelöscht.
 - Der Zustand von Terraform liegt lokal bei der betreuenden Person.
