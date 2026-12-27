@@ -18,6 +18,7 @@ public partial class ApplicationDbContext : DbContext
     public DbSet<DistributionTourEntity> DistributionTours { get; set; }
     public DbSet<FlyerResult> FlyerResults => Set<FlyerResult>();
     public DbSet<FlyerRoute> FlyerRoutes => Set<FlyerRoute>();
+    public DbSet<CampaignTask> CampaignTasks => Set<CampaignTask>();
 
     public DbSet<CollectionTourEntity> CollectionTours { get; set; }
 
@@ -44,6 +45,7 @@ public partial class ApplicationDbContext : DbContext
         base.OnModelCreating(builder);
         builder.Entity<FlyerResult>().HasKey(r => new { r.Year, r.TourId });
         builder.Entity<FlyerRoute>().HasKey(r => new { r.Year, r.TourId });
+        builder.Entity<CampaignTask>().HasIndex(t => new { t.Year, t.Position });
         builder.Entity<RegistrationPart>().HasOne(p => p.Registration).WithMany()
             .HasForeignKey(p => p.RegistrationId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<RegistrationPart>().HasOne(p => p.RegistrationPoint).WithMany()

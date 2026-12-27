@@ -173,7 +173,7 @@ public sealed class AccessService(IServiceScopeFactory scopes, IServiceProvider 
         return TourPassService.CanIssue(issuer, tourId);
     }
 
-    private static async Task<Access> AccountRightsAsync(IdentityDbContext db, bool active, string id, string? name,
+    internal static async Task<Access> AccountRightsAsync(IdentityDbContext db, bool active, string id, string? name,
         CancellationToken cancellationToken)
     {
         var grants = await GrantsOfAsync(db, id, name, cancellationToken);
