@@ -195,7 +195,7 @@ else
 
 @code {
     private static RenderFragment StreetLine(Street street) =>
-        @<text><small>@street.City</small><i>, </i><strong>@street.Name</strong><i>, </i><b>@street.DistributionTourFormCount</b></text>;
+        @<text><small>@street.City</small><i>, </i><strong>@DistributionTourSheet.StreetLabel(street)</strong><i>, </i><b>@street.DistributionTourFormCount</b></text>;
 
     private const string Pdf = "pdf";
     private const string Csv = "csv";

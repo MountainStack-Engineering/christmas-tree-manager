@@ -16,6 +16,7 @@ public partial class ApplicationDbContext : DbContext
     public DbSet<StreetEntity> Streets { get; set; }
 
     public DbSet<DistributionTourEntity> DistributionTours { get; set; }
+    public DbSet<FlyerResult> FlyerResults => Set<FlyerResult>();
 
     public DbSet<CollectionTourEntity> CollectionTours { get; set; }
 
@@ -40,6 +41,7 @@ public partial class ApplicationDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<FlyerResult>().HasKey(r => new { r.Year, r.TourId });
         builder.Entity<RegistrationPart>().HasOne(p => p.Registration).WithMany()
             .HasForeignKey(p => p.RegistrationId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<RegistrationPart>().HasOne(p => p.RegistrationPoint).WithMany()
