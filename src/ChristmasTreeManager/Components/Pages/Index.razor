@@ -16,6 +16,7 @@
             <h1>Anmeldung erfolgreich</h1>
             <p class="ctm-lead" id="no-rights">@Rights.NoRights</p>
         </section>
+        <TaskAlerts />
     }
     else if (loading)
     {
@@ -50,6 +51,7 @@
             </div>
         </header>
 
+        <TaskAlerts />
         @if (access is { MayImportPayPal: true, Developer: false } && sync?.Status is { } state)
         {
             <PayPalStatus State="state" ShowMoney="@access.Has(Rights.Money)" />

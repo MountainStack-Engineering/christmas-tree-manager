@@ -140,6 +140,7 @@
         new("Arbeit",
         [
             new("start", "./", "Start", "home"),
+            new("aufgaben", "aufgaben", "Aufgaben", "calendar"),
             new("abholungen", "registrations", "Abholungen", "list", Rights.PickupsRead),
             new("sammlung", "collection-tours", "Sammlung", "truck", Rights.ToursRead),
             new("sammeltag", "sammeltag", "Sammeltag", "monitor", Rights.ToursRead),
@@ -157,7 +158,8 @@
         new(["start"], "./", "Start", "home"),
         new(["abholungen"], "registrations", "Abholungen", "list", [Rights.PickupsRead]),
         new(["sammlung", "zettel"], "collection-tours", "Touren", "truck", [Rights.ToursRead, Rights.FlyersRead]),
-        new(["mehr", "sammeltag", "strassen", "annahmestellen", "profil", "benutzer", "rollen"], "more", "Mehr", "more")
+        new(["aufgaben"], "aufgaben", "Aufgaben", "calendar"),
+        new(["mehr", "sammeltag", "aufgaben", "strassen", "annahmestellen", "profil", "benutzer", "rollen"], "more", "Mehr", "more")
     ];
 
     [Inject]
@@ -220,9 +222,9 @@
     /// <summary>Vor dem Einschalten zeigt der Rahmen alles wie heute; danach nur, wofür das Konto ein Recht hat.</summary>
     private bool Shows(string right) => access is null || !access.Active || access.Has(right);
 
-    private bool Shows(NavItem item) => item.Key == "sammeltag" ? access?.MayViewFleet == true : item.Right is not null ? Shows(item.Right) : access is null || !access.Active || access.HasAnyRight;
+    private bool Shows(NavItem item) => item.Key == "aufgaben" ? access?.Authenticated == true : item.Key == "sammeltag" ? access?.MayViewFleet == true : item.Right is not null ? Shows(item.Right) : access is null || !access.Active || access.HasAnyRight;
 
-    private bool Shows(Tab tab) => tab.AnyRight is { } rights ? rights.Any(Shows) : access is null || !access.Active || access.HasAnyRight;
+    private bool Shows(Tab tab) => tab.Href == "aufgaben" ? access is { Authenticated: true, Active: true, HasAnyRight: false } : tab.AnyRight is { } rights ? rights.Any(Shows) : access is null || !access.Active || access.HasAnyRight;
 
     /// <summary>„Touren“ führt zur Sammlung, ohne deren Recht zur Zettelverteilung.</summary>
     private string HrefOf(Tab tab) => tab.Keys.Contains("sammlung") && !Shows(Rights.ToursRead) ? "distribution-tours" : tab.Href;
@@ -257,6 +259,7 @@
             "application-users" or "application-user" => "benutzer",
             "application-roles" or "application-role" => "rollen",
             "sammeltag" or "einsatzleitung" => "sammeltag",
+            "aufgaben" => "aufgaben",
             "more" => "mehr",
             _ => string.Empty
         };

@@ -825,10 +825,10 @@ static class AccountExamples
 
         var actions = typeof(AccountController).GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
             .Select(m => (m.Name, Protected: m.GetCustomAttributes<AuthorizeAttribute>().Any(), Post: m.GetCustomAttributes<Microsoft.AspNetCore.Mvc.HttpPostAttribute>().Any())).ToList();
-        checks.That("P5-K4", "Nur die Passwortänderung und die Microsoft-Einladung verlangen angemeldete POST-Anfragen",
-            actions.Where(a => a.Protected).Select(a => a.Name).Order(StringComparer.Ordinal).SequenceEqual(["ChangePassword", "Invite"])
+        checks.That("P5-K4", "Passwortänderung, Microsoft-Einladung und Postfachverbindung verlangen angemeldete POST-Anfragen",
+            actions.Where(a => a.Protected).Select(a => a.Name).Order(StringComparer.Ordinal).SequenceEqual(["ChangePassword", "Invite", "TaskEmail"])
             && actions.Where(a => a.Protected).All(a => a.Post)
-            && actions.Select(a => a.Name).Distinct().Order(StringComparer.Ordinal).SequenceEqual(["ChangePassword", "ConfirmEmail", "ConfirmPasswordReset", "CurrentUser", "Invite", "Login", "Logout", "Microsoft", "Register", "ResetPassword"])
+            && actions.Select(a => a.Name).Distinct().Order(StringComparer.Ordinal).SequenceEqual(["ChangePassword", "ConfirmEmail", "ConfirmPasswordReset", "CurrentUser", "Invite", "Login", "Logout", "Microsoft", "Register", "ResetPassword", "TaskEmail"])
             && typeof(AccountController).GetCustomAttribute<Microsoft.AspNetCore.Mvc.RouteAttribute>()?.Template == "Account/[action]",
             Show(actions.Select(a => $"{a.Name}{(a.Protected ? " [Authorize]" : string.Empty)}")));
     }

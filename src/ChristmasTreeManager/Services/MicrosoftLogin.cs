@@ -53,7 +53,12 @@ public static class MicrosoftLogin
             o.BackchannelTimeout = TimeSpan.FromSeconds(20);
             o.Events.OnRedirectToIdentityProvider = context =>
             {
-                if (context.Properties.Items.ContainsKey(InviteTarget))
+                if (context.Properties.Items.ContainsKey(TaskMailbox.Target))
+                {
+                    context.ProtocolMessage.Scope += " offline_access " + TaskMailbox.Scope;
+                    context.ProtocolMessage.Prompt = "consent";
+                }
+                else if (context.Properties.Items.ContainsKey(InviteTarget))
                     context.ProtocolMessage.Scope += " " + InviteScope;
                 else
                     context.ProtocolMessage.Prompt = "select_account";
@@ -61,7 +66,9 @@ public static class MicrosoftLogin
             };
             o.Events.OnTokenResponseReceived = context =>
             {
-                if (context.Properties?.Items.ContainsKey(InviteTarget) == true)
+                if (context.Properties?.Items.ContainsKey(TaskMailbox.Target) == true)
+                    context.HttpContext.Items[Token] = context.TokenEndpointResponse?.RefreshToken;
+                else if (context.Properties?.Items.ContainsKey(InviteTarget) == true)
                     context.HttpContext.Items[Token] = context.TokenEndpointResponse?.AccessToken;
                 return Task.CompletedTask;
             };
@@ -145,7 +152,23 @@ public static class MicrosoftLogin
             http.Response.Redirect("/login?error=microsoft");
             return;
         }
-        if (context.Properties!.Items.TryGetValue(InviteTarget, out var target))
+        if (context.Properties!.Items.TryGetValue(TaskMailbox.Target, out var initiator))
+        {
+            context.HandleResponse();
+            var session = await http.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+            var actor = await access.ForAsync(session.Principal, http.RequestAborted);
+            var connected = false;
+            if (remote?.FindFirstValue("preferred_username")?.EndsWith("@mountainstack.dev", StringComparison.OrdinalIgnoreCase) == true &&
+                TaskMailbox.MayConnect(actor) && actor.UserId == user!.Id && initiator == actor.UserId &&
+                session.Principal?.FindFirstValue(Binding) == key && http.Items[Token] is string { Length: > 0 } refresh)
+            {
+                await services.GetRequiredService<TaskMailbox>().Connect(user.Id, key, refresh);
+                connected = true;
+            }
+            http.Response.Redirect(connected ? "/aufgaben?mail=ok" : "/aufgaben?mail=denied");
+            return;
+        }
+        if (context.Properties.Items.TryGetValue(InviteTarget, out var target))
         {
             context.HandleResponse();
             var session = await http.AuthenticateAsync(IdentityConstants.ApplicationScheme);
