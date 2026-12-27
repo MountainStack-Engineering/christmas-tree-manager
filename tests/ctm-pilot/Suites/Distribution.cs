@@ -697,7 +697,8 @@ static class DistributionExamples
             session.Tree().ById("cover-open") == null && export.Name == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltour_zettel-west.pdf" && export.Name == export.File.FileDownloadName && export.Count == 3 && export.Rows.Length == 3
             && export.Href == $"/export/distributiontours/{Stock.WestId}/streets/pdf"
             && export.Preview.Contains("Zetteltour: Zettel West") && export.Preview.Contains("Team: Jugendgruppe A")
-            && export.Rows.Select(Plain).SequenceEqual(given.Select(row => $"{row} · {row}")) && export.Preview.Contains("Summe Zettel: 100 · Summe Zettel: 100")
+            && export.Rows.Select(Plain).SequenceEqual(new[] { "Musterstadt, Ahornweg ab 3, 40", "Musterstadt, Birkenallee 1–30, 25", "Musterstadt, Eichenstraße 1–60, 35" }
+                .Select(row => $"{row} · {row}")) && export.Preview.Contains("Summe Zettel: 100 · Summe Zettel: 100")
             && export.Scope == "Zettel West: 3 Straßen, 100 Zettel insgesamt, nach Straßennamen sortiert" && session.Errors.Count == 0, $"{export.Name} | {export.Scope} | {export.Preview} {session.ErrorText}");
     }
 
