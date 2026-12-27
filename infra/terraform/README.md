@@ -3,7 +3,7 @@
 Two independent roots, each with a local state file that stays outside the repository:
 
 - `server/`: one Contabo server, its first installation and the provider firewall. The
-  season server and its spare use this root with one state file each.
+  season server and the legacy provider binding for the gh05 runner use this root with one state file each.
 - `edge/`: Cloudflare tunnel, Access and DNS.
 
 Use Terraform 1.14.6. State and plan files contain secrets: keep them in a private,
@@ -16,7 +16,7 @@ Credentials come from `CNTB_OAUTH2_CLIENT_ID`, `CNTB_OAUTH2_CLIENT_SECRET`,
 
 | Variable | Content |
 | --- | --- |
-| `name` | `ctb-ctm-prod-app01` (season server) or `ctb-ctm-prod-app02` (spare), decides the product |
+| `name` | `ctb-ctm-prod-app01` (season server) or `ctb-ctm-prod-app02` (gh05), decides the product |
 | `image_id` | Contabo image UUID of Ubuntu 24.04 |
 | `ssh_public_key` | ed25519 key that may log in as `admin` |
 | `ssh_host_key_private`, `ssh_host_key_public` | host key generated beforehand (`ssh-keygen -t ed25519 -N ''`) |
@@ -27,7 +27,7 @@ that changed inputs never reinstall a server with data. To reinstall on purpose,
 these three names from `ignore_changes` in `server/main.tf` for that one apply.
 
 Each server has its own state file, `/private/ctm-server.tfstate` for the season server
-and `/private/ctm-spare.tfstate` for the spare. To change from one to the other, set
+and `/private/ctm-spare.tfstate` for the former spare, now gh05. The latter keeps its existing provider identity. Never install CTM, its secrets or the tunnel on gh05. Guest configuration is maintained in mountainstack-infra. To change from one to the other, set
 `TF_VAR_name` and run `terraform init -reconfigure -backend-config=path=…` with its file.
 Never use `-migrate-state`. A plan that renames the server means that name and state
 file do not belong together: do not apply it.
@@ -39,13 +39,7 @@ provider firewall, which drops everything, both exist already and are imported, 
 the server is never without one. Only the SSH key secret is created. The contract is
 cancelled and ends on 18 February 2027.
 
-The old provider firewall of the spare has other rules than a single drop rule. For its
-first apply, also remove the two entries from `ignore_changes` of the firewall, or the
-last rule keeps fields of the rule that stood there and no longer drops everything. The
-plan has to show two rules, the last one a drop with `protocol = "any"`, no ports and no
-source.
-
-The commands for the season server; for the spare use its name and state file:
+The commands below are for the season server only.
 
 ```sh
 terraform init -backend-config=path=/private/ctm-server.tfstate
