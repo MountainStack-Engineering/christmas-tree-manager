@@ -8,47 +8,6 @@ namespace ChristmasTreeManager.Services;
 
 internal sealed class DistributionTourService(ApplicationDbContext context, AccessService access, IConfiguration? configuration = null) : DataService(context, access)
 {
-    public async Task<List<FlyerResult>> History(string? tourId)
-    {
-        await Require(Rights.FlyersRead);
-        return await _context.FlyerResults.AsNoTracking()
-            .Where(r => tourId == null || r.TourId == tourId)
-            .OrderByDescending(r => r.Year).ThenBy(r => r.TourName).ToListAsync();
-    }
-
-    public async Task<FlyerResult> SaveResult(string id, int year, long planned, int minutes, long leftOver, Guid? revision)
-    {
-        await Require(Rights.FlyersRead);
-        await Require(Rights.FlyersMaintain);
-        if (year != ExportNames.Year(configuration)) throw new SeasonException("Die Saison hat gewechselt. Bitte neu laden.");
-        if (minutes is < 1 or > 1440) throw new ArgumentException("Bitte 1 bis 1440 Minuten angeben.");
-        if (leftOver < 0 || leftOver > planned) throw new ArgumentException($"Bitte 0 bis {planned} Restzettel angeben.");
-
-        await using var tx = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        await ActionSeason.RequireOpen(_context, [year]);
-        var tour = await _context.DistributionTours.AsNoTracking().Where(t => t.Id == id)
-            .Select(t => new { t.Name, Count = t.Streets.Sum(s => (long)s.DistributionTourFormCount) }).SingleOrDefaultAsync();
-        if (tour == null || tour.Count == 0 || tour.Count != planned)
-            throw new SeasonException("Die Tour oder die Zettelmenge hat sich geändert. Bitte neu laden.");
-
-        var stored = await _context.FlyerResults.AsNoTracking().SingleOrDefaultAsync(r => r.TourId == id && r.Year == year);
-        if (stored?.Revision != revision || (stored != null && stored.Planned != planned))
-            throw new SeasonException("Die Rückmeldung oder die geplante Menge hat sich geändert. Bitte prüfen und neu laden.");
-
-        var result = stored ?? new FlyerResult { Year = year, TourId = id, TourName = tour.Name, Planned = planned };
-        var entry = stored == null ? _context.FlyerResults.Add(result) : _context.FlyerResults.Attach(result);
-        try
-        {
-            result.LeftOver = leftOver;
-            result.Minutes = minutes;
-            result.Revision = Guid.NewGuid();
-            await _context.SaveChangesAsync();
-            await tx.CommitAsync();
-            return result;
-        }
-        finally { entry.State = EntityState.Detached; }
-    }
-
     public async Task<IQueryable<DistributionTourEntity>> GetDistributionTourEntities()
     {
         await Require(Rights.FlyersRead);

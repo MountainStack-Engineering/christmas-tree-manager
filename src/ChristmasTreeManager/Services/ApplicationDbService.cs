@@ -48,9 +48,6 @@ public sealed class ApplicationDbService(ApplicationDbContext context, AccessSer
         _points.DeleteRegistrationPoint(id, checkOnly);
 
     private readonly DistributionTourService _distribution = new(context, access, configuration);
-    public Task<List<FlyerResult>> FlyerHistory(string? tourId = null) => _distribution.History(tourId);
-    public Task<FlyerResult> SaveFlyerResult(string id, int year, long planned, int minutes, long leftOver, Guid? revision) =>
-        _distribution.SaveResult(id, year, planned, minutes, leftOver, revision);
     public Task<IQueryable<DistributionTourEntity>> GetDistributionTourEntities() =>
         _distribution.GetDistributionTourEntities();
     public Task<IQueryable<DistributionTour>> GetDistributionTours(Query? query = null) =>

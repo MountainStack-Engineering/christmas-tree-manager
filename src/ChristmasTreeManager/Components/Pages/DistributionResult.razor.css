@@ -1,9 +1,0 @@
-.result-form {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-    align-items: end;
-    gap: 1rem;
-}
-.result-form label { display: grid; gap: .4rem; font-weight: 600; }
-.result-form input, .result-form button { width: 100%; min-height: 48px; box-sizing: border-box; }
-.result-form input { padding: .6rem .8rem; border: 1px solid #a69e99; border-radius: .6rem; font: inherit; }
