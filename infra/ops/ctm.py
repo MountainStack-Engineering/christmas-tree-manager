@@ -44,6 +44,8 @@ def parse(argv):
 def execute(args, state):
     # Imported late so that the crash alarm still works when one of these modules is broken.
     if args.command == "alarm":
+        if args.unit == "backup" and "backup-stale" in state["alarms"]:
+            return  # The failed upload already queued a more specific alert.
         alarm(state, "crash-" + args.unit, "CTM-" + ("Update" if args.unit == "update" else "Sicherung")
               + " abgebrochen", "Der automatische Lauf ist mit einem Fehler abgebrochen. "
               "Bitte auf dem Server nachsehen.")

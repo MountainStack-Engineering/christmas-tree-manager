@@ -1,4 +1,4 @@
-"""Encrypted database copies in SharePoint, verified by reading them back."""
+"""Encrypted CTM database copies in Microsoft 365 with verified readback and rolling retention."""
 import base64
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -21,6 +21,9 @@ import database
 
 LOGIN = os.environ.get("CTM_LOGIN", "https://login.microsoftonline.com")
 GRAPH = os.environ.get("CTM_GRAPH", "https://graph.microsoft.com/v1.0")
+RETENTION = timedelta(hours=72)
+STAMP = "ctm-%Y%m%dT%H%M%S.%fZ.db.gz.age"
+ARCHIVE = re.compile(r"ctm-[0-9]{8}T[0-9]{6}\.[0-9]{6}Z\.db\.gz\.age")
 
 
 def encode(value):
@@ -68,7 +71,50 @@ def publish(settings, token, path):
 
 
 def new_name(folder):
-    return folder / datetime.now(timezone.utc).strftime("ctm-%Y%m%dT%H%M%S.%fZ.db.gz.age")
+    return folder / datetime.now(timezone.utc).strftime(STAMP)
+
+
+def expired_files(settings, token, verified):
+    """Finish all pages before mutating the collection. Only consider our own regular files."""
+    children = f"{GRAPH}/drives/{settings['drive']}/items/{settings['folder']}/children"
+    url = children + "?$select=id,name,file,folder,remoteItem,eTag&$top=200"
+    headers = {"Authorization": "Bearer " + token}
+    cutoff = datetime.now(timezone.utc) - RETENTION
+    seen = set()
+    expired = []
+    found = False
+    while url:
+        require(url.startswith(GRAPH + "/") and url not in seen, "Unexpected Graph page")
+        seen.add(url)
+        with http_open(url, headers=headers) as response:
+            page = json.load(response)
+        for item in page["value"]:
+            name = item["name"]
+            if (not isinstance(item.get("file"), dict) or item.get("folder") is not None
+                    or item.get("remoteItem") is not None
+                    or not ARCHIVE.fullmatch(name)):
+                continue
+            if name == verified:
+                found = True
+                continue
+            try:
+                created = datetime.strptime(name, STAMP).replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            if created <= cutoff:
+                require(re.fullmatch(r"[a-zA-Z0-9!_-]+", item["id"]) and item["eTag"], "Invalid file metadata")
+                expired.append((item["id"], item["eTag"]))
+        url = page.get("@odata.nextLink")
+    require(found, "Verified backup missing from folder")
+    return expired
+
+
+def rotate(settings, token, verified):
+    for item_id, tag in expired_files(settings, token, verified):
+        target = f"{GRAPH}/drives/{settings['drive']}/items/{item_id}"
+        headers = {"Authorization": "Bearer " + token, "If-Match": tag}
+        with http_open(target, method="DELETE", headers=headers) as response:
+            require(response.status == 204, "Could not recycle expired backup")
 
 
 def archive(settings, folder):
@@ -82,27 +128,32 @@ def archive(settings, folder):
             target.write(staged.read_bytes())
         partial = Path(work) / "database.age"
         run("age", "--recipient", settings["recipient"], "--output", partial, compressed)
-        partial.replace(new_name(folder))
+        return partial.replace(new_name(folder))
 
 
-def upload(settings, state, folder):
+def upload(settings, state, folder, fresh):
     token = sign(settings["tenant"], settings["client"])
-    for path in sorted(folder.glob("*.age")):
+    pending = sorted(path for path in folder.glob("*.age") if path != fresh and ARCHIVE.fullmatch(path.name))
+    for path in [*pending, fresh]:
         if not publish(settings, token, path):
-            # The name is taken by a broken file and nothing in SharePoint is deleted.
+            # Keep a local retry copy. Never rotate after a failed readback.
             path.rename(new_name(folder))
             raise ValueError("Readback differs from the upload")
         path.unlink()
-        state["backup"]["uploaded"] = datetime.now(timezone.utc).isoformat()
-        clear(state, "backup-stale")
-        save_state(state)
-
-
-def report(state):
-    since = state["backup"].get("uploaded") or state["backup"]["since"]
-    if datetime.now(timezone.utc) - datetime.fromisoformat(since) > timedelta(hours=3):
-        alarm(state, "backup-stale", "CTM-Sicherung fehlt",
-              "Seit über drei Stunden gibt es keine geprüfte Sicherung in SharePoint. CTM läuft weiter.")
+    state["backup"]["uploaded"] = datetime.now(timezone.utc).isoformat()
+    clear(state, "backup-stale")
+    save_state(state)
+    # Existing SharePoint installations stay append-only until a target is explicitly opted in.
+    if settings.get("rotate72h") is not True:
+        return
+    try:
+        rotate(settings, token, fresh.name)
+    except (*NETWORK_ERRORS, ValueError, KeyError) as error:
+        alarm(state, "backup-retention", "CTM-Aufbewahrung prüfen",
+              "Die Sicherung wurde geprüft. Die Bereinigung nach 72 Stunden ist fehlgeschlagen.")
+        print(f"Retention failed ({type(error).__name__})", file=sys.stderr)
+    else:
+        clear(state, "backup-retention")
 
 
 def backup(state):
@@ -112,12 +163,14 @@ def backup(state):
     state.setdefault("backup", {"since": datetime.now(timezone.utc).isoformat()})
     folder = DATA / "outgoing"
     folder.mkdir(mode=0o700, exist_ok=True)
-    archive(settings, folder)
+    fresh = archive(settings, folder)
     try:
-        upload(settings, state, folder)
+        upload(settings, state, folder, fresh)
     except (*NETWORK_ERRORS, ValueError, KeyError) as error:
         print(f"Upload failed ({type(error).__name__})", file=sys.stderr)
-    report(state)
+        alarm(state, "backup-stale", "CTM-Sicherung fehlt",
+              "Die aktuelle Sicherung konnte nicht bestätigt werden. Bitte den Upload prüfen.")
+        raise
 
 
 def restore(source, target):

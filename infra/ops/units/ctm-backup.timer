@@ -2,8 +2,8 @@
 Description=CTM backup timer
 
 [Timer]
-OnCalendar=hourly
-RandomizedDelaySec=5min
+OnCalendar=*-*-* 00,06,12,18:00:00 UTC
+AccuracySec=1min
 Persistent=true
 
 [Install]

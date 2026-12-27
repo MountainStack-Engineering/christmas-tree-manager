@@ -15,7 +15,7 @@ provider "contabo" {}
 
 locals {
   admin_user = "admin"
-  # Contabo product per server: the season server and its spare.
+  # Keep the existing provider names and separate states. app02 is now the isolated gh05 runner.
   products = {
     "ctb-ctm-prod-app01" = "V154"
     "ctb-ctm-prod-app02" = "V153"
@@ -41,7 +41,7 @@ resource "contabo_instance" "server" {
   ssh_keys     = [tonumber(contabo_secret.admin.id)]
 
   user_data = templatefile("${path.module}/cloud-init.yaml.tftpl", {
-    hostname         = var.name
+    hostname         = var.name == "ctb-ctm-prod-app02" ? "gh05" : var.name
     admin_user       = local.admin_user
     ssh_public_key   = trimspace(var.ssh_public_key)
     host_key_private = trimspace(var.ssh_host_key_private)

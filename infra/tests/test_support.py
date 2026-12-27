@@ -148,6 +148,14 @@ class Service:
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 self.reply(service.put(unquote(urlsplit(self.path).path), body), {})
 
+            def do_DELETE(self):
+                item_id = self.path.rsplit("/", 1)[1]
+                name = service.file_ids[item_id]
+                if service.changed or self.headers.get("If-Match") != '"' + item_id + '"':
+                    return self.reply(412)
+                del service.files[name]
+                self.reply(204)
+
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}"
         threading.Thread(target=self.server.serve_forever, args=(0.05,), daemon=True).start()
@@ -157,9 +165,26 @@ class Service:
         self.outdated_runs = []
         self.github_down = self.teams_down = False
         self.broken_uploads = self.corrupted_uploads = 0
+        self.file_ids = {}
+        self.changed = self.hide_latest = False
+        self.next_page = None
 
     def get(self, path, query):
         if path.startswith("/graph/"):
+            if path.endswith("/children"):
+                names = sorted(self.files)
+                if self.hide_latest:
+                    names = names[:-1]
+                items = []
+                for i, name in enumerate(names):
+                    key = f"item{i}"
+                    self.file_ids[key] = name
+                    items.append({"id": key, "name": name, "file": {}, "eTag": '"' + key + '"'})
+                if query == "second":
+                    return 200, {"value": items[1:]}
+                if len(items) > 1:
+                    return 200, {"value": items[:1], "@odata.nextLink": self.next_page or self.url + path + "?second"}
+                return 200, {"value": items}
             if "/download/" in path:
                 return 200, self.files[path.rsplit("/", 1)[1]]
             name = path.rsplit(":/", 1)[1].rstrip(":")
