@@ -46,6 +46,17 @@ internal static class DistributionTourSheet
                         });
                     }
                 });
+                if (tour.Route is { } route)
+                {
+                    Pair(body.Item().ShowEntire(), half => half.Column(plan =>
+                    {
+                        plan.Item().Text(route.Summary).Bold().FontColor(Red).FontSize(10);
+                        plan.Item().PaddingVertical(3).Image(route.Map).FitWidth();
+                        plan.Item().Text("© OpenStreetMap-Mitwirkende · openstreetmap.org/copyright").FontSize(7);
+                        plan.Item().PaddingTop(4).Text(route.Directions).FontSize(9);
+                        plan.Item().PaddingTop(8).Text("Dauer ______ min       Zettel übrig ______").Bold().FontSize(9);
+                    }));
+                }
             });
         })));
         return Document.Merge(documents).UseOriginalPageNumbers().GeneratePdf();
@@ -68,7 +79,7 @@ internal static class DistributionTourSheet
             .Row(row =>
             {
                 row.RelativeItem(1).AlignMiddle().Padding(4).Text(heading ? "Ort" : street!.City?.Trim() ?? "").FontSize(9);
-                row.RelativeItem(1.84f).AlignMiddle().Padding(3).Text(heading ? "Straße" : street!.Name?.Trim() ?? "").Bold();
+                row.RelativeItem(1.84f).AlignMiddle().Padding(3).Text(heading ? "Straße" : StreetLabel(street!)).Bold();
                 var count = row.ConstantItem(45).AlignMiddle().AlignCenter();
                 var check = row.ConstantItem(23).AlignMiddle().AlignCenter();
                 if (heading)
@@ -83,6 +94,15 @@ internal static class DistributionTourSheet
                     CheckBox(check);
                 }
             });
+    }
+
+    internal static string StreetLabel(Street street)
+    {
+        var name = street.Name?.Trim() ?? "";
+        var lo = street.LowestHouseNumber;
+        var hi = street.HighestHouseNumber;
+        if (hi == uint.MaxValue) return lo <= 1 ? name : $"{name} ab {lo}";
+        return hi == lo ? $"{name} Nr. {lo}" : $"{name} {lo}–{hi}";
     }
 
     private static void Summary(IContainer box, long total) => Pair(box, half =>

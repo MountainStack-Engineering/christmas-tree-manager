@@ -2,6 +2,8 @@
 @attribute [Authorize]
 @inject ApplicationDbService ApplicationDbService
 @inject AccessService AccessService
+@inject IConfiguration Config
+@using ChristmasTreeManager.Data.Application
 
 @if (denied is not null)
 {
@@ -28,6 +30,28 @@ else
         </div>
     </div>
 
+    @foreach (var season in history.GroupBy(r => r.Year))
+    {
+        <details class="ctm-card">
+            <summary><strong>Rückmeldungen @season.Key</strong> · @season.Count() Touren · @season.Sum(r => r.Minutes) min ·
+                @season.Sum(r => r.Planned - r.LeftOver) verteilt · @season.Sum(r => r.LeftOver) übrig</summary>
+            <div class="ctm-table-wrap">
+                <table class="ctm-table">
+                    <thead><tr><th>Tour</th><th>Minuten</th><th>Geplant</th><th>Verteilt</th><th>Übrig</th></tr></thead>
+                    <tbody>
+                    @foreach (var row in season)
+                    {
+                        <tr>
+                            <td class="title-cell">@row.TourName</td><td data-label="Minuten">@row.Minutes</td>
+                            <td data-label="Geplant">@row.Planned</td><td data-label="Verteilt">@(row.Planned - row.LeftOver)</td>
+                            <td data-label="Übrig">@row.LeftOver</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    }
     @if (tours is null)
     {
         <p role="status">Zetteltouren werden geladen …</p>
@@ -45,8 +69,27 @@ else
     }
     else
     {
+        @if (tours.Count > 10)
+        {
+            <nav class="ctm-actions" aria-label="Seiten der Zetteltouren">
+                <label class="ctm-field">Touren pro Seite
+                    <select value="@pageSize" disabled="@loading" @onchange="SetPageSize">
+                        @foreach (var size in new[] { 10, 50, 100, 500 })
+                        {
+                            <option value="@size">@size</option>
+                        }
+                    </select>
+                </label>
+                @if (tours.Count > pageSize)
+                {
+                    <button class="ctm-btn small" disabled="@(loading || page == 0)" @onclick="() => Load(page - 1, pageSize)">Zurück</button>
+                    <span role="status">Seite @(page + 1) von @((tours.Count + pageSize - 1) / pageSize)</span>
+                    <button class="ctm-btn small" disabled="@(loading || (page + 1) * pageSize >= tours.Count)" @onclick="() => Load(page + 1, pageSize)">Weiter</button>
+                }
+            </nav>
+        }
         <div class="ctm-tour-grid">
-            @foreach (var summary in tours)
+            @foreach (var summary in tours.Skip(page * pageSize).Take(pageSize))
             {
                 var tour = summary.Tour;
                 var id = Uri.EscapeDataString(tour.Id!);
@@ -56,6 +99,14 @@ else
                     <p class="ctm-tour-counts">
                         <span class="ctm-badge @(summary.StreetCount == 0 ? "warn" : null)">@summary.StreetCount @(summary.StreetCount == 1 ? "Straße" : "Straßen")</span>
                         <span class="ctm-badge">@summary.FormCount Zettel</span>
+                        @if (current.TryGetValue(tour.Id!, out var response))
+                        {
+                            <span class="ctm-badge">@response.Minutes min · @response.LeftOver übrig</span>
+                        }
+                        else if (summary.FormCount > 0)
+                        {
+                            <span class="ctm-badge warn">Rückmeldung offen</span>
+                        }
                     </p>
                     <div class="ctm-actions">
                         <a class="ctm-btn primary" href="distribution-tours/@id/streets" aria-label="@($"Straßen öffnen: {tour.Name}")">Straßen öffnen</a>
@@ -81,12 +132,31 @@ else
     }
 
     private List<DistributionTourSummary>? tours;
+    private List<FlyerResult> history = [];
+    private Dictionary<string, FlyerResult> current = [];
 
     // Frisch gelesen, nach Namen und bei gleichem Namen nach ID; die Zahlen zählt die Datenbank.
-    protected override async Task OnInitializedAsync()
+    private int page, pageSize = 50;
+    private bool loading;
+    protected override Task OnInitializedAsync() => Load(0, pageSize);
+    private Task SetPageSize(ChangeEventArgs args) =>
+        int.TryParse(args.Value?.ToString(), out var size) && size is 10 or 50 or 100 or 500
+            ? Load(0, size) : Task.CompletedTask;
+
+    private async Task Load(int requested, int size)
     {
-        access = await AccessService.CurrentAsync();
-        try { tours = await ApplicationDbService.GetDistributionTourSummaries(); }
+        if (loading) return;
+        loading = true;
+        try
+        {
+            access = await AccessService.CurrentAsync();
+            history = await ApplicationDbService.FlyerHistory();
+            current = history.Where(r => r.Year == ExportNames.Year(Config)).ToDictionary(r => r.TourId);
+            tours = await ApplicationDbService.GetDistributionTourSummaries();
+            pageSize = size;
+            page = Math.Clamp(requested, 0, Math.Max(0, (tours.Count - 1) / size));
+        }
         catch (AccessDeniedException ex) { Deny(ex.Message); }
+        finally { loading = false; }
     }
 }

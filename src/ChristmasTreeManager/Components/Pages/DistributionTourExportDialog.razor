@@ -74,6 +74,11 @@ else
     }
     else
     {
+        @if (format == Pdf)
+        {
+            <p class="ctm-muted">@(detail is null ? "Beide Exemplare enthalten die passenden Routenpläne, sofern hinterlegt."
+                : detail.Route is null ? "Für diese Einteilung liegt kein aktueller Routenplan vor." : "Mit Routenplan auf beiden Exemplaren.")</p>
+        }
         <div class="export-caption">
             <strong>Vorschau</strong>
             <span>@(detail is null ? "Nach Namen" : "Nach Straßennamen")</span>
@@ -195,7 +200,7 @@ else
 
 @code {
     private static RenderFragment StreetLine(Street street) =>
-        @<text><small>@street.City</small><i>, </i><strong>@street.Name</strong><i>, </i><b>@street.DistributionTourFormCount</b></text>;
+        @<text><small>@street.City</small><i>, </i><strong>@DistributionTourSheet.StreetLabel(street)</strong><i>, </i><b>@street.DistributionTourFormCount</b></text>;
 
     private const string Pdf = "pdf";
     private const string Csv = "csv";

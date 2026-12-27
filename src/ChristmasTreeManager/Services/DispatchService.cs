@@ -12,7 +12,7 @@ internal sealed class DispatchService(IServiceScopeFactory scopes, AccessService
     IConfiguration config, RunUpdates updates)
 {
     internal static readonly string[] States = ["Unterwegs", "Pause", "Abladen", "Fertig"];
-    internal const int PageSize = 25;
+    internal const int PageSize = 50;
     private int Year => ExportNames.Year(config);
 
     private async Task RequireCommand()

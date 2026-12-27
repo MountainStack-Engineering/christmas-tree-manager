@@ -6,8 +6,49 @@ using Radzen;
 
 namespace ChristmasTreeManager.Services;
 
-internal sealed class DistributionTourService(ApplicationDbContext context, AccessService access) : DataService(context, access)
+internal sealed class DistributionTourService(ApplicationDbContext context, AccessService access, IConfiguration? configuration = null) : DataService(context, access)
 {
+    public async Task<List<FlyerResult>> History(string? tourId)
+    {
+        await Require(Rights.FlyersRead);
+        return await _context.FlyerResults.AsNoTracking()
+            .Where(r => tourId == null || r.TourId == tourId)
+            .OrderByDescending(r => r.Year).ThenBy(r => r.TourName).ToListAsync();
+    }
+
+    public async Task<FlyerResult> SaveResult(string id, int year, long planned, int minutes, long leftOver, Guid? revision)
+    {
+        await Require(Rights.FlyersRead);
+        await Require(Rights.FlyersMaintain);
+        if (year != ExportNames.Year(configuration)) throw new SeasonException("Die Saison hat gewechselt. Bitte neu laden.");
+        if (minutes is < 1 or > 1440) throw new ArgumentException("Bitte 1 bis 1440 Minuten angeben.");
+        if (leftOver < 0 || leftOver > planned) throw new ArgumentException($"Bitte 0 bis {planned} Restzettel angeben.");
+
+        await using var tx = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        await ActionSeason.RequireOpen(_context, [year]);
+        var tour = await _context.DistributionTours.AsNoTracking().Where(t => t.Id == id)
+            .Select(t => new { t.Name, Count = t.Streets.Sum(s => (long)s.DistributionTourFormCount) }).SingleOrDefaultAsync();
+        if (tour == null || tour.Count == 0 || tour.Count != planned)
+            throw new SeasonException("Die Tour oder die Zettelmenge hat sich geändert. Bitte neu laden.");
+
+        var stored = await _context.FlyerResults.AsNoTracking().SingleOrDefaultAsync(r => r.TourId == id && r.Year == year);
+        if (stored?.Revision != revision || (stored != null && stored.Planned != planned))
+            throw new SeasonException("Die Rückmeldung oder die geplante Menge hat sich geändert. Bitte prüfen und neu laden.");
+
+        var result = stored ?? new FlyerResult { Year = year, TourId = id, TourName = tour.Name, Planned = planned };
+        var entry = stored == null ? _context.FlyerResults.Add(result) : _context.FlyerResults.Attach(result);
+        try
+        {
+            result.LeftOver = leftOver;
+            result.Minutes = minutes;
+            result.Revision = Guid.NewGuid();
+            await _context.SaveChangesAsync();
+            await tx.CommitAsync();
+            return result;
+        }
+        finally { entry.State = EntityState.Detached; }
+    }
+
     public async Task<IQueryable<DistributionTourEntity>> GetDistributionTourEntities()
     {
         await Require(Rights.FlyersRead);
@@ -92,13 +133,22 @@ internal sealed class DistributionTourService(ApplicationDbContext context, Acce
     public async Task<DistributionTourDetail?> GetDistributionTourDetail(string id, CancellationToken cancellationToken = default)
     {
         var tour = await GetDistributionTourById(id, cancellationToken);
-        return tour is null ? null : new(tour, await GetDistributionTourStreets(id, cancellationToken));
+        if (tour is null) return null;
+        var streets = await GetDistributionTourStreets(id, cancellationToken);
+        var year = ExportNames.Year(configuration);
+        var key = DistributionTourExport.StreetKey(streets);
+        var route = await _context.FlyerRoutes.AsNoTracking().SingleOrDefaultAsync(
+            r => r.Year == year && r.TourId == id && r.StreetKey == key, cancellationToken);
+        return new(tour, streets) { Route = route };
     }
 
     public async Task<DistributionTourExport?> GetDistributionTourExport(string distributionTourId, CancellationToken cancellationToken = default)
     {
         var detail = await GetDistributionTourDetail(distributionTourId, cancellationToken);
-        return detail is null ? null : DistributionTourExport.Create(detail.Tour, detail.Streets.ToList());
+        if (detail is null) return null;
+        var export = DistributionTourExport.Create(detail.Tour, detail.Streets.ToList());
+        export.Route = detail.Route;
+        return export;
     }
 
     /// <summary>Alle druckbaren Zetteltouren mit ihren Straßen in einer Abfrage, jeweils nach Namen und ID.</summary>
@@ -106,8 +156,9 @@ internal sealed class DistributionTourService(ApplicationDbContext context, Acce
     {
         await Require(Rights.FlyersRead);
         var streets = FlyerStreets(_context.Streets.AsNoTracking());
-        return await _context.DistributionTours.AsNoTracking().AsSingleQuery()
-            .Where(tour => tour.Streets.Any())
+        var tours = await _context.DistributionTours.AsNoTracking().AsSingleQuery()
+            .Where(tour => tour.Streets.Any() && (tour.Name != "Kein Austragen" ||
+                tour.Streets.Any(street => street.DistributionTourFormCount > 0)))
             .OrderBy(tour => tour.Name).ThenBy(tour => tour.Id)
             .Select(tour => new DistributionTourExport
             {
@@ -118,6 +169,16 @@ internal sealed class DistributionTourService(ApplicationDbContext context, Acce
                     .OrderBy(street => street.Name).ThenBy(street => street.Id).ToList()
             })
             .ToListAsync(cancellationToken);
+
+        // Karten separat laden, damit ein Bild nur einmal je Tour übertragen wird.
+        var year = ExportNames.Year(configuration);
+        var ids = tours.Select(t => t.Id!).ToArray();
+        var routes = await _context.FlyerRoutes.AsNoTracking().Where(r => r.Year == year && ids.Contains(r.TourId))
+            .ToDictionaryAsync(r => r.TourId, cancellationToken);
+        foreach (var tour in tours)
+            if (routes.TryGetValue(tour.Id!, out var route) && route.StreetKey == DistributionTourExport.StreetKey(tour.Streets))
+                tour.Route = route;
+        return tours;
     }
 
     /// <summary>Tourübersicht für den Sammeldruck, mit der Anzahl nicht zugeordneter Straßen nur mit Straßenrecht.</summary>
@@ -125,6 +186,7 @@ internal sealed class DistributionTourService(ApplicationDbContext context, Acce
     {
         var current = await Require(Rights.FlyersRead);
         var rows = await _context.DistributionTours.AsNoTracking()
+            .Where(tour => tour.Name != "Kein Austragen" || tour.Streets.Any(street => street.DistributionTourFormCount > 0))
             .OrderBy(tour => tour.Name).ThenBy(tour => tour.Id)
             .Select(tour => new DistributionTourPrintRow(tour.Name, tour.Streets.Count,
                 tour.Streets.Sum(street => (long)street.DistributionTourFormCount)))
