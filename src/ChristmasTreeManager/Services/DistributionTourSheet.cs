@@ -68,7 +68,7 @@ internal static class DistributionTourSheet
             .Row(row =>
             {
                 row.RelativeItem(1).AlignMiddle().Padding(4).Text(heading ? "Ort" : street!.City?.Trim() ?? "").FontSize(9);
-                row.RelativeItem(1.84f).AlignMiddle().Padding(3).Text(heading ? "Straße" : street!.Name?.Trim() ?? "").Bold();
+                row.RelativeItem(1.84f).AlignMiddle().Padding(3).Text(heading ? "Straße" : StreetLabel(street!)).Bold();
                 var count = row.ConstantItem(45).AlignMiddle().AlignCenter();
                 var check = row.ConstantItem(23).AlignMiddle().AlignCenter();
                 if (heading)
@@ -83,6 +83,15 @@ internal static class DistributionTourSheet
                     CheckBox(check);
                 }
             });
+    }
+
+    internal static string StreetLabel(Street street)
+    {
+        var name = street.Name?.Trim() ?? "";
+        var lo = street.LowestHouseNumber;
+        var hi = street.HighestHouseNumber;
+        if (hi == uint.MaxValue) return lo <= 1 ? name : $"{name} ab {lo}";
+        return hi == lo ? $"{name} Nr. {lo}" : $"{name} {lo}–{hi}";
     }
 
     private static void Summary(IContainer box, long total) => Pair(box, half =>

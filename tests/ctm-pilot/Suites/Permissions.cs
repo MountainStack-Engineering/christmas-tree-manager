@@ -983,6 +983,11 @@ static class Enforcement
         inventory.Add((nameof(ApplicationDbService.GetDistributionTourStreetNames), [Rights.FlyersRead]));
         inventory.Add((nameof(ApplicationDbService.GetDistributionTourExports), [Rights.FlyersRead]));
         inventory.Add((nameof(ApplicationDbService.GetDistributionTourPrintPreview), [Rights.FlyersRead]));
+        inventory.Add((nameof(ApplicationDbService.FlyerHistory), [Rights.FlyersRead]));
+        inventory.Add((nameof(ApplicationDbService.SaveFlyerResult), [Rights.FlyersMaintain]));
+        var feedbackRefusal = await Refusal(() => AsAccount(services, single[Rights.FlyersRead],
+            service => service.SaveFlyerResult(Stock.WestId, ExportNames.Year(null), 100, 110, 0, null)));
+        checks.That("AC3", "Reines Leserecht darf keine Rückmeldung speichern", feedbackRefusal != null, feedbackRefusal ?? "nicht gesperrt");
         var methods = typeof(ApplicationDbService).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Where(m => !m.IsSpecialName).ToList();
         var names = methods.Select(m => m.Name).Distinct().Order(StringComparer.Ordinal).ToList();
         checks.That("AC3", "Jede öffentliche Methode des Fachdienstes steht im Inventar des Entwurfs und umgekehrt",

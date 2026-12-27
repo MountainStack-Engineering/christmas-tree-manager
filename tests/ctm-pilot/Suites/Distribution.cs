@@ -22,7 +22,7 @@ static class DistributionExamples
         var mailsBefore = mailbox.Messages.Count;
         foreach (var (test, name) in new (Func<IServiceProvider, Checks, Task> Test, string Name)[]
         {
-            (P4_E1_CreateTour, "P4-E1"), (P4_E2_EditStaff, "P4-E2"), (P4_E3_AssignStreetInStreetForm, "P4-E3"), (P4_E4_DetailTable, "P4-E4"),
+            (FlyerFeedback, "Rückmeldungen"), (P4_E1_CreateTour, "P4-E1"), (P4_E2_EditStaff, "P4-E2"), (P4_E3_AssignStreetInStreetForm, "P4-E3"), (P4_E4_DetailTable, "P4-E4"),
             (P4_E5_BlockedDelete, "P4-E5"), (P4_E6_ListCsv, "P4-E6"), (P4_E7_ListExcel, "P4-E7"), (P4_E8_DetailPdf, "P4-E8"),
             (P4_E9_DetailCsv, "P4-E9"), (P4_E10_DetailExcel, "P4-E10"), (P4_E11_EmptyPdf, "P4-E11"),
             (ListDetailAndEmptyStates, "Liste, Detail und Leerzustände, P4-K1, P4-K2"), (FormMessagesAndGuards, "Formular, P4-K1"),
@@ -68,6 +68,7 @@ static class DistributionExamples
 
     private static async Task CombinedPdfPreview(IServiceProvider services, Checks checks)
     {
+        await AddTour(services, "p4-skip", "Kein Austragen", "");
         await AddTour(services, "p4-pdf-z", "Beispiel A", "Beispielteam Z");
         await AddTour(services, "p4-pdf-a", "Beispiel A", "Beispielteam A");
         await AddTour(services, "p4-pdf-b", "Beispiel B", "Beispielteam B");
@@ -78,7 +79,7 @@ static class DistributionExamples
                 PdfStreet(1, "p4-pdf-z", 12),
                 PdfStreet(2, "p4-pdf-a", 0),
                 PdfStreet(3, "p4-pdf-b", 7),
-                PdfStreet(4, null, 25));
+                PdfStreet(4, null, 25), PdfStreet(5, "p4-skip", 0));
             return await db.SaveChangesAsync();
         });
 
@@ -424,6 +425,26 @@ static class DistributionExamples
 
     // ---- Beispiele P4-E1 bis P4-E11 ----
 
+    private static async Task FlyerFeedback(IServiceProvider services, Checks checks)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbService>();
+        var year = ExportNames.Year(scope.ServiceProvider.GetService<Microsoft.Extensions.Configuration.IConfiguration>());
+        var first = await db.SaveFlyerResult(Stock.OstId, year, 30, 115, 3, null);
+        var corrected = await db.SaveFlyerResult(Stock.OstId, year, 30, 121, 0, first.Revision);
+        var rejected = 0;
+        try { await db.SaveFlyerResult(Stock.OstId, year, 30, 9, 1, first.Revision); } catch (SeasonException) { rejected++; }
+        try { await db.SaveFlyerResult(Stock.OstId, year, 30, 60, 31, corrected.Revision); } catch (ArgumentException) { rejected++; }
+        try { await db.SaveFlyerResult(Stock.OstId, year, 30, 0, 0, corrected.Revision); } catch (ArgumentException) { rejected++; }
+        try { await db.SaveFlyerResult(Stock.OstId, year, 29, 60, 0, corrected.Revision); } catch (SeasonException) { rejected++; }
+        await using var detail = await Detail(services, Stock.OstId);
+        await using var list = await List(services);
+        checks.That("P4-K1", "Rückmeldung je Saison mit Korrektur, Mengenprüfung und Konfliktschutz",
+            rejected == 4 && (await db.FlyerHistory()).Single() is { Minutes: 121, LeftOver: 0, Planned: 30 }
+            && Plain(detail.PageNode<StreetsForDistributionTour>()).Contains("30 verteilt")
+            && Plain(list.PageNode<DistributionTours>()).Contains("121 min"), $"abgelehnt={rejected}");
+    }
+
     private static async Task P4_E1_CreateTour(IServiceProvider services, Checks checks)
     {
         var given = await TourNames(services);
@@ -666,9 +687,9 @@ static class DistributionExamples
             lines.Count >= 4 && TwiceSideBySide(lines[0], "AKTION CHRISTBAUM")
             && TwiceSideBySide(lines[1], "Zetteltour: Zettel West") && print[2] == "Team: Jugendgruppe A Team: Jugendgruppe A"
             && TwiceSideBySide(lines[3], "Ort", "Straße", "Zettel", "OK"), Shown(print));
-        checks.That("P4-E8", "Dann folgt je Straße eine Zeile „Musterstadt, Ahornweg, 40“, „Musterstadt, Birkenallee, 25“, „Musterstadt, Eichenstraße, 35“, die zweimal nebeneinander steht",
-            lines.Count == 9 && TwiceSideBySide(lines[4], "Musterstadt", "Ahornweg", "40") && TwiceSideBySide(lines[5], "Musterstadt", "Birkenallee", "25")
-            && TwiceSideBySide(lines[6], "Musterstadt", "Eichenstraße", "35"),
+        checks.That("P4-E8", "Dann folgt je Straße eine Zeile „Musterstadt, Ahornweg ab 3, 40“, „Musterstadt, Birkenallee 1–30, 25“, „Musterstadt, Eichenstraße 1–60, 35“, die zweimal nebeneinander steht",
+            lines.Count == 9 && TwiceSideBySide(lines[4], "Musterstadt", "Ahornweg ab 3", "40") && TwiceSideBySide(lines[5], "Musterstadt", "Birkenallee 1–30", "25")
+            && TwiceSideBySide(lines[6], "Musterstadt", "Eichenstraße 1–60", "35"),
             Shown(lines.Select(line => string.Join(" ", line.Select(run => $"{run.Text}@{run.X:F0}/{run.Top:F0}")))));
         checks.That("P4-E8", "Am Ende steht zweimal „Summe Zettel: 100“",
             lines.Count == 9 && TwiceSideBySide(lines[^2], "Summe Zettel: 100") && print[^1].Contains("Seite 1 von 1"), Shown(print));
@@ -676,7 +697,8 @@ static class DistributionExamples
             session.Tree().ById("cover-open") == null && export.Name == $"Aktion-Christbaum-{ExportNames.Year(null)}_Zetteltour_zettel-west.pdf" && export.Name == export.File.FileDownloadName && export.Count == 3 && export.Rows.Length == 3
             && export.Href == $"/export/distributiontours/{Stock.WestId}/streets/pdf"
             && export.Preview.Contains("Zetteltour: Zettel West") && export.Preview.Contains("Team: Jugendgruppe A")
-            && export.Rows.Select(Plain).SequenceEqual(given.Select(row => $"{row} · {row}")) && export.Preview.Contains("Summe Zettel: 100 · Summe Zettel: 100")
+            && export.Rows.Select(Plain).SequenceEqual(new[] { "Musterstadt, Ahornweg ab 3, 40", "Musterstadt, Birkenallee 1–30, 25", "Musterstadt, Eichenstraße 1–60, 35" }
+                .Select(row => $"{row} · {row}")) && export.Preview.Contains("Summe Zettel: 100 · Summe Zettel: 100")
             && export.Scope == "Zettel West: 3 Straßen, 100 Zettel insgesamt, nach Straßennamen sortiert" && session.Errors.Count == 0, $"{export.Name} | {export.Scope} | {export.Preview} {session.ErrorText}");
     }
 
@@ -751,8 +773,8 @@ static class DistributionExamples
         var cards = Cards(list);
         string[] Line(Node card) => [CardName(card), Plain(card.All(node => node.HasClass("ctm-muted")).Single()), .. Badges(card)];
         checks.That("P4-K1", "Die Tourliste zeigt je Tour Name, Mitarbeiter, Straßenzahl und Zettelzahl nach Namen; ohne Mitarbeiter steht „Mitarbeiter offen“",
-            cards.Select(card => string.Join(" | ", Line(card))).SequenceEqual(["Zettel Ost | Mitarbeiter Jugendgruppe B | 1 Straße | 30 Zettel", "Zettel Süd | Mitarbeiter offen | 0 Straßen | 0 Zettel",
-                "Zettel West | Mitarbeiter Jugendgruppe A | 3 Straßen | 100 Zettel"]), Shown(cards.Select(card => string.Join(" | ", Line(card)))));
+            cards.Select(card => string.Join(" | ", Line(card))).SequenceEqual(["Zettel Ost | Mitarbeiter Jugendgruppe B | 1 Straße | 30 Zettel | Rückmeldung offen", "Zettel Süd | Mitarbeiter offen | 0 Straßen | 0 Zettel",
+                "Zettel West | Mitarbeiter Jugendgruppe A | 3 Straßen | 100 Zettel | Rückmeldung offen"]), Shown(cards.Select(card => string.Join(" | ", Line(card)))));
         var actions = cards.SelectMany(card => card.All(node => node.Name == "a").Select(link => $"{link.Attr("aria-label")} -> {list.PathOf(link)}")).ToList();
         checks.That("P4-K1", "Jede Tour hat die sichtbaren Aktionen „Straßen öffnen“ und „Bearbeiten“; gleichlautende Aktionen tragen den Namen ihrer Tour als zugänglichen Namen",
             actions.SequenceEqual(new[] { (Stock.OstId, Stock.OstName), (SuedId, SuedName), (Stock.WestId, Stock.WestName) }.SelectMany(tour => new[]
@@ -1032,10 +1054,10 @@ static class DistributionExamples
             && PreviewMatches(csv, csvRows) && PreviewMatches(excel, excelRows),
             $"CSV {Shown(csvRows.Skip(1).Select(row => row[StreetId]))} Excel {Shown(excelRows.Skip(1).Select(row => row[StreetId]))}");
         checks.That("P4-K3", "Tourdetail: Der Ausdruck und seine Vorschau stehen in derselben Reihenfolge und nennen zweimal die Summe 112",
-            print.Count == 6 && TwiceSideBySide(print[0], "Probedorf", "Ahornweg", "7") && TwiceSideBySide(print[1], "Musterstadt", "Ahornweg", "40")
-            && TwiceSideBySide(print[2], "Musterstadt", "Birkenallee", "25") && TwiceSideBySide(print[3], "Musterstadt", "Eichenstraße", "35")
+            print.Count == 6 && TwiceSideBySide(print[0], "Probedorf", "Ahornweg", "7") && TwiceSideBySide(print[1], "Musterstadt", "Ahornweg ab 3", "40")
+            && TwiceSideBySide(print[2], "Musterstadt", "Birkenallee 1–30", "25") && TwiceSideBySide(print[3], "Musterstadt", "Eichenstraße 1–60", "35")
             && TwiceSideBySide(print[4], "Musterstadt", "Zedernweg", "5") && TwiceSideBySide(print[5], "Summe Zettel: 112")
-            && pdf.Rows.Select(Plain).SequenceEqual(["Probedorf, Ahornweg, 7 · Probedorf, Ahornweg, 7", "Musterstadt, Ahornweg, 40 · Musterstadt, Ahornweg, 40", "Musterstadt, Birkenallee, 25 · Musterstadt, Birkenallee, 25"])
+            && pdf.Rows.Select(Plain).SequenceEqual(["Probedorf, Ahornweg, 7 · Probedorf, Ahornweg, 7", "Musterstadt, Ahornweg ab 3, 40 · Musterstadt, Ahornweg ab 3, 40", "Musterstadt, Birkenallee 1–30, 25 · Musterstadt, Birkenallee 1–30, 25"])
             && pdf.Count == 5 && pdf.Preview.Contains("Summe Zettel: 112 · Summe Zettel: 112"), Shown(Texts(print)));
         checks.That("P4-K3", "Eine Reihenfolge für alle Ausgaben: Keine Renderfehler", list.Errors.Count == 0 && detail.Errors.Count == 0, list.ErrorText + detail.ErrorText);
     }
@@ -1325,7 +1347,7 @@ static class DistributionExamples
         var migrations = await Store.Query(services, db => Task.FromResult(db.Database.GetMigrations().ToList()));
         var columns = (string.Join(",", ExportService.GetProperties(typeof(DistributionTour)).Select(column => column.Key)), string.Join(",", ExportService.GetProperties(typeof(Street)).Select(column => column.Key)));
         checks.That("P4-K4", "G2: Einsatz und Deckblätter haben eigene Migrationen, die Zettel-Exporte behalten 7 und 16 Spalten",
-            migrations.SequenceEqual(["20240104124449_Initial", "20240104225724_AddHousnumberPostfix", "20240106204445_AddTeamLeader", "20240107220741_AddFormCount", "20261225134520_CollectionProgress", "20261225141612_TourAccess", "20261225143037_TourPin", "20261225152420_TourCovers", "20261225154259_PayPalImports", "20261225161139_PayPalDonations", "20261225170101_SeasonReports", "20261225221942_PayPalDismissal", "20261226065420_SeasonOperations", "20261226125837_RunDispatch", "20261226160137_RegistrationParts"])
+            migrations.SequenceEqual(["20240104124449_Initial", "20240104225724_AddHousnumberPostfix", "20240106204445_AddTeamLeader", "20240107220741_AddFormCount", "20261225134520_CollectionProgress", "20261225141612_TourAccess", "20261225143037_TourPin", "20261225152420_TourCovers", "20261225154259_PayPalImports", "20261225161139_PayPalDonations", "20261225170101_SeasonReports", "20261225221942_PayPalDismissal", "20261226065420_SeasonOperations", "20261226125837_RunDispatch", "20261226160137_RegistrationParts", "20261227105029_FlyerResults"])
             && columns == (ListHeader, StreetHeader), $"{Shown(migrations)} {columns.Item1}");
 
         // Die englischen Resttexte und alten Namen der bisherigen Seiten kommen nicht mehr vor.

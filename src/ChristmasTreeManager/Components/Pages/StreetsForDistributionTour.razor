@@ -49,6 +49,11 @@ else
             </div>
         </div>
 
+        @if (detail.FormCount > 0)
+        {
+            <DistributionResult @key="DistributionTourId" TourId="@DistributionTourId" Planned="@detail.FormCount"
+                                CanEdit="@(access?.Has(Rights.FlyersMaintain) == true)" OnDenied="Deny" />
+        }
         @if (streets.Count == 0)
         {
             <div class="ctm-empty">
