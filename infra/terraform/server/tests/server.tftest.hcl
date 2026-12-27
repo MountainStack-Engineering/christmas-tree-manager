@@ -52,22 +52,24 @@ run "names_and_closed_by_default" {
   }
 }
 
-run "spare_server" {
-  command = plan
+run "runner_server" {
+  command   = plan
+  state_key = "isolated_runner"
 
   variables {
     name = "ctb-ctm-prod-app02"
   }
 
-  # The mocked state holds the first server. The plan shows what the name decides.
+  # Fresh installation, separate from the CTM state and its lifecycle protection.
   assert {
     condition = (
       contabo_instance.server.display_name == "ctb-ctm-prod-app02" &&
+      yamldecode(contabo_instance.server.user_data).hostname == "gh05" &&
       contabo_instance.server.product_id == "V153" &&
       contabo_secret.admin.name == "ctb-ctm-prod-app02" &&
       contabo_firewall.server.name == "ctb-ctm-prod-app02"
     )
-    error_message = "The spare must carry its own name and product."
+    error_message = "Keep the provider identity and install only the gh05 guest."
   }
 }
 
