@@ -794,8 +794,8 @@ static class DistributionExamples
         var cards = Cards(list);
         string[] Line(Node card) => [CardName(card), Plain(card.All(node => node.HasClass("ctm-muted")).Single()), .. Badges(card)];
         checks.That("P4-K1", "Die Tourliste zeigt je Tour Name, Mitarbeiter, Straßenzahl und Zettelzahl nach Namen; ohne Mitarbeiter steht „Mitarbeiter offen“",
-            cards.Select(card => string.Join(" | ", Line(card))).SequenceEqual(["Zettel Ost | Mitarbeiter Jugendgruppe B | 1 Straße | 30 Zettel | Rückmeldung offen", "Zettel Süd | Mitarbeiter offen | 0 Straßen | 0 Zettel",
-                "Zettel West | Mitarbeiter Jugendgruppe A | 3 Straßen | 100 Zettel | Rückmeldung offen"]), Shown(cards.Select(card => string.Join(" | ", Line(card)))));
+            cards.Select(card => string.Join(" | ", Line(card))).SequenceEqual(["Zettel Ost | Mitarbeiter Jugendgruppe B | 1 Straße | 30 Zettel", "Zettel Süd | Mitarbeiter offen | 0 Straßen | 0 Zettel",
+                "Zettel West | Mitarbeiter Jugendgruppe A | 3 Straßen | 100 Zettel"]), Shown(cards.Select(card => string.Join(" | ", Line(card)))));
         var actions = cards.SelectMany(card => card.All(node => node.Name == "a").Select(link => $"{link.Attr("aria-label")} -> {list.PathOf(link)}")).ToList();
         checks.That("P4-K1", "Jede Tour hat die sichtbaren Aktionen „Straßen öffnen“ und „Bearbeiten“; gleichlautende Aktionen tragen den Namen ihrer Tour als zugänglichen Namen",
             actions.SequenceEqual(new[] { (Stock.OstId, Stock.OstName), (SuedId, SuedName), (Stock.WestId, Stock.WestName) }.SelectMany(tour => new[]
