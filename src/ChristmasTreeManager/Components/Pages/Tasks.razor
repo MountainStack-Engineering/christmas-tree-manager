@@ -1,0 +1,363 @@
+@page "/aufgaben"
+@attribute [Authorize]
+@implements IDisposable
+@using ChristmasTreeManager.Data.Application
+@inject CampaignBoard Board
+@inject TaskMailbox Mailbox
+@inject AccessService AccessService
+@inject IConfiguration Config
+@inject NavigationManager Nav
+
+<PageTitle>Aufgaben – Christbaum Manager</PageTitle>
+<div class="ctm-page tasks">
+    <div class="ctm-page-head">
+        <div>
+            <h1 id="page-title" tabindex="-1">Aufgaben @list?.Year</h1>
+            <p class="ctm-lead">Checkliste für die Aktion Christbaum</p>
+        </div>
+        @if (list is { Closed: false })
+        {
+            <button type="button" class="ctm-btn primary" @onclick="() => Edit(null)"><CtmIcon Name="plus" />Neue Aufgabe</button>
+        }
+    </div>
+    @if (error != null)
+    {
+        <div role="alert" class="ctm-denied">@error <button class="ctm-btn small" @onclick="Reload">Neu laden</button></div>
+    }
+    @if (list is { } data)
+    {
+        var now = DateTime.UtcNow;
+        var done = data.Items.Count(t => t.CompletedUtc != null);
+        var due = data.Items.Count(t => CampaignBoard.Alert(t, now));
+        var late = data.Items.Count(t => t.CompletedUtc == null && t.DueUtc <= now);
+        var rows = Filter(data, now);
+        var last = Math.Max(0, (rows.Count - 1) / size);
+        var pageIndex = Math.Min(current, last);
+        <section class="summary" aria-label="Stand der Aufgaben">
+            <div class="progress">
+                <strong>@done von @data.Items.Count erledigt</strong>
+                <progress value="@done" max="@Math.Max(1, data.Items.Count)"></progress>
+            </div>
+            <button @onclick='() => SetFilter("due")'><b>@due</b>Erinnerungen</button>
+            <button @onclick='() => SetFilter("late")'><b>@late</b>Überfällig</button>
+        </section>
+        @if (data.Closed) { <p>Die Saison ist abgeschlossen.</p> }
+        <details class="mail" open="@(Mailbox.Reconnect || MailState == "denied")">
+            <summary><strong>E-Mail</strong> · @(Mailbox.Reconnect ? "Erneut verbinden" : Mailbox.Connected ? "Verbunden" : "Nicht verbunden")</summary>
+            <p>Nur ausdrücklich ausgewählte CTM-Konten erhalten bei Zuweisung und zum Erinnerungstermin eine E-Mail. Bis zur Verbindung warten diese Nachrichten in CTM. Erledigte Aufgaben sind ausgenommen.</p>
+            @if (canConnect && MicrosoftLogin.Enabled(Config))
+            {
+                <p>Hier gibst du dein MountainStack-Postfach für den automatischen Versand der Aufgabenmails frei. Die Verbindung gilt für das ganze Team.</p>
+                <form action="Account/TaskEmail" method="post" data-enhance="false" class="ctm-actions">
+                    <AntiforgeryToken />
+                    @if (Mailbox.Connected)
+                    {
+                        <button class="ctm-btn" name="mode" value="disconnect">Verbindung trennen</button>
+                    }
+                    @if (!Mailbox.Connected || Mailbox.Reconnect)
+                    {
+                        <button class="ctm-btn primary" name="mode" value="connect">E-Mail verbinden</button>
+                    }
+                </form>
+            }
+        </details>
+        @if (message != null) { <p class="notice" role="status">@message</p> }
+        @if (draft is { } task)
+        {
+            <section class="ctm-card editor" id="task-form">
+                <h2>@(task.Id == Guid.Empty ? "Neue Aufgabe" : "Aufgabe bearbeiten")</h2>
+                <form class="fields" @onsubmit="Save" @onsubmit:preventDefault>
+                    <label class="wide">Aufgabe<input @ref="titleField" required maxlength="160" @bind="task.Title" /></label>
+                    <label>Zuständig<input maxlength="120" placeholder="Name oder Team" @bind="task.Owner" /></label>
+                    <label>CTM-Konto für E-Mail
+                        <select @bind="task.AssigneeId">
+                            <option value="">Kein Versand</option>
+                            @foreach (var p in data.People) { <option value="@p.Key">@p.Value</option> }
+                        </select>
+                    </label>
+                    <label>Fällig am <input required type="datetime-local" @bind="localDue" /></label>
+                    <label>Erinnerung
+                        <select @bind="task.LeadMinutes">
+                            <option value="">Keine Vorab-Erinnerung</option>
+                            <option value="0">Bei Fälligkeit</option>
+                            <option value="15">15 Minuten vorher</option>
+                            <option value="30">30 Minuten vorher</option>
+                            <option value="60">1 Stunde vorher</option>
+                            <option value="120">2 Stunden vorher</option>
+                            <option value="1440">1 Tag vorher</option>
+                            <option value="2880">2 Tage vorher</option>
+                            <option value="10080">1 Woche vorher</option>
+                        </select>
+                    </label>
+                    <label class="wide">Hinweise<textarea rows="4" maxlength="4000" @bind="task.Notes"></textarea></label>
+                    <div class="ctm-actions wide">
+                        <button type="submit" class="ctm-btn primary" disabled="@busy">Speichern</button>
+                        <button type="button" class="ctm-btn" @onclick="Cancel">Abbrechen</button>
+                    </div>
+                </form>
+            </section>
+        }
+        <div class="filters">
+            <label>Suche<input type="search" placeholder="Aufgabe, Name, Hinweise" @bind="search" @bind:event="oninput" @bind:after="ResetPage" /></label>
+            <label>Auswahl
+                <select @bind="filter" @bind:after="ResetPage">
+                    <option value="all">Alle Aufgaben</option><option value="open">Offen</option>
+                    <option value="mine">Für mich offen</option><option value="due">Erinnerungen</option>
+                    <option value="late">Überfällig</option><option value="today">Heute</option>
+                    <option value="done">Erledigt</option>
+                </select>
+            </label>
+            <label>Sortierung
+                <select @bind="order" @bind:after="ResetPage">
+                    <option value="manual">Manuell</option><option value="due">Fälligkeit</option>
+                    <option value="owner">Zuständigkeit</option><option value="title">Aufgabe</option>
+                </select>
+            </label>
+            <label>Pro Seite<select @bind="size" @bind:after="ResetPage">
+                <option>10</option><option>50</option><option>100</option><option>500</option>
+            </select></label>
+        </div>
+        @if (focus != null)
+        {
+            <a class="ctm-btn" href="aufgaben">Gesamte Checkliste anzeigen</a>
+        }
+        <div class="ctm-actions pager">
+            <span>@rows.Count @(rows.Count == 1 ? "Aufgabe" : "Aufgaben")</span>
+            @if (last > 0)
+            {
+                <button class="ctm-btn small" disabled="@(pageIndex == 0)" @onclick="() => current = pageIndex - 1">Zurück</button>
+                <span>@(pageIndex + 1) / @(last + 1)</span>
+                <button class="ctm-btn small" disabled="@(pageIndex == last)" @onclick="() => current = pageIndex + 1">Weiter</button>
+            }
+        </div>
+        @if (rows.Count == 0) { <div class="ctm-empty">Keine passenden Aufgaben.</div> }
+        <div class="entries">
+            @foreach (var item in rows.Skip(pageIndex * size).Take(size))
+            {
+                var complete = item.CompletedUtc != null;
+                var date = CampaignBoard.Local(item.DueUtc);
+                var index = data.Items.IndexOf(item);
+                var status = complete ? "Erledigt" : item.DueUtc <= now ? "Überfällig" : CampaignBoard.Alert(item, now) ? "Erinnerung" : "Offen";
+                <article class="entry @(complete ? "done" : "")" @key="item.Id">
+                    <div class="line">
+                        <button class="check" aria-label="@((complete ? "Wieder öffnen " : "Abhaken ") + item.Title)" aria-pressed="@complete.ToString().ToLowerInvariant()"
+                                disabled="@(busy || data.Closed)" @onclick="() => Toggle(item)">@(complete ? "✓" : "")</button>
+                        <button class="title" aria-expanded="@((expanded == item.Id).ToString().ToLowerInvariant())" @onclick="() => Expand(item)">
+                            <strong>@item.Title</strong>
+                            <span>@Owner(item) · @date.ToString("dd.MM.yyyy · HH:mm") Uhr</span>
+                        </button>
+                        <span class="state" data-status="@status">@status</span>
+                        <button class="ctm-btn small options" aria-label="@("Details " + item.Title)" @onclick="() => Expand(item)">@(expanded == item.Id ? "Schließen" : "Details")</button>
+                    </div>
+                    @if (expanded == item.Id)
+                    {
+                        <div class="details">
+                            @if (item.Notes.Length > 0) { <p class="notes">@item.Notes</p> }
+                            @if (item.CompletedUtc is DateTime time)
+                            {
+                                <p>Erledigt von @item.CompletedBy am @CampaignBoard.Local(time).ToString("dd.MM.yyyy HH:mm")</p>
+                            }
+                            else
+                            {
+                                <p>@(item.LeadMinutes is int lead ? $"Erinnerung am {CampaignBoard.Local(item.DueUtc.AddMinutes(-lead)):dd.MM.yyyy HH:mm}" : "Keine Vorab-Erinnerung")</p>
+                                @if (item.AssigneeId != null)
+                                {
+                                    <p>E-Mail · @data.People.GetValueOrDefault(item.AssigneeId, "Konto nicht verfügbar") · @(item.MailFailed ? "Versand fehlgeschlagen. Zuordnung prüfen und neu speichern." : item.NotifyUtc == null ? "Kein Versand ausstehend" : item.AssignmentPending ? "Zuweisung ausstehend" : "Erinnerung vorgemerkt")</p>
+                                }
+                            }
+                            @if (!data.Closed)
+                            {
+                                @if (order == "manual" && rows.Count == data.Items.Count)
+                                {
+                                    <label class="position">Position in der Liste
+                                        <select value="@index" disabled="@busy" @onchange="args => Position(item, args)">
+                                            @for (int i = 0; i < data.Items.Count; i++)
+                                            {
+                                                <option value="@i">@(i + 1)</option>
+                                            }
+                                        </select>
+                                    </label>
+                                }
+                                <div class="ctm-actions">
+                                    <button class="ctm-btn small" @onclick="() => Edit(item)">Bearbeiten</button>
+                                    @if (order == "manual" && rows.Count == data.Items.Count)
+                                    {
+                                        <button class="ctm-btn small" disabled="@(busy || index == 0)" @onclick="() => Move(item, index - 1)">↑ Hoch</button>
+                                        <button class="ctm-btn small" disabled="@(busy || index == data.Items.Count - 1)" @onclick="() => Move(item, index + 1)">↓ Runter</button>
+                                    }
+                                    <button class="ctm-btn small" @onclick="() => remove = item">Löschen</button>
+                                </div>
+                                @if (remove?.Id == item.Id)
+                                {
+                                    <div class="confirm" role="alert">
+                                        <strong>„@item.Title“ endgültig löschen?</strong>
+                                        <div class="ctm-actions">
+                                            <button class="ctm-btn primary" disabled="@busy" @onclick="() => Delete(remove)">Ja, löschen</button>
+                                            <button class="ctm-btn" @onclick="() => remove = null">Abbrechen</button>
+                                        </div>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    }
+                </article>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "id")] public string? Selected { get; set; }
+    [SupplyParameterFromQuery(Name = "filter")] public string? Selection { get; set; }
+    [SupplyParameterFromQuery(Name = "mail")] public string? MailState { get; set; }
+    private TaskList? list;
+    private CampaignTask? draft, remove;
+    private Guid? expanded, focus;
+    private DateTime localDue;
+    private int size = 50, current;
+    private string order = "manual", search = "", filter = "all";
+    private string? error, message;
+    private bool busy, canConnect, disposed, focusForm;
+    private ElementReference titleField;
+    private readonly PeriodicTimer timer = new(TimeSpan.FromMinutes(1));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        focus = expanded = Guid.TryParse(Selected, out var id) ? id : null;
+        filter = Selection == "mine" ? "mine" : "all";
+        message = MailState switch
+        {
+            "ok" when Mailbox.Connected => "E-Mail ist verbunden.",
+            "off" when !Mailbox.Connected => "E-Mail wurde getrennt.",
+            "denied" => "Verbindung fehlgeschlagen. Bitte dasselbe MountainStack-Konto wählen.",
+            _ => null
+        };
+        await Reload();
+    }
+
+    private async Task Reload()
+    {
+        draft = remove = null;
+        await Run(null, message);
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) _ = Watch();
+        if (focusForm && draft != null)
+        {
+            focusForm = false;
+            return titleField.FocusAsync().AsTask();
+        }
+        return Task.CompletedTask;
+    }
+
+    private async Task Watch()
+    {
+        while (await timer.WaitForNextTickAsync())
+        {
+            if (busy || disposed || draft != null || remove != null) continue;
+            await Run(null, null);
+            if (!disposed) StateHasChanged();
+        }
+    }
+
+    private async Task Run(Func<Task>? action, string? success)
+    {
+        if (busy) return;
+        busy = true;
+        message = error = null;
+        try
+        {
+            if (action != null) await action();
+            list = await Board.Load();
+            canConnect = TaskMailbox.MayConnect(await AccessService.CurrentAsync());
+            if (action != null) draft = remove = null;
+            message = success;
+        }
+        catch (AccessDeniedException) { list = null; Nav.NavigateTo("login", true); }
+        catch (SeasonException ex) { error = ex.Message; }
+        catch (Exception) { error = "Die Checkliste konnte nicht aktualisiert werden. Bitte neu laden."; }
+        finally { busy = false; }
+    }
+
+    private string Owner(CampaignTask item)
+    {
+        var email = item.AssigneeId == null ? null : list!.People.GetValueOrDefault(item.AssigneeId);
+        return (string.IsNullOrEmpty(item.Owner) ? email ?? "Noch offen" : item.Owner)
+            + (item.AssigneeId != null && item.AssigneeId == list!.UserId ? " · Für mich" : "");
+    }
+
+    private List<CampaignTask> Filter(TaskList data, DateTime now)
+    {
+        IEnumerable<CampaignTask> items = data.Items.Where(t => focus == null || t.Id == focus);
+        items = filter switch
+        {
+            "mine" => items.Where(t => t.CompletedUtc == null && t.AssigneeId != null && t.AssigneeId == data.UserId),
+            "due" => items.Where(t => CampaignBoard.Alert(t, now)),
+            "late" => items.Where(t => t.CompletedUtc == null && t.DueUtc <= now),
+            "today" => items.Where(t => CampaignBoard.Local(t.DueUtc).Date == CampaignBoard.Local(now).Date),
+            "done" => items.Where(t => t.CompletedUtc != null),
+            "open" => items.Where(t => t.CompletedUtc == null),
+            _ => items
+        };
+        if (!string.IsNullOrWhiteSpace(search))
+            items = items.Where(t => $"{t.Title} {Owner(t)} {t.Notes}".Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
+        return order switch
+        {
+            "due" => items.OrderBy(t => t.DueUtc).ToList(),
+            "owner" => items.OrderBy(Owner).ToList(),
+            "title" => items.OrderBy(t => t.Title).ToList(),
+            _ => items.ToList()
+        };
+    }
+
+    private void ResetPage() { current = 0; remove = null; }
+    private void SetFilter(string value) { filter = value; focus = null; search = ""; ResetPage(); }
+    private void Expand(CampaignTask t) { expanded = expanded == t.Id ? null : t.Id; remove = null; }
+    private void Cancel() { draft = remove = null; error = null; }
+
+    private void Edit(CampaignTask? item)
+    {
+        Cancel();
+        if (item == null)
+        {
+            draft = new() { Year = list!.Year, LeadMinutes = 1440 };
+            localDue = CampaignBoard.Local(DateTime.UtcNow).Date.AddDays(1).AddHours(18);
+        }
+        else
+        {
+            draft = new() { Id = item.Id, Year = item.Year, Revision = item.Revision, Title = item.Title,
+                Owner = item.Owner, AssigneeId = item.AssigneeId, Notes = item.Notes, LeadMinutes = item.LeadMinutes };
+            localDue = CampaignBoard.Local(item.DueUtc);
+        }
+        focusForm = true;
+    }
+
+    private Task Save() => Run(async () =>
+    {
+        var edit = draft!;
+        edit.DueUtc = CampaignBoard.Utc(localDue);
+        await Board.Save(edit);
+        if (edit.Id == Guid.Empty)
+        {
+            search = ""; order = "manual"; filter = "all"; focus = null;
+            current = list!.Items.Count / size;
+        }
+    }, "Aufgabe gespeichert.");
+
+    private Task Position(CampaignTask t, ChangeEventArgs args) =>
+        int.TryParse(args.Value?.ToString(), out int pos) && pos >= 0 && pos < list!.Items.Count
+            ? Move(t, pos) : Task.CompletedTask;
+
+    private Task Move(CampaignTask t, int index) => Run(async () =>
+    {
+        await Board.Move(t, list!.Items[index]);
+        current = index / size;
+    }, "Reihenfolge gespeichert.");
+
+    private Task Toggle(CampaignTask t) => Run(() => Board.Toggle(t),
+        t.CompletedUtc == null ? "Aufgabe erledigt." : "Aufgabe wieder geöffnet.");
+    private Task Delete(CampaignTask t) => Run(() => Board.Delete(t), "Aufgabe gelöscht.");
+    public void Dispose() { disposed = true; timer.Dispose(); }
+}

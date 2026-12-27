@@ -101,6 +101,12 @@ builder.Services.AddIdentity<ApplicationUser, ApplicationRole>()
 // antworten dagegen mit 401 ohne Anmeldung und 403 ohne Recht, ohne Weiterleitung.
 builder.Services.ConfigureApplicationCookie(ProtectedAddresses.UseStatusCodes);
 builder.Services.AddMicrosoftLogin(builder.Configuration);
+builder.Services.AddScoped<CampaignBoard>();
+builder.Services.AddSingleton<TaskMailbox>();
+builder.Services.AddHostedService<TaskReminders>();
+builder.Services.AddHttpClient(TaskMailbox.Target, c => c.Timeout = TimeSpan.FromSeconds(20))
+    .ConfigurePrimaryHttpMessageHandler(() => ApiGateway.Handler("login.microsoftonline.com", 8443,
+        builder.Configuration.GetValue<bool>("Entra:Gateway")));
 builder.Services.AddSingleton<RunUpdates>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<VehiclePositions>();

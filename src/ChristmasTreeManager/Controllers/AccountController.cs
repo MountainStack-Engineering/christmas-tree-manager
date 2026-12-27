@@ -62,6 +62,25 @@ public partial class AccountController : Controller
     }
 
     [HttpPost, Authorize]
+    public async Task<IActionResult> TaskEmail([FromForm] string mode, [FromServices] AccessService access,
+        [FromServices] global::Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery)
+    {
+        if (!await antiforgery.IsRequestValidAsync(HttpContext)) return BadRequest();
+        var actor = await access.ForAsync(User);
+        if (!MicrosoftLogin.Enabled(configuration) || !User.HasClaim(c => c.Type == MicrosoftLogin.Binding) ||
+            !TaskMailbox.MayConnect(actor)) return Forbid();
+        if (mode == "disconnect")
+        {
+            await HttpContext.RequestServices.GetRequiredService<TaskMailbox>().Disconnect();
+            return LocalRedirect("/aufgaben?mail=off");
+        }
+        if (mode != "connect") return BadRequest();
+        var properties = new AuthenticationProperties { RedirectUri = "/aufgaben" };
+        properties.Items[TaskMailbox.Target] = actor.UserId;
+        return Challenge(properties, MicrosoftLogin.Scheme);
+    }
+
+    [HttpPost, Authorize]
     public async Task<IActionResult> Invite([FromForm] string? email, [FromServices] AccessService access,
         [FromServices] global::Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery)
     {

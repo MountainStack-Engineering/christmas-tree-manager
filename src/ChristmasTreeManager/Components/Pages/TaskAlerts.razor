@@ -1,0 +1,64 @@
+@implements IDisposable
+@inject IServiceProvider Services
+
+@if (list is { Closed: false } && list.Items.Count != 0)
+{
+    var now = DateTime.UtcNow;
+    var active = list.Items.Where(t => t.CompletedUtc == null).ToList();
+    var due = active.Where(t => CampaignBoard.Alert(t, now)).OrderByDescending(t => t.AssigneeId != null && t.AssigneeId == list.UserId)
+        .ThenByDescending(t => CampaignBoard.Local(t.DueUtc).Date == CampaignBoard.Local(now).Date)
+        .ThenBy(t => Math.Abs((t.DueUtc - now).TotalMinutes)).ToList();
+    var mine = active.Count(t => t.AssigneeId != null && t.AssigneeId == list.UserId);
+    <section class="ctm-card ctm-stack" aria-live="polite">
+        <div class="ctm-page-head">
+            <div>
+                <h2>Aufgaben @list.Year</h2>
+                <span>@active.Count offen · @due.Count Erinnerungen · @mine für mich</span>
+            </div>
+            <a class="ctm-btn" href="aufgaben">Alle Aufgaben</a>
+        </div>
+        @foreach (var t in due.Take(3))
+        {
+            <a class="ctm-task" href="@($"aufgaben?id={t.Id:D}")">
+                <CtmIcon Name="clock" />
+                <span><strong>@t.Title</strong><br />@(t.DueUtc <= now ? "Überfällig" : "Fällig") · @CampaignBoard.Local(t.DueUtc).ToString("dd.MM. HH:mm") · @t.Owner</span>
+            </a>
+        }
+        @if (mine > 0) { <a href="aufgaben?filter=mine">Meine offenen Aufgaben</a> }
+    </section>
+}
+
+@code {
+    private TaskList? list;
+    private readonly PeriodicTimer timer = new(TimeSpan.FromMinutes(1));
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Services.GetService<CampaignBoard>() is not { } board) return;
+        try { list = await board.Load(false); }
+        catch (AccessDeniedException) { list = null; }
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && Services.GetService<CampaignBoard>() is { } board) _ = Watch(board);
+        return Task.CompletedTask;
+    }
+
+    private async Task Watch(CampaignBoard board)
+    {
+        while (await timer.WaitForNextTickAsync())
+        {
+            try
+            {
+                list = await board.Load(false);
+                StateHasChanged();
+            }
+            catch (AccessDeniedException) { list = null; StateHasChanged(); return; }
+            catch (ObjectDisposedException) { return; }
+            catch (Exception) { list = null; StateHasChanged(); }
+        }
+    }
+
+    public void Dispose() => timer.Dispose();
+}
