@@ -10,6 +10,7 @@ public sealed class CampaignTask
     public string Title { get; set; } = "";
     public string Notes { get; set; } = "";
     public string Owner { get; set; } = "";
+    // CTM user ID or an explicit mailto: address. Free-text owners never trigger delivery.
     public string? AssigneeId { get; set; }
     public DateTime DueUtc { get; set; }
     public int? LeadMinutes { get; set; }

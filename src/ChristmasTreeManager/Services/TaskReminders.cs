@@ -53,9 +53,10 @@ internal sealed class TaskReminders(IServiceScopeFactory scopes, TaskMailbox mai
         foreach (var id in ids)
         {
             if (year != ExportNames.Year(config)) break;
-            var people = await CampaignBoard.People(users, config);
             var task = await due.SingleOrDefaultAsync(t => t.Id == id, ct);
             if (task == null) continue;
+            Dictionary<string, string> people = TaskRecipient.IsDirect(task.AssigneeId) ? [] : await CampaignBoard.People(users, config);
+            var address = TaskRecipient.Address(task.AssigneeId, people);
             var lease = DateTime.UtcNow.AddMinutes(5);
             if (await due.Where(t => t.Id == id && t.Revision == task.Revision)
                 .ExecuteUpdateAsync(set => set.SetProperty(t => t.RetryUtc, lease), ct) != 1) continue;
@@ -63,7 +64,7 @@ internal sealed class TaskReminders(IServiceScopeFactory scopes, TaskMailbox mai
             MailResult result;
             try
             {
-                result = people.TryGetValue(task.AssigneeId!, out var address)
+                result = address != null
                     ? await mail.Send(users, task, address, ct) : MailResult.Failed;
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)

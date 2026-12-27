@@ -543,14 +543,14 @@ static class RoleRights
                 var board = ActivatorUtilities.CreateInstance<CampaignBoard>(sp);
                 var year = (await board.Load()).Year;
                 var due = CampaignBoard.Utc(new DateTime(year, 1, 8, 11, 0, 0));
-                var draft = new CampaignTask { Year = year, Title = "Testaufgabe", Owner = "Alle", DueUtc = due, LeadMinutes = 60 };
-                await board.Save(draft);
+                var draft = new CampaignTask { Year = year, Title = "Testaufgabe", DueUtc = due, LeadMinutes = 60 };
+                await board.Save(draft, "Alle");
                 draft.Title = "Zweite Aufgabe";
-                draft.AssigneeId = neu;
-                await board.Save(draft);
+                await board.Save(draft, " " + Grants.Neu.ToUpperInvariant() + " ");
                 var pair = (await board.Load()).Items;
                 checks.That("E2", "Checkliste ohne Fachrechte: keine Mail aus Namen, Erinnerung ab einer Stunde vorher",
-                    pair.Count == 2 && pair[0].NotifyUtc == null && pair[1].AssignmentPending && pair[1].NotifyUtc != null
+                    pair.Count == 2 && pair[0].Owner == "Alle" && pair[0].NotifyUtc == null && pair[1].AssigneeId == neu
+                    && pair[1].AssignmentPending && pair[1].NotifyUtc != null
                     && !CampaignBoard.Alert(pair[0], due.AddMinutes(-61)) && CampaignBoard.Alert(pair[0], due.AddHours(-1))
                     && CampaignBoard.Local(due).Hour == 11);
                 await board.Move(pair[1], pair[0]);
@@ -558,7 +558,7 @@ static class RoleRights
                 var stale = false;
                 try { await board.Delete(pair[0]); } catch (SeasonException) { stale = true; }
                 firstTask.Title = "Vorbereitung";
-                await board.Save(firstTask);
+                await board.Save(firstTask, null);
                 var updated = (await board.Load()).Items.First();
                 await board.Toggle(updated);
                 var finished = (await board.Load()).Items.First();
@@ -575,6 +575,38 @@ static class RoleRights
                 checks.That("E2", "Nach Zuweisung nur eine Erinnerung, ohne Freitext, Löschen entfernt die Aufgaben",
                     planned && pair[1].NotifyUtc == null && !content.Contains(pair[1].Title) && content.Contains(Grants.Neu)
                     && (await board.Load()).Items.Count == 0);
+
+                const string external = "helfer+aktion@example.org";
+                draft.Title = "Karten abholen";
+                draft.Notes = "Nur intern";
+                await board.Save(draft, $" {external} ");
+                var tasks = await board.Load();
+                var direct = tasks.Items.Single();
+                using var notification = TaskMailbox.Message(direct, tasks.Responsible(direct));
+                using var json = System.Text.Json.JsonDocument.Parse(await notification.Content!.ReadAsStringAsync());
+                var payload = json.RootElement.GetProperty("message");
+                var body = payload.GetProperty("body").GetProperty("content").GetString()!;
+                checks.That("E2", "E-Mail ohne Konto erhält Titel und Fälligkeit, keine Notizen oder internen Links",
+                    direct.AssignmentPending && direct.NotifyUtc != null && TaskRecipient.IsDirect(direct.AssigneeId)
+                    && payload.GetProperty("toRecipients").EnumerateArray().Single().GetProperty("emailAddress").GetProperty("address").GetString() == external
+                    && body.Contains(draft.Title) && body.Contains($"08.01.{year} um 11:00") && !body.Contains(draft.Notes)
+                    && !body.Contains("https://"));
+                var invalid = new[] { "a@", "abc@localhost", "a@b.de;cc@d.de", "x <a@b.de>", "a..b@c.de", "a@b.de\r\nBcc: x@y.de" };
+                var rejected = 0;
+                foreach (var address in invalid)
+                    try { await board.Save(direct, address); } catch (SeasonException) { rejected++; }
+                checks.That("E2", "Ungültige und mehrfache Adressen ändern die Zuweisung nicht",
+                    rejected == invalid.Length && (await board.Load()).Items.Single().Revision == direct.Revision);
+                await board.Save(direct, "neu@example.org");
+                var reassigned = (await board.Load()).Items.Single();
+                checks.That("E2", "Wechsel der Adresse plant genau die neue Zuweisung",
+                    reassigned.AssignmentPending && TaskRecipient.Address(reassigned.AssigneeId, tasks.People) == "neu@example.org");
+                await board.Save(reassigned, "Team Nord");
+                var team = (await board.Load()).Items.Single();
+                checks.That("E2", "Wechsel zum Namen stoppt Zuweisung, Wiederholung und Mail-Erinnerung",
+                    team.Owner == "Team Nord" && team.AssigneeId == null && team.NotifyUtc == null && team.RetryUtc == null
+                    && !team.AssignmentPending && CampaignBoard.Alert(team, due));
+                await board.Delete(team);
             }
 
             // Das Profil ändert das Passwort wie heute: das Formular der Profilseite, mit dem Cookie des Kontos.

@@ -5,7 +5,11 @@ using Microsoft.EntityFrameworkCore;
 namespace ChristmasTreeManager.Services;
 
 internal sealed record TaskList(int Year, string? UserId, List<CampaignTask> Items,
-    Dictionary<string, string> People, bool Closed);
+    Dictionary<string, string> People, bool Closed)
+{
+    internal string Responsible(CampaignTask item) => item.AssigneeId == null
+        ? item.Owner : TaskRecipient.Address(item.AssigneeId, People) ?? "Konto nicht verfügbar";
+}
 
 internal sealed class CampaignBoard(IServiceScopeFactory scopes, AccessService access, IConfiguration config)
 {
@@ -53,8 +57,9 @@ internal sealed class CampaignBoard(IServiceScopeFactory scopes, AccessService a
         var rows = await db.CampaignTasks.AsNoTracking().Where(t => t.Year == year)
             .OrderBy(t => t.Position).ThenBy(t => t.Id).ToListAsync();
         var closed = await db.SeasonReports.AnyAsync(r => r.Year == year);
+        var needPeople = includePeople || rows.Any(t => t.AssigneeId != null && !TaskRecipient.IsDirect(t.AssigneeId));
         return new(year, actor.UserId, rows,
-            includePeople ? await People(scope.ServiceProvider.GetRequiredService<IdentityDbContext>(), config) : [], closed);
+            needPeople ? await People(scope.ServiceProvider.GetRequiredService<IdentityDbContext>(), config) : [], closed);
     }
 
     private static void Schedule(CampaignTask t, bool assignment)
@@ -68,27 +73,42 @@ internal sealed class CampaignBoard(IServiceScopeFactory scopes, AccessService a
                 ? t.DueUtc.AddMinutes(-minutes) : null;
     }
 
-    internal Task Save(CampaignTask draft) => Write(draft, async (db, identity, actor, row) =>
+    // A null input leaves the stored assignment untouched, including legacy names and account links.
+    internal Task Save(CampaignTask draft, string? responsible) => Write(draft, async (db, identity, actor, row) =>
     {
-        if (draft.Title.Trim().Length is < 1 or > 160 || draft.Owner.Length > 120 || draft.Notes.Length > 4000)
+        if (draft.Title.Trim().Length is < 1 or > 160 || draft.Notes.Length > 4000)
             throw new SeasonException("Bitte einen Titel und kürzere Angaben verwenden.");
         if (ActionSeason.Year(Local(draft.DueUtc)) != draft.Year ||
             draft.LeadMinutes is not (null or 0 or 15 or 30 or 60 or 120 or 1440 or 2880 or 10080))
             throw new SeasonException("Bitte Termin in dieser Saison und einen gültigen Vorlauf wählen.");
-        var person = string.IsNullOrEmpty(draft.AssigneeId) ? null : draft.AssigneeId;
-        if (person != null && !(await People(identity, config)).ContainsKey(person))
-            throw new SeasonException("Das ausgewählte Konto ist nicht mehr verfügbar.");
+        var person = row?.AssigneeId;
+        var owner = row?.Owner ?? "";
+        if (responsible != null)
+        {
+            var input = responsible.Trim();
+            if (input.Contains('@'))
+            {
+                person = TaskRecipient.Bind(input, await People(identity, config));
+                owner = "";
+            }
+            else
+            {
+                if (input.Length > 120) throw new SeasonException("Der Name darf höchstens 120 Zeichen lang sein.");
+                owner = input;
+                person = null;
+            }
+        }
         if (row == null)
         {
             var last = await db.CampaignTasks.Where(t => t.Year == draft.Year).MaxAsync(t => (int?)t.Position);
             row = new() { Id = Guid.NewGuid(), Year = draft.Year, Position = (last ?? 0) + 1 };
             db.CampaignTasks.Add(row);
         }
-        bool assigned = row.AssigneeId != person;
+        bool assigned = !string.Equals(row.AssigneeId, person, StringComparison.OrdinalIgnoreCase);
         bool changed = assigned || row.DueUtc != draft.DueUtc || row.LeadMinutes != draft.LeadMinutes;
         row.Title = draft.Title.Trim();
         row.Notes = draft.Notes.Trim();
-        row.Owner = draft.Owner.Trim();
+        row.Owner = owner;
         row.AssigneeId = person;
         row.DueUtc = DateTime.SpecifyKind(draft.DueUtc, DateTimeKind.Utc);
         row.LeadMinutes = draft.LeadMinutes;
