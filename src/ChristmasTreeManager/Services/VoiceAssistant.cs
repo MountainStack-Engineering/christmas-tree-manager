@@ -94,7 +94,7 @@ public sealed class VoiceAssistant(VoiceAllowance grant, IHttpClientFactory clie
         }
     }
 
-    private static async Task<bool> IsQuotaError(HttpResponseMessage response, CancellationToken token)
+    internal static async Task<bool> IsQuotaError(HttpResponseMessage response, CancellationToken token)
     {
         using var document = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token));
         var code = document.RootElement.GetProperty("error").GetProperty("code").GetString();

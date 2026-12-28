@@ -116,6 +116,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<PayPalAutoSync>())
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<VoiceAllowance>();
 builder.Services.AddScoped<VoiceAssistant>();
+builder.Services.AddScoped<VoiceTranscriber>();
 builder.Services.AddHttpClient(VoiceAssistant.Client, client =>
 {
     client.Timeout = TimeSpan.FromSeconds(15);
@@ -193,23 +194,10 @@ if (!app.Environment.IsDevelopment())
 
 app.MapControllers();
 app.UseHeaderPropagation();
-var contentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
-contentTypes.Mappings[".onnx"] = "application/octet-stream";
-contentTypes.Mappings[".mjs"] = "text/javascript";
-app.UseStaticFiles(new StaticFileOptions
-{
-    ContentTypeProvider = contentTypes,
-    OnPrepareResponse = file =>
-    {
-        var path = file.Context.Request.Path;
-        if (path == "/js/voice-worker.js" || path.StartsWithSegments("/voice"))
-            file.Context.Response.Headers["Cross-Origin-Embedder-Policy"] = "credentialless";
-    }
-});
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
-// Blazor wechselt die Seite ohne neues Dokument. Der lokale Sprach-Worker braucht
-// deshalb bereits beim Einstieg in die angemeldete Oberfläche einen isolierten Tab.
+// Blazor wechselt ohne neues Dokument. Die Isolation gilt ab dem ersten angemeldeten Aufruf.
 app.Use(async (context, next) =>
 {
     if (context.User.Identity?.IsAuthenticated == true && HttpMethods.IsGet(context.Request.Method))
