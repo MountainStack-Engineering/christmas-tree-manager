@@ -38,6 +38,42 @@ static class VoiceAssistantChecks
         }
     }
 
+    private sealed class SeasonClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
+    }
+
+    private sealed class FakeAudio : HttpMessageHandler, IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+        public int Calls;
+        public bool Contract = true;
+        public bool Denied, Receipt;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Interlocked.Increment(ref Calls);
+            var form = (MultipartFormDataContent)request.Content!;
+            var fields = form.ToLookup(part => part.Headers.ContentDisposition!.Name!.Trim('"'));
+            var file = fields["file"].Single();
+            var bytes = await file.ReadAsByteArrayAsync(token);
+            Contract &= request.RequestUri?.AbsoluteUri == "https://api.openai.com/v1/audio/transcriptions" &&
+                request.Method == HttpMethod.Post && request.Headers.Authorization?.Scheme == "Bearer" &&
+                request.Headers.GetValues("OpenAI-Project").Single() == "proj_ctm" &&
+                await fields["model"].Single().ReadAsStringAsync(token) == "gpt-transcribe" &&
+                await fields["languages[]"].Single().ReadAsStringAsync(token) == "de" &&
+                fields["keywords[]"].Count() > 0 && file.Headers.ContentType?.MediaType == "audio/wav" &&
+                bytes.Length == 32044 && bytes.AsSpan().StartsWith("RIFF"u8) &&
+                BitConverter.ToInt32(bytes, 24) == 16000 && BitConverter.ToInt32(bytes, 40) == 32000;
+            if (Denied) return new(System.Net.HttpStatusCode.Forbidden);
+            return new(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(Receipt
+                    ? JsonSerializer.Serialize(new { text = Speech, usage = new { type = "duration", seconds = 1.1 } })
+                    : JsonSerializer.Serialize(new { text = Speech }))
+            };
+        }
+    }
+
     private const string Speech = "Also die Anna Sommer aus dem Ahornweg sieben B hat zwei Bäume, nein doch drei Bäume, insgesamt neun Euro. Baum liegt im Hof.";
     internal static async Task Run(IServiceProvider services, Checks checks)
     {
@@ -113,6 +149,55 @@ static class VoiceAssistantChecks
             await Say(Accounts.Orga);
             checks.That("AC6", "Aufgebrauchtes Guthaben sperrt weitere Anfragen auch nach einem Neustart",
                 !new VoiceAllowance(config, TimeProvider.System).Available && fake.Calls == 6, "");
+
+            using var audio = new FakeAudio();
+            async Task<string?> Listen(string account, int length = 32000)
+            {
+                await using var scope = services.CreateAsyncScope();
+                var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, account)], "Pilot"));
+                await scope.ServiceProvider.GetRequiredService<SecurityService>().InitializeAsync(new AuthenticationState(principal));
+                var model = new VoiceTranscriber(allowance, audio, scope.ServiceProvider.GetRequiredService<AccessService>());
+                return await model.TranscribeAsync(new byte[length], CancellationToken.None);
+            }
+            Sql("UPDATE allowance SET blocked=0,available=9000,attempts=0");
+            checks.That("AC6", "Textfreigabe erlaubt keine Audioübertragung",
+                await Listen(Accounts.Orga) == null && audio.Calls == 0, "");
+            config["VoiceAi:Transcription"] = "true";
+            checks.That("AC6", "Ungültige Audioabschnitte und Konten ohne Erfassungsrecht verbrauchen kein Kontingent",
+                await Listen(Accounts.TeamNord) == null && await Listen(Accounts.Orga, 17) == null &&
+                await Listen(Accounts.Orga, VoiceTranscriber.MaxBytes + 2) == null &&
+                await Listen(Accounts.Orga, 32001) == null && audio.Calls == 0 && Sql("SELECT attempts FROM allowance") == 0, "");
+            checks.That("AC6", "Deutsches GPT-Transcribe erhält ausschließlich einen begrenzten WAV-Abschnitt und Fachbegriffe",
+                await Listen(Accounts.Annahme) == Speech && audio.Contract && audio.Calls == 1 &&
+                Sql("SELECT available FROM allowance") == 4500, "");
+            var last = await Task.WhenAll(Listen(Accounts.Annahme), Listen(Accounts.Orga));
+            checks.That("AC6", "Der letzte Audiobetrag kann nur einmal verbraucht werden",
+                last.Count(x => x == Speech) == 1 && audio.Calls == 2 && Sql("SELECT available FROM allowance") == 0, "");
+            Sql("UPDATE allowance SET available=9000");
+            audio.Denied = true;
+            checks.That("AC6", "Bei abgelehntem Cloud-Zugang keine Wiederholung oder lokale Ersatzbuchung",
+                await Listen(Accounts.Orga) == null && await Listen(Accounts.Orga) == null && audio.Calls == 3 &&
+                Sql("SELECT blocked FROM allowance") == 1, "");
+
+            config["VoiceAi:IncludedOnly"] = "false";
+            config["VoiceAi:PaidSeason"] = "2027";
+            config["Aktion:Abholtag"] = "2027-01-09";
+            allowance = new VoiceAllowance(config, new SeasonClock());
+            audio.Denied = false;
+            audio.Receipt = true;
+            Sql("UPDATE allowance SET blocked=0,available=5000000,expires=unixepoch('2027-06-30')");
+            checks.That("AC6", "Das bezahlte Audiobudget nutzt kein anderes Kontingent",
+                await Listen(Accounts.Orga) == null && audio.Calls == 3, "");
+            Sql("UPDATE allowance SET project='audio:2027:proj_ctm',available=5000001");
+            checks.That("AC6", "Mehr als fünf USD werden nicht freigegeben",
+                await Listen(Accounts.Orga) == null && audio.Calls == 3, "");
+            Sql("UPDATE allowance SET available=5000000");
+            checks.That("AC6", "Saisonbudget nur für Audio, aufgerundete Dauer und mindestens die eigene Aufnahmelänge",
+                !allowance.Available && await Listen(Accounts.Orga) == Speech && Sql("SELECT available FROM allowance") == 4999850 &&
+                await Listen(Accounts.Orga, 96000) == Speech && Sql("SELECT available FROM allowance") == 4999625, "");
+            config["Aktion:Abholtag"] = "2028-01-09";
+            checks.That("AC6", "Kein Übertrag des bezahlten Kontingents in eine neue Saison",
+                await Listen(Accounts.Orga) == null && audio.Calls == 5, "");
         }
         finally { File.Delete(path); }
     }
