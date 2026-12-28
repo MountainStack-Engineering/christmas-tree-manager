@@ -56,7 +56,7 @@ internal sealed class CampaignBoard(IServiceScopeFactory scopes, AccessService a
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var rows = await db.CampaignTasks.AsNoTracking().Where(t => t.Year == year)
-            .OrderBy(t => t.Position).ThenBy(t => t.Id).ToListAsync();
+            .OrderBy(t => t.DueUtc).ThenBy(t => t.Position).ThenBy(t => t.Id).ToListAsync();
         var closed = await db.SeasonReports.AnyAsync(r => r.Year == year);
         var needPeople = includePeople || rows.Any(t => t.AssigneeId != null && !TaskRecipient.IsDirect(t.AssigneeId));
         var list = new TaskList(year, actor.UserId, rows,
@@ -140,21 +140,6 @@ internal sealed class CampaignBoard(IServiceScopeFactory scopes, AccessService a
     {
         db.CampaignTasks.Remove(row!);
         return Task.CompletedTask;
-    });
-
-    internal Task Move(CampaignTask task, CampaignTask target) => Write(task, async (db, identity, actor, row) =>
-    {
-        var items = await db.CampaignTasks.Where(t => t.Year == task.Year).OrderBy(t => t.Position).ThenBy(t => t.Id).ToListAsync();
-        int at = items.FindIndex(t => t.Id == target.Id && t.Revision == target.Revision);
-        if (at < 0) throw Conflict();
-        items.Remove(row!);
-        items.Insert(at, row!);
-        for (int i = 0; i < items.Count; i++)
-        {
-            if (items[i].Position == i + 1) continue;
-            items[i].Position = i + 1;
-            items[i].Revision = Guid.NewGuid();
-        }
     });
 
     private static SeasonException Conflict() => new("Die Aufgabe wurde inzwischen geändert. Bitte neu laden.");
