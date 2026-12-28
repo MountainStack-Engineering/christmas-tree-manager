@@ -553,7 +553,8 @@ static class RoleRights
                     && pair[1].AssignmentPending && pair[1].NotifyUtc != null
                     && !CampaignBoard.Alert(pair[0], due.AddMinutes(-61)) && CampaignBoard.Alert(pair[0], due.AddHours(-1))
                     && CampaignBoard.Local(due).Hour == 11);
-                await board.Move(pair[1], pair[0]);
+                pair[0].DueUtc = due.AddMinutes(15);
+                await board.Save(pair[0], null);
                 var firstTask = (await board.Load()).Items.First();
                 var stale = false;
                 try { await board.Delete(pair[0]); } catch (SeasonException) { stale = true; }
@@ -562,7 +563,7 @@ static class RoleRights
                 var updated = (await board.Load()).Items.First();
                 await board.Toggle(updated);
                 var finished = (await board.Load()).Items.First();
-                checks.That("E2", "Reihenfolge, Bearbeitung und Erledigung sind gespeichert, alte Änderungen gesperrt",
+                checks.That("E2", "Früheste Fälligkeit zuerst nach Terminänderung, Bearbeitung und Erledigung gespeichert, alte Änderungen gesperrt",
                     firstTask.Id == pair[1].Id && updated.Title == "Vorbereitung" && finished.CompletedUtc != null
                     && finished.NotifyUtc == null && !CampaignBoard.Alert(finished, due) && stale);
                 await board.Toggle(finished);
