@@ -12,7 +12,7 @@ public sealed class VoiceIntake
         string[] units = ["", "ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun"];
         string[] teens = ["zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn"];
         string[] tens = ["", "", "zwanzig", "dreißig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig"];
-        var result = new Dictionary<string, string> { ["eins"] = "1", ["einen"] = "1", ["null"] = "0", ["hundert"] = "100" };
+        var result = new Dictionary<string, string> { ["zwo"] = "2", ["eins"] = "1", ["einen"] = "1", ["null"] = "0", ["hundert"] = "100" };
         for (int i = 1; i < 100; i++)
         {
             string word = i < 10 ? units[i] : i < 20 ? teens[i - 10]
@@ -36,7 +36,7 @@ public sealed class VoiceIntake
     private const string TreeUnit = @"(?:(?:christ|krist|weihnachts|tannen)[\s-]*)?b(?:aum|äume|aeume|eume)\b";
     private const string TreePattern = @"\b(\d{1,4})\s*" + TreeUnit;
     private const string HouseLabel = @"(?:(?:haus\s*)?(?:nummer|nr\.?)\s*[:,-]?\s*)";
-    private const string EuroPattern = @"(?<![\d.,])(\d{1,9})(?:[.,](\d{1,2})|\s+komma\s+(\d{1,2}))?\s*(?:euro\b|€)(?:\s+(?:und\s+)?(\d{1,2})\b(?!\s*" + TreeUnit + @")(?:\s*cent\b)?)?";
+    private const string EuroPattern = @"(?<![\d.,])(\d{1,9})(?:[.,](\d{1,2})|\s+komma\s+(\d{1,2}))?\s*(?:euro\b|€)(?:(?:\s+|,\s*(?=\d{1,2}\s*cent\b))(?:und\s+)?(\d{1,2})\b(?!\s*(?:euro\b|€|" + TreeUnit + @"))(?:\s*cent\b)?)?";
     private const string Person = @"[\p{L}][\p{L}'’\-]*(?: +[\p{L}][\p{L}'’\-]*){0,3}";
 
     public static PickupForm EmptyAfter(PickupForm previous)
@@ -55,7 +55,13 @@ public sealed class VoiceIntake
     private static string Fold(string s) => Regex.Replace(Normalize(s), @"[\s.\-]+", "");
     private static string Words(string s)
     {
-        var words = Regex.Replace(Normalize(s), @"\b\p{L}+\b", m => Numbers.GetValueOrDefault(m.Value, m.Value));
+        // Nur getrennte Zahlwörter mit eindeutigem Hausnummernzusatz zusammenziehen.
+        // „8 und 20 Euro“ sind zwei Angaben.
+        var words = Regex.Replace(Normalize(s), @"\b(\p{L}+) und (\p{L}+)(?= (?:[a-z]|[bcd]e)\b)", m =>
+            Numbers.GetValueOrDefault(m.Value.Replace(" ", ""), m.Value));
+        words = Regex.Replace(words, @"\b\p{L}+\b", m => Numbers.GetValueOrDefault(m.Value, m.Value));
+        words = Regex.Replace(words, @"\b(\d{1,5})\s+([bcd])e\b", "$1 $2");
+        words = Regex.Replace(words, @"\b(?:baumzahl|anzahl der bäume)\s*[:,-]?\s*(\d{1,4})\b(?!\s*(?:euro\b|€))", "$1 bäume");
         // Die lokale Erkennung schreibt Zahl und Einheit manchmal als ein Wort.
         return Regex.Replace(words, @"\b(\p{L}+?)(?=" + TreeUnit + ")", m =>
             Numbers.TryGetValue(m.Value, out var number) ? number + " " : m.Value);
@@ -148,6 +154,7 @@ public sealed class VoiceIntake
         var addressStart = ReadAddress(form, streets, location);
         ReadName(form, text, location, addressStart);
         ReadNumbers(form, normal);
+        if (Regex.IsMatch(location, @"\bcent\b")) form.Donation = "";
         ReadPoint(form, points, text);
         return NextQuestion(form, streets, points);
     }
@@ -331,7 +338,7 @@ public sealed class VoiceIntake
             firstPart = firstPart[..addressStart].Trim();
         firstPart = Regex.Replace(firstPart, @"\s+(?:in der|in den|am|im|aus der|aus dem|wohnhaft in|wohnt in der)$", "", IgnoreCase);
         if (Regex.IsMatch(firstPart, @"^(?:an|in|am|im|von|aus|der|die|das|ich bin hier|hallo|vielen dank|bitte|und|es sind|wir haben|neue anmeldung)\b", IgnoreCase)) return;
-        var name = Regex.Match(firstPart, @"^(?:(?:mein name ist|ich heiße|ich heisse|ich bin|name|familie|für|anmeldung für)\s*[:,-]?\s+)?(" + Person + ")$", IgnoreCase);
+        var name = Regex.Match(firstPart, @"^(?:(?:mein name ist|ich heiße|ich heisse|ich bin|name|familie|herr|frau|für|anmeldung für)\s*[:,-]?\s+)?(" + Person + ")$", IgnoreCase);
         if (addressStart == 0 || !name.Success) return;
         var person = name.Groups[1];
         // Eine freie Einzelangabe kann ein zusammengezogener Vor- und Nachname sein.

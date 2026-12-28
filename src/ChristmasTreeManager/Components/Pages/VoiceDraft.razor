@@ -13,6 +13,13 @@
             <span data-counter hidden></span>
         </div>
     </div>
+    <label class="voice-model">
+        <span>Lokale Erkennung</span>
+        <select data-model>
+            <option value="small">Genau · ca. 275 MB</option>
+            <option value="base">Schnell · ca. 100 MB</option>
+        </select>
+    </label>
     @if (AssistantReady)
     {
         <label class="voice-ai">
@@ -33,7 +40,7 @@
         <p>„Anna Sommer, Ahornstraße sieben B, zwei Bäume, sechs Euro.“ Optional am Schluss „Hinweis, Baum liegt im Hof“.</p>
         <p>Bei gleichnamigen Straßen den Ort dazusagen, etwa „Salzburger Straße 32 in Surberg“. Einen einzelnen Vorschlag mit „Ja“ bestätigen. Bei mehreren Treffern die Nummer oder den Ort sagen.</p>
         <p>Nach einer kurzen Pause verarbeitet CTM den Satz. Bei einer Rückfrage einfach antworten. „Von vorne“ verwirft den offenen Entwurf. „Stopp“ beendet die Aufnahme.</p>
-        <p>Das Mikrofon läuft bis zum Stopp oder Seitenwechsel. Audio bleibt auf dem Gerät. CTM erhält den erkannten Text. Beim ersten Start werden rund 100 MB geladen. Rückfragen werden mit einer lokalen deutschen Gerätestimme vorgelesen, sofern verfügbar.</p>
+        <p>Das Mikrofon läuft bis zum Stopp oder Seitenwechsel. Audio bleibt auf dem Gerät. CTM erhält den erkannten Text. Die Downloadgröße gilt für den ersten Start pro Modell. Wenn die Verarbeitung zu lange dauert, das Mikrofon stoppen und „Schnell“ wählen. Rückfragen werden mit einer lokalen deutschen Gerätestimme vorgelesen, sofern verfügbar.</p>
     </details>
 </section>
 @code {
@@ -54,7 +61,7 @@
     {
         if (!first) return;
         reference = DotNetObjectReference.Create(this);
-        module = await JS.InvokeAsync<IJSObjectReference?>("import", "./js/voice.js?v=0130");
+        module = await JS.InvokeAsync<IJSObjectReference?>("import", "./js/voice.js?v=0140");
         if (module != null && !disposed)
             listener = await module.InvokeAsync<IJSObjectReference?>("connect", root, reference);
     }

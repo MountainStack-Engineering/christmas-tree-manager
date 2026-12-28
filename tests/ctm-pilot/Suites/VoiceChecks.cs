@@ -73,6 +73,42 @@ static class VoiceChecks
 
         form = VoiceIntake.EmptyAfter(form);
         intake = new();
+        checks.That("AC6", "Zusammenhängendes Diktat ohne Satzzeichen erhält den ganzen Namen und trennt die Zahlen",
+            Say("Thomas Berger Bergstraße 14 3 Bäume 20 Euro") == null &&
+            form.Customer == "Thomas Berger" && form.Housenumber == "14" && form.TreeCount == "3" && form.Donation == "20", "");
+
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Gesprochene Hausnummer mit Buchstabe, Baumzahl und abgetrennte Cent",
+            Say("Frau Sommer, Ahornweg acht und zwanzig Be, Baumzahl zwo, zwölf Euro, fünfzig Cent.") == null &&
+            form.Customer == "Sommer" && form.StreetId == "b" && form.Housenumber == "28" && form.HousenumberPostfix == "b" &&
+            form.TreeCount == "2" && form.Donation == "12,50", "");
+
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Die Hausnummer verschmilzt nicht mit einem nachgereichten Eurobetrag",
+            Say("Thomas Berger, Bergstraße 8 und 20 Euro, zwei Bäume.") == null &&
+            form.Housenumber == "8" && form.TreeCount == "2" && form.Donation == "20", "");
+
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Zwei Eurobeträge bleiben auch ohne Satzzeichen mehrdeutig",
+            Say("Thomas Berger, Bergstraße 8, zwei Bäume, drei Euro und sechs Euro.") != null && form.Donation == "", "");
+
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Unklare Centangabe ergibt keinen abgerundeten Betrag",
+            Say("Anna Sommer, Bergstraße 14, zwei Bäume, zwölf Euro und Cent.")?.Contains("Euro") == true &&
+            form.Donation == "" && Say("Zwölf Euro, fünfzig Cent.") == null && form.Donation == "12,50", "");
+
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Satzgrenzen des Sprachmodells und Einbaum",
+            Say("Markus Weber. Ahornweg 28 A. Einbaum. 5 Euro.") == null &&
+            form.Customer == "Markus Weber" && form.HousenumberPostfix == "a" && form.TreeCount == "1" && form.Donation == "5", "");
+
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
         streets.Add(new() { Id = "d", Name = "Ahornsteg" });
         checks.That("AC6", "Mehrere ähnliche Straßen führen auch nach einem Ja nicht zum Speichern",
             Say("Anna Sommer, Ahornseg 7, ein Baum, fünf Euro.") is { } choices &&
