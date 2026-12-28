@@ -298,10 +298,10 @@ static class Capture
             $"ohne Beschriftung: [{string.Join(", ", unlabeled)}]");
         checks.That("P1-K2", "Am Formular steht der Hinweis „Strg + Enter speichert.“", Regex.Replace(page.Text(), @"\s+", " ").Contains("Strg + Enter speichert."), "Hinweis fehlt");
         var voice = page.All(n => n.HasClass("ops-voice")).Single();
-        var models = voice.All(n => n.Name == "select" && n.Attr("id") == "voice-model").Single();
-        checks.That("P1-K8", "Die lokale Modellwahl ist beschriftet und bietet Genau vor Schnell an",
-            session.LabelOf("voice-model") == "Lokale Erkennung" &&
-            models.All(n => n.Name == "option").Select(n => n.Attr("value")).SequenceEqual(["small", "base"]), "");
+        checks.That("P1-K8", "Ohne Cloud-Zugang ist das Mikrofon gesperrt und die manuelle Erfassung bleibt verfügbar",
+            voice.Text().Contains("GPT-Transcribe") && voice.Text().Contains("nicht freigeschaltet") &&
+            voice.All(n => n.Name == "button" && n.Attributes.ContainsKey("disabled")).Any() &&
+            !voice.All(n => n.Name == "select").Any(), "");
         checks.That("P1-K2", "Spracherfassung startet mit einem Mikrofonknopf ohne Dateiauswahl",
             voice.All(n => n.Name == "button" && n.Attr("aria-pressed") == "false").Single().Text().Contains("Mikrofon starten")
             && !page.All(n => n.Name == "input" && n.Attr("type") == "file").Any(), "");

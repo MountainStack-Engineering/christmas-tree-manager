@@ -20,7 +20,7 @@
             <p class="ctm-lead">Pflichtfelder sind mit * markiert.</p>
         </div>
     </div>
-    <VoiceDraft Start="StartDictation" Respond="Dictate" Stop="StopDictation" AssistantReady="@assistantReady" AssistantState="@assistantState" />
+    <VoiceDraft Start="StartDictation" Respond="Transcribe" CloudReady="@cloudReady" Stop="StopDictation" AssistantReady="@assistantReady" AssistantState="@assistantState" />
     <div class="ctm-form-layout">
         <form class="ctm-form ctm-pickup-form" novalidate @onsubmit="() => SaveAsync(continueWithNext: false)">
             @if (saveFailed)
@@ -182,6 +182,8 @@
     private string? seasonError;
     private VoiceIntake? dictation;
     private VoiceAssistant? assistant;
+    private VoiceTranscriber? transcriber;
+    private bool cloudReady;
     private CancellationTokenSource? speechSession;
     private bool assistantReady, assist;
     private string? assistantState;
@@ -191,6 +193,7 @@
     private string? StartDictation(bool allowAssistant)
     {
         if (saving || completed || VoiceActive) return "Bitte den laufenden Vorgang abschließen.";
+        if (transcriber?.Available != true) return "Cloud-Erkennung nicht verfügbar. Bitte das Formular verwenden.";
         if (form.RegistrationDate == null) return "Bitte zuerst das Datum wählen.";
         if (form == voiceForm && form.TryCreateRegistration(out _, out _))
             return "Bitte den vollständigen Entwurf im Formular prüfen und speichern.";
@@ -205,7 +208,7 @@
         dictation = new VoiceIntake();
         speechSession = new();
         assist = allowAssistant && assistantReady && assistant?.Available == true;
-        assistantState = assist ? "ChatGPT bereit" : "Lokale Auswertung";
+        assistantState = assist ? "Zusätzliche Textauswertung bereit" : null;
         StateHasChanged();
         return null;
     }
@@ -217,6 +220,32 @@
         saveFailed = false;
         seasonError = null;
         dictation = new VoiceIntake();
+    }
+
+    private async Task<VoiceAnswer> Transcribe(IJSStreamReference audio)
+    {
+        if (speechSession is not { } session || transcriber == null || dictation == null || saving || completed ||
+            audio.Length is < VoiceTranscriber.BytesPerSecond / 10 or > VoiceTranscriber.MaxBytes || audio.Length % 2 != 0)
+            return new("Aufnahme unterbrochen. Bitte neu starten.", Stop: true);
+        var token = session.Token;
+        string? text;
+        try
+        {
+            var pcm = new byte[(int)audio.Length];
+            await using (var stream = await audio.OpenReadStreamAsync(VoiceTranscriber.MaxBytes, token))
+                await stream.ReadExactlyAsync(pcm, token);
+            text = await transcriber.TranscribeAsync(pcm, token);
+        }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException or JSException or AccessDeniedException)
+        {
+            return new("Aufnahme unterbrochen. Bitte den Entwurf prüfen.", Stop: true);
+        }
+        if (token.IsCancellationRequested || speechSession != session || dictation == null)
+            return new("Aufnahme beendet.", Stop: true);
+        if (text == null) return new("Cloud-Erkennung nicht verfügbar. Bitte den Entwurf prüfen.", Stop: true);
+        if (text.Length == 0) return new("Bitte noch einmal sprechen.");
+        var answer = await Dictate(text);
+        return answer with { Transcript = text };
     }
 
     private async Task<VoiceAnswer> Dictate(string text)
@@ -255,7 +284,7 @@
             }
             if (speechSession != session || session.IsCancellationRequested || dictation == null)
                 return new("Aufnahme beendet.", Stop: true);
-            assistantState = reading.Assisted ? "Mit ChatGPT ausgewertet" : "ChatGPT nicht verfügbar · lokale Auswertung";
+            assistantState = reading.Assisted ? "Mit GPT-6.3 Astra ausgewertet" : "Zusätzliche Auswertung nicht verfügbar · CTM prüft die Felder";
             if (!reading.Assisted) assist = false;
             if (reading.Uncertain || reading.Text == null)
             {
@@ -265,7 +294,7 @@
             }
             text = reading.Text;
         }
-        else if (assist) assistantState = "Kurzantwort lokal ausgewertet";
+        else if (assist) assistantState = "Kurzantwort in CTM ausgewertet";
         var prompt = dictation!.Read(form, streets, registrationPoints, text);
         StateHasChanged();
         if (prompt != null) return new(prompt);
@@ -304,6 +333,8 @@
     // Die Initialisierung liest nur: Die Seite wird beim direkten Aufruf zuerst auf dem Server vorgerendert.
     protected override async Task OnInitializedAsync()
     {
+        transcriber = Services.GetService<VoiceTranscriber>();
+        cloudReady = transcriber?.Available == true;
         assistant = Services.GetService<VoiceAssistant>();
         assistantReady = assistant?.Available == true;
         var german = System.Globalization.CultureInfo.GetCultureInfo("de-DE").CompareInfo;

@@ -1,14 +1,10 @@
-// Ein Modell pro Sitzung. Nur das Transkript geht an den angemeldeten CTM-Dialog.
+// Nur abgeschlossene Sprechabschnitte an die angemeldete CTM-Sitzung übertragen.
 export function connect(root, target) {
     const button = root.querySelector("[data-mic]");
     const state = root.querySelector("[data-state]");
     const prompt = root.querySelector("[data-prompt]");
     const heard = root.querySelector("[data-heard]");
     const counter = root.querySelector("[data-counter]");
-    const model = root.querySelector("[data-model]");
-    try {
-        if (window.localStorage.getItem("ctm.voice.model") === "base") model.value = "base";
-    } catch { /* Ohne Browserspeicher gilt die Auswahl nur für diese Seite. */ }
     let active, serial = 0, disposed = false, saved = 0;
     const available = !!(window.isSecureContext && navigator.mediaDevices?.getUserMedia && window.AudioWorkletNode);
     const synth = window.speechSynthesis;
@@ -17,19 +13,16 @@ export function connect(root, target) {
         const s = active;
         if (!s) return;
         active = null;
-        clearTimeout(s.timeout);
         clearTimeout(s.speechTimeout);
         if (s.speaking) synth?.cancel();
         s.stream?.getTracks().forEach(t => t.stop());
         s.node?.disconnect();
         s.source?.disconnect();
         s.audio?.close().catch(() => {});
-        s.worker?.terminate();
         s.queue.length = s.blocks.length = 0;
         if (s.begun && !disposed) target.invokeMethodAsync("End", s.id).catch(() => {});
         button.setAttribute("aria-pressed", "false");
         button.querySelector("span").textContent = "Mikrofon starten";
-        model.disabled = false;
         root.removeAttribute("data-active");
         state.textContent = "Mikrofon aus";
         prompt.textContent = message;
@@ -60,7 +53,7 @@ export function connect(root, target) {
     }
 
     async function recognize(s) {
-        if (!s.ready || s.busy || !s.queue.length || !current(s)) return;
+        if (s.busy || !s.queue.length || !current(s)) return;
         s.busy = true;
         state.textContent = "Ich verarbeite die Angaben …";
         try {
@@ -78,9 +71,15 @@ export function connect(root, target) {
                 samples = (await ctx.startRendering()).getChannelData(0).slice();
             }
             if (!current(s)) return;
-            s.timeout = setTimeout(() => { if (current(s)) stop("Erkennung dauert zu lange. Bitte den Entwurf prüfen."); }, 90000);
-            s.worker.postMessage(samples, [samples.buffer]);
-        } catch { if (current(s)) stop("Mikrofon konnte nicht verarbeitet werden."); }
+            const pcm = new DataView(new ArrayBuffer(samples.length * 2));
+            for (let i = 0; i < samples.length; i++) {
+                const sample = Math.max(-1, Math.min(1, samples[i]));
+                pcm.setInt16(i * 2, Math.round(sample * 32767), true);
+            }
+            const audio = DotNet.createJSStreamReference(new Uint8Array(pcm.buffer));
+            const answer = await target.invokeMethodAsync("Receive", s.id, ++s.turn, audio);
+            if (current(s)) result(s, answer);
+        } catch { if (current(s)) stop("Übertragung unterbrochen. Bitte vor erneutem Diktat die gespeicherten Anmeldungen prüfen."); }
     }
 
     function listen(s, block) {
@@ -89,16 +88,29 @@ export function connect(root, target) {
         let energy = 0;
         for (const sample of block) energy += sample * sample;
         const level = Math.sqrt(energy / block.length);
-        const speaking = level > Math.max(s.recording ? .0025 : .004, s.noise * (s.recording ? 2 : 3));
+        // Ein konstantes Grundgeräusch kann schon beim Einschalten über dem
+        // Startpegel liegen. Auch während der Aufnahme auf einen ruhigen Pegel achten.
+        s.levels.push(level);
+        if (s.levels.length > 16) s.levels.shift();
+        if (s.levels.length === 16 && Math.max(...s.levels) < 1.25 * Math.min(...s.levels)) {
+            s.noise = Math.max(...s.levels);
+            if (s.recording && s.peak < 1.6 * s.noise) {
+                s.recording = false;
+                s.blocks = [];
+                if (!s.busy) state.textContent = "Ich höre zu";
+            }
+        }
+        const speaking = level > Math.max(s.recording ? .0008 : .0014, s.noise * (s.recording ? 1.65 : 2.2));
         s.blocks.push(block);
         if (!s.recording) {
             if (s.blocks.length > 14) s.blocks.shift();
             if (!speaking) { s.noise = .95 * s.noise + .05 * level; return; }
             s.recording = true;
             s.silent = s.voiced = 0;
-            if (s.ready) state.textContent = "Sprache erkannt …";
+            s.peak = 0;
+            state.textContent = "Sprache erkannt …";
         }
-        if (speaking) { s.silent = 0; s.voiced++; }
+        if (speaking) { s.peak = Math.max(s.peak, level); s.silent = 0; s.voiced++; }
         else s.silent++;
         if (s.blocks.length > 1200) return stop("Bitte zwischen den Angaben eine kurze Pause lassen. Letzten Satz wiederholen.");
         // Beim Vorlesen bleiben Atempausen bis ca. 1,25 s im selben Satz.
@@ -111,28 +123,15 @@ export function connect(root, target) {
             s.queue.push(s.blocks.slice(0, 10 - pause));
         }
         s.blocks = [];
-        state.textContent = !s.ready ? "Sprachmodell lädt …" : s.busy ? "Ich verarbeite die Angaben …" : "Ich höre zu";
+        state.textContent = s.busy ? "Ich verarbeite die Angaben …" : "Ich höre zu";
         recognize(s);
     }
 
-    async function result(s, data) {
-        if (!current(s)) return;
-        clearTimeout(s.timeout);
-        if (data.error) return stop(data.error);
-        if (data.ready) {
-            s.ready = true;
-            state.textContent = s.recording ? "Sprache erkannt …" : "Ich höre zu";
-            prompt.textContent = "Bitte Name, Straße mit Hausnummer, Baumzahl und Gesamtbetrag in Euro nennen.";
-            recognize(s);
-            return;
-        }
-        let answer = { prompt:"Bitte noch einmal sprechen." };
-        if (data.text) {
-            heard.textContent = "Erkannt „" + data.text + "“";
+    function result(s, answer) {
+        if (answer.transcript) {
+            heard.textContent = "Erkannt „" + answer.transcript + "“";
             heard.hidden = false;
-            answer = await target.invokeMethodAsync("Receive", s.id, ++s.turn, data.text);
         }
-        if (!current(s)) return;
         if (answer.saved) {
             counter.hidden = false;
             counter.textContent = ++saved + " gespeichert";
@@ -148,10 +147,7 @@ export function connect(root, target) {
     }
 
     async function start() {
-        const s = active = { id: ++serial, turn:0, queue:[], blocks:[], noise:.001 };
-        const mode = model.value === "base" ? "base" : "small";
-        model.disabled = true;
-        try { window.localStorage.setItem("ctm.voice.model", mode); } catch { /* optional */ }
+        const s = active = { id: ++serial, turn:0, queue:[], blocks:[], levels:[], noise:.001 };
         root.setAttribute("data-active", "");
         button.setAttribute("aria-pressed", "true");
         button.querySelector("span").textContent = "Mikrofon stoppen";
@@ -173,18 +169,11 @@ export function connect(root, target) {
             const error = await target.invokeMethodAsync("Begin", s.id);
             if (!current(s)) return;
             if (error) return stop(error);
-            state.textContent = "Sprachmodell lädt …";
-            prompt.textContent = "Bitte mit dem Diktat bis „Ich höre zu“ warten.";
+            state.textContent = "Ich höre zu";
+            prompt.textContent = "Bitte Name, Straße mit Hausnummer, Baumzahl und Gesamtbetrag in Euro nennen.";
             s.node.port.onmessage = event => listen(s, event.data);
             s.source.connect(s.node).connect(s.audio.destination);
             synth?.getVoices();
-            s.worker = new Worker(new URL("./voice-worker.js?v=0140&model=" + mode, import.meta.url), {type:"module"});
-            s.worker.onerror = () => { if (current(s)) stop("Sprachmodell nicht verfügbar. Bitte das andere Modell wählen oder das Formular verwenden."); };
-            s.worker.onmessage = ({ data }) => result(s, data).catch(() => {
-                if (current(s)) stop("Verbindung unterbrochen. Bitte vor erneutem Diktat die gespeicherten Anmeldungen prüfen.");
-            });
-            s.timeout = setTimeout(() => { if (current(s)) stop("Sprachmodell konnte nicht geladen werden."); }, 300000);
-            s.worker.postMessage("prepare");
         } catch (e) {
             if (current(s)) stop(e.name === "NotAllowedError"
                 ? "Bitte den Mikrofonzugriff in den Browsereinstellungen erlauben und erneut starten."
