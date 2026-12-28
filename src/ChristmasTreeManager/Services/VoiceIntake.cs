@@ -30,7 +30,8 @@ public sealed class VoiceIntake
     private bool awaitingChoice;
     private const string ChooseDraft = "Eine andere Anmeldung ist noch offen. Sag „Weiter“ für den bisherigen Entwurf oder „Neue Anmeldung“ zum Neustart.";
     private string? pendingStreet;
-    private (Street Street, string Number, string Suffix)? suggestion;
+    private VoiceStreets? directory;
+    private Address[] choices = [];
     private const RegexOptions IgnoreCase = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     private const string TreeUnit = @"(?:(?:christ|krist|weihnachts|tannen)[\s-]*)?b(?:aum|äume|aeume|eume)\b";
     private const string TreePattern = @"\b(\d{1,4})\s*" + TreeUnit;
@@ -110,19 +111,18 @@ public sealed class VoiceIntake
         if (Regex.IsMatch(text, @"\b(oder|vielleicht|ungefähr|weiß nicht|weiss nicht|doch nicht)\b", IgnoreCase))
             return "Das war nicht eindeutig. Bitte die Angabe wiederholen.";
 
-        if (question == Field.ConfirmAddress && suggestion is { } candidate)
+        if (question == Field.ConfirmAddress && choices.Length > 0)
         {
-            suggestion = null;
-            if (Regex.IsMatch(text, @"^(?:ja|ja genau|genau|richtig|stimmt|korrekt)$", IgnoreCase))
+            if (ChooseAddress(form, text)) return NextQuestion(form, streets, points);
+            if (Regex.IsMatch(text, @"^(?:nein|falsch|stimmt nicht|keine davon)$", IgnoreCase))
             {
-                form.StreetId = candidate.Street.Id!;
-                form.Housenumber = candidate.Number;
-                form.HousenumberPostfix = candidate.Suffix;
-                pendingStreet = Fold(candidate.Street.Name!);
-                return NextQuestion(form, streets, points);
-            }
-            if (Regex.IsMatch(text, @"^(?:nein|falsch|stimmt nicht)$", IgnoreCase))
+                choices = [];
                 return Ask(Field.Address, "Bitte Straße und Hausnummer wiederholen.");
+            }
+            if (Regex.IsMatch(Words(text), @"^(?:ja|genau|richtig|stimmt|korrekt|(?:nummer )?\d+)$") ||
+                choices.Length > 1 && !Regex.IsMatch(Words(text), @"\d"))
+                return NextQuestion(form, streets, points);
+            choices = [];
         }
         var note = Regex.Match(text, @"\b(?:Hinweis|Kommentar)\s*[:,-]?\s+(.+)$", IgnoreCase);
         if (note.Success)
@@ -156,7 +156,8 @@ public sealed class VoiceIntake
     {
         if (form.Customer == "" && form.StreetId == "" && pendingStreet == null) return false;
         var spoken = new PickupForm();
-        var probe = new VoiceIntake();
+        directory ??= new VoiceStreets(streets);
+        var probe = new VoiceIntake { directory = directory };
         var start = probe.ReadAddress(spoken, streets, location);
         if (start >= 0)
         {
@@ -172,13 +173,24 @@ public sealed class VoiceIntake
 
     private string? NextQuestion(PickupForm form, List<Street> streets, List<RegistrationPoint> points)
     {
-        if (suggestion is { } candidate)
-            return Ask(Field.ConfirmAddress, $"Meinst du {candidate.Street.Name} {candidate.Number}{candidate.Suffix}? Ja oder nein?");
+        if (choices.Length == 1)
+            return Ask(Field.ConfirmAddress, $"Meinst du {choices[0].WithPlace}? Ja oder nein?");
+        if (choices.Length > 1)
+        {
+            var labels = choices.Select(c => c.WithPlace).ToArray();
+            if (labels.Length > 3 || labels.Distinct().Count() != labels.Length)
+            {
+                choices = [];
+                return Ask(Field.Address, "Bitte die Adresse mit Ort wiederholen oder im Formular auswählen.");
+            }
+            var options = string.Join(". ", labels.Select((label, i) => $"{i + 1}. {label}"));
+            return Ask(Field.ConfirmAddress, $"Welche Adresse? {options}. Bitte die Nummer sagen.");
+        }
         if (form.Customer.Length == 0) return Ask(Field.Name, "Auf welchen Namen? Bitte Vor- und Nachname.");
         if (form.StreetId.Length == 0 && pendingStreet != null)
             return Ask(Field.Number, "Welche Hausnummer?");
         var selected = streets.SingleOrDefault(s => s.Id == form.StreetId);
-        if (selected == null || !ValidNumber(selected, form.Housenumber))
+        if (selected == null || !VoiceStreets.InRange(selected, form.Housenumber))
             return Ask(Field.Address, "Wie lauten Straße und Hausnummer?");
         if (!PickupForm.TryParseCount(form.TreeCount, out var count) || count == 0)
             return Ask(Field.Count, "Wie viele Bäume sind es?");
@@ -226,92 +238,90 @@ public sealed class VoiceIntake
 
     private int ReadAddress(PickupForm form, List<Street> streets, string location)
     {
-        // Zahlen für Bäume und Beträge dürfen nie als Hausnummer dienen.
-        var addresses = new List<(Street Street, string Number, string Suffix)>();
-        var possible = new List<Street>();
-        int addressStart = -1;
-        var foldedLocation = Fold(location);
-        foreach (var street in streets.Where(s => !string.IsNullOrWhiteSpace(s.Name)))
+        // Baumzahl und Eurobeträge wurden vor dem Abgleich entfernt.
+        var numbers = Regex.Matches(location, @"(?<!\d)(\d{1,5})(?:\s*([a-z])\b)?(?![\p{L}\d])");
+        if (numbers.Count > 1) return -1;
+        var match = numbers.Count == 1 ? numbers[0] : null;
+        var number = match?.Groups[1].Value ?? "";
+        var suffix = match?.Groups[2].Value ?? "";
+        var before = match == null ? location : location[..match.Index];
+        var after = match == null ? "" : location[(match.Index + match.Length)..];
+        before = Regex.Replace(before.TrimEnd(), HouseLabel + "$", "");
+
+        if (pendingStreet != null && number != "" && before.Trim(' ', '.', ',') == "" &&
+            (question == Field.Number || Regex.IsMatch(location, "^" + HouseLabel)))
         {
-            var key = Fold(street.Name!);
-            if (key.Length == 0 || !foldedLocation.Contains(key, StringComparison.Ordinal)) continue;
-            var pattern = @"\b" + string.Join(@"[\s.\-]*", key.Select(c => Regex.Escape(c.ToString()))) + @"(?!\p{L})";
-            foreach (Match m in Regex.Matches(location, pattern))
-            {
-                possible.Add(street);
-                addressStart = m.Index;
-                var number = Regex.Match(location[(m.Index + m.Length)..], @"^[\s,.-]*" + HouseLabel + @"?(\d{1,5})(?:\s*([a-z])\b)?\b");
-                if (number.Success && ValidNumber(street, number.Groups[1].Value))
-                    addresses.Add((street, number.Groups[1].Value, number.Groups[2].Value));
-            }
+            var sections = streets.Where(s => VoiceStreets.Key(s.Name ?? "") == pendingStreet).ToArray();
+            ResolveAddress(form, VoiceStreets.ByNumber(sections, number, after), number, suffix, true);
+            return -1;
         }
-        if (possible.Count != 0)
-        {
-            form.StreetId = form.Housenumber = form.HousenumberPostfix = "";
-            var names = possible.Select(s => Fold(s.Name!)).Distinct().ToList();
-            pendingStreet = names.Count == 1 ? names[0] : null;
-            if (addresses.Count == 1 && pendingStreet != null)
-            {
-                var hit = addresses[0];
-                form.StreetId = hit.Street.Id!;
-                form.Housenumber = hit.Number;
-                form.HousenumberPostfix = hit.Suffix;
-            }
-        }
-        else if (pendingStreet != null && (question == Field.Number || Regex.IsMatch(location, "^" + HouseLabel)))
-        {
-            var number = Regex.Match(location, "^" + HouseLabel + @"?(\d{1,5})\s*([a-z])?[\s,.\-]*$");
-            if (number.Success)
-            {
-                var hits = streets.Where(s => Fold(s.Name ?? "") == pendingStreet && ValidNumber(s, number.Groups[1].Value)).ToList();
-                form.StreetId = hits.Count == 1 ? hits[0].Id! : "";
-                form.Housenumber = number.Groups[1].Value;
-                form.HousenumberPostfix = number.Groups[2].Value;
-            }
-        }
-        if (possible.Count == 0 && form.StreetId == "" && pendingStreet == null)
-            addressStart = SuggestAddress(streets, location);
-        return addressStart;
+
+        if (string.IsNullOrWhiteSpace(before)) return -1;
+        var found = (directory ??= new VoiceStreets(streets)).Find(before, number, after);
+        if (found == null) return -1;
+        if (found.Exact) pendingStreet = found.Key;
+        ResolveAddress(form, found.Streets, number, suffix, found.Exact);
+        return found.Start;
     }
 
-    // Nur ein eindeutiger Vorschlag mit passender Hausnummer darf zur Bestätigung
-    // angeboten werden. Ohne ausdrückliches Ja bleibt die Adresse leer.
-    private int SuggestAddress(List<Street> streets, string location)
+    private void ResolveAddress(PickupForm form, Street[] options, string number, string suffix, bool exact)
     {
-        var numbers = Regex.Matches(location, @"\b(\d{1,5})\s*([a-z]\b)?");
-        if (numbers.Count != 1) return -1;
-        var number = numbers[0];
-        var before = Regex.Replace(location[..number.Index].TrimEnd(), HouseLabel + "$", "");
-        var words = Regex.Matches(before, @"[\p{L}'’-]+");
-        var candidates = new List<(int Start, string Key)>();
-        foreach (var word in words.Cast<Match>().TakeLast(4))
+        form.StreetId = form.Housenumber = form.HousenumberPostfix = "";
+        choices = [];
+        if (options.Length == 0)
         {
-            var key = Fold(before[word.Index..].TrimEnd(' ', ',', '.'));
-            if (key.Length is >= 6 and <= 60) candidates.Add((word.Index, key));
+            pendingStreet = null;
+            return;
         }
-        if (candidates.Count == 0) return -1;
-        int start = -1;
-        foreach (var street in streets)
+        if (exact && options.Length == 1)
         {
-            if (street.Name == null || !ValidNumber(street, number.Groups[1].Value)) continue;
-            var key = Fold(street.Name);
-            var hit = candidates.LastOrDefault(c => OneEdit(c.Key, key));
-            if (hit.Key == null) continue;
-            if (suggestion != null) { suggestion = null; return -1; }
-            suggestion = (street, number.Groups[1].Value, number.Groups[2].Value);
-            start = hit.Start;
+            Accept(form, new(options[0], number, suffix));
+            return;
         }
-        return start;
+        pendingStreet = null;
+        choices = options.Select(s => new Address(s, number, suffix)).ToArray();
     }
 
-    private static bool OneEdit(ReadOnlySpan<char> left, ReadOnlySpan<char> right)
+    private void Accept(PickupForm form, Address address)
     {
-        if (Math.Abs(left.Length - right.Length) > 1) return false;
-        int i = 0;
-        while (i < left.Length && i < right.Length && left[i] == right[i]) i++;
-        if (i == left.Length || i == right.Length) return left.Length != right.Length;
-        return left[(left.Length >= right.Length ? i + 1 : i)..]
-            .SequenceEqual(right[(right.Length >= left.Length ? i + 1 : i)..]);
+        choices = [];
+        pendingStreet = VoiceStreets.Key(address.Street.Name!);
+        if (address.Number == "") return;
+        form.StreetId = address.Street.Id!;
+        form.Housenumber = address.Number;
+        form.HousenumberPostfix = address.Suffix;
+    }
+
+    private bool ChooseAddress(PickupForm form, string text)
+    {
+        var answer = Words(text);
+        if (choices.Length == 1)
+        {
+            if (answer is not ("ja" or "ja genau" or "ja bitte" or "genau" or "richtig" or "stimmt" or "korrekt")
+                && VoiceStreets.Key(answer) != VoiceStreets.Key(choices[0].Street.Name!)) return false;
+            Accept(form, choices[0]);
+            return true;
+        }
+        var pick = Regex.Match(answer, @"^(?:(?:nummer|die|option) )?(1|2|3|erste|zweite|dritte)$");
+        if (pick.Success)
+        {
+            int index = pick.Groups[1].Value switch { "1" or "erste" => 0, "2" or "zweite" => 1, _ => 2 };
+            if (index >= choices.Length) return false;
+            Accept(form, choices[index]);
+            return true;
+        }
+        var key = VoiceStreets.Key(Regex.Replace(answer, @"^in\s+", ""));
+        var matches = choices.Where(c => VoiceStreets.NamedPlace(c.Street, key) ||
+            VoiceStreets.Key(c.Street.Name!) == key).ToArray();
+        if (matches.Length != 1) return false;
+        Accept(form, matches[0]);
+        return true;
+    }
+
+    private sealed record Address(Street Street, string Number, string Suffix)
+    {
+        public string Label => $"{Street.Name?.Trim()} {Number}{Suffix}".TrimEnd();
+        public string WithPlace => VoiceStreets.Place(Street) is { Length: > 0 } place ? $"{Label} in {place}" : Label;
     }
 
     private void ReadName(PickupForm form, string text, string location, int addressStart)
@@ -333,7 +343,4 @@ public sealed class VoiceIntake
             && !Regex.IsMatch(Words(firstPart), @"\d"))
             form.Customer = person.Value;
     }
-
-    private static bool ValidNumber(Street street, string value) =>
-        uint.TryParse(value, out var number) && number > 0 && number >= street.LowestHouseNumber && number <= street.HighestHouseNumber;
 }
