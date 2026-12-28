@@ -49,6 +49,51 @@ static class VoiceChecks
                 form.Customer == "" && Say("Anersommers. In der Bergstraße 8. Zwei Bäume. Sechs Euro.")?.Contains("Namen") == true &&
                 form.Customer == "" && Say("Anna Sommer") == null && form.Customer == "Anna Sommer", "");
         }
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Ähnliche Straße wird nur mit ausdrücklicher Bestätigung und passendem Hausnummernbereich verwendet",
+            Say("Anna Sommer, Arhorn Weg 7b, zwei Bäume, sechs Euro.")?.Contains("Ahornweg 7b") == true &&
+            form.StreetId == "" && form.Housenumber == "" && Say("Ja.") == null &&
+            form.Customer == "Anna Sommer" && form.StreetId == "a" && form.HousenumberPostfix == "b", "");
+
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Nach abgelehntem Vorschlag bleibt die Adresse offen, andere Angaben bleiben erhalten",
+            Say("Familie Huber, Ahornwek Nummer 27, zwei Christ Bäume, zehn Euro.")?.Contains("Ahornweg 27") == true &&
+            Say("Nein.") != null && Say("Ja.") != null && form.StreetId == "" &&
+            Say("Bergstraße Haus Nr. zwölf.") == null && form.StreetId == "c" &&
+            form.Housenumber == "12" && form.TreeCount == "2" && form.Donation == "10", "");
+
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Auch zusammengesprochene Baumzahlen und Nummern nach Rückfragen werden erkannt",
+            Say("Max Meier, Ahornweg, zehn Euro und Zweikrist Bäume.")?.Contains("Hausnummer") == true &&
+            Say("Nummer siebenundzwanzig A.") == null && form.StreetId == "b" &&
+            form.HousenumberPostfix == "a" && form.TreeCount == "2" && form.Donation == "10", "");
+
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        streets.Add(new() { Id = "d", Name = "Ahornsteg" });
+        checks.That("AC6", "Mehrere ähnliche Straßen führen auch nach einem Ja nicht zum Speichern",
+            Say("Anna Sommer, Ahornseg 7, ein Baum, fünf Euro.")?.Contains("Wie lauten") == true &&
+            Say("Ja.") != null && form.StreetId == "", "");
+
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Eine neue Adresse während der Namensfrage übernimmt weder Betrag noch Hinweis",
+            Say("Müller, Bergstraße Nummer zwölf, zwei Bäume, zehn Euro. Hinweis im Hof.")?.Contains("Namen") == true &&
+            Say("Familie Wagner, Ahornweg sieben, ein Baum. Hinweis am Tor.")?.Contains("Weiter") == true &&
+            Say("Fünf Euro.")?.Contains("Weiter") == true && form.Customer == "" && form.StreetId == "c" &&
+            form.Donation == "10" && form.TreeCount == "2" && form.Comment == "im Hof" &&
+            Say("Weiter.")?.Contains("Namen") == true && Say("Familie Müller.") == null && form.Customer == "Müller", "");
+
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Eine andere Familie an derselben Adresse beantwortet nicht die offene Betragsfrage",
+            Say("Anna Sommer, Bergstraße acht, ein Baum.")?.Contains("Euro") == true &&
+            Say("Max Winter, Bergstraße acht, zwei Bäume, zehn Euro.")?.Contains("Weiter") == true &&
+            form.Customer == "Anna Sommer" && form.Donation == "" && form.TreeCount == "1", "");
+
         form = VoiceIntake.EmptyAfter(PickupForm.CreateDefault(date));
         intake = new();
         checks.That("AC6", "Annahmestelle wird bei Bedarf erfragt, Hinweis und Betrag bleiben im Entwurf",

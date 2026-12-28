@@ -232,10 +232,12 @@
             return new("Entwurf verworfen. Bitte neu beginnen.", Clear: true);
         }
 
-        if (command.StartsWith("neue anmeldung ", StringComparison.Ordinal))
+        const string restart = "neue anmeldung";
+        if (command.StartsWith(restart, StringComparison.Ordinal) && command.Length > restart.Length &&
+            command[restart.Length] is ' ' or ',' or ':' or '.')
         {
             ResetVoiceForm();
-            text = text.Trim()["neue anmeldung ".Length..].TrimStart(' ', ',', ':', '.');
+            text = text.Trim()[restart.Length..].TrimStart(' ', ',', ':', '.');
         }
         // Kurze Antworten auf eine einzelne Rückfrage bleiben in CTM.
         if (assist && assistant != null && speechSession is { } session &&

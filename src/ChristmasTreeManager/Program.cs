@@ -196,9 +196,36 @@ app.UseHeaderPropagation();
 var contentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
 contentTypes.Mappings[".onnx"] = "application/octet-stream";
 contentTypes.Mappings[".mjs"] = "text/javascript";
-app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypes });
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = contentTypes,
+    OnPrepareResponse = file =>
+    {
+        var path = file.Context.Request.Path;
+        if (path == "/js/voice-worker.js" || path.StartsWithSegments("/voice"))
+            file.Context.Response.Headers["Cross-Origin-Embedder-Policy"] = "credentialless";
+    }
+});
 app.UseAuthentication();
 app.UseAuthorization();
+// Blazor wechselt die Seite ohne neues Dokument. Der lokale Sprach-Worker braucht
+// deshalb bereits beim Einstieg in die angemeldete Oberfläche einen isolierten Tab.
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true && HttpMethods.IsGet(context.Request.Method))
+    {
+        context.Response.OnStarting(() =>
+        {
+            if (context.Response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                context.Response.Headers["Cross-Origin-Opener-Policy"] = "same-origin";
+                context.Response.Headers["Cross-Origin-Embedder-Policy"] = "credentialless";
+            }
+            return Task.CompletedTask;
+        });
+    }
+    await next();
+});
 // Dateiadressen verlangen immer eine Anmeldung; Berichte und Uploads dazu das Verwaltungsrecht, das vor dem Einschalten niemand hat.
 app.UseMiddleware<ProtectedAddresses>();
 app.UseAntiforgery();

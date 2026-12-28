@@ -46,7 +46,7 @@ export function connect(root, target) {
             if (!current(s) || !s.speaking) return;
             clearTimeout(s.speechTimeout);
             s.speaking = false;
-            s.skip = 6;
+            s.skip = 3;
             state.textContent = "Ich höre zu";
         };
         utterance.onend = utterance.onerror = done;
@@ -55,7 +55,7 @@ export function connect(root, target) {
     }
 
     async function recognize(s) {
-        if (s.busy || !s.queue.length || !current(s)) return;
+        if (!s.ready || s.busy || !s.queue.length || !current(s)) return;
         s.busy = true;
         state.textContent = "Ich verarbeite die Angaben …";
         try {
@@ -84,25 +84,27 @@ export function connect(root, target) {
         let energy = 0;
         for (const sample of block) energy += sample * sample;
         const level = Math.sqrt(energy / block.length);
-        const speaking = level > Math.max(.009, s.noise * 3);
+        const speaking = level > Math.max(s.recording ? .0035 : .005, s.noise * (s.recording ? 2 : 3));
         s.blocks.push(block);
         if (!s.recording) {
             if (s.blocks.length > 10) s.blocks.shift();
             if (!speaking) { s.noise = .95 * s.noise + .05 * level; return; }
             s.recording = true;
             s.silent = s.voiced = 0;
-            state.textContent = "Ich höre zu …";
+            state.textContent = "Sprache erkannt …";
         }
         if (speaking) { s.silent = 0; s.voiced++; }
         else s.silent++;
         if (s.blocks.length > 1200) return stop("Bitte zwischen den Angaben eine kurze Pause lassen. Letzten Satz wiederholen.");
-        if (s.silent < 43) return;
+        // 24 Blöcke à 32 ms. Ein kurzer Nachlauf erhält leise Endsilben.
+        if (s.silent < 24) return;
         s.recording = false;
         if (s.voiced >= 4) {
             if (s.queue.length >= 3) return stop("Zu viele offene Sätze. Bitte den letzten Entwurf prüfen.");
-            s.queue.push(s.blocks.slice(0, -32));
+            s.queue.push(s.blocks.slice(0, -14));
         }
         s.blocks = [];
+        state.textContent = !s.ready ? "Sprachmodell lädt …" : s.busy ? "Ich verarbeite die Angaben …" : "Ich höre zu";
         recognize(s);
     }
 
@@ -111,14 +113,9 @@ export function connect(root, target) {
         clearTimeout(s.timeout);
         if (data.error) return stop(data.error);
         if (data.ready) {
-            s.begun = true;
-            const error = await target.invokeMethodAsync("Begin", s.id);
-            if (!current(s)) return;
-            if (error) return stop(error);
-            s.node.port.onmessage = event => listen(s, event.data);
-            s.source.connect(s.node).connect(s.audio.destination);
-            state.textContent = "Ich höre zu";
-            prompt.textContent = "Bitte Name, Straße mit Hausnummer, Baumzahl und Gesamtbetrag in Euro nennen.";
+            s.ready = true;
+            if (!s.recording) state.textContent = "Ich höre zu";
+            recognize(s);
             return;
         }
         let answer = { prompt:"Bitte noch einmal sprechen." };
@@ -135,7 +132,7 @@ export function connect(root, target) {
         if (answer.clear) { heard.hidden = true; heard.textContent = ""; }
         if (answer.stop) return stop(answer.prompt);
         prompt.textContent = answer.prompt;
-        state.textContent = "Ich höre zu";
+        state.textContent = s.recording ? "Sprache erkannt …" : "Ich höre zu";
         s.busy = false;
         // Die nächste Anmeldung darf gleich beginnen. Nur Rückfragen vorlesen.
         if (!answer.saved && !answer.clear) speak(s, answer.prompt);
@@ -153,7 +150,7 @@ export function connect(root, target) {
             s.audio = new AudioContext();
             await s.audio.resume();
             if (!current(s)) return;
-            const stream = await navigator.mediaDevices.getUserMedia({ audio:{channelCount:1, echoCancellation:true, noiseSuppression:true} });
+            const stream = await navigator.mediaDevices.getUserMedia({ audio:{channelCount:1, echoCancellation:true, noiseSuppression:true, autoGainControl:true} });
             if (!current(s)) { stream.getTracks().forEach(t => t.stop()); return; }
             s.stream = stream;
             stream.getAudioTracks()[0].onended = () => { if (current(s)) stop("Mikrofon getrennt. Bitte neu starten."); };
@@ -161,9 +158,16 @@ export function connect(root, target) {
             if (!current(s)) return;
             s.source = s.audio.createMediaStreamSource(stream);
             s.node = new AudioWorkletNode(s.audio, "voice-capture");
-            state.textContent = "Sprachmodell wird geladen …";
+            s.begun = true;
+            const error = await target.invokeMethodAsync("Begin", s.id);
+            if (!current(s)) return;
+            if (error) return stop(error);
+            state.textContent = "Ich höre zu · Modell lädt …";
+            prompt.textContent = "Bitte Name, Straße mit Hausnummer, Baumzahl und Gesamtbetrag in Euro nennen.";
+            s.node.port.onmessage = event => listen(s, event.data);
+            s.source.connect(s.node).connect(s.audio.destination);
             synth?.getVoices();
-            s.worker = new Worker(new URL("./voice-worker.js?v=060", import.meta.url), {type:"module"});
+            s.worker = new Worker(new URL("./voice-worker.js?v=0130", import.meta.url), {type:"module"});
             s.worker.onerror = () => { if (current(s)) stop("Sprachmodell nicht verfügbar. Bitte das Formular verwenden."); };
             s.worker.onmessage = ({ data }) => result(s, data).catch(() => {
                 if (current(s)) stop("Verbindung unterbrochen. Bitte vor erneutem Diktat die gespeicherten Anmeldungen prüfen.");
