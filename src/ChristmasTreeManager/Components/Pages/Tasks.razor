@@ -33,8 +33,6 @@
         var due = scope.Count(t => CampaignBoard.Alert(t, now));
         var late = scope.Count(t => t.CompletedUtc == null && t.DueUtc <= now);
         var rows = Filter(scope, now);
-        var canMove = order == "manual" && focus == null && selected == null
-            && string.IsNullOrWhiteSpace(search) && filter is "open" or "all";
         var last = Math.Max(0, (rows.Count - 1) / size);
         var pageIndex = Math.Min(current, last);
         <section class="summary" aria-label="Stand der Aufgaben">
@@ -156,7 +154,7 @@
             </label>
             <label>Sortierung
                 <select @bind="order" @bind:after="ResetPage">
-                    <option value="manual">Manuell</option><option value="due">Fälligkeit</option>
+                    <option value="due">Fälligkeit</option>
                     <option value="owner">Zuständigkeit</option><option value="title">Aufgabe</option>
                 </select>
             </label>
@@ -178,9 +176,11 @@
             }
             @if (last > 0)
             {
-                <button class="ctm-btn small" disabled="@(pageIndex == 0)" @onclick="() => current = pageIndex - 1">Zurück</button>
-                <span>@(pageIndex + 1) / @(last + 1)</span>
-                <button class="ctm-btn small" disabled="@(pageIndex == last)" @onclick="() => current = pageIndex + 1">Weiter</button>
+                <nav class="ctm-actions" aria-label="Aufgabenseiten">
+                    <button class="ctm-btn small" disabled="@(pageIndex == 0)" @onclick="() => current = pageIndex - 1">Zurück</button>
+                    <span>@(pageIndex + 1) / @(last + 1)</span>
+                    <button class="ctm-btn small" disabled="@(pageIndex == last)" @onclick="() => current = pageIndex + 1">Weiter</button>
+                </nav>
             }
         </div>
         @if (rows.Count == 0) { <div class="ctm-empty">Keine passenden Aufgaben.</div> }
@@ -190,7 +190,6 @@
                 var complete = item.CompletedUtc != null;
                 var attachments = data.Files[item.Id];
                 var date = CampaignBoard.Local(item.DueUtc);
-                var index = rows.IndexOf(item);
                 var status = complete ? "Erledigt" : item.DueUtc <= now ? "Überfällig" : CampaignBoard.Alert(item, now) ? "Erinnerung" : "Offen";
                 <article class="entry @(complete ? "done" : "")" @key="item.Id">
                     <div class="line">
@@ -238,24 +237,8 @@
                             }
                             @if (!data.Closed && draft == null)
                             {
-                                @if (canMove)
-                                {
-                                    <label class="position">Position in der Liste
-                                        <select value="@index" disabled="@busy" @onchange="args => Position(item, rows, args)">
-                                            @for (int i = 0; i < rows.Count; i++)
-                                            {
-                                                <option value="@i">@(i + 1)</option>
-                                            }
-                                        </select>
-                                    </label>
-                                }
                                 <div class="ctm-actions">
                                     <button class="ctm-btn small" @onclick="() => Edit(item)">Bearbeiten</button>
-                                    @if (canMove)
-                                    {
-                                        <button class="ctm-btn small" disabled="@(busy || index == 0)" @onclick="() => Move(item, rows, index - 1)">↑ Hoch</button>
-                                        <button class="ctm-btn small" disabled="@(busy || index == rows.Count - 1)" @onclick="() => Move(item, rows, index + 1)">↓ Runter</button>
-                                    }
                                     <button class="ctm-btn small" @onclick="() => remove = item">Löschen</button>
                                 </div>
                                 @if (remove?.Id == item.Id)
@@ -287,7 +270,7 @@
     private Guid? expanded, focus;
     private DateTime localDue;
     private int size = 50, current;
-    private string order = "manual", search = "", filter = "open";
+    private string order = "due", search = "", filter = "open";
     private List<TaskPersonFilter> people = [];
     private string person = "";
     private string responsible = "", originalResponsible = "";
@@ -399,7 +382,6 @@
             items = items.Where(t => $"{t.Title} {Owner(t)} {t.Notes}".Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
         return order switch
         {
-            "due" => items.OrderBy(t => t.DueUtc).ToList(),
             "owner" => items.OrderBy(Owner).ToList(),
             "title" => items.OrderBy(t => t.Title).ToList(),
             _ => items.ToList()
@@ -448,20 +430,10 @@
         if (edit.Id == Guid.Empty)
         {
             if (focus != null || filter != "all") filter = "open";
-            search = person = ""; order = "manual"; focus = null;
-            current = Filter(list!.Items, DateTime.UtcNow).Count / size;
+            search = person = ""; order = "due"; focus = null;
+            current = Filter(list!.Items, DateTime.UtcNow).Count(t => t.DueUtc <= edit.DueUtc) / size;
         }
     }, "Aufgabe gespeichert.");
-
-    private Task Position(CampaignTask t, List<CampaignTask> rows, ChangeEventArgs args) =>
-        int.TryParse(args.Value?.ToString(), out int pos) && pos >= 0 && pos < rows.Count
-            ? Move(t, rows, pos) : Task.CompletedTask;
-
-    private Task Move(CampaignTask t, List<CampaignTask> rows, int index) => Run(async () =>
-    {
-        await Board.Move(t, rows[index]);
-        current = index / size;
-    }, "Reihenfolge gespeichert.");
 
     private Task Toggle(CampaignTask t) => Run(() => Board.Toggle(t),
         t.CompletedUtc == null ? "Aufgabe erledigt." : "Aufgabe wieder geöffnet.");
