@@ -53,7 +53,7 @@
     {
         if (!first) return;
         reference = DotNetObjectReference.Create(this);
-        module = await JS.InvokeAsync<IJSObjectReference?>("import", "./js/voice.js?v=060");
+        module = await JS.InvokeAsync<IJSObjectReference?>("import", "./js/voice.js?v=0130");
         if (module != null && !disposed)
             listener = await module.InvokeAsync<IJSObjectReference?>("connect", root, reference);
     }
