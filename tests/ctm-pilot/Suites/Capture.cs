@@ -290,7 +290,7 @@ static class Capture
             session.ChosenText("RegistrationPointId") == Stock.PointName && session.Value("RegistrationDate") == DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             $"{session.ChosenText("RegistrationPointId")} | {session.Value("RegistrationDate")}");
         checks.That("P1-K2", "Kein positives tabindex: Die Tab-Reihenfolge folgt dem Formular", Markup.PositiveTabIndexes(page).Count == 0, string.Join(", ", Markup.PositiveTabIndexes(page)));
-        var order = page.All(n => n.Name is "input" or "select" or "textarea").Select(n => n.Attr("name")).ToList();
+        var order = page.All(n => n.HasClass("ctm-pickup-form")).Single().All(n => n.Name is "input" or "select" or "textarea").Select(n => n.Attr("name")).ToList();
         checks.That("P1-K2", "Feldreihenfolge wie im Entwurf",
             order.SequenceEqual(["RegistrationDate", "RegistrationPointId", "Customer", "StreetId", "Housenumber", "HousenumberPostfix", "TreeCount", "Donation", "Phone", "Mail", "Comment"]), string.Join(", ", order));
         var unlabeled = Markup.FieldsWithoutLabel(page);
@@ -298,6 +298,10 @@ static class Capture
             $"ohne Beschriftung: [{string.Join(", ", unlabeled)}]");
         checks.That("P1-K2", "Am Formular steht der Hinweis „Strg + Enter speichert.“", Regex.Replace(page.Text(), @"\s+", " ").Contains("Strg + Enter speichert."), "Hinweis fehlt");
         var voice = page.All(n => n.HasClass("ops-voice")).Single();
+        var models = voice.All(n => n.Name == "select" && n.Attr("id") == "voice-model").Single();
+        checks.That("P1-K8", "Die lokale Modellwahl ist beschriftet und bietet Genau vor Schnell an",
+            session.LabelOf("voice-model") == "Lokale Erkennung" &&
+            models.All(n => n.Name == "option").Select(n => n.Attr("value")).SequenceEqual(["small", "base"]), "");
         checks.That("P1-K2", "Spracherfassung startet mit einem Mikrofonknopf ohne Dateiauswahl",
             voice.All(n => n.Name == "button" && n.Attr("aria-pressed") == "false").Single().Text().Contains("Mikrofon starten")
             && !page.All(n => n.Name == "input" && n.Attr("type") == "file").Any(), "");
