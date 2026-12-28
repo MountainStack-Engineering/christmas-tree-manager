@@ -13,13 +13,13 @@
             <span data-counter hidden></span>
         </div>
     </div>
-    <label class="voice-model">
-        <span>Lokale Erkennung</span>
-        <select data-model>
+    <div class="voice-model">
+        <label for="voice-model">Lokale Erkennung</label>
+        <select id="voice-model" name="VoiceModel" data-model>
             <option value="small">Genau · ca. 275 MB</option>
             <option value="base">Schnell · ca. 100 MB</option>
         </select>
-    </label>
+    </div>
     @if (AssistantReady)
     {
         <label class="voice-ai">
