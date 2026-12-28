@@ -176,9 +176,11 @@
             }
             @if (last > 0)
             {
-                <button class="ctm-btn small" disabled="@(pageIndex == 0)" @onclick="() => current = pageIndex - 1">Zurück</button>
-                <span>@(pageIndex + 1) / @(last + 1)</span>
-                <button class="ctm-btn small" disabled="@(pageIndex == last)" @onclick="() => current = pageIndex + 1">Weiter</button>
+                <nav class="ctm-actions" aria-label="Aufgabenseiten">
+                    <button class="ctm-btn small" disabled="@(pageIndex == 0)" @onclick="() => current = pageIndex - 1">Zurück</button>
+                    <span>@(pageIndex + 1) / @(last + 1)</span>
+                    <button class="ctm-btn small" disabled="@(pageIndex == last)" @onclick="() => current = pageIndex + 1">Weiter</button>
+                </nav>
             }
         </div>
         @if (rows.Count == 0) { <div class="ctm-empty">Keine passenden Aufgaben.</div> }
