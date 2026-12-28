@@ -78,6 +78,22 @@ static class VoiceChecks
             Say("Anna Sommer, Ahornseg 7, ein Baum, fünf Euro.")?.Contains("Wie lauten") == true &&
             Say("Ja.") != null && form.StreetId == "", "");
 
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Eine neue Adresse während der Namensfrage übernimmt weder Betrag noch Hinweis",
+            Say("Müller, Bergstraße Nummer zwölf, zwei Bäume, zehn Euro. Hinweis im Hof.")?.Contains("Namen") == true &&
+            Say("Familie Wagner, Ahornweg sieben, ein Baum. Hinweis am Tor.")?.Contains("Weiter") == true &&
+            Say("Fünf Euro.")?.Contains("Weiter") == true && form.Customer == "" && form.StreetId == "c" &&
+            form.Donation == "10" && form.TreeCount == "2" && form.Comment == "im Hof" &&
+            Say("Weiter.")?.Contains("Namen") == true && Say("Familie Müller.") == null && form.Customer == "Müller", "");
+
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Eine andere Familie an derselben Adresse beantwortet nicht die offene Betragsfrage",
+            Say("Anna Sommer, Bergstraße acht, ein Baum.")?.Contains("Euro") == true &&
+            Say("Max Winter, Bergstraße acht, zwei Bäume, zehn Euro.")?.Contains("Weiter") == true &&
+            form.Customer == "Anna Sommer" && form.Donation == "" && form.TreeCount == "1", "");
+
         form = VoiceIntake.EmptyAfter(PickupForm.CreateDefault(date));
         intake = new();
         checks.That("AC6", "Annahmestelle wird bei Bedarf erfragt, Hinweis und Betrag bleiben im Entwurf",

@@ -27,6 +27,8 @@ public sealed class VoiceIntake
 
     private enum Field { Start, Name, Address, ConfirmAddress, Number, Count, Amount, Point }
     private Field question;
+    private bool awaitingChoice;
+    private const string ChooseDraft = "Eine andere Anmeldung ist noch offen. Sag „Weiter“ für den bisherigen Entwurf oder „Neue Anmeldung“ zum Neustart.";
     private string? pendingStreet;
     private (Street Street, string Number, string Suffix)? suggestion;
     private const RegexOptions IgnoreCase = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
@@ -99,6 +101,12 @@ public sealed class VoiceIntake
         if (string.IsNullOrWhiteSpace(transcript) || transcript.Length > 2000)
             return "Bitte noch einmal sprechen.";
         var text = Regex.Replace(transcript.Trim(), @"\s+", " ").Trim(' ', '.', '!', '?', ',');
+        if (awaitingChoice)
+        {
+            if (!text.Equals("weiter", StringComparison.OrdinalIgnoreCase)) return ChooseDraft;
+            awaitingChoice = false;
+            return NextQuestion(form, streets, points);
+        }
         if (Regex.IsMatch(text, @"\b(oder|vielleicht|ungefähr|weiß nicht|weiss nicht|doch nicht)\b", IgnoreCase))
             return "Das war nicht eindeutig. Bitte die Angabe wiederholen.";
 
@@ -119,7 +127,6 @@ public sealed class VoiceIntake
         var note = Regex.Match(text, @"\b(?:Hinweis|Kommentar)\s*[:,-]?\s+(.+)$", IgnoreCase);
         if (note.Success)
         {
-            form.Comment = note.Groups[1].Value;
             text = text[..note.Index].TrimEnd(' ', '.', ',');
         }
         var normal = Words(text);
@@ -130,11 +137,37 @@ public sealed class VoiceIntake
             return "Mehrere Angaben erkannt. Bitte nur eine Anmeldung auf einmal diktieren.";
         }
         var location = Regex.Replace(Regex.Replace(normal, TreePattern, "."), EuroPattern, ".");
+        // Eine neue Person oder Adresse ist keine Antwort auf die letzte Rückfrage.
+        // Bis zur Klärung darf auch ein nachgereichter Betrag nicht den alten Entwurf abschließen.
+        if (ConflictsWithDraft(form, streets, text, location))
+        {
+            awaitingChoice = true;
+            return ChooseDraft;
+        }
+        if (note.Success) form.Comment = note.Groups[1].Value;
         var addressStart = ReadAddress(form, streets, location);
         ReadName(form, text, location, addressStart);
         ReadNumbers(form, normal);
         ReadPoint(form, points, text);
         return NextQuestion(form, streets, points);
+    }
+
+    private bool ConflictsWithDraft(PickupForm form, List<Street> streets, string text, string location)
+    {
+        if (form.Customer == "" && form.StreetId == "" && pendingStreet == null) return false;
+        var spoken = new PickupForm();
+        var probe = new VoiceIntake();
+        var start = probe.ReadAddress(spoken, streets, location);
+        if (start >= 0)
+        {
+            if (form.StreetId != "" && (spoken.StreetId != form.StreetId ||
+                spoken.Housenumber != form.Housenumber || spoken.HousenumberPostfix != form.HousenumberPostfix))
+                return true;
+            if (pendingStreet != null && pendingStreet != probe.pendingStreet) return true;
+        }
+        if (form.Customer == "" || (question == Field.Point && start < 0)) return false;
+        probe.ReadName(spoken, text, location, start);
+        return spoken.Customer != "" && !spoken.Customer.Equals(form.Customer, StringComparison.OrdinalIgnoreCase);
     }
 
     private string? NextQuestion(PickupForm form, List<Street> streets, List<RegistrationPoint> points)
