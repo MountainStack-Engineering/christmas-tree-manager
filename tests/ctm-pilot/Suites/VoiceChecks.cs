@@ -75,8 +75,65 @@ static class VoiceChecks
         intake = new();
         streets.Add(new() { Id = "d", Name = "Ahornsteg" });
         checks.That("AC6", "Mehrere ähnliche Straßen führen auch nach einem Ja nicht zum Speichern",
-            Say("Anna Sommer, Ahornseg 7, ein Baum, fünf Euro.")?.Contains("Wie lauten") == true &&
-            Say("Ja.") != null && form.StreetId == "", "");
+            Say("Anna Sommer, Ahornseg 7, ein Baum, fünf Euro.") is { } choices &&
+            choices.Contains("Ahornsteg") && choices.Contains("Ahornweg") &&
+            Say("Ja.") != null && form.StreetId == "" && Say("Ahornweg") == null && form.StreetId == "a", "");
+
+        streets.AddRange([
+            new() { Id = "e", Name = "Chiemseestraße", HighestHouseNumber = 34 },
+            new() { Id = "f", Name = "Chiemseestraße", LowestHouseNumber = 35, HighestHouseNumber = 44 },
+            new() { Id = "g", Name = "Waldstraße" },
+            new() { Id = "h", Name = "St.-Oswald-Straße" },
+            new() { Id = "i", Name = "Salzburger Straße", City = "Traunstein", HighestHouseNumber = 32 },
+            new() { Id = "j", Name = "Salzburger Straße", City = "Surberg", District = "Thannreit" },
+            new() { Id = "k", Name = "Balthasar-Permoser-Straße" }
+        ]);
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Getrennt erkannte Straßennamen werden mit der passenden Hausnummer vorgeschlagen",
+            Say("Familie Müller, Chem See Straße 39, zwei Bäume, zehn Euro.")?.Contains("Chiemseestraße 39") == true &&
+            form.StreetId == "" && Say("Ja") == null && form.StreetId == "f", "");
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Auch mehrere Hörfehler in langen Namen brauchen eine Bestätigung",
+            Say("Familie Huber, Baltasar Bärmoser Straße 42, ein Baum, fünf Euro.")?.Contains("Balthasar-Permoser-Straße") == true &&
+            form.StreetId == "" && Say("Ja.") == null && form.StreetId == "k", "");
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Ein vollständiger Straßenname hat Vorrang vor einem kürzeren Teiltreffer",
+            Say("Anna Sommer, Sankt Oswald Straße sieben, zwei Bäume, sechs Euro.") == null && form.StreetId == "h", "");
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Ein ähnlicher langer Name verhindert das automatische Buchen der kürzeren Straße",
+            Say("Anna Sommer, Sankt aus Waldstraße sieben, zwei Bäume, sechs Euro.") is { } uncertain &&
+            uncertain.Contains("St.-Oswald-Straße") && form.StreetId == "" && Say("Ja.") != null, "");
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Bei gleichnamigen Straßen bleibt der Entwurf bis zur eindeutigen Ortswahl offen",
+            Say("Anna Sommer, Salzburger Straße 32 B, zwei Bäume, zehn Euro.") is { } places &&
+            places.Contains("Traunstein") && places.Contains("Surberg") && Say("Ja.") != null &&
+            Say("Unklar") != null && form.StreetId == "" && Say("Thannreit") == null &&
+            form.StreetId == "j" && form.HousenumberPostfix == "b" && form.Customer == "Anna Sommer", "");
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Eine gesprochene Auswahl ist kein neuer Betrag und keine Hausnummer",
+            Say("Anna Sommer, Salzburger Straße 32, zwei Bäume, zehn Euro.") != null &&
+            Say("Nummer zwei.") == null && form.StreetId == "j" && form.Housenumber == "32" &&
+            form.TreeCount == "2" && form.Donation == "10", "");
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Ort im Diktat identifiziert die richtige gleichnamige Straße",
+            Say("Familie Wagner, Salzburger Straße 32 in Surberg, ein Baum, fünf Euro.") == null && form.StreetId == "j", "");
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Unpassende Hausnummer weicht nicht auf eine gleichnamige Straße im anderen Ort aus",
+            Say("Familie Wagner, Salzburger Straße 45 in Traunstein, ein Baum, fünf Euro.") != null &&
+            Say("45") != null && form.StreetId == "", "");
+        form = VoiceIntake.EmptyAfter(form);
+        intake = new();
+        checks.That("AC6", "Eine nachgereichte Hausnummer mit Ort wählt den richtigen Abschnitt",
+            Say("Familie Wagner, Salzburger Straße, ein Baum, fünf Euro.")?.Contains("Hausnummer") == true &&
+            Say("32 in Surberg.") == null && form.StreetId == "j", "");
 
         form = VoiceIntake.EmptyAfter(form);
         intake = new();
