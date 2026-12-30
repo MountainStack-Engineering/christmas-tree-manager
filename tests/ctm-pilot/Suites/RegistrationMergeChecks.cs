@@ -53,6 +53,9 @@ static class RegistrationMergeChecks
         gift.Selected = true;
         await importer.ImportAsync(next, "");
         var updated = await service.GetRegistrationById(lena.Id!);
+        var originalNames = await Store.Query(services, db => ExportPersonName.PayPalIds(db, [lena.Id!]));
+        checks.That("AC6", "Zusammengeführte PayPal-Zahlungen und Zusatzspenden ändern die Namensreihenfolge der Erstanmeldung nicht",
+            !originalNames.Contains(lena.Id!), "");
         var dashboard = await service.GetPickupOverview();
         var report = (await reports.LoadAsync(2027)).Summary;
         checks.That("AC6", "Eine Abholung, zwei Annahmestellen, zwei Zusatzspenden und centgenaue Summen in Start und Jahresbericht",

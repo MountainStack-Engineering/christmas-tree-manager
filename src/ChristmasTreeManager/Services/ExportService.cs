@@ -206,7 +206,16 @@ public class ExportService
 
     public static object GetValue(object target, string name)
     {
-        return target.GetType().GetProperty(name)!.GetValue(target)!;
+        var value = target.GetType().GetProperty(name)!.GetValue(target);
+        return (target, name) switch
+        {
+            (Registration r, nameof(Registration.Customer)) => ExportPersonName.Format(r.Customer, r.PayPalName),
+            (RegistrationExport r, nameof(RegistrationExport.Customer)) => ExportPersonName.Format(r.Customer, r.PayPalName),
+            (RegistrationExportWithoutMail r, nameof(RegistrationExportWithoutMail.Customer)) => ExportPersonName.Format(r.Customer, r.PayPalName),
+            (CollectionTour, nameof(CollectionTour.Driver) or nameof(CollectionTour.TeamLeader)) => ExportPersonName.Format(value as string),
+            (CollectionTour or DistributionTour, nameof(CollectionTour.Staff)) => ExportPersonName.Staff(value as string),
+            _ => value!
+        };
     }
 
     public static IEnumerable<KeyValuePair<string, Type>> GetProperties(Type type)

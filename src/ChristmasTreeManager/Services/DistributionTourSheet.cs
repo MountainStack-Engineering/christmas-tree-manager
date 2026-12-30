@@ -25,7 +25,7 @@ internal static class DistributionTourSheet
                 Pair(body.Item().PaddingBottom(10), half => half.Text(t =>
                 {
                     t.Span("Team: ").Bold();
-                    t.Span(string.IsNullOrWhiteSpace(tour.Staff) ? "—" : tour.Staff);
+                    t.Span(string.IsNullOrWhiteSpace(tour.Staff) ? "—" : ExportPersonName.Staff(tour.Staff));
                 }));
                 if (tour.Streets.Count == 0)
                 {

@@ -82,9 +82,9 @@ else
                 }
                 <div class="export-roster">
                     <p><b>Fahrzeug: </b>@Value(export.Vehicle)</p>
-                    <p><b>Fahrer: </b>@Value(export.Driver)</p>
-                    <p><b>Teamleiter: </b>@Value(export.TeamLeader)</p>
-                    <p><b>Team: </b>@Value(export.Staff)</p>
+                    <p><b>Fahrer: </b>@Value(ExportPersonName.Format(export.Driver))</p>
+                    <p><b>Teamleiter: </b>@Value(ExportPersonName.Format(export.TeamLeader))</p>
+                    <p><b>Team: </b>@Value(ExportPersonName.Staff(export.Staff))</p>
                 </div>
                 <p class="export-band">Anzahl: @TreeLabel.For(treeCount)</p>
                 <ol>
@@ -92,7 +92,7 @@ else
                     {
                         <li class="ctm-tour-export-row">
                             <div class="export-stop">
-                                <strong>@pickup.Address</strong><span class="export-separator">, </span><span>@pickup.Customer</span><span class="export-separator">, </span><b data-unit="@(pickup.TreeCount == 1 ? "Baum" : "Bäume")">@pickup.TreeCount</b>
+                                <strong>@pickup.Address</strong><span class="export-separator">, </span><span>@ExportPersonName.Format(pickup.Customer, pickup.PayPalName)</span><span class="export-separator">, </span><b data-unit="@(pickup.TreeCount == 1 ? "Baum" : "Bäume")">@pickup.TreeCount</b>
                                 @if (!string.IsNullOrWhiteSpace(pickup.Comment))
                                 {
                                     <span class="export-note" role="note" aria-label="Hinweis"><span class="export-separator">, </span>@pickup.Comment</span>

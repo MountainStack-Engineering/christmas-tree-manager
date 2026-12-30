@@ -55,9 +55,9 @@ internal static class TourCoverPage
                         });
                     }
                     Field("Fahrzeug", tour.Vehicle);
-                    Field("Fahrer", tour.Driver);
-                    Field("Teamleitung", tour.TeamLeader);
-                    Field("Team", tour.Staff);
+                    Field("Fahrer", ExportPersonName.Format(tour.Driver));
+                    Field("Teamleitung", ExportPersonName.Format(tour.TeamLeader));
+                    Field("Team", ExportPersonName.Staff(tour.Staff));
                 });
 
                 if (!string.IsNullOrWhiteSpace(cover.Phone) || !string.IsNullOrWhiteSpace(cover.Contact))

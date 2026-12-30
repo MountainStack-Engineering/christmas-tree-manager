@@ -31,9 +31,9 @@ internal static class CollectionTourSheet
                             t.Span(string.IsNullOrWhiteSpace(value) ? "—" : value);
                         });
                         Field("Fahrzeug", tour.Vehicle);
-                        Field("Fahrer", tour.Driver);
-                        Field("Teamleiter", tour.TeamLeader);
-                        Field("Team", tour.Staff);
+                        Field("Fahrer", ExportPersonName.Format(tour.Driver));
+                        Field("Teamleiter", ExportPersonName.Format(tour.TeamLeader));
+                        Field("Team", ExportPersonName.Staff(tour.Staff));
                         Field("Anzahl", TreeLabel.For(total));
                     });
                 });
@@ -91,7 +91,7 @@ internal static class CollectionTourSheet
                         row.ConstantItem(28).AlignMiddle().AlignCenter().Text(heading ? "Nr." : number.ToString())
                             .FontSize(9).FontColor(heading ? "#FFFFFF" : Grey);
                         row.RelativeItem(1.55f).AlignMiddle().Padding(3).Text(heading ? "Adresse / Hinweise" : item!.Address?.Trim() ?? "").Bold();
-                        row.RelativeItem(1).AlignMiddle().Padding(3).Text(heading ? "Name" : item!.Customer?.Trim() ?? "");
+                        row.RelativeItem(1).AlignMiddle().Padding(3).Text(heading ? "Name" : ExportPersonName.Format(item!.Customer, item.PayPalName));
                         row.ConstantItem(48).AlignMiddle().AlignCenter().Text(heading ? "Bäume" : item!.TreeCount.ToString())
                             .ExtraBold().FontSize(item?.TreeCount > 999999 ? 7 : heading ? 9 : 11);
                         var check = row.ConstantItem(30).AlignMiddle().AlignCenter();

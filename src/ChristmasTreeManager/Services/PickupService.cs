@@ -31,7 +31,10 @@ internal sealed class PickupService(ApplicationDbContext context, AccessService 
             ApplyQuery(ref items, query);
         }
 
-        return await Task.FromResult(items.Select(Registration.FromEntity).AsQueryable());
+        var rows = (await items.AsNoTracking().ToListAsync()).Select(Registration.FromEntity).ToList();
+        var paypal = await ExportPersonName.PayPalIds(_context, rows.Select(r => r.Id!));
+        foreach (var row in rows) row.PayPalName = paypal.Contains(row.Id!);
+        return rows.AsQueryable();
     }
 
     public async Task<Registration?> GetRegistrationById(string id)
