@@ -36,7 +36,12 @@ public sealed class PayPalDonation : PayPalItem
         int Score(DonationTarget target)
         {
             if (ActionSeason.Year(target.Date) != ActionSeason.Year(source.Day)) return 0;
-            if (target.PaidAt > source.PaidAt || target.Date.Date > source.Day || source.Day - target.Date.Date > TimeSpan.FromDays(7)) return 0;
+            // The donation can finish first. Only two actual PayPal timestamps and an
+            // identical account permit this exception, including across midnight.
+            if (target.PaidAt is DateTime paid && paid > source.PaidAt)
+                return paid - source.PaidAt <= TimeSpan.FromMinutes(5) &&
+                    source.Account != "" && source.Account == target.Account ? 3 : 0;
+            if (target.Date.Date > source.Day || source.Day - target.Date.Date > TimeSpan.FromDays(7)) return 0;
             if (source.Account != "" && target.Account != "") return source.Account == target.Account ? 3 : 0;
             if (source.Email != "" && string.Equals(source.Email, target.Mail.Trim(), StringComparison.OrdinalIgnoreCase)) return 2;
             if (source.Customer != "" && string.Equals(source.Customer, target.Name.Trim(), StringComparison.OrdinalIgnoreCase)) return 1;
