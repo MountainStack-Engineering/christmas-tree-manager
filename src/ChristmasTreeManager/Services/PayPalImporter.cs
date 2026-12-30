@@ -56,11 +56,13 @@ public sealed partial class PayPalDraft : PayPalItem
         Form.HousenumberPostfix = parts.Groups[3].Value;
         if (source.Country is not ("" or "DE") || source.PostalCode == "" && source.City == "") return;
 
-        static string Normal(string text) => text.Trim().ToLowerInvariant().Replace("ß", "ss").Replace("str.", "strasse");
-        var name = Normal(parts.Groups[1].Value);
-        var possible = streets.Where(s => Normal(s.Name) == name && s.Covers(number)
+        static string Place(string text) => text.Trim().ToLowerInvariant().Replace("ß", "ss");
+        var name = StreetNames.Key(parts.Groups[1].Value);
+        var city = Place(source.City);
+        var possible = streets.Where(s => s.Covers(number)
             && (source.PostalCode == "" || s.Zip.Trim() == source.PostalCode)
-            && (source.City == "" || Normal(s.City) == Normal(source.City) || Normal(s.District) == Normal(source.City)))
+            && StreetNames.Key(s.Name) == name
+            && (source.City == "" || Place(s.City) == city || Place(s.District) == city))
             .Take(2).ToList();
         if (possible.Count == 1) Form.StreetId = possible[0].Id;
     }

@@ -16,8 +16,7 @@ internal static class LocalAddresses
 
     private static string Key(string zip, string street, string number)
     {
-        var name = street.Trim().ToLowerInvariant().Replace("ß", "ss");
-        if (name.EndsWith("str.", StringComparison.Ordinal)) name = name[..^1] + "asse";
+        var name = StreetNames.Key(street);
         return $"{zip.Trim()}|{name}|{number.Replace(" ", "").ToLowerInvariant()}";
     }
 
