@@ -9,6 +9,7 @@ public class RegistrationExport
 
     public string Address { get; set; } = string.Empty;
 
+    internal bool PayPalName { get; set; }
     public string Customer { get; set; } = string.Empty;
 
     public uint TreeCount { get; set; } = 1;

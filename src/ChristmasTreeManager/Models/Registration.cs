@@ -16,6 +16,7 @@ public class Registration
 
     public DateTime RegistrationDate { get; set; } = DateTime.UtcNow;
 
+    internal bool PayPalName { get; set; }
     public string Customer { get; set; } = string.Empty;
 
     public string? StreetId { get; set; }

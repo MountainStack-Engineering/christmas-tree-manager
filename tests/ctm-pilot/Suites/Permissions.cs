@@ -386,7 +386,7 @@ static class Enforcement
 
         using var pdfResponse = await team.GetAsync($"export/collectiontours/{Stock.NordId}/registrations/pdf");
         var pdf = pdfResponse.StatusCode == HttpStatusCode.OK ? Regex.Replace(PdfText.Read(await pdfResponse.Content.ReadAsStreamAsync()), @"\s+", " ") : string.Empty;
-        string[] content = ["Sammeltour: Tour Nord", "Pritsche 1", "Ahornweg 3", "Anna Ahorn", "Baum liegt am Tor", "Eichenstraße 12", "Erik Eiche", "Summe Bäume:"];
+        string[] content = ["Sammeltour: Tour Nord", "Pritsche 1", "Ahornweg 3", "Anna, Ahorn", "Baum liegt am Tor", "Eichenstraße 12", "Erik, Eiche", "Summe Bäume:"];
         checks.That("E11", "Vorschau und PDF zeigen Kopf, Adresse, Name, Bäume, Kommentar und „Summe Bäume: 3“, ohne Telefon, E-Mail und Betrag",
             content.All(t => pdf.Contains(t, StringComparison.Ordinal) && preview.Contains(t, StringComparison.Ordinal)) && Regex.IsMatch(pdf, @"Summe Bäume: ?3") && preview.Contains("Summe Bäume: 3", StringComparison.Ordinal)
             && new[] { "0151", "anna@beispiel.de", "20,00", "€" }.All(t => !pdf.Contains(t, StringComparison.Ordinal) && !preview.Contains(t, StringComparison.Ordinal)),
@@ -1401,7 +1401,7 @@ static class Enforcement
         var byStreet = await Get(orga, $"export/registrations/csv?$filter={Q("x => x.Street.Name.Contains(\"Ahorn\")")}");
         checks.That("AC3", "Jede Dateiadresse: $select, $expand, $filter und $orderby auf nicht enthaltene Felder antworten 400 ohne Datei, auch beim PDF einer Zetteltour und für ein gleichnamiges Feld einer Verknüpfung (Street.CreatedBy); die Abfragen der Seiten liefern die Datei",
             bad.Count == 0 && good.Count == 0 && await Totals(services) == given
-            && byStreet.Status == HttpStatusCode.OK && byStreet.Body.Contains("Anna Ahorn", StringComparison.Ordinal) && !byStreet.Body.Contains("Erik Eiche", StringComparison.Ordinal),
+            && byStreet.Status == HttpStatusCode.OK && byStreet.Body.Contains("Anna, Ahorn", StringComparison.Ordinal) && !byStreet.Body.Contains("Erik, Eiche", StringComparison.Ordinal),
             $"{string.Join(" | ", bad)} || {string.Join(" | ", good)} || Straße: {(int)byStreet.Status}");
 
         // Die Schreibweise der Pilotanleitung liefert die Datei: Filter als Ausdruck mit Parameter, Sortierung als Pfad mit
@@ -1409,9 +1409,9 @@ static class Enforcement
         var documented = new List<string>();
         foreach (var (path, expect) in new[]
         {
-            ($"export/registrations/csv?$filter={Q("x => x.Street.Name == \"Ahornweg\"")}", "Anna Ahorn"),
+            ($"export/registrations/csv?$filter={Q("x => x.Street.Name == \"Ahornweg\"")}", "Anna, Ahorn"),
             ($"export/registrations/excel?$orderby=RegistrationPoint.Name", ""),
-            ($"export/registrations/csv?$filter={Q($"x => x.RegistrationPoint.Name == \"{Stock.PointName}\"")}&$orderby=Street.Name", "Anna Ahorn"),
+            ($"export/registrations/csv?$filter={Q($"x => x.RegistrationPoint.Name == \"{Stock.PointName}\"")}&$orderby=Street.Name", "Anna, Ahorn"),
             ($"export/streets/csv?$filter={Q($"x => x.CollectionTour.Name == \"{Stock.NordName}\"")}", "Eichenstraße"),
             ($"export/streets/excel?$filter={Q($"x => x.DistributionTour.Name == \"{Stock.WestName}\"")}&$orderby=CollectionTour.Name", "")
         })
