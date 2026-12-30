@@ -1,3 +1,10 @@
+@if (Item.InquiryStartedUtc is { } started)
+{
+    var since = TimeZoneInfo.ConvertTimeFromUtc(started, PayPalApi.Berlin);
+    <div class="pp-inquiry" role="status">
+        <CtmIcon Name="clock" /> Nachfrage läuft seit @since.ToString("dd.MM. · HH:mm") Uhr
+    </div>
+}
 <div class="pp-resolution">
     @if (confirm && !Item.Imported)
     {
@@ -24,6 +31,20 @@
         {
             <small>Keine gültige E-Mail-Adresse von PayPal erhalten.</small>
         }
+        @if (Item.Open)
+        {
+            <button type="button" class="ctm-btn small pp-toggle-inquiry" @onclick="() => Inquiry.InvokeAsync(Item)"
+                    title="@(Item.InquiryStartedUtc == null ? "Nach dem Versand markieren. Die automatische Übernahme wartet." : "Die automatische Prüfung fortsetzen.")">
+                @if (Item.InquiryStartedUtc != null)
+                {
+                    <CtmIcon Name="check" /> <span>Nachfrage beenden</span>
+                }
+                else
+                {
+                    <CtmIcon Name="clock" /> <span>Nachfrage markieren</span>
+                }
+            </button>
+        }
         @if (!Item.Imported)
         {
             <button type="button" class="ctm-btn small pp-resolve" @onclick="() => confirm = true">
@@ -36,6 +57,7 @@
 @code {
     [Parameter, EditorRequired] public PayPalItem Item { get; set; } = null!;
     [Parameter, EditorRequired] public EventCallback<PayPalItem> Resolve { get; set; }
+    [Parameter, EditorRequired] public EventCallback<PayPalItem> Inquiry { get; set; }
     private bool confirm;
     private PayPalMail? mail;
 

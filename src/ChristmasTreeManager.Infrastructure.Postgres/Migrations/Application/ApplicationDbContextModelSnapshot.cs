@@ -311,6 +311,25 @@ namespace ChristmasTreeManager.Infrastructure.Postgres.Migrations.Application
                         });
                 });
 
+            modelBuilder.Entity("ChristmasTreeManager.Data.Application.PayPalInquiry", b =>
+                {
+                    b.Property<string>("PaymentKey")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("StartedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.HasKey("PaymentKey");
+
+                    b.ToTable("PayPalInquiries", t =>
+                        {
+                            t.HasTrigger("PayPalInquiries_Trigger");
+                        });
+                });
+
             modelBuilder.Entity("ChristmasTreeManager.Data.Application.PickupChange", b =>
                 {
                     b.Property<long>("Id")

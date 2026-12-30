@@ -122,7 +122,7 @@ public sealed class PayPalAutoSync(IServiceScopeFactory scopes, IHttpClientFacto
         DateOnly.TryParseExact(config["Aktion:Abholtag"], "yyyy-MM-dd", out var pickup);
         foreach (var row in pending)
         {
-            row.ReviewReason = row.AutomaticProblem(preview.Streets);
+            row.ReviewReason = row.InquiryStartedUtc != null ? "Nachfrage läuft" : row.AutomaticProblem(preview.Streets);
             if (row.Form.StreetId is { } street && uint.TryParse(row.Form.Housenumber, out var number)
                 && checkedPickups.Contains((street, number, RegistrationMerge.Normalize(row.Form.HousenumberPostfix),
                     RegistrationMerge.Normalize(row.Form.Customer))))
@@ -133,7 +133,9 @@ public sealed class PayPalAutoSync(IServiceScopeFactory scopes, IHttpClientFacto
 
         foreach (var gift in preview.Donations.Where(d => d.Open))
         {
-            if (gift.RelatedDismissal)
+            if (gift.InquiryStartedUtc != null)
+                gift.ReviewReason = "Nachfrage läuft";
+            else if (gift.RelatedDismissal)
                 gift.ReviewReason = "Anmeldezahlung ohne Anmeldung erledigt · Spende prüfen";
             else if (gift.Matches.Count != 1)
                 gift.ReviewReason = gift.Matches.Count == 0 ? "Spende ohne passende Anmeldung" : "Mehrere passende Anmeldungen zur Spende";

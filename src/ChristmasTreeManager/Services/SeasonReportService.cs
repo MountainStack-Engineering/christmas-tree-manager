@@ -179,6 +179,7 @@ public sealed class SeasonReportService(IServiceScopeFactory scopes, AccessServi
         await db.SaveChangesAsync(token);
         await db.DispatchEntries.Where(e => e.Year == year).ExecuteDeleteAsync(token);
         await db.PickupChanges.Where(c => c.Year == year).ExecuteDeleteAsync(token);
+        await db.PayPalInquiries.Where(i => i.Year == year).ExecuteDeleteAsync(token);
         var payments = await Payments(db, year).ExecuteDeleteAsync(token);
         var registrations = await Rows(db, year).ExecuteDeleteAsync(token);
         if (registrations != view.Summary.Registrations || payments != view.PaymentCount)
