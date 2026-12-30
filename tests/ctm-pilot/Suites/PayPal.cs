@@ -63,6 +63,28 @@ static class PayPalAddressChecks
         var source = new PayPalPayment("key", "id", DateTime.Today, 10m, "Test", "", "", "", "83278",
             "Traunstein", "DE", 1, "", false, DateTime.Today, "", false, false);
         PayPalDraft Draft(string address) => new(source with { Address = address }, null, streets);
+
+        var payment = source with { Day = new DateTime(2026, 12, 30), Email = "test+baum@example.org", Address = "Unbekannt 8" };
+        var open = new PayPalDraft(payment, null, streets);
+        open.Form.Mail = "andere@example.org";
+        var link = PayPalMail.Create(open)!.Link;
+        var text = Uri.UnescapeDataString(link);
+        checks.That("AC6", "PayPal-Rückfrage öffnet einen Entwurf für den Zahler mit Datum, Saison und vollständiger Abholadresse",
+            link.StartsWith("mailto:test%2Bbaum@example.org?subject=") && link.Contains("&body=") && link.Contains("%0D%0A")
+            && text.Contains("Aktion Christbaum 2027") && text.Contains("30.12.2026") && text.Contains("nicht eindeutig zuordnen")
+            && text.Contains("Straße und Hausnummer") && text.Contains("Postleitzahl und Ort") && !text.Contains("Unbekannt")
+            && !open.Selected && open.Open, "");
+        var mapped = payment with { Address = "Ludwigstr. 12" };
+        var gift = new PayPalDonation(payment with { IsDonation = true }, null, [], []);
+        checks.That("AC6", "PayPal fragt bei reiner Zahleradresse nach, bei Spenden und zugeordneten Zahlungen nicht",
+            PayPalMail.Create(new PayPalDraft(mapped with { PayerAddress = true }, null, streets))!.Link.Contains("Abholadresse")
+            && !PayPalMail.Create(new PayPalDraft(mapped, null, streets))!.Link.Contains("Abholadresse")
+            && !PayPalMail.Create(new PayPalDraft(payment, new() { PaymentKey = payment.Key }, streets))!.Link.Contains("Abholadresse")
+            && PayPalMail.Create(gift)!.Link.Contains("Spende") && !PayPalMail.Create(gift)!.Link.Contains("Abholadresse"), "");
+        checks.That("AC6", "PayPal bietet bei fehlendem, ungültigem oder mehrfachem Empfänger keinen Entwurf an",
+            new[] { "", "keine-Adresse", "a@example.org,b@example.org", "a@example.org\r\nBcc:b@example.org", "a@example.org?cc=b@example.org" }
+                .All(email => PayPalMail.Create(new PayPalDraft(payment with { Email = email }, null, streets)) == null), "");
+
         foreach (var name in new[] { "Ludwigstr", "Ludwigstr.", "LUDWIG STR", "Ludwig Str.", "Ludwigstrasse", "Ludwigstraße" })
         {
             var draft = Draft(name + "12 b");
