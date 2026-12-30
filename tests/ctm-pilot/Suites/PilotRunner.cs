@@ -342,6 +342,7 @@ public static class PilotRunner
             await Grants.SwitchOn(app);
             await RegistrationMergeChecks.Run(services, checks);
         });
+        PayPalAddressChecks.Run(checks);
         await Store.RunWithApp(checks, "PayPal-Import mit simuliertem Konto", async (services, app) =>
         {
             await Accounts.Seed(app);

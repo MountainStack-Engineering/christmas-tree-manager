@@ -40,12 +40,51 @@ sealed class PayPalFixture : HttpMessageHandler, IHttpClientFactory
         object[] rows = uri.Query.EndsWith("&page=1", StringComparison.Ordinal)
             ? [first, Payment("TEST003", "Anderer Zweck", "", "2", marker + " Extra"),
                 Payment("TEST004", "Offen", "", "1", status: "P"), Payment("TEST005", "Erstattet", "", "1")]
-            : [SameCustomer ? Payment("TEST009", " LENA  WINTER ", "Ahornweg 7 B", "1") : SecondPayment ? Payment("TEST008", "Zweite Anmeldung", "Ahornweg 7 B", "1") : first, Payment("TEST002", "Max Sommer", "Eichenstr. 15", null, "", marker),
+            : [SameCustomer ? Payment("TEST009", " LENA  WINTER ", "Ahornweg 7 B", "1") : SecondPayment ? Payment("TEST008", "Zweite Anmeldung", "Ahornweg 7 B", "1") : first, Payment("TEST002", "Max Sommer", Live ? "Eichenstr 15" : "Eichenstr. 15", null, "", marker),
                 Payment("TEST006", "Eva Berg", "Unbekannter Weg 8", "1"),
                 Payment("GIFT1", "Lena Winter", "", "1", "Spende", code: "T0013"),
                 Payment("GIFT2", "Lena Winter", "", "1", "Spende", code: "T0013"),
                 Payment("GIFT3", "Unbekannt", "", "1", "Spende", code: "T0013"),
                 Payment("TEST007", "Erstattung", "", "1", code: "T1107", reference: "TEST005")];
         return Response(new { last_refreshed_datetime = "2025-12-01T10:00:00Z", transaction_details = rows, total_pages = 2, total_items = 11 });
+    }
+}
+
+static class PayPalAddressChecks
+{
+    internal static void Run(Checks checks)
+    {
+        List<PayPalStreet> streets = [
+            new("low", "Ludwigstraße", "83278", "Traunstein", "Stadt", 1, 10),
+            new("high", "Ludwigstraße", "83278", "Traunstein", "Stadt", 11, 50),
+            new("other", "Ludwigstr.", "83362", "Surberg", "Ort", 1, 50),
+            new("separate", "Salzburger Straße", "83278", "Traunstein", "Stadt", 1, 60)
+        ];
+        var source = new PayPalPayment("key", "id", DateTime.Today, 10m, "Test", "", "", "", "83278",
+            "Traunstein", "DE", 1, "", false, DateTime.Today, "", false, false);
+        PayPalDraft Draft(string address) => new(source with { Address = address }, null, streets);
+        foreach (var name in new[] { "Ludwigstr", "Ludwigstr.", "LUDWIG STR", "Ludwig Str.", "Ludwigstrasse", "Ludwigstraße" })
+        {
+            var draft = Draft(name + "12 b");
+            checks.That("AC6", $"PayPal erkennt {name} mit Abschnitt, Hausnummer und Zusatz",
+                draft.AutomaticProblem(streets) == null && draft.Form.StreetId == "high" &&
+                draft.Form.Housenumber == "12" && draft.Form.HousenumberPostfix == "b", "");
+        }
+        checks.That("AC6", "PayPal erkennt auch getrennte Endungen und die Hausnummer aus der zweiten Zeile",
+            Draft("Salzburgerstr. 32").Form.StreetId == "separate" &&
+            Draft("Salzburger Str 32").Form.StreetId == "separate" &&
+            new PayPalDraft(source with { Address = "Ludwigstr", Extra = "7" }, null, streets).Form.StreetId == "low", "");
+        checks.That("AC6", "Abgekürzter Verzeichniseintrag berücksichtigt Postleitzahl und Ort",
+            new PayPalDraft(source with { Address = "Ludwigstraße 12", City = "Surberg", PostalCode = "83362" }, null, streets)
+                .Form.StreetId == "other" &&
+            new PayPalDraft(source with { Address = "Ludwigstr 12", City = "Surberg" }, null, streets).Form.StreetId == "", "");
+        streets.Add(new("conflict", "Ludwig Str", "83278", "Traunstein", "Stadt", 12, 12));
+        checks.That("AC6", "Mehrdeutige, unpassende und nur ähnlich geschriebene Adressen bleiben offen",
+            new[] { "Ludwigstr. 12", "Ludwigstr 51", "Ludwigstrang 7", "Ludwigstr. West 7", "Ludwig 7" }
+                .All(a => Draft(a).AutomaticProblem(streets) == "Straße zuordnen"), "");
+        checks.That("AC6", "Kartenposition bleibt bei abgekürzten Straßen gleich",
+            LocalAddresses.Find("83278", "Ludwigstraße", "12b") is { } point &&
+            LocalAddresses.Find("83278", "Ludwigstr", "12b") == point &&
+            LocalAddresses.Find("83278", "Ludwig Str.", "12 b") == point, "");
     }
 }
