@@ -2021,7 +2021,34 @@ static class Enforcement
         await importer.SetDismissedAsync(skipped, skipped.Rows.Single(r => r.Dismissed), false);
         var manual = await importer.SetInquiryAsync(preview, second, true);
         manual.KeepEdits(preview);
-        var count = await importer.ImportAsync(manual, Stock.PointId);
+        var one = manual.Rows.Single(r => r.Source == first.Source);
+        var other = manual.Rows.Single(r => r.Source == second.Source);
+        var linkedGift = manual.Donations.Single(g => g.Selected);
+        checks.That("AC6", "Einzelbearbeitung speichert keine offene Anmeldung als Nebeneffekt einer Spende",
+            await Refused(() => importer.ImportOneAsync(manual, linkedGift, Stock.PointId)) &&
+            !await Store.Query(services, db => db.PayPalImports.AnyAsync()), "");
+        one.Selected = false;
+        manual.Rows.Single(r => r.Source == rows[2].Source).Selected = true;
+        var (afterOne, savedOne) = await importer.ImportOneAsync(manual, one, Stock.PointId);
+        afterOne.KeepEdits(manual);
+        checks.That("AC6", "Nur die angezeigte Anmeldung wird übernommen, fremde Auswahl und ungeklärte Adresse blockieren nicht",
+            savedOne && afterOne.Rows.Single(r => r.Imported).Source == one.Source && afterOne.Donations.All(d => d.Open) &&
+            afterOne.Rows.Single(r => r.Source == other.Source).Form.TreeCount == "3" &&
+            await Store.Query(services, db => db.PayPalImports.CountAsync()) == 1 &&
+            !(await importer.ImportOneAsync(manual, one, Stock.PointId)).Saved &&
+            await Refused(() => importer.ImportOneAsync(afterOne, other, Stock.PointId)), "");
+        var follow = afterOne.Donations.Single(d => d.Source == linkedGift.Source);
+        var (afterGift, savedGift) = await importer.ImportOneAsync(afterOne, follow, "");
+        afterGift.KeepEdits(afterOne);
+        checks.That("AC6", "Frische Zuordnung zeigt auf die gespeicherte Anmeldung, nur eine Spende wird gebucht",
+            savedGift && follow.Matches.Single().Draft == null && afterGift.Donations.Count(d => d.Imported) == 1 &&
+            afterGift.Rows.Single(r => r.Imported).Source == one.Source, "");
+        var duplicate = await importer.ImportOneAsync(afterOne, follow, "");
+        checks.That("AC6", "Zwischenzeitlich bearbeitete Spende aktualisiert die Vorschau ohne erneute Buchung",
+            !duplicate.Saved && duplicate.Preview.Donations.Single(d => d.Imported).Source == follow.Source
+            && await Store.Query(services, db => db.PayPalImports.CountAsync()) == 2, "");
+        var (afterTwo, _) = await importer.ImportOneAsync(afterGift, afterGift.Rows.Single(r => r.Source == other.Source), Stock.PointId);
+        var count = afterTwo.Rows.Count(r => r.Imported);
         checks.That("AC6", "Manuelle Übernahme nach Klärung entfernt die Nachfrage und erhält die Eingaben",
             !await Store.Query(services, db => db.PayPalInquiries.AnyAsync()), "");
         var saved = await Store.Query(services, db => db.Registrations.SingleAsync(r => r.Customer == "Max Sommer"));
