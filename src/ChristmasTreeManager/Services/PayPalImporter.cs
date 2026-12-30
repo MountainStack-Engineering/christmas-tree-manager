@@ -4,7 +4,6 @@ using ChristmasTreeManager.Models;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace ChristmasTreeManager.Services;
 
@@ -35,15 +34,14 @@ public abstract class PayPalItem
     }
 }
 
-public sealed partial class PayPalDraft : PayPalItem
+public sealed class PayPalDraft : PayPalItem
 {
     public PickupForm Form { get; internal set; }
     internal bool AddressNeedsReview { get; } = true;
     public string Address => string.Join(", ", new[] { Source.Address, Source.Extra,
         $"{Source.PostalCode} {Source.City}".Trim(), Source.Country is "DE" ? "" : Source.Country }.Where(s => s.Length > 0));
 
-    [GeneratedRegex(@"^(.+?)\s*([0-9]+)\s*([a-zA-Z]?)$", RegexOptions.NonBacktracking)]
-    private static partial Regex StreetNumber();
+    private bool HasAddressNote { get; }
 
     internal PayPalDraft(PayPalPayment source, PayPalImportEntity? saved, List<PayPalStreet> streets) : base(source, saved)
     {
@@ -51,27 +49,16 @@ public sealed partial class PayPalDraft : PayPalItem
         Form.Customer = source.Customer;
         Form.Mail = source.Email;
         Form.TreeCount = (source.Quantity ?? 1).ToString(CultureInfo.InvariantCulture);
-        var parts = StreetNumber().Match(source.Address);
-        if (!parts.Success && source.Extra != "") parts = StreetNumber().Match($"{source.Address} {source.Extra}");
-        if (!parts.Success || !uint.TryParse(parts.Groups[2].Value, out var number)) return;
-        Form.Housenumber = parts.Groups[2].Value;
-        Form.HousenumberPostfix = parts.Groups[3].Value;
-        if (source.Country is not ("" or "DE") || source.PostalCode == "" && source.City == "") return;
-
-        static string Place(string text) => text.Trim().ToLowerInvariant().Replace("ß", "ss");
-        var name = StreetNames.Key(parts.Groups[1].Value);
-        var city = Place(source.City);
-        var possible = streets.Where(s => s.Covers(number)
-            && (source.PostalCode == "" || s.Zip.Trim() == source.PostalCode)
-            && StreetNames.Key(s.Name) == name
-            && (source.City == "" || Place(s.City) == city || Place(s.District) == city))
-            .Take(2).ToList();
-        if (possible.Count != 1) return;
-        Form.StreetId = possible[0].Id;
-        AddressNeedsReview = number == 0 || source.PayerAddress || HasAddressNote;
+        var address = PayPalAddress.Parse(source);
+        if (address == null) return;
+        Form.Housenumber = address.Number;
+        Form.HousenumberPostfix = address.Suffix;
+        var street = address.Resolve(source, streets);
+        if (street == null) return;
+        Form.StreetId = street.Id;
+        HasAddressNote = address.HasNote(source, street);
+        AddressNeedsReview = source.PayerAddress || HasAddressNote;
     }
-
-    private bool HasAddressNote => Source.Extra != "" && StreetNumber().IsMatch(Source.Address);
 
     public string? Problem(IReadOnlyList<PayPalStreet> streets)
     {
