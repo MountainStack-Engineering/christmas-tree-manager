@@ -543,6 +543,25 @@ static class RoleRights
                 var board = ActivatorUtilities.CreateInstance<CampaignBoard>(sp);
                 var year = (await board.Load()).Year;
                 var due = CampaignBoard.Utc(new DateTime(year, 1, 8, 11, 0, 0));
+                CampaignTask Day(int offset, string owner = "Team") => new()
+                {
+                    Id = Guid.NewGuid(), Year = year, Title = "Tagesaufgabe", Owner = owner,
+                    DueUtc = due.AddDays(offset), Notes = offset == 0 ? "Feiertag" : ""
+                };
+                var days = Enumerable.Range(0, 8).Select(i => Day(i)).ToList();
+                var compact = TaskSchedule.Create(days, true);
+                checks.That("E2", "Tägliche Aufgabe zeigt den ersten Termin, alle acht bleiben erreichbar",
+                    compact.Rows.SequenceEqual([days[0]]) && compact.Following[days[0].Id] == 7
+                    && TaskSchedule.Create(days, false).Rows.SequenceEqual(days));
+                days[0].CompletedUtc = due;
+                var next = TaskSchedule.Create(days.Where(t => t.CompletedUtc == null).ToList(), true);
+                checks.That("E2", "Abhaken rückt nur den nächsten offenen Tag nach",
+                    next.Rows.SequenceEqual([days[1]]) && next.Following[days[1].Id] == 6);
+                var later = Day(1);
+                later.DueUtc = later.DueUtc.AddHours(1);
+                var separate = new List<CampaignTask> { Day(0), Day(1, "Andere"), later, Day(3), Day(4), Day(4) };
+                checks.That("E2", "Andere Zuständigkeit, Uhrzeit, Lücke und gleichzeitige Termine bleiben getrennt",
+                    TaskSchedule.Create(separate, true).Rows.SequenceEqual(separate));
                 var draft = new CampaignTask { Year = year, Title = "Testaufgabe", DueUtc = due, LeadMinutes = 60 };
                 await board.Save(draft, "Alle");
                 draft.Title = "Zweite Aufgabe";
