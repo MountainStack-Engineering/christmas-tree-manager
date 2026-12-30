@@ -4,13 +4,15 @@ static class CollectionExamples
     private const string Mail = "jonas@beispiel.de";
     private const string Comment = "Baum steht links, \"hinter\" dem Zaun";
     private const string Gate = "Baum liegt vor dem Gartentor";
-    private const string Staff = "Ben Helfer, Clara Helferin";
+    private const string Staff = "Helfer Ben, Helferin Clara";
+    private const string PrintedStaff = "Helfer, Ben; Helferin, Clara";
     private const string ListHeader = "Id,Name,Vehicle,Driver,TeamLeader,Staff,CreatedBy,UpdatedBy,UpdatedAt,CreatedAt";
     private const string DetailHeader = "Id,Address,Customer,TreeCount,Comment,Phone,Mail";
 
     public static async Task Run(Checks checks)
     {
         QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+        await CustomerNames(checks);
         foreach (var (test, example) in new (Func<IServiceProvider, Checks, Task> Test, string Name)[]
         {
             (E1_CreateTour, nameof(E1_CreateTour)), (E2_EditDriver, nameof(E2_EditDriver)),
@@ -33,6 +35,43 @@ static class CollectionExamples
         }
     }
 
+    private static async Task CustomerNames(Checks checks)
+    {
+        var examples = new (string Input, string Expected)[]
+        {
+            ("Müller Lea Marie", "Müller, Lea Marie"),
+            ("Roth-Berg Anna-Lena", "Roth-Berg, Anna-Lena"),
+            ("Dr. von der Au Theo", "von der Au, Dr. Theo"),
+            ("O’Neill Sina", "O’Neill, Sina"),
+            ("Müller, Max", "Müller, Max"),
+            ("Huber", "Huber"),
+            ("Firma Peter Holz", "Firma Peter Holz"),
+            ("Beispiel Bau GmbH", "Beispiel Bau GmbH"),
+            ("Anna Huber / Tom Schmidt", "Anna Huber / Tom Schmidt")
+        };
+        var service = new ExportService();
+        var rows = examples.Select(e => new Registration { Customer = e.Input, Comment = "Max Mustermann" }).ToList();
+        var (raw, csv) = await ReadCsv(service.ToCSV(rows.AsQueryable()));
+        var excel = ReadExcel(service.ToExcel(rows.AsQueryable()));
+        var name = Array.IndexOf(csv[0], "Customer");
+        var comment = Array.IndexOf(csv[0], "Comment");
+        checks.That("P2-K3", "Abholungen geben Nachnamen in CSV und Excel zuerst aus, ohne den gespeicherten Namen oder Hinweise zu ändern",
+            csv.Skip(1).Select(r => r[name]).SequenceEqual(examples.Select(e => e.Expected)) &&
+            excel.Skip(1).Select(r => r[name].Value).SequenceEqual(examples.Select(e => e.Expected)) &&
+            raw.Contains("\"Müller, Lea Marie\"") && csv.Skip(1).All(r => r[comment] == "Max Mustermann") &&
+            rows.Select(r => r.Customer).SequenceEqual(examples.Select(e => e.Input)), "");
+        var crew = new[] { new DistributionTour { Name = "Tour Süd", Staff = "Müller Eva / Huber Leo" } }.AsQueryable();
+        var (_, helpers) = await ReadCsv(service.ToCSV(crew));
+        checks.That("P2-K3", "Helfer einer Zetteltour stehen einzeln mit Nachnamen zuerst, Gruppen bleiben unverändert",
+            helpers[1][2] == "Müller, Eva; Huber, Leo" && ReadExcel(service.ToExcel(crew))[1][2].Value == helpers[1][2] &&
+            ExportPersonName.Staff("Jugendgruppe A") == "Jugendgruppe A" && ExportPersonName.Staff("von der Au, Lea Marie") == "von der Au, Lea Marie", "");
+        var restricted = new[] { new RegistrationExportWithoutMail { Customer = "Lea Marie Müller", PayPalName = true } }.AsQueryable();
+        var (_, team) = await ReadCsv(service.ToCSV(restricted));
+        checks.That("P2-K3", "Zugeordnete Touren behalten sechs Spalten ohne E-Mail und den Nachnamen zuerst",
+            team[0].Length == 6 && !team[0].Contains("Mail") && team[1][2] == "Müller, Lea Marie" &&
+            ReadExcel(service.ToExcel(restricted))[1][2].Value == "Müller, Lea Marie", "");
+    }
+
     private static async Task Seed(IServiceProvider services)
     {
         await Stock.SeedMasterData(services);
@@ -40,8 +79,8 @@ static class CollectionExamples
         {
             var nord = await db.CollectionTours.SingleAsync(tour => tour.Id == Stock.NordId);
             nord.Vehicle = "Transporter 1";
-            nord.Driver = "Paul Fahrer";
-            nord.TeamLeader = "Anna Leitung";
+            nord.Driver = "Fahrer Paul";
+            nord.TeamLeader = "Leitung Anna";
             nord.Staff = Staff;
             var sued = await db.CollectionTours.SingleAsync(tour => tour.Id == Stock.SuedId);
             sued.Vehicle = "Transporter 2";
@@ -115,16 +154,16 @@ static class CollectionExamples
     {
         await using var session = await Detail(services);
         await session.Follow<EditCollectionTour>(Link(session.PageNode<RegistrationsForCollectionTour>(), "Team bearbeiten"));
-        if (session.Value("Driver") != "Paul Fahrer") throw new InvalidOperationException("Der bisherige Fahrer fehlt im Formular.");
+        if (session.Value("Driver") != "Fahrer Paul") throw new InvalidOperationException("Der bisherige Fahrer fehlt im Formular.");
         CheckStickyActions(session.PageNode<EditCollectionTour>(), checks, "Team bearbeiten");
-        await session.Type("Driver", "Mia Lenker");
+        await session.Type("Driver", "Lenker Mia");
         await SaveTour(session);
         var saved = session.StatusLines().Single() == "Tour gespeichert: Tour Nord."
-            && TeamValue(session.PageNode<RegistrationsForCollectionTour>(), "Fahrer") == "Mia Lenker";
+            && TeamValue(session.PageNode<RegistrationsForCollectionTour>(), "Fahrer") == "Lenker Mia";
         var export = await Export(services, session, "PDF");
         await using var file = export.File.FileStream;
         var text = PdfText.Read(file);
-        checks.That("P2-E2", nameof(E2_EditDriver), saved && text.Contains("Fahrer: Mia Lenker"), text);
+        checks.That("P2-E2", nameof(E2_EditDriver), saved && text.Contains("Fahrer: Lenker, Mia"), text);
     }
 
     private static async Task E3_GroupedRoute(IServiceProvider services, Checks checks)
@@ -214,7 +253,8 @@ static class CollectionExamples
         var (raw, rows) = await ReadCsv(export.File);
         checks.That("P2-E7", nameof(E7_ListCsv), raw.Split('\n', 2)[0].TrimEnd('\r') == ListHeader
             && rows[0].SequenceEqual(ListHeader.Split(',')) && rows.Count == 3 && rows.Skip(1).All(row => row.Length == 10)
-            && rows[1][1] == "Tour Nord" && rows[2][1] == "Tour Süd" && rows[1][5] == Staff && raw.Contains($"\"{Staff}\""));
+            && rows[1][1] == "Tour Nord" && rows[2][1] == "Tour Süd" && rows[1][3] == "Fahrer, Paul" && rows[1][4] == "Leitung, Anna"
+            && rows[1][5] == PrintedStaff && raw.Contains($"\"{PrintedStaff}\""));
         checks.That("P2-K3", "Vorschau der Tourliste stimmt bei Dateiname, Gesamtzahl und ersten Zeilen mit der CSV-Datei überein",
             PreviewMatches(export, rows) && export.File.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Sammeltouren.csv");
 
@@ -251,14 +291,15 @@ static class CollectionExamples
 
     private static async Task E9_DetailCsv(IServiceProvider services, Checks checks)
     {
-        await Stock.AddPickup(services, "Jonas Muster", Stock.Eichenstrasse, 12, "", 10, 1, 3);
-        await Stock.AddPickup(services, "Erika Beispiel", Stock.Ahornweg, 7, "b", 10, 2, 6, comment: Comment);
-        await Stock.AddPickup(services, "Lea Probe", Stock.Ahornweg, 3, "", 10, 1, 3);
+        await Stock.AddPickup(services, "Muster Jonas", Stock.Eichenstrasse, 12, "", 10, 1, 3);
+        await Stock.AddPickup(services, "Beispiel Erika", Stock.Ahornweg, 7, "b", 10, 2, 6, comment: Comment);
+        await Stock.AddPickup(services, "Probe Lea", Stock.Ahornweg, 3, "", 10, 1, 3);
         await using var session = await Detail(services);
         var export = await Export(services, session, "CSV");
         var (_, rows) = await ReadCsv(export.File);
         checks.That("P2-E9", nameof(E9_DetailCsv), string.Join(",", rows[0]) == DetailHeader && rows.Count == 4 && rows.All(row => row.Length == 7)
             && rows.Skip(1).Select(row => row[1]).SequenceEqual(["Musterstadt | Ahornweg 3", "Musterstadt | Ahornweg 7b", "Musterstadt | Eichenstraße 12"])
+            && rows.Skip(1).Select(row => row[2]).SequenceEqual(["Probe, Lea", "Beispiel, Erika", "Muster, Jonas"])
             && rows[2][4] == Comment);
         checks.That("P2-K3", "Vorschau des Tourdetails entspricht der CSV-Datei",
             PreviewMatches(export, rows) && export.File.FileDownloadName == $"Aktion-Christbaum-{ExportNames.Year(null)}_Sammeltour_tour-nord.csv");
@@ -266,9 +307,9 @@ static class CollectionExamples
 
     private static async Task SeedContactPickups(IServiceProvider services, bool addComment = false)
     {
-        var jonas = await Stock.AddPickup(services, "Jonas Muster", Stock.Eichenstrasse, 12, "", 10, 1, 3, comment: addComment ? Gate : "");
+        var jonas = await Stock.AddPickup(services, "Muster Jonas", Stock.Eichenstrasse, 12, "", 10, 1, 3, comment: addComment ? Gate : "");
         await Store.Query(services, db => db.Registrations.Where(row => row.Id == jonas).ExecuteUpdateAsync(set => set.SetProperty(row => row.Mail, Mail)));
-        await Stock.AddPickup(services, "Lea Probe", Stock.Ahornweg, 3, "", 10, 1, 3, phone: Phone);
+        await Stock.AddPickup(services, "Probe Lea", Stock.Ahornweg, 3, "", 10, 1, 3, phone: Phone);
     }
 
     private static async Task E10_DetailExcel(IServiceProvider services, Checks checks)
@@ -288,8 +329,8 @@ static class CollectionExamples
         export.File.FileStream.Position = 0;
         var rows = ReadExcel(export.File);
         checks.That("P2-E10", nameof(E10_DetailExcel), string.Join(",", rows[0].Select(cell => cell.Value)) == DetailHeader && rows.Count == 3
-            && rows.All(row => row.Length == 7) && (rows[1][2].Value, rows[1][5].Value) == ("Lea Probe", Phone)
-            && (rows[2][2].Value, rows[2][6].Value) == ("Jonas Muster", Mail)
+            && rows.All(row => row.Length == 7) && (rows[1][2].Value, rows[1][5].Value) == ("Probe, Lea", Phone)
+            && (rows[2][2].Value, rows[2][6].Value) == ("Muster, Jonas", Mail)
             && rows.Skip(1).All(row => row[3] == ("1", true)));
         checks.That("P2-K3", "Vorschau des Tourdetails entspricht der Excel-Datei",
             PreviewMatches(export, rows.Select(row => row.Select(cell => cell.Value).ToArray()).ToList())
@@ -303,9 +344,9 @@ static class CollectionExamples
         var export = await Export(services, session, "PDF");
         await using var file = export.File.FileStream;
         var text = PdfText.Read(file);
-        string[] lines = ["Sammeltour: Tour Nord", "Fahrzeug: Transporter 1", "Fahrer: Paul Fahrer", "Teamleiter: Anna Leitung",
-            "Team: Ben Helfer, Clara Helferin", "Anzahl: 2", "Musterstadt | Ahornweg 3, Lea Probe, 1",
-            $"Musterstadt | Eichenstraße 12, Jonas Muster, 1, {Gate}", "Summe Bäume: 2"];
+        string[] lines = ["Sammeltour: Tour Nord", "Fahrzeug: Transporter 1", "Fahrer: Fahrer, Paul", "Teamleiter: Leitung, Anna",
+            "Team: Helfer, Ben; Helferin, Clara", "Anzahl: 2", "Musterstadt | Ahornweg 3, Probe, Lea, 1",
+            $"Musterstadt | Eichenstraße 12, Muster, Jonas, 1, {Gate}", "Summe Bäume: 2"];
         var document = text.Replace(", ", " ").Replace(',', ' ');
         checks.That("P2-E11", nameof(E11_DetailPdf), InOrder(document, lines.Select(line => line.Replace(", ", " ")))
             && !text.Contains(Phone) && !text.Contains(Mail), text);
@@ -391,7 +432,7 @@ static class CollectionExamples
             && pages[1].Contains("OpenStreetMap") && pages[1].Contains("vorgeschlagene Route")
             && pages[1].Contains("1 2 4 ") && pages[1].Contains(" m N START")
             && pages[1].Contains("Ohne Kartenpunkt · Nr. 3 –") && pages[1].Contains("Eichenstraße 38")
-            && !pages[1].Contains("Erste Person") && pages[2].Contains("Erste Person") && pages[2].Contains("Summe Bäume: 4")
+            && !pages[1].Contains("Erste Person") && !pages[1].Contains("Erste, Person") && pages[2].Contains("Erste, Person") && pages[2].Contains("Summe Bäume: 4")
             && export.Preview.Contains("1 ohne Kartenpunkt"), string.Join(" / ", pages));
     }
 
@@ -429,7 +470,7 @@ static class CollectionExamples
         await using var session = await UiSession.Start<ChristmasTreeManager.Components.Pages.Index>(services, "", signedIn: true);
         var expected = new[]
         {
-            (Stock.NordId, "Tour Nord", "Anna Leitung", "Transporter 1", new[] { "3 Bäume" }),
+            (Stock.NordId, "Tour Nord", "Leitung Anna", "Transporter 1", new[] { "3 Bäume" }),
             (Stock.SuedId, "Tour Süd", "", "Transporter 2", new[] { "1 Baum" }),
             (west.Id, west.Name, west.TeamLeader, west.Vehicle, new[] { "0 Bäume" })
         };
@@ -612,7 +653,7 @@ static class CollectionExamples
         checks.That("P2-K3", "PDF und Vorschau folgen der Tourposition und schließen die Gegentour aus",
             pdf.Count == 2 && pdf.Rows.Length == 2 && InOrder(pdf.Preview, addresses) && InOrder(print, addresses)
             && print.Contains("Summe Bäume: 2") && pdf.Preview.Contains("Summe Bäume: 2")
-            && new[] { south, "Birkenallee", "Karl Test" }.All(other => !pdf.Preview.Contains(other) && !print.Contains(other)));
+            && new[] { south, "Birkenallee", "Karl Test", "Test, Karl" }.All(other => !pdf.Preview.Contains(other) && !print.Contains(other)));
     }
 
     private static async Task EmptyExcel(IServiceProvider services, Checks checks)
@@ -731,7 +772,7 @@ static class CollectionExamples
         var unfiltered = await Export(services, detail, "CSV");
         var (_, downloads) = await ReadCsv(unfiltered.File);
         checks.That("P2-K3", "Tourdatei und Vorschau enthalten trotz Suche alle Abholungen in Fahrreihenfolge",
-            PreviewMatches(unfiltered, downloads) && downloads.Skip(1).Select(row => row[2]).SequenceEqual(["Lea Probe", "Jonas Muster"]));
+            PreviewMatches(unfiltered, downloads) && downloads.Skip(1).Select(row => row[2]).SequenceEqual(["Probe, Lea", "Muster, Jonas"]));
     }
 
     private sealed record ExportRun(FileStreamResult File, string Name, int Count, string Preview, Node[] Rows);

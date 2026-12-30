@@ -132,7 +132,7 @@ else
             var tour = detail.Tour;
             <section id="tour-export-preview" aria-label="Vorschau" class="export-paper">
                 <TourExportHeader Caption="@($"Zetteltour: {tour.Name}")" />
-                <p class="flyer-team"><b>Team: </b>@(string.IsNullOrWhiteSpace(tour.Staff) ? "—" : tour.Staff)</p>
+                <p class="flyer-team"><b>Team: </b>@(string.IsNullOrWhiteSpace(tour.Staff) ? "—" : ExportPersonName.Staff(tour.Staff))</p>
                 @if (count == 0)
                 {
                     <p class="export-empty">Keine Zeilen. Der Ausdruck enthält nur Kopf, Team und die Summe 0.</p>

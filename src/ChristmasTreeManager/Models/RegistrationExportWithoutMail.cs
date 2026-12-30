@@ -7,6 +7,7 @@ public sealed class RegistrationExportWithoutMail
 
     public string Address { get; init; } = string.Empty;
 
+    internal bool PayPalName { get; set; }
     public string Customer { get; init; } = string.Empty;
 
     public uint TreeCount { get; init; }
@@ -20,6 +21,7 @@ public sealed class RegistrationExportWithoutMail
         Id = row.Id,
         Address = row.Address,
         Customer = row.Customer,
+        PayPalName = row.PayPalName,
         TreeCount = row.TreeCount,
         Comment = row.Comment,
         Phone = row.Phone

@@ -98,9 +98,11 @@ internal sealed class CollectionTourService(ApplicationDbContext context, Access
 
         var pickups = (await GetCollectionStreetGroups(collectionTourId, WithoutMail(current, right),
             printMap: output == CollectionTourOutput.Pdf)).SelectMany(street => street.Pickups).ToList();
-        if (output == CollectionTourOutput.Pdf)
+        var paypal = await ExportPersonName.PayPalIds(_context, pickups.Select(r => r.Id));
+        foreach (var pickup in pickups)
         {
-            foreach (var pickup in pickups)
+            pickup.PayPalName = paypal.Contains(pickup.Id);
+            if (output == CollectionTourOutput.Pdf)
             {
                 pickup.Phone = string.Empty;
                 pickup.Mail = string.Empty;
