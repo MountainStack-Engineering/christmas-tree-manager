@@ -1,16 +1,12 @@
 @using System.Globalization
-<article class="pp-card @(Gift.Selected ? "chosen" : "")">
-    <label class="pp-payment">
-        @if (Gift.Open)
-        {
-            <input type="checkbox" @bind="Gift.Selected" @bind:after="Notify" aria-label="@($"Spende von {Name} auswählen")" />
-        }
+<article class="pp-card">
+    <div class="pp-payment">
         <span>
             <strong>@Name</strong>
             <small>@Gift.Source.Email</small>
         </span>
         <strong>@Gift.Source.Amount.ToString("C", CultureInfo.GetCultureInfo("de-DE"))</strong>
-    </label>
+    </div>
     <small>@TimeZoneInfo.ConvertTimeFromUtc(Gift.Source.PaidAt, PayPalApi.Berlin).ToString("dd.MM.yyyy · HH:mm") · @Gift.Source.Match · @Gift.Source.TransactionId</small>
     @if (!Gift.Open)
     {
@@ -60,7 +56,11 @@
             {
                 <div class="pp-target"><CtmIcon Name="heart" />@target.Label</div>
             }
-            @if (Gift.Problem(Targets) is { } problem)
+            @if (target?.Draft is { } draft)
+            {
+                <button type="button" class="ctm-btn small" @onclick="() => OpenDraft.InvokeAsync(draft)">Zur Anmeldung</button>
+            }
+            else if (Gift.Problem(Targets) is { } problem)
             {
                 <span class="pp-warn">@problem</span>
             }
@@ -74,6 +74,7 @@
     [Parameter, EditorRequired] public required List<DonationTarget> Targets { get; set; }
     [Parameter, EditorRequired] public EventCallback<PayPalItem> Resolve { get; set; }
     [Parameter, EditorRequired] public EventCallback<PayPalItem> Inquiry { get; set; }
+    [Parameter, EditorRequired] public EventCallback<PayPalDraft> OpenDraft { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
     private bool searching;
     private string Name => string.IsNullOrWhiteSpace(Gift.Source.Customer) ? "Name fehlt" : Gift.Source.Customer;
