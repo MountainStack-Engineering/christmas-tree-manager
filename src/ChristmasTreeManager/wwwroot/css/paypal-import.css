@@ -31,6 +31,7 @@
 .pp-payment input { flex-shrink: 0; width: 22px; height: 22px; accent-color: var(--ctm-primary); }
 .pp-tools, .pp-fields { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ctm-line); }
 .pp-tools { margin-bottom: 6px; }
+.pp-inquiry { display: flex; align-items: center; gap: 7px; width: fit-content; margin-top: 10px; padding: 7px 10px; border-radius: 8px; color: var(--ctm-warn-ink); background: var(--ctm-warn-bg); font-size: 13px; font-weight: 800; }
 .pp-resolution { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .pp-resolution p { line-height: 1.4; font-size: 14px; }
 .pp-resolution .ctm-actions, .pp-resolution .pp-resolve { margin-left: auto; }

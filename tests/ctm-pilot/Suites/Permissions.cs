@@ -1847,6 +1847,9 @@ static class Enforcement
             var january = await db.Registrations.SingleAsync(r => r.Customer == "Erik Eiche");
             january.RegistrationDate = date.AddMonths(1);
             january.CollectionStatus = CollectionStatus.Missing;
+            db.PayPalInquiries.AddRange(
+                new PayPalInquiry { PaymentKey = "Test:Offen", StartedUtc = DateTime.UtcNow, Year = 2024 },
+                new PayPalInquiry { PaymentKey = "Test:Später", StartedUtc = DateTime.UtcNow, Year = 2025 });
             db.PayPalImports.AddRange(
                 new PayPalImportEntity { PaymentKey = "Test:DEZ", RegistrationId = r.Id, PaidAt = date, ImportedAt = date },
                 new PayPalImportEntity { PaymentKey = "Test:Extra", RegistrationId = r.Id, PaidAt = date, ImportedAt = date, ExtraDonationCents = 525 },
@@ -1901,6 +1904,8 @@ static class Enforcement
         var saved = await service.LoadAsync(2024);
         checks.That("AC6", "Saisonabschluss entfernt Protokoll und Zuteilungen",
             await Store.Query(services, async db => !await db.DispatchEntries.AnyAsync() && !await db.RunAssignments.AnyAsync()), "");
+        checks.That("AC6", "Saisonabschluss entfernt nur Nachfragen der abgeschlossenen Saison",
+            await Store.Query(services, async db => (await db.PayPalInquiries.SingleAsync()).Year == 2025), "");
         var json = await Store.Query(services, db => db.SeasonReports.Select(x => x.Summary).SingleAsync());
         checks.That("AC6", "Der Jahresbericht enthält nur Summen und Annahmestellen, im Folgejahr steht der Vergleich bereit",
             saved.ClosedAt != null && saved.Summary.Revenue == 38.50m && (await service.LoadAsync(2025)).Previous?.Donations == 29.50m
@@ -1987,7 +1992,23 @@ static class Enforcement
         checks.That("AC6", "Stornierte Zahlung lässt sich nicht mehr erledigen",
             await Refused(() => importer.SetDismissedAsync(preview, first, true)), "");
         paypal.Reversed = false;
-        var skippedGift = await importer.SetDismissedAsync(preview, preview.Donations[1], true);
+        var marked = await importer.SetInquiryAsync(preview, first, true);
+        var refreshed = await importer.PreviewAsync(day, day);
+        var waiting = refreshed.Rows.Single(r => r.InquiryStartedUtc != null);
+        checks.That("AC6", "Nachfrage bleibt nach dem Abruf offen, veraltete Vorschau darf sie nicht überschreiben",
+            waiting.Source == first.Source && waiting.Open && !waiting.Selected &&
+            await Refused(() => importer.SetInquiryAsync(preview, first, true)) &&
+            await Refused(() => importer.SetDismissedAsync(preview, first, true)) &&
+            await Refused(() => importer.ImportAsync(preview, Stock.PointId)) &&
+            !await Store.Query(services, db => db.PayPalImports.AnyAsync()), "");
+        var released = await importer.SetInquiryAsync(refreshed, waiting, false);
+        checks.That("AC6", "Nachfrage kann beendet werden, ohne die Zahlung zu erledigen",
+            released.Rows.All(r => r.Open && r.InquiryStartedUtc == null) &&
+            await Refused(() => importer.SetInquiryAsync(marked, marked.Rows.Single(r => r.InquiryStartedUtc != null), false)), "");
+        var waitingGift = await importer.SetInquiryAsync(preview, preview.Donations[1], true);
+        var skippedGift = await importer.SetDismissedAsync(waitingGift, waitingGift.Donations.Single(d => d.InquiryStartedUtc != null), true);
+        checks.That("AC6", "Erledigen einer Spende schließt die Nachfrage",
+            !await Store.Query(services, db => db.PayPalInquiries.AnyAsync()), "");
         checks.That("AC6", "Spende ohne Zuordnung erledigen schreibt keinen Betrag gut",
             skippedGift.Donations.Count(d => d.Open) == 1 && skippedGift.DismissedCount == 1 &&
             await Store.Query(services, db => db.PayPalImports.SingleAsync()) is
@@ -1998,7 +2019,11 @@ static class Enforcement
             skipped.Donations.Count == 2 && skipped.Donations.All(d => d.Open && d.Matches.Count == 0) &&
             await Refused(() => importer.ImportAsync(preview, Stock.PointId)), "");
         await importer.SetDismissedAsync(skipped, skipped.Rows.Single(r => r.Dismissed), false);
-        var count = await importer.ImportAsync(preview, Stock.PointId);
+        var manual = await importer.SetInquiryAsync(preview, second, true);
+        manual.KeepEdits(preview);
+        var count = await importer.ImportAsync(manual, Stock.PointId);
+        checks.That("AC6", "Manuelle Übernahme nach Klärung entfernt die Nachfrage und erhält die Eingaben",
+            !await Store.Query(services, db => db.PayPalInquiries.AnyAsync()), "");
         var saved = await Store.Query(services, db => db.Registrations.SingleAsync(r => r.Customer == "Max Sommer"));
         checks.That("AC6", "Nur die Auswahl wird mit korrigierter Baumzahl, Berliner Zahlungstag und unverändertem Bruttobetrag gespeichert",
             count == 2 && saved.TreeCount == 3 && saved.Donation == 12.50m && saved.RegistrationDate.Day == 21 && saved.CreatedBy == email

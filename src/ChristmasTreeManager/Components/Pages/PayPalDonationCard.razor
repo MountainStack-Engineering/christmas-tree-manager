@@ -23,7 +23,7 @@
     else
     {
         var target = Targets.Find(t => t.Id == Gift.TargetId);
-        @if (Gift.ReviewReason != null)
+        @if (Gift.ReviewReason != null && Gift.InquiryStartedUtc == null)
         {
             <span class="pp-warn">@Gift.ReviewReason</span>
         }
@@ -66,13 +66,14 @@
             }
         </div>
     }
-    <PayPalResolution Item="Gift" Resolve="Resolve" />
+    <PayPalResolution Item="Gift" Resolve="Resolve" Inquiry="Inquiry" />
 </article>
 
 @code {
     [Parameter, EditorRequired] public required PayPalDonation Gift { get; set; }
     [Parameter, EditorRequired] public required List<DonationTarget> Targets { get; set; }
     [Parameter, EditorRequired] public EventCallback<PayPalItem> Resolve { get; set; }
+    [Parameter, EditorRequired] public EventCallback<PayPalItem> Inquiry { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
     private bool searching;
     private string Name => string.IsNullOrWhiteSpace(Gift.Source.Customer) ? "Name fehlt" : Gift.Source.Customer;
