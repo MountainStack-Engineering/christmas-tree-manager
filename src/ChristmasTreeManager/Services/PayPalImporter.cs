@@ -24,6 +24,7 @@ public abstract class PayPalItem
     public bool Dismissed { get; }
     public bool Open => !Imported && !Dismissed;
     public bool Selected { get; set; }
+    public DateTime? InquiryStartedUtc { get; internal set; }
     public string? ReviewReason { get; internal set; }
 
     internal PayPalItem(PayPalPayment source, PayPalImportEntity? saved)
@@ -238,6 +239,11 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
                 .Where(d => d.Source.Match == "Spendenzweck" || d.Matches.Count > 0 || d.RelatedDismissal || !d.Open)
                 .OrderByDescending(d => d.Open).ThenBy(d => d.Imported).ToList();
         }
+        var inquiries = await db.PayPalInquiries.AsNoTracking().Where(i => keys.Contains(i.PaymentKey))
+            .ToDictionaryAsync(i => i.PaymentKey, token);
+        foreach (var item in proposals.Cast<PayPalItem>().Concat(donations).Where(i => i.Open))
+            item.InquiryStartedUtc = inquiries.GetValueOrDefault(item.Source.Key)?.StartedUtc;
+
         // A later reversal is a review case, never an instruction to delete a pickup.
         var reversed = new List<Reversal>();
         if (report.Reversed.Length != 0)
@@ -255,14 +261,35 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         return new(from, to, report.Scanned, proposals, streets, points, donations, targets) { Reversals = reversed };
     }
 
-    public async Task<PayPalPreview> SetDismissedAsync(PayPalPreview preview, PayPalItem item, bool dismiss,
-        CancellationToken token = default)
+    private static async Task RequireUnchangedInquiries(ApplicationDbContext db, IEnumerable<PayPalItem> items, CancellationToken token)
+    {
+        var expected = items.ToDictionary(i => i.Source.Key, i => i.InquiryStartedUtc);
+        var keys = expected.Keys.ToList();
+        var current = await db.PayPalInquiries.AsNoTracking().Where(i => keys.Contains(i.PaymentKey))
+            .ToDictionaryAsync(i => i.PaymentKey, token);
+        if (expected.Any(i => i.Value != current.GetValueOrDefault(i.Key)?.StartedUtc))
+            throw new PayPalImportException("Die Nachfrage wurde inzwischen geändert. Bitte erneut abrufen.");
+    }
+
+    private enum Change { Dismiss, Reopen, StartInquiry, EndInquiry }
+
+    public Task<PayPalPreview> SetDismissedAsync(PayPalPreview preview, PayPalItem item, bool dismiss,
+        CancellationToken token = default) =>
+        ChangeAsync(preview, item, dismiss ? Change.Dismiss : Change.Reopen, token);
+
+    public Task<PayPalPreview> SetInquiryAsync(PayPalPreview preview, PayPalItem item, bool pending,
+        CancellationToken token = default) =>
+        ChangeAsync(preview, item, pending ? Change.StartInquiry : Change.EndInquiry, token);
+
+    private async Task<PayPalPreview> ChangeAsync(PayPalPreview preview, PayPalItem item, Change change, CancellationToken token)
     {
         var actor = await Authorize(token);
         var source = item.Source;
         if (source.IsDonation && !actor.Has(Rights.Money))
             throw new AccessDeniedException(actor.DeniedText(Rights.Money));
-        if (item.Imported || item.Dismissed == dismiss ||
+        if (item.Imported || item.Dismissed != (change == Change.Reopen) ||
+            change == Change.StartInquiry && item.InquiryStartedUtc != null ||
+            change == Change.EndInquiry && item.InquiryStartedUtc == null ||
             !(item is PayPalDraft row && preview.Rows.Contains(row) ||
               item is PayPalDonation gift && preview.Donations.Contains(gift)))
             throw new PayPalImportException("Diese Zahlung kann nicht geändert werden. Bitte erneut abrufen.");
@@ -274,6 +301,7 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await using var tx = await db.Database.BeginTransactionAsync(token);
+        await RegistrationMerge.LockAsync(db, token);
         await ActionSeason.RequireOpen(db, [ActionSeason.Year(source.Day)], token);
         var current = await Authorize(token);
         if (current.UserId != actor.UserId) throw new PayPalImportException("Konto gewechselt. Bitte neu abrufen.");
@@ -283,9 +311,25 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         // A deleted registration has a null RegistrationId too. Only undo an explicit dismissal.
         var existing = db.PayPalImports.Where(p => p.PaymentKey == source.Key);
         const string changed = "Die Zahlung wurde inzwischen bearbeitet. Bitte erneut abrufen.";
-        if (dismiss)
+        if (change != Change.Reopen && await existing.AnyAsync(token)) throw new PayPalImportException(changed);
+        await RequireUnchangedInquiries(db, [item], token);
+        var inquiry = db.PayPalInquiries.Where(i => i.PaymentKey == source.Key);
+        if (change == Change.StartInquiry)
         {
-            if (await existing.AnyAsync(token)) throw new PayPalImportException(changed);
+            db.PayPalInquiries.Add(new PayPalInquiry
+            {
+                PaymentKey = source.Key, Year = ActionSeason.Year(source.Day), StartedUtc = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync(token);
+        }
+        else if (change == Change.EndInquiry)
+        {
+            if (await inquiry.Where(i => i.StartedUtc == item.InquiryStartedUtc).ExecuteDeleteAsync(token) != 1)
+                throw new PayPalImportException(changed);
+        }
+        else if (change == Change.Dismiss)
+        {
+            await inquiry.ExecuteDeleteAsync(token);
             db.PayPalImports.Add(new PayPalImportEntity
             {
                 PaymentKey = source.Key, PaidAt = source.PaidAt, ImportedAt = DateTime.UtcNow, Dismissed = true
@@ -335,6 +379,8 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
             throw new PayPalImportException("Spende und Anmeldung müssen zur selben Aktion gehören.");
         if (keys.Count != sources.Count || await db.PayPalImports.AnyAsync(i => keys.Contains(i.PaymentKey), token))
             throw new PayPalImportException("Eine Zahlung wurde inzwischen bearbeitet. Bitte erneut abrufen.");
+        await RequireUnchangedInquiries(db, preview.Rows.Cast<PayPalItem>().Concat(preview.Donations)
+            .Where(i => i.Selected && i.Open), token);
         var streets = await Streets(db).ToListAsync(token);
         if (selected.Count > 0 && !await db.RegistrationPoints.AnyAsync(p => p.Id == pointId, token) ||
             selected.Any(r => !streets.Any(s => s.Id == r.Entry.StreetId && s.Covers(r.Entry.Housenumber)
@@ -363,6 +409,8 @@ public sealed class PayPalImporter(IServiceScopeFactory scopes, AccessService ac
         var destinations = new Dictionary<string, string>();
         try
         {
+            var keys = selected.Select(r => r.Source.Key).Concat(gifts.Select(g => g.Source.Key)).ToList();
+            await db.PayPalInquiries.Where(i => keys.Contains(i.PaymentKey)).ExecuteDeleteAsync(token);
             foreach (var (source, entry) in selected.OrderBy(x => x.Source.PaidAt).ThenBy(x => x.Source.Key))
             {
                 entry.CreatedBy = author;

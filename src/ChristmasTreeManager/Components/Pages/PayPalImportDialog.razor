@@ -52,6 +52,8 @@
                 <div>
                     <strong>@(preview.Rows.Count + preview.Donations.Count) Treffer</strong> · @(preview.Rows.Count(r => r.Imported) + preview.Donations.Count(d => d.Imported)) bereits übernommen
                     @if (preview.DismissedCount > 0) { <span> · @preview.DismissedCount ohne Übernahme erledigt</span> }
+                    @{ var waiting = preview.Rows.Cast<PayPalItem>().Concat(preview.Donations).Count(i => i.InquiryStartedUtc != null); }
+                    @if (waiting > 0) { <span> · @(waiting == 1 ? "1 laufende Nachfrage" : $"{waiting} laufende Nachfragen")</span> }
                     <small>@from.ToString("dd.MM.yyyy") – @to.ToString("dd.MM.yyyy") · @preview.Scanned Kontobewegungen geprüft</small>
                 </div>
                 <button class="ctm-btn small" type="button" @onclick="Reset">Zeitraum ändern</button>
@@ -80,7 +82,7 @@
                 <p>Nur Spenden für die Aktion auswählen. Die Annahmestelle ergibt sich aus der zugeordneten Anmeldung.</p>
                 @foreach (var gift in preview.Donations.Skip(page * PageSize).Take(PageSize))
                 {
-                    <PayPalDonationCard @key="gift" Gift="gift" Targets="preview.Targets" Changed="StateHasChanged" Resolve="Resolve" />
+                    <PayPalDonationCard @key="gift" Gift="gift" Targets="preview.Targets" Changed="StateHasChanged" Resolve="Resolve" Inquiry="Inquiry" />
                 }
             }
             else
@@ -130,7 +132,7 @@
                     }
                     else
                     {
-                        @if (row.ReviewReason != null && problem == null)
+                        @if (row.ReviewReason != null && problem == null && row.InquiryStartedUtc == null)
                         {
                             <span class="pp-warn">@row.ReviewReason</span>
                         }
@@ -180,7 +182,7 @@
                             <small>Abholung · @mapped.Name @form.Housenumber@form.HousenumberPostfix · @mapped.City @mapped.District</small>
                         }
                     }
-                    <PayPalResolution Item="row" Resolve="Resolve" />
+                    <PayPalResolution Item="row" Resolve="Resolve" Inquiry="Inquiry" />
                 </article>
             }
             }
@@ -296,15 +298,27 @@
         point = preview.PayPalPointId ?? "";
     });
 
-    private Task Resolve(PayPalItem item) => Run(async () =>
+    private Task Inquiry(PayPalItem item) => Change(item, inquiry: true);
+    private Task Resolve(PayPalItem item) => Change(item, inquiry: false);
+
+    private Task Change(PayPalItem item, bool inquiry) => Run(async () =>
     {
         var before = preview!;
-        var updated = await Importer.SetDismissedAsync(before, item, !item.Dismissed, cancellation.Token);
+        var updated = inquiry
+            ? await Importer.SetInquiryAsync(before, item, item.InquiryStartedUtc == null, cancellation.Token)
+            : await Importer.SetDismissedAsync(before, item, !item.Dismissed, cancellation.Token);
         updated.KeepEdits(before);
         preview = updated;
         editing = updated.Rows.FirstOrDefault(r => r.Open && r.Source == editing?.Source);
         if (!updated.Points.Any(p => p.Id == point)) point = updated.PayPalPointId ?? "";
         page = Math.Min(page, Math.Max(0, (Total - 1) / PageSize));
+        if (inquiry)
+        {
+            notice = item.InquiryStartedUtc == null
+                ? (automatic ? "Nachfrage markiert. Die automatische Übernahme wartet auf eure Klärung." : "Nachfrage markiert.")
+                : "Nachfrage beendet. Die Zahlung ist wieder zur Prüfung offen.";
+            return;
+        }
         notice = item.Dismissed ? "Zahlung wieder zur Prüfung geöffnet." :
             item is PayPalDonation ? "Spende ohne Zuordnung erledigt." : "Zahlung ohne Anmeldung erledigt.";
     });

@@ -396,6 +396,19 @@ public static class PilotRunner
                 muted is { Error: null, Pickups: 0, Donations: 0, PickupIssues.Length: 2, DonationIssues.Length: 2 } &&
                 !await Store.Query(services, db => db.Registrations.AnyAsync()), muted?.Error ?? "");
             await Store.Query(services, db => db.PayPalImports.Where(i => i.Dismissed).ExecuteDeleteAsync());
+            await Store.Query(services, db =>
+            {
+                db.PayPalInquiries.AddRange(
+                    new PayPalInquiry { PaymentKey = "Live:TEST001", Year = year, StartedUtc = DateTime.UtcNow },
+                    new PayPalInquiry { PaymentKey = "Live:GIFT1", Year = year, StartedUtc = DateTime.UtcNow });
+                return db.SaveChangesAsync();
+            });
+            var pending = await CheckOnce();
+            checks.That("AC6", "Offene Nachfragen erscheinen auf der Startseite und verhindern automatische Buchungen",
+                pending is { Error: null, Pickups: 0, Donations: 0 } && pending.PickupIssues.Contains("Nachfrage läuft")
+                && pending.DonationIssues.Contains("Nachfrage läuft")
+                && !await Store.Query(services, db => db.PayPalImports.AnyAsync()), pending?.Error ?? "");
+            await Store.Query(services, db => db.PayPalInquiries.ExecuteDeleteAsync());
             paypal.WithoutAccount = true;
             var first = await CheckOnce();
             checks.That("AC6", "PayPal-Datenstand bleibt vom automatischen CTM-Abruf getrennt",

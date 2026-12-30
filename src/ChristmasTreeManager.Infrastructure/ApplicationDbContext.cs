@@ -33,6 +33,7 @@ public partial class ApplicationDbContext : DbContext
     public DbSet<SeasonReportEntity> SeasonReports { get; set; }
 
     public DbSet<PayPalImportEntity> PayPalImports { get; set; }
+    public DbSet<PayPalInquiry> PayPalInquiries => Set<PayPalInquiry>();
 
     public DbSet<TourCoverEntity> TourCovers { get; set; }
 
