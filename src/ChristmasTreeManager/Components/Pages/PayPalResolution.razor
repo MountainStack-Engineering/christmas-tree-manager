@@ -1,31 +1,45 @@
-@if (!Item.Imported)
-{
-    <div class="pp-resolution">
-        @if (confirm)
+<div class="pp-resolution">
+    @if (confirm && !Item.Imported)
+    {
+        <p>@(Item.Dismissed
+            ? "Die Zahlung wird wieder geprüft. Die Automatik kann sie bei einem eindeutigen Treffer übernehmen."
+            : "Nur diese Zahlung in CTM erledigen? Es entsteht keine Anmeldung und der Betrag zählt nicht zu Einnahmen oder Spenden. Die Zahlung bei PayPal bleibt unverändert.")</p>
+        <div class="ctm-actions">
+            <button type="button" class="ctm-btn small" @onclick="() => confirm = false">Abbrechen</button>
+            <button type="button" class="ctm-btn small primary pp-accept" @onclick="Apply">
+                @(Item.Dismissed ? "Wieder öffnen" : "Erledigen")
+            </button>
+        </div>
+    }
+    else
+    {
+        @if (mail is not null)
         {
-            <p>@(Item.Dismissed
-                ? "Die Zahlung wird wieder geprüft. Die Automatik kann sie bei einem eindeutigen Treffer übernehmen."
-                : "Nur diese Zahlung in CTM erledigen? Es entsteht keine Anmeldung und der Betrag zählt nicht zu Einnahmen oder Spenden. Die Zahlung bei PayPal bleibt unverändert.")</p>
-            <div class="ctm-actions">
-                <button type="button" class="ctm-btn small" @onclick="() => confirm = false">Abbrechen</button>
-                <button type="button" class="ctm-btn small primary pp-accept" @onclick="Apply">
-                    @(Item.Dismissed ? "Wieder öffnen" : "Erledigen")
-                </button>
-            </div>
+            <a class="ctm-btn small pp-mail" href="@mail.Link" data-enhance-nav="false"
+               title="Entwurf im Mailprogramm öffnen für @Item.Source.Email">
+                <CtmIcon Name="mail" />@mail.Label
+            </a>
         }
         else
+        {
+            <small>Keine gültige E-Mail-Adresse von PayPal erhalten.</small>
+        }
+        @if (!Item.Imported)
         {
             <button type="button" class="ctm-btn small pp-resolve" @onclick="() => confirm = true">
                 @(Item.Dismissed ? "Wieder öffnen" : Item is PayPalDonation ? "Ohne Zuordnung erledigen" : "Ohne Anmeldung erledigen")
             </button>
         }
-    </div>
-}
+    }
+</div>
 
 @code {
     [Parameter, EditorRequired] public PayPalItem Item { get; set; } = null!;
     [Parameter, EditorRequired] public EventCallback<PayPalItem> Resolve { get; set; }
     private bool confirm;
+    private PayPalMail? mail;
+
+    protected override void OnParametersSet() => mail = PayPalMail.Create(Item);
 
     private async Task Apply()
     {
