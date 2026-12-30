@@ -32,7 +32,10 @@
         var done = scope.Count(t => t.CompletedUtc != null);
         var due = scope.Count(t => CampaignBoard.Alert(t, now));
         var late = scope.Count(t => t.CompletedUtc == null && t.DueUtc <= now);
-        var rows = Filter(scope, now);
+        var matches = Filter(scope, now);
+        var schedule = TaskSchedule.Create(matches,
+            focus == null && filter is ("open" or "mine") && string.IsNullOrWhiteSpace(search));
+        var rows = showDates ? matches : schedule.Rows;
         var last = Math.Max(0, (rows.Count - 1) / size);
         var pageIndex = Math.Min(current, last);
         <section class="summary" aria-label="Stand der Aufgaben">
@@ -167,7 +170,19 @@
             <a class="ctm-btn" href="aufgaben">Gesamte Checkliste anzeigen</a>
         }
         <div class="ctm-actions pager">
-            <span role="status">@rows.Count @(rows.Count == 1 ? "Aufgabe" : "Aufgaben")</span>
+            <span role="status">
+                @rows.Count @(rows.Count == 1 ? "Aufgabe" : "Aufgaben")
+                @if (rows.Count < matches.Count)
+                {
+                    var hidden = matches.Count - rows.Count;
+                    <text> · @hidden @(hidden == 1 ? "Folgetermin" : "Folgetermine")</text>
+                }
+            </span>
+            @if (schedule.Following.Count > 0)
+            {
+                <button type="button" class="ctm-btn small" aria-expanded="@showDates.ToString().ToLowerInvariant()"
+                        @onclick="ToggleDates">@(showDates ? "Folgetermine ausblenden" : "Alle Termine anzeigen")</button>
+            }
             @if (focus == null && filter is "open" or "all" && (done > 0 || filter == "all"))
             {
                 <button type="button" class="ctm-btn small" @onclick="ToggleCompleted">
@@ -198,6 +213,10 @@
                         <button class="title" aria-expanded="@((expanded == item.Id).ToString().ToLowerInvariant())" @onclick="() => Expand(item)">
                             <strong>@item.Title</strong>
                             <span>@Owner(item) · @date.ToString("dd.MM.yyyy · HH:mm") Uhr</span>
+                            @if (!showDates && schedule.Following.TryGetValue(item.Id, out var count))
+                            {
+                                <span class="series">Täglich bis @date.AddDays(count).ToString("dd.MM.") · @count @(count == 1 ? "weiterer Termin" : "weitere Termine")</span>
+                            }
                             @if (attachments.Any())
                             {
                                 <span class="file-count"><CtmIcon Name="download" /> @attachments.Count() @(attachments.Count() == 1 ? "Anhang" : "Anhänge")</span>
@@ -290,7 +309,7 @@
         return Mailbox.Connected && !Mailbox.Reconnect ? hint : hint + " Versand nach Verbindung des Postfachs.";
     }
     private string? error, message;
-    private bool busy, canConnect, disposed, focusForm;
+    private bool busy, canConnect, disposed, focusForm, showDates;
     private ElementReference titleField;
     private readonly PeriodicTimer timer = new(TimeSpan.FromMinutes(1));
 
@@ -389,6 +408,12 @@
     }
 
     private void ResetPage() { current = 0; remove = null; }
+    private void ToggleDates()
+    {
+        showDates = !showDates;
+        expanded = null;
+        ResetPage();
+    }
     private void ToggleCompleted()
     {
         filter = filter == "open" ? "all" : "open";
@@ -431,6 +456,7 @@
         {
             if (focus != null || filter != "all") filter = "open";
             search = person = ""; order = "due"; focus = null;
+            showDates = true;
             current = Filter(list!.Items, DateTime.UtcNow).Count(t => t.DueUtc <= edit.DueUtc) / size;
         }
     }, "Aufgabe gespeichert.");
