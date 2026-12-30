@@ -67,7 +67,7 @@ public sealed class PayPalDonation : PayPalItem
     public string? Problem(List<DonationTarget> targets) => targets.Find(t => t.Id == TargetId) switch
     {
         null => "Anmeldung auswählen",
-        { Draft.Selected: false } => "Zuerst die neue Anmeldung anhaken",
+        { Draft.Selected: false } => "Zuerst die Anmeldung übernehmen",
         _ => null
     };
 }

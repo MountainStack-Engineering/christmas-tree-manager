@@ -5,15 +5,18 @@
 @using System.Globalization
 
 <div class="pp" aria-busy="@busy">
-    <div class="pp-scroll">
+    <div class="pp-scroll" @key="Current">
     <fieldset disabled="@busy" class="pp-body">
-        <div class="pp-header">
-            <div>
-                <span class="pp-caption">Artikel oder Verwendungszweck</span>
-                <strong>@Importer.Marker</strong>
+        @if (preview == null)
+        {
+            <div class="pp-header">
+                <div>
+                    <span class="pp-caption">Artikel oder Verwendungszweck</span>
+                    <strong>@Importer.Marker</strong>
+                </div>
+                <span class="pp-badge">@(Importer.Live ? "Live" : "Sandbox")</span>
             </div>
-            <span class="pp-badge">@(Importer.Live ? "Live" : "Sandbox")</span>
-        </div>
+        }
         @if (busy && preview == null)
         {
             <p role="status">PayPal-Zahlungen werden geprüft …</p>
@@ -43,20 +46,17 @@
                 }
                 else
                 {
-                    <text>Die Vorschau trennt Anmeldungen und Zusatzspenden. Erst die bestätigte Auswahl wird gespeichert.</text>
+                    <text>Du prüfst jede Anmeldung und Spende einzeln. Nur der bestätigte Fall wird gespeichert.</text>
                 }</p>
         }
         else
         {
-            <div class="pp-summary">
+            <div class="pp-summary pp-range">
                 <div>
-                    <strong>@(preview.Rows.Count + preview.Donations.Count) Treffer</strong> · @(preview.Rows.Count(r => r.Imported) + preview.Donations.Count(d => d.Imported)) bereits übernommen
-                    @if (preview.DismissedCount > 0) { <span> · @preview.DismissedCount ohne Übernahme erledigt</span> }
-                    @{ var waiting = preview.Rows.Cast<PayPalItem>().Concat(preview.Donations).Count(i => i.InquiryStartedUtc != null); }
-                    @if (waiting > 0) { <span> · @(waiting == 1 ? "1 laufende Nachfrage" : $"{waiting} laufende Nachfragen")</span> }
-                    <small>@from.ToString("dd.MM.yyyy") – @to.ToString("dd.MM.yyyy") · @preview.Scanned Kontobewegungen geprüft</small>
+                    <strong>@(Importer.Live ? "Live" : "Sandbox") · @from.ToString("dd.MM.yyyy") – @to.ToString("dd.MM.yyyy")</strong>
+                    <small>@preview.Scanned Kontobewegungen geprüft <span>· @Importer.Marker</span></small>
                 </div>
-                <button class="ctm-btn small" type="button" @onclick="Reset">Zeitraum ändern</button>
+                <button class="ctm-btn small" type="button" @onclick="Reset" aria-label="Zeitraum ändern">Zeitraum ändern</button>
             </div>
             @foreach (var reversal in preview.Reversals)
             {
@@ -70,61 +70,52 @@
                     }
                 </article>
             }
-            @if (preview.Donations.Count > 0)
-            {
-                <div class="pp-tabs">
-                    <button type="button" aria-pressed="@(!showGifts ? "true" : "false")" @onclick="() => Switch(false)">Anmeldungen · @preview.Rows.Count</button>
-                    <button type="button" id="pp-gifts" aria-pressed="@(showGifts ? "true" : "false")" @onclick="() => Switch(true)">Spenden · @preview.Donations.Count</button>
-                </div>
-            }
-            @if (showGifts)
-            {
-                <p>Nur Spenden für die Aktion auswählen. Die Annahmestelle ergibt sich aus der zugeordneten Anmeldung.</p>
-                @foreach (var gift in preview.Donations.Skip(page * PageSize).Take(PageSize))
+            <div class="pp-tabs" role="group" aria-label="Bearbeitungsstand">
+                @foreach (var tab in Enum.GetValues<QueueTab>())
                 {
-                    <PayPalDonationCard @key="gift" Gift="gift" Targets="preview.Targets" Changed="StateHasChanged" Resolve="Resolve" Inquiry="Inquiry" />
+                    <button type="button" aria-pressed="@(active == tab ? "true" : "false")" @onclick="() => Switch(tab)">
+                        @TabName(tab) <span>@queues[tab].Count</span>
+                    </button>
                 }
+            </div>
+            @if (Current == null)
+            {
+                <p class="pp-empty" role="status">@EmptyText</p>
             }
             else
             {
-            @if (preview.Rows.Count == 0)
-            {
-                <p>Keine passenden Zahlungen im gewählten Zeitraum gefunden.</p>
+                <div class="pp-cases">
+                    <button type="button" class="ctm-btn small pp-back" aria-label="Vorheriger Fall" disabled="@(index == 0)" @onclick="() => Move(index - 1)"><CtmIcon Name="arrow" /></button>
+                    <label class="ctm-field">
+                        <span class="pp-caption" aria-live="polite">@(Current is PayPalDonation ? "Spende" : "Anmeldung") · Fall @(index + 1) von @Cases.Count</span>
+                        <select id="pp-case" aria-label="Fall auswählen" value="@index" @onchange="Jump">
+                            @for (var i = 0; i < Cases.Count; i++)
+                            {
+                                var entry = Cases[i];
+                                <option value="@i">@CaseName(entry)</option>
+                            }
+                        </select>
+                    </label>
+                    <button type="button" class="ctm-btn small" aria-label="Nächster Fall" disabled="@(index + 1 >= Cases.Count)" @onclick="() => Move(index + 1)"><CtmIcon Name="arrow" /></button>
+                </div>
             }
-            @if (preview.Rows.Any(r => r.Open))
+            @if (Current is PayPalDonation gift)
             {
-                <label class="ctm-field">Annahmestelle für die Auswahl
-                    <select id="pp-point" @bind="point">
-                        <option value="">Bitte auswählen</option>
-                        @foreach (var entry in preview.Points)
-                        {
-                            <option value="@entry.Id">@entry.Name</option>
-                        }
-                    </select>
-                </label>
-                @if (preview.Points.Count == 0)
-                {
-                    <p>Für den Import zuerst eine Annahmestelle anlegen.</p>
-                }
+                <PayPalDonationCard @key="gift" Gift="gift" Targets="preview.Targets" Changed="StateHasChanged" Resolve="Resolve" Inquiry="Inquiry" OpenDraft="ShowDraft" />
             }
-            @foreach (var row in preview.Rows.Skip(page * PageSize).Take(PageSize))
+            else if (Current is PayPalDraft row)
             {
                 var form = row.Form;
                 var source = row.Source;
                 var problem = row.Problem(preview.Streets);
-                var expanded = editing == row;
-                <article @key="row" class="pp-card @(row.Selected ? "chosen" : "")">
-                    <label class="pp-payment">
-                        @if (row.Open)
-                        {
-                            <input type="checkbox" @bind="row.Selected" aria-label="@($"{source.Customer} auswählen")" />
-                        }
+                <article @key="row" class="pp-card">
+                    <div class="pp-payment">
                         <span>
-                            <strong>@(string.IsNullOrWhiteSpace(form.Customer) ? "Name fehlt" : form.Customer)</strong>
+                            <strong>@(string.IsNullOrWhiteSpace(source.Customer) ? "Name fehlt" : source.Customer)</strong>
                             <span>@(row.Address == "" ? "Keine Adresse übermittelt" : row.Address)</span>
                         </span>
                         <strong>@Euro(source.Amount)</strong>
-                    </label>
+                    </div>
                     <small>@source.Day.ToString("dd.MM.yyyy") · @source.Match · @source.TransactionId</small>
                     @if (!row.Open)
                     {
@@ -154,45 +145,35 @@
                             {
                                 <small>PayPal-Menge @source.Quantity</small>
                             }
-                            <button type="button" class="ctm-btn small" aria-expanded="@expanded" @onclick="() => editing = expanded ? null : row">
-                                <CtmIcon Name="edit" />@(expanded ? "Fertig" : "Bearbeiten")
-                            </button>
                         </div>
-                        @if (expanded)
-                        {
-                            <div class="pp-fields">
-                                <label class="ctm-field pp-full">Name<input @bind="form.Customer" @bind:event="oninput" /></label>
-                                <label class="ctm-field pp-full">Straße im Sammelgebiet
-                                    <select @bind="form.StreetId">
-                                        <option value="">Bitte zuordnen</option>
-                                        @foreach (var street in preview.Streets)
-                                        {
-                                            <option value="@street.Id">@street.Label</option>
-                                        }
-                                    </select>
-                                </label>
-                                <label class="ctm-field">Hausnummer<input inputmode="numeric" @bind="form.Housenumber" @bind:event="oninput" /></label>
-                                <label class="ctm-field">Zusatz<input @bind="form.HousenumberPostfix" @bind:event="oninput" /></label>
-                                <label class="ctm-field pp-full">E-Mail<input type="email" @bind="form.Mail" /></label>
-                                <label class="ctm-field pp-full">Hinweis für das Sammelteam<input @bind="form.Comment" /></label>
-                            </div>
-                        }
-                        else if (preview.Streets.FirstOrDefault(s => s.Id == form.StreetId) is { } mapped)
-                        {
-                            <small>Abholung · @mapped.Name @form.Housenumber@form.HousenumberPostfix · @mapped.City @mapped.District</small>
-                        }
+                        <div class="pp-fields">
+                            <label class="ctm-field">Name<input @bind="form.Customer" @bind:event="oninput" /></label>
+                            <label class="ctm-field">Annahmestelle
+                                <select id="pp-point" @bind="form.RegistrationPointId">
+                                    <option value="">Bitte auswählen</option>
+                                    @foreach (var point in preview.Points)
+                                    {
+                                        <option value="@point.Id">@point.Name</option>
+                                    }
+                                </select>
+                            </label>
+                            <label class="ctm-field pp-full">Straße im Sammelgebiet
+                                <select id="pp-street" @bind="form.StreetId">
+                                    <option value="">Bitte zuordnen</option>
+                                    @foreach (var street in preview.Streets)
+                                    {
+                                        <option value="@street.Id">@street.Label</option>
+                                    }
+                                </select>
+                            </label>
+                            <label class="ctm-field">Hausnummer<input inputmode="numeric" @bind="form.Housenumber" @bind:event="oninput" /></label>
+                            <label class="ctm-field">Zusatz<input @bind="form.HousenumberPostfix" @bind:event="oninput" /></label>
+                            <label class="ctm-field pp-full">E-Mail<input type="email" @bind="form.Mail" @bind:event="oninput" /></label>
+                            <label class="ctm-field pp-full">Hinweis für das Sammelteam<input @bind="form.Comment" @bind:event="oninput" /></label>
+                        </div>
                     }
                     <PayPalResolution Item="row" Resolve="Resolve" Inquiry="Inquiry" />
                 </article>
-            }
-            }
-            @if (Total > PageSize)
-            {
-                <div class="pp-summary">
-                    <button class="ctm-btn small" type="button" disabled="@(page == 0)" @onclick="() => page--">Zurück</button>
-                    <span>Seite @(page + 1) von @((Total + PageSize - 1) / PageSize)</span>
-                    <button class="ctm-btn small" type="button" disabled="@((page + 1) * PageSize >= Total)" @onclick="() => page++">Weiter</button>
-                </div>
             }
         }
     </fieldset>
@@ -206,18 +187,13 @@
         <div class="pp-notice" role="status">@notice</div>
     }
     <div class="pp-footer">
-        <button type="button" class="ctm-btn" disabled="@busy" @onclick="() => Dialog.Close()">Schließen</button>
-        @if (preview != null && (preview.Rows.Any(r => r.Open) || preview.Donations.Any(d => d.Open)))
+        <button type="button" class="ctm-btn" disabled="@busy" @onclick="Close">Schließen</button>
+        @if (Current is { Open: true } item)
         {
-            var selected = preview.Rows.Where(r => r.Selected).ToList();
-            var gifts = preview.Donations.Where(d => d.Selected).ToList();
-            var invalid = selected.Any(r => r.Problem(preview.Streets) != null) ? "Anmeldungen prüfen" :
-                selected.Count > 0 && point == "" ? "Annahmestelle wählen" :
-                gifts.Any(d => d.Problem(preview.Targets) != null) ? "Spenden zuordnen" : null;
-            var total = selected.Sum(r => r.Source.Amount) + gifts.Sum(d => d.Source.Amount);
-            <small role="status">@(invalid ?? $"{selected.Count} Anm. · {gifts.Count} Spenden · {Euro(total)}")</small>
-            <button type="button" class="ctm-btn primary" id="pp-confirm" disabled="@(busy || invalid != null || selected.Count + gifts.Count == 0)" @onclick="Import">
-                @(busy ? "Wird geprüft …" : "Auswahl übernehmen")
+            var invalid = Problem(item);
+            <small role="status">@(invalid ?? Euro(item.Source.Amount))</small>
+            <button type="button" class="ctm-btn primary" id="pp-confirm" @key="item" disabled="@(busy || invalid != null)" @onclick="() => Import(item)">
+                @(busy ? "Wird geprüft …" : item is PayPalDonation ? "Spende zuordnen" : "Anmeldung übernehmen")
             </button>
         }
         else if (Importer.Ready && preview == null)
@@ -230,7 +206,6 @@
 </div>
 
 @code {
-    private const int PageSize = 50;
     private bool automatic;
     private bool season;
 
@@ -261,18 +236,103 @@
     }
     private string? error;
     private string? notice;
-    private string point = "";
     private bool busy;
-    private int page;
-    private bool showGifts;
-    private int Total => showGifts ? preview!.Donations.Count : preview!.Rows.Count;
-    private void Switch(bool gifts)
-    {
-        showGifts = gifts;
-        page = 0;
-    }
+    private int imported;
     private PayPalPreview? preview;
-    private PayPalDraft? editing;
+    private enum QueueTab { Open, Waiting, History }
+    private readonly Dictionary<QueueTab, List<PayPalItem>> queues = Enum.GetValues<QueueTab>()
+        .ToDictionary(tab => tab, _ => new List<PayPalItem>());
+    private QueueTab active;
+    private int index;
+    private List<PayPalItem> Cases => queues[active];
+    private PayPalItem? Current => Cases.ElementAtOrDefault(index);
+
+    private static QueueTab Group(PayPalItem item) => !item.Open ? QueueTab.History :
+        item.InquiryStartedUtc != null ? QueueTab.Waiting : QueueTab.Open;
+
+    private static string TabName(QueueTab tab) => tab switch
+    {
+        QueueTab.Open => "Offen",
+        QueueTab.Waiting => "Nachfragen",
+        _ => "Verlauf"
+    };
+
+    private string EmptyText => active switch
+    {
+        QueueTab.History => "Noch keine übernommenen oder erledigten Zahlungen.",
+        QueueTab.Waiting => "Keine laufenden Nachfragen.",
+        _ when queues[QueueTab.Waiting].Count > 0 => "Alle übrigen Fälle warten auf eine Antwort. Du findest sie unter „Nachfragen“.",
+        _ when queues[QueueTab.History].Count == 0 => "Keine passenden Zahlungen im gewählten Zeitraum gefunden.",
+        _ => "Alle Fälle bearbeitet. Die Zahlungen findest du im Verlauf."
+    };
+
+    private static string CaseName(PayPalItem item)
+    {
+        var type = item is PayPalDonation ? "Spende" : "Anmeldung";
+        var state = item.Dismissed ? "Erledigt · " : "";
+        return $"{state}{item.Source.Customer} · {type} · {item.Source.Day:dd.MM.} · {Euro(item.Source.Amount)} · {item.Source.TransactionId}";
+    }
+
+    private string? Problem(PayPalItem item)
+    {
+        if (item is PayPalDonation gift) return gift.Problem(preview!.Targets);
+        var row = (PayPalDraft)item;
+        if (preview!.Points.Count == 0) return "Zuerst eine Annahmestelle anlegen";
+        if (row.Form.RegistrationPointId == "") return "Annahmestelle wählen";
+        return row.Problem(preview.Streets);
+    }
+
+    private void Move(int next)
+    {
+        index = next >= 0 && next < Cases.Count ? next : 0;
+        notice = error = null;
+    }
+
+    private void Jump(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var next)) Move(next);
+    }
+
+    private void Switch(QueueTab tab)
+    {
+        active = tab;
+        Move(0);
+    }
+
+    private void ShowDraft(PayPalDraft draft)
+    {
+        Switch(Group(draft));
+        Move(Cases.IndexOf(draft));
+    }
+
+    private void Update(PayPalPreview updated, PayPalItem? completed = null)
+    {
+        var next = Cases.Skip(index + 1).Concat(Cases.Take(index)).Select(i => i.Source.Key).ToList();
+        var point = updated.PayPalPointId ?? "";
+        if (preview != null) updated.KeepEdits(preview);
+        foreach (var row in updated.Rows.Where(r => r.Open))
+            if (!updated.Points.Any(p => p.Id == row.Form.RegistrationPointId)) row.Form.RegistrationPointId = point;
+        preview = updated;
+        foreach (var list in queues.Values) list.Clear();
+        foreach (var item in updated.Rows.Cast<PayPalItem>().Concat(updated.Donations)) queues[Group(item)].Add(item);
+
+        if (completed == null)
+        {
+            Switch(queues[QueueTab.Open].Count == 0 && queues[QueueTab.Waiting].Count > 0 ? QueueTab.Waiting : QueueTab.Open);
+            return;
+        }
+        // Reopened cases go directly back into editing. Otherwise continue in the same queue.
+        var reopened = queues[QueueTab.Open].FindIndex(i => i.Source.Key == completed.Source.Key);
+        if (reopened >= 0)
+        {
+            Switch(QueueTab.Open);
+            Move(reopened);
+            return;
+        }
+        var remaining = Cases.Select(i => i.Source.Key).ToHashSet();
+        var nextKey = next.FirstOrDefault(remaining.Contains);
+        Move(Cases.FindIndex(i => i.Source.Key == nextKey));
+    }
 
     private static string Euro(decimal amount) => amount.ToString("C", CultureInfo.GetCultureInfo("de-DE"));
 
@@ -285,17 +345,15 @@
         }
         preview = null;
         notice = null;
-        editing = null;
+        foreach (var list in queues.Values) list.Clear();
         error = null;
-        page = 0;
+        index = 0;
     }
 
     private Task Fetch() => Run(async () =>
     {
-        try { preview = await Importer.PreviewAsync(from, to, season, cancellation.Token); }
+        try { Update(await Importer.PreviewAsync(from, to, season, cancellation.Token)); }
         catch { Reset(); throw; }
-        Switch(preview.Rows.All(r => !r.Open) && preview.Donations.Any(d => d.Open));
-        point = preview.PayPalPointId ?? "";
     });
 
     private Task Inquiry(PayPalItem item) => Change(item, inquiry: true);
@@ -307,11 +365,7 @@
         var updated = inquiry
             ? await Importer.SetInquiryAsync(before, item, item.InquiryStartedUtc == null, cancellation.Token)
             : await Importer.SetDismissedAsync(before, item, !item.Dismissed, cancellation.Token);
-        updated.KeepEdits(before);
-        preview = updated;
-        editing = updated.Rows.FirstOrDefault(r => r.Open && r.Source == editing?.Source);
-        if (!updated.Points.Any(p => p.Id == point)) point = updated.PayPalPointId ?? "";
-        page = Math.Min(page, Math.Max(0, (Total - 1) / PageSize));
+        Update(updated, item);
         if (inquiry)
         {
             notice = item.InquiryStartedUtc == null
@@ -323,13 +377,26 @@
             item is PayPalDonation ? "Spende ohne Zuordnung erledigt." : "Zahlung ohne Anmeldung erledigt.";
     });
 
-    private Task Import() => Run(async () =>
+    private Task Import(PayPalItem item) => Run(async () =>
     {
-        var count = await Importer.ImportAsync(preview!, point, cancellation.Token);
-        var gifts = preview!.Donations.Count(d => d.Selected);
-        var text = count == 1 ? "Eine Anmeldezahlung aus PayPal übernommen." : $"{count} Anmeldezahlungen aus PayPal übernommen.";
-        var donations = gifts == 1 ? "Eine Spende zugeordnet." : $"{gifts} Spenden zugeordnet.";
-        Dialog.Close(count == 0 ? donations : gifts == 0 ? text : $"{text} {donations}");
+        if (item != Current || !item.Open || Problem(item) != null) return;
+        var point = item is PayPalDraft row ? row.Form.RegistrationPointId : "";
+        var (updated, saved) = await Importer.ImportOneAsync(preview!, item, point, cancellation.Token);
+        Update(updated, item);
+        if (!saved)
+        {
+            notice = "Dieser Fall wurde inzwischen bearbeitet. Der aktuelle Stand steht im Verlauf.";
+            return;
+        }
+        imported++;
+        notice = item is PayPalDonation ? "Spende zugeordnet." : "Anmeldung übernommen.";
+    });
+
+    private void Close() => Dialog.Close(imported switch
+    {
+        0 => null,
+        1 => "Eine PayPal-Zahlung übernommen.",
+        _ => $"{imported} PayPal-Zahlungen übernommen."
     });
 
     private async Task Run(Func<Task> action)
