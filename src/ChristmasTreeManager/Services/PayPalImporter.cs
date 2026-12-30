@@ -37,6 +37,7 @@ public abstract class PayPalItem
 public sealed partial class PayPalDraft : PayPalItem
 {
     public PickupForm Form { get; internal set; }
+    internal bool AddressNeedsReview { get; } = true;
     public string Address => string.Join(", ", new[] { Source.Address, Source.Extra,
         $"{Source.PostalCode} {Source.City}".Trim(), Source.Country is "DE" ? "" : Source.Country }.Where(s => s.Length > 0));
 
@@ -64,8 +65,12 @@ public sealed partial class PayPalDraft : PayPalItem
             && StreetNames.Key(s.Name) == name
             && (source.City == "" || Place(s.City) == city || Place(s.District) == city))
             .Take(2).ToList();
-        if (possible.Count == 1) Form.StreetId = possible[0].Id;
+        if (possible.Count != 1) return;
+        Form.StreetId = possible[0].Id;
+        AddressNeedsReview = number == 0 || source.PayerAddress || HasAddressNote;
     }
+
+    private bool HasAddressNote => Source.Extra != "" && StreetNumber().IsMatch(Source.Address);
 
     public string? Problem(IReadOnlyList<PayPalStreet> streets)
     {
@@ -85,7 +90,7 @@ public sealed partial class PayPalDraft : PayPalItem
         if (Source.MixedCart) return "Gemischter Warenkorb · Betrag und Baumzahl prüfen";
         if (Source.Quantity is not { } trees) return "Baumzahl fehlt oder ist unklar";
         if (Source.Amount < trees * (decimal)PickupOverview.PricePerTree) return "Betrag zu niedrig für die Baumzahl";
-        if (Source.Extra != "" && StreetNumber().IsMatch(Source.Address))
+        if (HasAddressNote)
             return "Adresszusatz prüfen und ggf. als Hinweis übernehmen";
         return null;
     }
