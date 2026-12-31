@@ -17,10 +17,10 @@ internal sealed class TaskMailbox(IDataProtectionProvider protection, IConfigura
     private sealed record Grant(string UserId, string Binding, string Refresh);
     private readonly IDataProtector protector = protection.CreateProtector("CTM.Tasks.Mail.v1",
         config["Entra:TenantId"] ?? "", config["Entra:ClientId"] ?? "");
-    private readonly string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+    internal string GrantPath { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         ".ctm", "tasks.protected");
     private readonly SemaphoreSlim gate = new(1, 1);
-    internal bool Connected => MicrosoftLogin.Enabled(config) && File.Exists(path);
+    internal bool Connected => MicrosoftLogin.Enabled(config) && File.Exists(GrantPath);
     internal bool Reconnect { get; private set; }
 
     internal static bool MayConnect(Access actor) => actor.MayEditRights && !actor.Developer &&
@@ -28,9 +28,9 @@ internal sealed class TaskMailbox(IDataProtectionProvider protection, IConfigura
 
     private void Store(Grant grant)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path + ".tmp", protector.Protect(JsonSerializer.Serialize(grant)));
-        File.Move(path + ".tmp", path, true);
+        Directory.CreateDirectory(Path.GetDirectoryName(GrantPath)!);
+        File.WriteAllText(GrantPath + ".tmp", protector.Protect(JsonSerializer.Serialize(grant)));
+        File.Move(GrantPath + ".tmp", GrantPath, true);
         Reconnect = false;
     }
 
@@ -44,7 +44,7 @@ internal sealed class TaskMailbox(IDataProtectionProvider protection, IConfigura
     internal async Task Disconnect()
     {
         await gate.WaitAsync();
-        try { File.Delete(path); Reconnect = false; }
+        try { File.Delete(GrantPath); Reconnect = false; }
         finally { gate.Release(); }
     }
 
@@ -54,7 +54,7 @@ internal sealed class TaskMailbox(IDataProtectionProvider protection, IConfigura
         try
         {
             if (!Connected || Reconnect) return MailResult.Disconnected;
-            var grant = JsonSerializer.Deserialize<Grant>(protector.Unprotect(File.ReadAllText(path)))!;
+            var grant = JsonSerializer.Deserialize<Grant>(protector.Unprotect(File.ReadAllText(GrantPath)))!;
             var user = await identity.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == grant.UserId, ct);
             if (!MicrosoftLogin.Usable(user) ||
                 !await identity.UserLogins.AnyAsync(l => l.UserId == grant.UserId &&

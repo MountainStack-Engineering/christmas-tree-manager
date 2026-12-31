@@ -1,5 +1,6 @@
 #:property TargetFramework=net10.0
 #:property PublishAot=false
+#:property AssemblyName=CtmPilot
 #:project ../../src/ChristmasTreeManager/ChristmasTreeManager.csproj
 #:package Microsoft.AspNetCore.TestHost@10.0.16
 
@@ -10,6 +11,8 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
 using ChristmasTreeManager.Controllers;
+using ChristmasTreeManager.Data.Application;
+using Microsoft.AspNetCore.DataProtection;
 using ChristmasTreeManager.Infrastructure;
 using ChristmasTreeManager.Infrastructure.Identity;
 using ChristmasTreeManager.Services;
@@ -64,6 +67,10 @@ services.AddControllers().AddApplicationPart(typeof(AccountController).Assembly)
 services.AddAntiforgery();
 services.AddIdentity<ApplicationUser, ApplicationRole>().AddEntityFrameworkStores<IdentityDbContext>();
 services.AddMicrosoftLogin(builder.Configuration);
+var grantFile = Path.Combine(Path.GetTempPath(), $"ctm-mail-{Guid.NewGuid():N}.protected");
+services.AddSingleton(sp => new TaskMailbox(new EphemeralDataProtectionProvider(), builder.Configuration,
+    sp.GetRequiredService<IHttpClientFactory>()) { GrantPath = grantFile });
+services.AddHttpClient(TaskMailbox.Target).ConfigurePrimaryHttpMessageHandler(() => provider);
 services.Configure<OpenIdConnectOptions>(MicrosoftLogin.Scheme, o =>
 {
     o.Configuration = discovery;
@@ -105,21 +112,37 @@ async Task<HttpResponseMessage> Send(string path, Dictionary<string,string>? fie
         foreach (var cookie in cookies) jar.SetCookies(uri, cookie);
     return response;
 }
-async Task<string> SignIn(Guid tid, Guid account, string? mail = null)
+async Task<HttpResponseMessage> MailAction(string mode) => await Send("/Account/TaskEmail", new()
 {
-    var start = mail == null ? await Send("/Account/Microsoft?redirectUrl=//outside.invalid") :
+    ["mode"] = mode, ["__RequestVerificationToken"] = await (await Send("/csrf")).Content.ReadAsStringAsync()
+});
+async Task<string> SignIn(Guid tid, Guid account, string? mail = null, bool connect = false,
+    string username = "organizer@mountainstack.dev", bool cancel = false)
+{
+    var start = connect ? await MailAction("connect") : mail == null ? await Send("/Account/Microsoft?redirectUrl=//outside.invalid") :
         await Send("/Account/Invite", new() { ["email"] = mail,
             ["__RequestVerificationToken"] = await (await Send("/csrf")).Content.ReadAsStringAsync() });
     Check(start.StatusCode == HttpStatusCode.Redirect, "OIDC challenge");
     var parameters = QueryHelpers.ParseQuery(start.Headers.Location!.Query);
     Check(parameters["code_challenge_method"] == "S256" && parameters["scope"].ToString().Contains("User.Invite.All") == (mail != null),
         "PKCE and delegated scope only for invites");
-    if (mail == null) Check(parameters["prompt"] == "select_account", "choose work or guest account");
+    Check(parameters["scope"].ToString().Contains("Mail.Send") == connect, "mail permission only for mailbox setup");
+    if (connect)
+    {
+        Check(parameters["prompt"] == "consent" && parameters["scope"].ToString().Contains("offline_access") &&
+            parameters["login_hint"] == "organizer@mountainstack.dev", "consent suggests the signed-in MountainStack account");
+        if (cancel)
+        {
+            var denied = await Send("/signin-oidc?error=access_denied&state=" + Uri.EscapeDataString(parameters["state"].ToString()));
+            return denied.Headers.Location?.OriginalString ?? "missing";
+        }
+    }
+    else if (mail == null) Check(parameters["prompt"] == "select_account", "choose work or guest account");
     provider.IdToken = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
     {
         Issuer = issuer, Audience = client.ToString(),
         Subject = new ClaimsIdentity([new("sub","test"), new("tid",tid.ToString()), new("oid",account.ToString()),
-            new("nonce",parameters["nonce"].ToString()), new("roles","spoofed")]),
+            new("preferred_username",username), new("nonce",parameters["nonce"].ToString()), new("roles","spoofed")]),
         SigningCredentials = new SigningCredentials(signing, SecurityAlgorithms.RsaSha256)
     });
     var response = await Send("/signin-oidc?code=fixture&state=" + Uri.EscapeDataString(parameters["state"].ToString()));
@@ -142,6 +165,32 @@ Check(await SignIn(tenant,oid,mail) == "/application-users?invite=sent", "guest 
 var guest = await manager.FindByLoginAsync(MicrosoftLogin.Scheme, $"{tenant}:{provider.Guest}");
 Check(guest?.Email == mail && guest.PasswordHash == null && (await manager.GetRolesAsync(guest)).Count == 0, "guest without rights or local password");
 Check(await SignIn(tenant,oid,mail) == "/application-users?invite=exists" && provider.Count == 1, "duplicate prevented");
+var mailbox = app.Services.GetRequiredService<TaskMailbox>();
+Check((await Send("/Account/TaskEmail", new())).StatusCode == HttpStatusCode.BadRequest, "mail setup needs antiforgery");
+Check(await SignIn(tenant,oid,username:mail) == "/" &&
+    (await MailAction("connect")).Headers.Location?.OriginalString == "/aufgaben?mail=setup" && !mailbox.Connected,
+    "guest username requires MountainStack sign-in before consent");
+Check(await SignIn(tenant,oid) == "/", "sign in again for mailbox");
+Check(await SignIn(tenant,oid,connect:true,cancel:true) == "/aufgaben?mail=cancelled" && !mailbox.Connected,
+    "cancelled consent returns to tasks");
+Check(await SignIn(tenant,provider.Guest,connect:true) == "/aufgaben?mail=denied" && !mailbox.Connected,
+    "a different Microsoft object cannot connect");
+Check(await SignIn(tenant,oid,connect:true,username:mail) == "/aufgaben?mail=denied" && !mailbox.Connected,
+    "guest address cannot become the team sender");
+Check(await SignIn(tenant,oid,connect:true) == "/aufgaben?mail=missing" && !mailbox.Connected,
+    "no offline access gives a distinct result");
+provider.Refresh = "synthetic-offline-grant";
+try
+{
+    Check(await SignIn(tenant,oid,connect:true) == "/aufgaben?mail=ok" && mailbox.Connected &&
+        !File.ReadAllText(grantFile).Contains(provider.Refresh), "same account connects with protected storage");
+    var item = new CampaignTask { Title = "Test", Year = 2027, DueUtc = new DateTime(2027,1,9), AssignmentPending = true };
+    Check(await mailbox.Send(store,item,"helper@example.invalid",CancellationToken.None) == MailResult.Accepted &&
+        provider.Sent == 1, "mock Graph accepts one queued assignment");
+    Check((await MailAction("disconnect")).Headers.Location?.OriginalString == "/aufgaben?mail=off" && !mailbox.Connected,
+        "disconnect removes the grant");
+}
+finally { await mailbox.Disconnect(); }
 var adminCookies = jar;
 jar = new CookieContainer();
 Check(await SignIn(tenant,provider.Guest) == "/" && await (await Send("/access")).Content.ReadAsStringAsync() == "false",
@@ -155,10 +204,19 @@ sealed class Provider : HttpMessageHandler
     public string IdToken = "";
     public Guid Guest = Guid.NewGuid();
     public int Count;
+    public string? Refresh;
+    public int Sent;
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
         if (request.RequestUri!.AbsolutePath.EndsWith("/token"))
-            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { token_type = "Bearer", id_token = IdToken, access_token = "fixture" }) };
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { token_type = "Bearer", id_token = IdToken,
+                access_token = "fixture", refresh_token = Refresh }) };
+        if (request.RequestUri.AbsoluteUri == "https://graph.microsoft.com/v1.0/me/sendMail" &&
+            request.Method == HttpMethod.Post && request.Headers.Authorization?.Parameter == "fixture")
+        {
+            Sent++;
+            return new(HttpStatusCode.Accepted);
+        }
         if (request.RequestUri.AbsoluteUri != "https://graph.microsoft.com/v1.0/invitations" ||
             request.Headers.Authorization?.Parameter != "fixture") throw new Exception("unexpected network request");
         Count++;

@@ -75,6 +75,7 @@ public partial class AccountController : Controller
             return LocalRedirect("/aufgaben?mail=off");
         }
         if (mode != "connect") return BadRequest();
+        if (MicrosoftLogin.MailAccount(User) == null) return LocalRedirect("/aufgaben?mail=setup");
         var properties = new AuthenticationProperties { RedirectUri = "/aufgaben" };
         properties.Items[TaskMailbox.Target] = actor.UserId;
         return Challenge(properties, MicrosoftLogin.Scheme);
