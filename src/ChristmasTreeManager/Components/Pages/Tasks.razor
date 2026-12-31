@@ -48,19 +48,36 @@
             <button @onclick='() => SetFilter("late")'><b>@late</b>Überfällig</button>
         </section>
         @if (data.Closed) { <p>Die Saison ist abgeschlossen.</p> }
-        <details class="mail" open="@(Mailbox.Reconnect || MailState == "denied")">
+        <details class="mail" open="@(Mailbox.Reconnect || MailState != null)">
             <summary><strong>E-Mail</strong> · @(Mailbox.Reconnect ? "Erneut verbinden" : Mailbox.Connected ? "Verbunden" : "Nicht verbunden")</summary>
             <p>Bei einer E-Mail-Adresse verschickt CTM die Zuweisung und die eingestellte Erinnerung. Namen und Teams erhalten keine E-Mail. Bis zur Verbindung warten die Nachrichten in CTM. Erledigte Aufgaben sind ausgenommen.</p>
             @if (canConnect && MicrosoftLogin.Enabled(Config))
             {
-                <p>Hier gibst du dein MountainStack-Postfach für den automatischen Versand der Aufgabenmails frei. Die Verbindung gilt für das ganze Team.</p>
+                var sender = MicrosoftLogin.MailAccount(AccessService.CurrentPrincipal);
+                @if (mailMessage != null)
+                {
+                    <p class="notice" role="status">@mailMessage</p>
+                }
+                @if (!Mailbox.Connected || Mailbox.Reconnect)
+                {
+                    @if (sender == null)
+                    {
+                        <p>Melde dich zuerst in CTM mit deinem MountainStack-Konto an. Mit einem Feuerwehr-Gastkonto kannst du das Postfach nicht freigeben.</p>
+                        <a class="ctm-btn primary" href="Account/Microsoft?redirectUrl=aufgaben%3Fmail%3Dsetup" data-enhance-nav="false">Mit MountainStack anmelden</a>
+                    }
+                    else
+                    {
+                        <p>Absender für das ganze Team <strong>@sender</strong></p>
+                        <p>Bestätige bei Microsoft dieses Konto. Danach versendet CTM auch die wartenden Aufgabenmails.</p>
+                    }
+                }
                 <form action="Account/TaskEmail" method="post" data-enhance="false" class="ctm-actions">
                     <AntiforgeryToken />
                     @if (Mailbox.Connected)
                     {
                         <button class="ctm-btn" name="mode" value="disconnect">Verbindung trennen</button>
                     }
-                    @if (!Mailbox.Connected || Mailbox.Reconnect)
+                    @if (sender != null && (!Mailbox.Connected || Mailbox.Reconnect))
                     {
                         <button class="ctm-btn primary" name="mode" value="connect">E-Mail verbinden</button>
                     }
@@ -308,7 +325,7 @@
             : "E-Mail mit Aufgabentitel und Fälligkeit. Hinweise bleiben in CTM.";
         return Mailbox.Connected && !Mailbox.Reconnect ? hint : hint + " Versand nach Verbindung des Postfachs.";
     }
-    private string? error, message;
+    private string? error, message, mailMessage;
     private bool busy, canConnect, disposed, focusForm, showDates;
     private ElementReference titleField;
     private readonly PeriodicTimer timer = new(TimeSpan.FromMinutes(1));
@@ -319,11 +336,16 @@
         person = search = "";
         filter = focus != null ? "all" : Selection == "mine" ? "mine" : "open";
         ResetPage();
-        message = MailState switch
+        message = null;
+        mailMessage = MailState switch
         {
             "ok" when Mailbox.Connected => "E-Mail ist verbunden.",
             "off" when !Mailbox.Connected => "E-Mail wurde getrennt.",
-            "denied" => "Verbindung fehlgeschlagen. Bitte dasselbe MountainStack-Konto wählen.",
+            "denied" => "Das ausgewählte Konto passt nicht zur CTM-Anmeldung. Wähle bei Microsoft dasselbe MountainStack-Konto.",
+            "session" => "Deine CTM-Anmeldung hat sich geändert. Melde dich erneut mit MountainStack an.",
+            "missing" => "Microsoft hat den dauerhaften Zugriff nicht freigegeben. Bitte starte die Verbindung erneut.",
+            "cancelled" => "Die Freigabe wurde abgebrochen oder abgelehnt. Du kannst sie erneut starten.",
+            "failed" => "Microsoft konnte die Verbindung nicht abschließen. Bitte starte sie in diesem Fenster erneut.",
             _ => null
         };
         await Reload();

@@ -16,7 +16,17 @@ public static class MicrosoftLogin
     public const string Deadline = "ctm:entra-until";
     public const string InviteTarget = "ctm:invite";
     public const string InviteScope = "https://graph.microsoft.com/User.Invite.All";
+    private const string MailHint = "ctm:mail-hint";
     private static readonly object Token = new();
+
+    // A login hint is only for account selection. The callback also verifies the
+    // tenant, stable object ID, initiating CTM session and current local rights.
+    internal static string? MailAccount(ClaimsPrincipal? principal) =>
+        MountainStackAddress(principal?.FindFirstValue(MailHint));
+
+    private static string? MountainStackAddress(string? value) =>
+        value != null && value.EndsWith("@mountainstack.dev", StringComparison.OrdinalIgnoreCase) &&
+        TaskRecipient.Valid(value) ? value : null;
 
     public static bool Enabled(IConfiguration config) => config["Entra:Mode"] is "Pilot" or "Only";
     public static bool Only(IConfiguration config) => config["Entra:Mode"] == "Only";
@@ -56,6 +66,7 @@ public static class MicrosoftLogin
                 if (context.Properties.Items.ContainsKey(TaskMailbox.Target))
                 {
                     context.ProtocolMessage.Scope += " offline_access " + TaskMailbox.Scope;
+                    context.ProtocolMessage.LoginHint = MailAccount(context.HttpContext.User);
                     context.ProtocolMessage.Prompt = "consent";
                 }
                 else if (context.Properties.Items.ContainsKey(InviteTarget))
@@ -77,13 +88,15 @@ public static class MicrosoftLogin
             o.Events.OnRemoteFailure = context =>
             {
                 context.HandleResponse();
-                context.Response.Redirect("/login?error=microsoft");
+                context.Response.Redirect(context.Properties?.Items.ContainsKey(TaskMailbox.Target) == true
+                    ? "/aufgaben?mail=failed" : "/login?error=microsoft");
                 return Task.CompletedTask;
             };
             o.Events.OnAccessDenied = context =>
             {
                 context.HandleResponse();
-                context.Response.Redirect("/login?error=microsoft");
+                context.Response.Redirect(context.Properties?.Items.ContainsKey(TaskMailbox.Target) == true
+                    ? "/aufgaben?mail=cancelled" : "/login?error=microsoft");
                 return Task.CompletedTask;
             };
         });
@@ -93,7 +106,7 @@ public static class MicrosoftLogin
             options.OnRefreshingPrincipal = context =>
             {
                 if (context.NewPrincipal?.Identity is ClaimsIdentity identity && context.CurrentPrincipal != null)
-                    identity.AddClaims(context.CurrentPrincipal.Claims.Where(c => c.Type is Binding or Deadline));
+                    identity.AddClaims(context.CurrentPrincipal.Claims.Where(c => c.Type is Binding or Deadline or MailHint));
                 return Task.CompletedTask;
             };
         });
@@ -157,15 +170,20 @@ public static class MicrosoftLogin
             context.HandleResponse();
             var session = await http.AuthenticateAsync(IdentityConstants.ApplicationScheme);
             var actor = await access.ForAsync(session.Principal, http.RequestAborted);
-            var connected = false;
-            if (remote?.FindFirstValue("preferred_username")?.EndsWith("@mountainstack.dev", StringComparison.OrdinalIgnoreCase) == true &&
-                TaskMailbox.MayConnect(actor) && actor.UserId == user!.Id && initiator == actor.UserId &&
-                session.Principal?.FindFirstValue(Binding) == key && http.Items[Token] is string { Length: > 0 } refresh)
+            string outcome;
+            if (!TaskMailbox.MayConnect(actor) || initiator != actor.UserId)
+                outcome = "session";
+            else if (actor.UserId != user!.Id || session.Principal?.FindFirstValue(Binding) != key ||
+                MountainStackAddress(remote?.FindFirstValue("preferred_username")) == null)
+                outcome = "denied";
+            else if (http.Items[Token] is not string { Length: > 0 } refresh)
+                outcome = "missing";
+            else
             {
                 await services.GetRequiredService<TaskMailbox>().Connect(user.Id, key, refresh);
-                connected = true;
+                outcome = "ok";
             }
-            http.Response.Redirect(connected ? "/aufgaben?mail=ok" : "/aufgaben?mail=denied");
+            http.Response.Redirect("/aufgaben?mail=" + outcome);
             return;
         }
         if (context.Properties.Items.TryGetValue(InviteTarget, out var target))
@@ -187,6 +205,8 @@ public static class MicrosoftLogin
         var end = DateTimeOffset.UtcNow.AddHours(8);
         var identity = (ClaimsIdentity)local.Identity!;
         identity.AddClaim(new Claim(Binding, key));
+        if (MountainStackAddress(remote?.FindFirstValue("preferred_username")) is { } hint)
+            identity.AddClaim(new Claim(MailHint, hint));
         identity.AddClaim(new Claim(Deadline, end.ToUnixTimeSeconds().ToString()));
         context.Principal = local;
         context.Properties.IsPersistent = false;
